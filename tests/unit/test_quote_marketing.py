@@ -8,11 +8,12 @@ library's words and the seam's. docs/library/quoting/quote-marketing.md is the p
 
 import math
 import re
+import sys
 
 import numpy as np
 import pytest
 from holiday_fixtures import a_name
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 from test_bilateral_kernel import CLOSE, curve_of, curve_set
 from test_create_trades import seam_key
@@ -137,14 +138,19 @@ def test_the_number_is_the_rate_times_the_weights_sum_a_flat_quote_divides_by() 
     ),
     rate=st.floats(min_value=0.0, max_value=1e3),
 )
+@example(quantities=(0.0, 2.2250738585e-313), rate=1.5)
 def test_any_quantities_at_any_rate(quantities: tuple[float, float], rate: float) -> None:
     january, february = quantities
     for template, pays, factors in ((otc(), None, DEFAULT), (otc(), EXPLICIT, OWN)):
         saved = request(CODES, quantities, template, pays)
         expected = rate * (january * factors[0] + february * factors[1])
-        assert worth(saved, rate, RATES) == pytest.approx(expected, rel=1e-14, abs=1e-300)
-        # Twice the rate, twice the number, exactly: a doubling moves the exponent alone.
-        assert worth(saved, 2.0 * rate, RATES) == 2.0 * worth(saved, rate, RATES)
+        once = worth(saved, rate, RATES)
+        assert once == pytest.approx(expected, rel=1e-14, abs=1e-300)
+        # Twice the rate, twice the number, exactly: a doubling moves the exponent alone. Below
+        # the smallest normal number, 2.2e-308, no exponent is left to move and the last digit
+        # rounds instead, so the rule is claimed above it.
+        if once > sys.float_info.min:
+            assert worth(saved, 2.0 * rate, RATES) == 2.0 * once
     # Cleared: the rate times the quantities as they are, and never less than a discounted one
     # on a curve whose factors are below one.
     flat = worth(request(CODES, quantities, cleared()), rate)
