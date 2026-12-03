@@ -1176,6 +1176,35 @@ def test_the_fit_to_curve_prices_explain_themselves() -> None:
     ]
 
 
+def test_the_marketing_value_explains_itself() -> None:
+    description, arguments, hidden = SPECS["_QuoteMarketing"]
+    assert not hidden
+    assert description == (
+        "Quotes what a rate of marketing per unit is worth today on a saved request, one number: "
+        "the rate times each month's quantity, a bilateral request's discounted from its own "
+        "payment day on the curve the template names. No market is read."
+    )
+    assert arguments == [
+        (
+            "rfq",
+            "The request handle: the cell showing _CreateRFQ's result, such as B5, or a name for "
+            "it.",
+        ),
+        (
+            "marketing_rate",
+            "The marketing charged per unit of the request's quantity, such as B7 or 0.02, zero "
+            "or more; it multiplies the quantity as the request's rows typed it, and no unit is "
+            "converted.",
+        ),
+        (
+            "[discount_curve_set]",
+            "The collection handle for a bilateral request: the cell showing "
+            "_CollectDiscountCurves's result, such as I13, or a name for it, holding the curve "
+            "the template names; left out for a cleared request.",
+        ),
+    ]
+
+
 # --- what registration refuses, on a function Excel lists ----------------------------------
 
 

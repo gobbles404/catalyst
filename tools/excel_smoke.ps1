@@ -2956,6 +2956,27 @@ $formulas = [ordered]@{
     '=_QuoteFTCPrices(VA7,XD1,"flat",2)' = "#ERROR _QuoteFTCPrices: price is text 'flat', expected number"
     '=_QuoteFTCPrices(FM11,XD1,52.63,2)' = "#ERROR _QuoteFTCPrices: ValueError: market is over another index, 'TOY_GAS', expected the request's, 'STRIP'"
     '=LEFT(_QuoteFTCPrices(VA7,VF3,52.63,2),52)' = "#ERROR _QuoteFTCPrices: rfq is quote template handle"
+    # The marketing value of the same saved requests, issue 291, no market taken: two cents a
+    # unit on the 393,000 the flat quote divides by, 99,000 and 294,000 at the template's days,
+    # and at a rate of one that sum itself; on 392,750 at the request's own dates; on the cleared
+    # calendar-day request's 11,500,000 as they are, no collection given; on the windows' 98,000
+    # and 295,500. The request paying past the curve is refused as its flat quote is; a rate
+    # left out, typed as text or below zero, and the collection, in the seam's words and the
+    # library's.
+    '=_QuoteMarketing(XD1,0.02,VN6)' = "7860"
+    '=_QuoteMarketing(XD1,1,VN6)' = "393000"
+    '=_QuoteMarketing(XD1,0.005,VN6)' = "1965"
+    '=_QuoteMarketing(XD1,0,VN6)' = "0"
+    '=TEXT(_QuoteMarketing(XD2,0.02,VN6),"0.000000")' = "7855.000000"
+    '=_QuoteMarketing(XD3,0.02)' = "230000"
+    '=TEXT(_QuoteMarketing(XD5,0.02,VN6),"0.000000")' = "7870.000000"
+    '=_QuoteMarketing(XD4,0.02,VN6)' = "#ERROR _QuoteMarketing: ValueError: the payment of G27 on 2027-03-08 on SOFR is past the discount curve 'SOFR', which runs from 2026-12-31 to 2027-03-01; expected every payment day after the valuation date covered"
+    '=_QuoteMarketing(XD1,0.02)' = "#ERROR _QuoteMarketing: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral"
+    '=_QuoteMarketing(XD3,0.02,VN6)' = "#ERROR _QuoteMarketing: ValueError: discount_curve_set is a collection of 1 curve, expected none with route = cleared; a cleared request discounts nothing"
+    '=_QuoteMarketing(XD1,-0.02,VN6)' = "#ERROR _QuoteMarketing: ValueError: marketing_rate is -0.02, expected a finite amount of zero or more"
+    '=_QuoteMarketing(XD1,"0.02",VN6)' = "#ERROR _QuoteMarketing: marketing_rate is text '0.02', expected number"
+    '=_QuoteMarketing(XD1)' = "#ERROR _QuoteMarketing: marketing_rate is missing, expected number"
+    '=LEFT(_QuoteMarketing(VF3,0.02,VN6),52)' = "#ERROR _QuoteMarketing: rfq is quote template handle"
     "=INDEX(util_ReadHandle(XD5),3,2)"   = "2027-01-11 to 2027-02-26"
     "=INDEX(util_ReadHandle(XD5),4,2)"   = "2027-02-01 to 2027-02-12"
     "=INDEX(util_ReadHandle(XD5),4,14)"  = "onetime"

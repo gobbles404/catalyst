@@ -328,7 +328,7 @@ LEDGER = {
     "priced": 1,  # the request priced, since rfq-quoting.md, request.py
     "component_prices": 1,  # each component's own price and its share, the two steps a request's
     "shares": 1,  # fit-to-curve prices share with the quote since ftc-monthly-prices.md
-    "_the_factors": 1,
+    "the_factors": 1,
     "factors_on": 1,
     "WorkCounter.__init__": 1,
     "WorkCounter.hit": 12,
@@ -345,7 +345,7 @@ def test_a_month_and_a_strip_run_the_same_functions_once(call_profile: CallProfi
 # --- the fit-to-curve price, fit-to-curve-price.md ------------------------------------------------
 # What a flat bilateral quote runs and a fit-to-curve one does not: the factors, read off the
 # curve for the payments ahead, with the curve's last day asked for its coverage.
-FACTORS = ("_the_factors", "factors_on", "DiscountCurve.max_date")
+FACTORS = ("the_factors", "factors_on", "DiscountCurve.max_date")
 
 
 def test_a_fit_to_curve_quote_reports_the_flat_quotes_work_but_the_factors() -> None:
