@@ -138,7 +138,7 @@ QUOTE_LEDGER = {
     "_the_prices": 1,
     "MarketHistory.fixed_prices": 1,  # each fixed day's settle, by its day and its contract
     "Market.live_prices": 1,
-    "_the_factors": 1,
+    "the_factors": 1,
     "factors_on": 1,
     "WorkCounter.__init__": 1,
     "WorkCounter.hit": 5,
@@ -170,7 +170,7 @@ def test_a_fit_to_curve_price_of_a_saved_request_reads_no_factor(
         "live_prices_read": 7,
         "price_reductions": 4,
     }
-    factors = ("_the_factors", "factors_on", "DiscountCurve.max_date")
+    factors = ("the_factors", "factors_on", "DiscountCurve.max_date")
     assert call_profile(lambda: quote_rfq(MARKET, saved, "ftc", RATES, WorkCounter())) == {
         **{name: count for name, count in QUOTE_LEDGER.items() if name not in factors},
         "DiscountCurve.start_date": 1,  # read for the start alone, not again for a factor

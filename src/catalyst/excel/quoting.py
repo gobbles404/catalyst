@@ -6,9 +6,10 @@ dates, the same price for the days between two dates, one average over the windo
 onetime template; and since rfq-quoting.md the request for quote, a saved quantity and payment
 schedule on one index under a template's terms, and its price on a market by the quote's
 calculation; since fit-to-curve-price.md each of the three quotes takes the pricing, flat or
-ftc, the one fixed price or the fit-to-curve one; and since ftc-monthly-prices.md the
+ftc, the one fixed price or the fit-to-curve one; since ftc-monthly-prices.md the
 fit-to-curve prices of a request, the fixed price of each of its months from one agreed
-price. docs/library/quoting/ holds a page per function.
+price; and the marketing value of a request, what a rate per unit of its quantity is worth on
+the day. docs/library/quoting/ holds a page per function.
 
 The docstring is what Excel shows about the function, and the words beside each parameter are
 what it shows about that argument as a person types the formula. How to write a line is
@@ -36,6 +37,7 @@ from catalyst.index_definitions.index import Index
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market import Market
 from catalyst.quoting.ftc_prices import FtcPrices, ftc_prices
+from catalyst.quoting.marketing import quote_marketing
 from catalyst.quoting.quote import quote, quote_by_dates
 from catalyst.quoting.rfq import Rfq, quote_rfq, rfq
 from catalyst.quoting.template import QuoteTemplate, quote_template
@@ -48,6 +50,7 @@ __all__ = [
     "_Quote",
     "_QuoteByDates",
     "_QuoteFTCPrices",
+    "_QuoteMarketing",
     "_QuoteRFQ",
 ]
 
@@ -208,6 +211,31 @@ def _QuoteRFQ(
     month at its quantity, fixings for the observations that have passed and the day's quotes
     for the rest, a flat bilateral price discounted on each month's own day."""
     return quote_rfq(market, rfq, pricing, discount_curve_set, WorkCounter())
+
+
+@excel_function
+def _QuoteMarketing(
+    rfq: Annotated[
+        Handle[Rfq],
+        "The request handle: the cell showing _CreateRFQ's result, such as B5, or a name for it.",
+    ],
+    marketing_rate: Annotated[
+        float,
+        "The marketing charged per unit of the request's quantity, such as B7 or 0.02, zero or "
+        "more; it multiplies the quantity as the request's rows typed it, and no unit is "
+        "converted.",
+    ],
+    discount_curve_set: Annotated[
+        Handle[DiscountCurveSet] | None,
+        "The collection handle for a bilateral request: the cell showing "
+        "_CollectDiscountCurves's result, such as I13, or a name for it, holding the curve the "
+        "template names; left out for a cleared request.",
+    ] = None,
+) -> float:
+    """Quotes what a rate of marketing per unit is worth today on a saved request, one number:
+    the rate times each month's quantity, a bilateral request's discounted from its own payment
+    day on the curve the template names. No market is read."""
+    return quote_marketing(rfq, marketing_rate, discount_curve_set, WorkCounter())
 
 
 @excel_function

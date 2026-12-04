@@ -377,6 +377,8 @@ namespace Catalyst.Host.Tests
             yield return new object[] { "_QuoteRFQ", new object[] { "x:market:gas:9", "x:rfq:gas:9", "flat", ExcelMissing.Value }, "#ERROR _QuoteRFQ: market is text 'x:market:gas:9' naming no live object, expected market handle" };
             yield return new object[] { "_QuoteFTCPrices", new object[] { ExcelMissing.Value, "x:rfq:gas:9", 3.95, 2.0 }, "#ERROR _QuoteFTCPrices: market is missing, expected market handle" };
             yield return new object[] { "_QuoteFTCPrices", new object[] { "x:market:gas:9", "x:rfq:gas:9", 3.95, 2.0 }, "#ERROR _QuoteFTCPrices: market is text 'x:market:gas:9' naming no live object, expected market handle" };
+            yield return new object[] { "_QuoteMarketing", new object[] { ExcelMissing.Value, 0.02, ExcelMissing.Value }, "#ERROR _QuoteMarketing: rfq is missing, expected rfq handle" };
+            yield return new object[] { "_QuoteMarketing", new object[] { "x:rfq:gas:9", 0.02, ExcelMissing.Value }, "#ERROR _QuoteMarketing: rfq is text 'x:rfq:gas:9' naming no live object, expected rfq handle" };
             yield return new object[] { "_CreateTrades", new object[] { ExcelMissing.Value, Row("quantity"), 1.0, ExcelMissing.Value, ExcelMissing.Value }, "#ERROR _CreateTrades: indexes is missing, expected index handles in a cell, a row or a column" };
             yield return new object[] { "_CreateTrades", new object[] { "x:index:gas:9", Row("quantity"), 1.0, "y:trade_template:9", ExcelMissing.Value }, "#ERROR _CreateTrades: indexes is text 'x:index:gas:9' naming no live object, expected index handle" };
             // The valuation path: the handles left out, naming nothing or of another kind, in the seam's words; the batch itself is in the fact below.
@@ -2008,6 +2010,22 @@ namespace Catalyst.Host.Tests
             Assert.Equal("#ERROR _QuoteFTCPrices: price is text 'flat', expected number", Seam.Call("_QuoteFTCPrices", market, saved, "flat", 2.0));
             Assert.Equal("#ERROR _QuoteFTCPrices: decimals is missing, expected whole number", Seam.Call("_QuoteFTCPrices", market, saved, 52.63, ExcelMissing.Value));
             Assert.Equal($"#ERROR _QuoteFTCPrices: rfq is market handle '{market}', expected rfq handle", Seam.Call("_QuoteFTCPrices", market, market, 52.63, 2.0));
+            // The marketing value, issue 291, on the same saved requests and no market: two cents a unit
+            // on the 393,000 the flat quote divides by, 99,000 and 294,000 at the template's days; on
+            // 392,750 at the request's own; and on the cleared calendar-day request's 11,500,000 as they
+            // are, no collection taken. A blank rate is not a rate of nothing.
+            Assert.Equal(7860.0, (double)Seam.Call("_QuoteMarketing", saved, 0.02, rates), 9);
+            Assert.Equal(393000.0, (double)Seam.Call("_QuoteMarketing", saved, 1.0, rates), 9);
+            Assert.Equal(7855.0, (double)Seam.Call("_QuoteMarketing", dated, 0.02, rates), 9);
+            Assert.Equal(230000.0, (double)Seam.Call("_QuoteMarketing", daily, 0.02, ExcelMissing.Value), 9);
+            Assert.Equal(0.0, Seam.Call("_QuoteMarketing", saved, 0.0, rates));
+            Assert.Equal("#ERROR _QuoteMarketing: marketing_rate is blank, expected number", Seam.Call("_QuoteMarketing", saved, ExcelEmpty.Value, rates));
+            Assert.Equal("#ERROR _QuoteMarketing: marketing_rate is missing, expected number", Seam.Call("_QuoteMarketing", saved, ExcelMissing.Value, rates));
+            Assert.Equal("#ERROR _QuoteMarketing: marketing_rate is text '0.02', expected number", Seam.Call("_QuoteMarketing", saved, "0.02", rates));
+            Assert.Equal("#ERROR _QuoteMarketing: ValueError: marketing_rate is -0.02, expected a finite amount of zero or more", Seam.Call("_QuoteMarketing", saved, -0.02, rates));
+            Assert.Equal("#ERROR _QuoteMarketing: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral", Seam.Call("_QuoteMarketing", saved, 0.02, ExcelMissing.Value));
+            Assert.Equal("#ERROR _QuoteMarketing: ValueError: discount_curve_set is a collection of 1 curve, expected none with route = cleared; a cleared request discounts nothing", Seam.Call("_QuoteMarketing", daily, 0.02, rates));
+            Assert.Equal($"#ERROR _QuoteMarketing: rfq is market handle '{market}', expected rfq handle", Seam.Call("_QuoteMarketing", market, 0.02, rates));
             var shown = (object[,])Seam.Call("util_ReadHandle", dated);
             Assert.Equal(4, shown.GetLength(0));
             Assert.Equal(15, shown.GetLength(1));  // nearby last, since nearby-selection.md

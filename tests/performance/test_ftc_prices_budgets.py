@@ -73,7 +73,7 @@ def test_a_month_and_a_year_are_priced_through_the_same_functions_once(
     month, year = made(1), made(12)
     assert call_profile(lambda: ftc_prices(MARKET, month, AGREED, 2, WorkCounter())) == LEDGER
     assert call_profile(lambda: ftc_prices(MARKET, year, AGREED, 2, WorkCounter())) == LEDGER
-    assert not {"the_curve", "_the_factors", "factors_on", "priced", "rfq"} & set(LEDGER)
+    assert not {"the_curve", "the_factors", "factors_on", "priced", "rfq"} & set(LEDGER)
 
 
 @pytest.mark.parametrize(("n", "observations"), [(1, 21), (12, 261)], ids=["a month", "a year"])

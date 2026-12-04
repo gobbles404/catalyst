@@ -633,7 +633,7 @@ def priced(
         match pricing:
             case Pricing.FLAT:
                 as_of = market.market_history.calendar.valuation_date.as_of
-                factor = _the_factors(
+                factor = the_factors(
                     curve, request.terms.key, pays, as_of, request.component, counter
                 )
             case Pricing.FTC:
@@ -742,7 +742,7 @@ def _not_expired(
         )
 
 
-def _the_factors(
+def the_factors(
     curve: DiscountCurve | None,
     key: str | None,
     pays: NDArray[np.datetime64],
@@ -750,7 +750,8 @@ def _the_factors(
     component: Callable[[int], str],
     counter: WorkCounter,
 ) -> NDArray[np.float64]:
-    """Each month's payment factor: one on a cleared quote, which discounts nothing; on a
+    """Each month's payment factor, the step a flat price and a request's marketing value share,
+    marketing.py its second caller: one on a cleared quote, which discounts nothing; on a
     bilateral quote one for a payment on or before the valuation day, the quote's convention and
     no read of the curve, and the selected curve's factor on a later day, each distinct day read
     once, the first day past the curve refused with its month and the curve's range. Work: the
