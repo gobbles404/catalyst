@@ -51,6 +51,7 @@ Rules:
 6. The boundary checks each argument by type and shape, never by meaning. A table's header row is bound to its body, and an instrument's row of fields to its headers and to the instrument its selector names, the places where two or three arguments are read together, and binding a header to a column is type, not meaning: the schema is part of the declaration, and a header is to a column what a parameter name is to an argument. Whether a column is sorted, whether two arguments agree, what a column means: all of that belongs to the library. The two documented exceptions are bounds a cell itself sets: a date serial must lie inside Excel's own calendar, 61 to 2958465, which is 1 March 1900 to 31 December 9999, and a whole number within 2^53 either side, which a cell holds exactly (decision 41).
 7. Shape is checked before cells. A range of the wrong shape is reported as a shape failure even when it also holds a bad cell.
 8. A failure names the function, the argument, what arrived, and what was expected: `#ERROR Forward: price is text 'Brent', expected number`. Inside a range the message names the cell the way `INDEX` counts, row then column from 1 within the range, because no sheet address crosses: `#ERROR Strip: values cell (3, 1) is blank, expected number`.
+9. One text is a word. `#NONE` as a whole argument is an argument with nothing in it, said on purpose: nothing for an argument that may be left out, a failure for any other. [The word for nothing](#the-word-for-nothing).
 
 Scalars, rows arriving against columns declared:
 
@@ -62,6 +63,7 @@ Scalars, rows arriving against columns declared:
 | Blank | fail | fail | fail | fail | fail |
 | Error | returned unchanged by the host | same | same | same | same |
 | Missing | fail, or the declared default | same | same | same | same |
+| The text `#NONE` | fail, or nothing where the argument may be left out with nothing in its place | same | same | same | same |
 
 ## Declared types
 
@@ -141,7 +143,7 @@ Built in the left-out pull request. An argument that may be left out with nothin
 
 | Declared | Accepts | Example | Hands over | Fails on |
 |---|---|---|---|---|
-| any of the fourteen, or a handle, written `X \| None = None` | the argument left out, or whatever `X` accepts | `=_CreateFuturesSchedule(A2:A7, B2:B7)` for an index with no options, beside `=_CreateFuturesSchedule(A2:A7, B2:B7, C2:C7)`; a holiday calendar left out of a calendar for a market with no closed days | `None` for an argument left out, and otherwise what `X` hands over | a blank cell, in the type's own words, and whatever `X` fails on |
+| any of the fourteen, or a handle, written `X \| None = None` | the argument left out, the word `#NONE` in its place, or whatever `X` accepts | `=_CreateFuturesSchedule(A2:A7, B2:B7)` for an index with no options, beside `=_CreateFuturesSchedule(A2:A7, B2:B7, C2:C7)`; a holiday calendar left out of a calendar for a market with no closed days; `=_CreateFuturesSchedule(A2:A7, B2:B7, D1)` with D1 showing `=util_None()` | `None` for an argument left out or handed `#NONE`, and otherwise what `X` hands over | a blank cell, in the type's own words, and whatever `X` fails on |
 
 A table and a bare mixed range are not an `X` here: they take no default on their own, and they may not be left out either. A handle is, since #103: its `None` is the argument's absence, not a default the store would have to hold, so the handle inside the form is declared as if required and resolves as one when given. Registration refuses the form without `None` as its default, or with another, and adds nothing after the argument's help, because there is nothing to name; the brackets say it.
 
@@ -214,7 +216,7 @@ Decided 2026-09-14, a mixed range and its headers, by the owner.
 
 Decided 2026-09-14, an argument left out with nothing in its place.
 
-39. An argument that may be left out with nothing in its place is declared as its type written `X | None` with `None` as its default, `option_expiry: DateColumn | None = None`, and the function receives `None` only for an argument the formula left out. Decision 4 stands: a blank cell in that slot is a blank and fails in the type's own words, because blank arrives as `None` from the host and left out as `MISSING`, and only `MISSING` takes a default. `X` is one of the fourteen declared types or, since #103, a handle; a table and a bare mixed range take no default and may not be left out. Registration refuses the form with any default but `None`, or with none. Excel shows the name in brackets, `[option_expiry]`, and nothing after the argument's help, because there is nothing to name and the brackets say it; the help's sentence is written as if the argument were required, as every line is. First wanted by `_CreateFuturesSchedule`, for an index that has no options; around a handle, by the calendar over any schedule, whose holiday calendar is left out for a market with no closed days.
+39. An argument that may be left out with nothing in its place is declared as its type written `X | None` with `None` as its default, `option_expiry: DateColumn | None = None`, and the function receives `None` for an argument the formula left out, for one handed the word `#NONE` in its place, [The word for nothing](#the-word-for-nothing), and for nothing else. Decision 4 stands: a blank cell in that slot is a blank and fails in the type's own words, because blank arrives as `None` from the host and left out as `MISSING`, and only `MISSING` takes a default. `X` is one of the fourteen declared types or, since #103, a handle; a table and a bare mixed range take no default and may not be left out. Registration refuses the form with any default but `None`, or with none. Excel shows the name in brackets, `[option_expiry]`, and nothing after the argument's help, because there is nothing to name and the brackets say it; the help's sentence is written as if the argument were required, as every line is. First wanted by `_CreateFuturesSchedule`, for an index that has no options; around a handle, by the calendar over any schedule, whose holiday calendar is left out for a market with no closed days.
 
 Decided 2026-09-15, a handle of any kind.
 
@@ -323,6 +325,29 @@ probe.
 Decided 2026-10-16, text holding NUL, by the owner, as the ticket [reject-nul-input-text.md](../engineering-tickets/reject-nul-input-text.md), which says what was built. Its own rule, under its own name: the numbered decisions above keep their numbers.
 
 Input text may not hold NUL (U+0000). The host packs a range's texts into one string separated by NUL, so a NUL inside a cell would split into two cells on the other side and move text into another field; the host refuses it where its pass reaches it, before any shape, type or meaning rule: `#ERROR host: _CreateTradeTemplate argument 3 cell (1, 1) is text holding NUL (U+0000), expected text without it`, a scalar text argument the same without the cell, the argument counted from 1 and the cell as `INDEX` counts within the range supplied. The pass is the one the host already makes, arguments left to right and a range's cells row-major, and it stops at the first Excel error or NUL it meets: an earlier Excel error comes back unchanged, an earlier NUL is reported without the scan looking ahead, and a later argument is not reached. Nothing is removed, replaced or escaped, and the message never carries the character. The two characters backslash and zero are ordinary text, as are tabs, line breaks, nonbreaking spaces and texts beginning `#ERROR`; empty text, blanks and missing arguments keep their rules, and `cells_from_buffers` stays a trusted reader of what the host packed. How the host carries it out is [host.md](host.md#the-way-in).
+
+### The word for nothing
+
+Decided 2026-12-05, by the owner, as issue [#295](https://github.com/gobbles404/catalyst/issues/295). Its own rule, under its own name: the numbered decisions above keep their numbers.
+
+A formula can leave an argument out, and a cell cannot: a blank cell is a blank and fails, decision 4. So one formula written down a table had no way to give some rows an argument and other rows none. The word `#NONE` is that way. [`util_None`](../library/utilities/none.md) shows it, and an argument that arrives as exactly that text is an argument with nothing in it, said on purpose.
+
+| What arrives | What happens |
+|---|---|
+| the argument left out of the formula | its declared default, as before |
+| `#NONE` to an argument declared `X \| None = None`, decision 39's form | the function receives `None`, as if the argument were left out, whatever `X` is |
+| `#NONE` to any other argument, required or with a default of its own | fails, `name is #NONE, expected text`: the argument, the word, and what the argument takes |
+| a blank cell or empty text | fails, as before |
+
+- It is read once, in the one check every argument has, before the argument's own type rule, so a number's rule and a handle's lookup never see it. `Handle[object]` is no exception: `handle is #NONE, expected a handle`.
+- It is the whole argument or it is ordinary text. A cell of a range or a table that holds `#NONE` holds text as typed, in a range of one cell too, and the library's own rules decide what to make of it. No cell of a range may be nothing, the three fields of decision 43 aside.
+- The spelling is exact. `#none`, `#None` and `#NONE` with a space after it are ordinary text.
+- It never selects a default. An argument with a default of its own refuses it, as a required one does.
+- The library receives an ordinary `None` and cannot tell the word from an argument left out, so its refusals keep their words: a futures index handed `#NONE` for its key fails as `holiday_key is missing, expected a holiday calendar's key with a futures schedule`.
+
+It is a word and not a handle. A handle goes out of date, in a saved workbook before it recalculates and in a second Excel, and in a text argument an old handle could not be told from ordinary text without reading the shape of the text, which decision 37 forbids. A word is the same in every session, holds nothing and needs no release. The cost is that one spelling can never be a key, a name or any other text given as a whole argument. Only values reach the seam, so a cell holding the word typed or pasted is read as the function's cell is; the function is the supported way to write it.
+
+Decision 4 stands: only an argument left out takes a default, and a blank cell fails. What moved is decision 39's "only": a function now receives nothing two ways, the argument left out and the word. How the bridge carries it out is [bridge.md](bridge.md#one-call-through-the-prepared-path), and `tests/unit/test_none.py` pins it.
 
 ## Not supported
 

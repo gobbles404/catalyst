@@ -238,6 +238,16 @@ def test_the_bump_explains_itself() -> None:
     ]
 
 
+def test_the_word_for_nothing_explains_itself() -> None:
+    description, arguments, hidden = SPECS["util_None"]
+    assert not hidden
+    assert description == (
+        "Shows #NONE, the word for nothing here: an argument in brackets that refers to this "
+        "cell is read as left out, so one formula can serve every row of a table."
+    )
+    assert arguments == []
+
+
 def test_the_interpolation_explains_itself() -> None:
     description, arguments, hidden = SPECS["util_InterpolateContracts"]
     assert not hidden
