@@ -27,9 +27,13 @@ What the word does in each kind of argument:
 
 | The argument | Handed `#NONE` |
 |---|---|
-| one in brackets, such as `[holiday_key]`, `[option_expiry]` or `[discount_curve_set]` | read as left out, whatever the argument takes: text, a column, a handle |
-| a required one | refused by name: `name is #NONE, expected text`, `handle is #NONE, expected a handle` |
+| an optional one with no default of its own, such as `[holiday_key]`, `[option_expiry]` or `[discount_curve_set]` | read as left out, whatever the argument takes: text, a column, a handle |
+| a required one, or an optional one with a default of its own | refused by name: `name is #NONE, expected text`, `handle is #NONE, expected a handle` |
 | a cell inside a range or a table | text as typed; the word is read only when it is the whole argument |
+
+Excel shows every optional argument in brackets, one with a default among them, so the brackets alone do not say an argument takes the word: one whose help ends with what it takes when omitted, `1 when omitted.`, has a default and refuses it. No function the library lists has such an argument today.
+
+One cell is the whole argument however it is referred to: with `=util_None()` in A1, `A1` and `A1:A1` both hand over the word. An array is not, at any size: the array constant `{"#NONE"}` is an array of one cell holding the text `#NONE`.
 
 The spelling is exact, `#none` and `#NONE` with a space being ordinary text, and a blank cell or an empty text fails as it always did.
 
@@ -39,7 +43,7 @@ Quoted from the declaration in `src/catalyst/excel/utilities.py`, which `tests/u
 
 | Item | Text |
 |---|---|
-| Function | Shows #NONE, the word for nothing here: an argument in brackets that refers to this cell is read as left out, so one formula can serve every row of a table. |
+| Function | Shows the text #NONE. An optional argument with no default of its own that refers to a cell showing it is read as left out, so one formula can serve every row of a table; an argument with a default refuses it. |
 
 ## Tests
 

@@ -242,8 +242,9 @@ def test_the_word_for_nothing_explains_itself() -> None:
     description, arguments, hidden = SPECS["util_None"]
     assert not hidden
     assert description == (
-        "Shows #NONE, the word for nothing here: an argument in brackets that refers to this "
-        "cell is read as left out, so one formula can serve every row of a table."
+        "Shows the text #NONE. An optional argument with no default of its own that refers to a "
+        "cell showing it is read as left out, so one formula can serve every row of a table; an "
+        "argument with a default refuses it."
     )
     assert arguments == []
 
