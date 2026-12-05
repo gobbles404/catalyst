@@ -77,7 +77,7 @@ The rules in this order, the first failure being the cell's text after `#ERROR _
 
 ## Work
 
-The quote reports what it did in the counters [_Quote](quote.md) uses for the same facts. Under `onetime` the window is resolved once, `windows_resolved`, one search over the days the schedule's contracts price on and no code read for a month; under `monthly` the schedule's codes are read and the months resolved as the label's are. Then the observations made, the fixings read, one per fixed observation, the live prices read, one per distinct live contract, the payment rule read and applied once over the components, the payment days made, one for a window, the curve selected and, under `flat`, the factors read, one per distinct payment day ahead, and four reductions, six on two markets, as [_Quote](quote.md#work) counts them. Each call resolves the span whole; nothing is cached between calls.
+The quote reports what it did in the counters [_Quote](quote.md) uses for the same facts. Under `onetime` the window is resolved once, `windows_resolved`, one search over the days the schedule's contracts price on and no code read for a month; under `monthly` the schedule's codes are read and the months resolved as the label's are. Then the observations made, the fixings read, one per fixed observation, the live prices read, one per distinct live contract, the payment rule read and applied once over the components, the payment days made, one for a window, the curve selected and, under `flat`, the factors read, one per distinct payment day ahead, and four reductions, five on two markets, as [_Quote](quote.md#work) counts them. Each call resolves the span whole; nothing is cached between calls.
 
 ## Not here
 
