@@ -52,7 +52,7 @@ average    = sum(q_i * fixed_i) / sum(q_i)
 difference = average - price
 ```
 
-`curve_i` and the shares are [_QuoteRFQ](rfq.md)'s own under `ftc`, [quote.md](quote.md#the-pricing): the fixings for the observations that have passed, the day's quotes for the rest, the template's method, nearby and basis. So `ftc` here is to the last digit the number `_QuoteRFQ(rfq, market, "ftc", ...)` shows, and with that cell as the price nothing moves: the fixed prices are the curve's own at the decimals it is quoted to, and the difference is zero.
+`curve_i` and the shares are [_QuoteRFQ](rfq.md)'s own under `ftc`, [quote.md](quote.md#the-pricing): the fixings for the observations that have passed, the day's quotes for the rest, the template's method, nearby and basis. So `ftc` here is to the last digit the number `_QuoteRFQ(rfq, markets, "ftc", ...)` shows, and with that cell as the price nothing moves: the fixed prices are the curve's own at the decimals it is quoted to, and the difference is zero.
 
 Every component takes the same amount and not the same percentage. The differences from month to month stay the market's; the amount is what a margin of two cents means; and it holds on any price a market holds, zero and below included, where a percentage turns the wrong way or has no meaning: a basis strip at 0.02, -0.50 and 0.00 quotes -0.16, and agreed at -0.15 its months are 0.03, -0.49 and 0.01.
 
