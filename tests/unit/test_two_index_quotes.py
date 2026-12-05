@@ -10,10 +10,11 @@ from collections.abc import Mapping
 from typing import Any
 
 import pytest
+from holiday_fixtures import index_on
 from test_bilateral_kernel import CLOSE, curve_of, curve_set
 from test_create_trades import key_of, seam_key, with_calendars
 from test_quote import a_template
-from test_trades import day, history_on, quoted, waha_history
+from test_trades import dates, day, history_on, numbers, quoted, waha_history
 from test_two_index import (
     BILATERAL,
     PAYS,
@@ -33,6 +34,10 @@ from test_two_index import valued as the_batch_valued
 from catalyst.excel import bridge
 from catalyst.excel.bridge import Cells
 from catalyst.globals.discount_curve_set import DiscountCurveSet
+from catalyst.globals.unit_conversions import UNITS
+from catalyst.index_definitions.contract_specifications import contract_specifications
+from catalyst.index_definitions.index_conventions import index_conventions
+from catalyst.index_definitions.published_schedule import published_schedule
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market import Market
 from catalyst.quoting.quote import quote, quote_by_dates
@@ -470,6 +475,36 @@ def test_the_pair_is_monthly_at_the_prompt_and_a_published_leg_is_its_months_one
         "schedule_method is 'asian', expected 'lastday' on a published index with two indexes; a "
         "pair on a published index's averaged prints is not built"
     )
+    # And lastday is a month of one print: an index of four prints in February is refused by
+    # the field its method came from, the second's on the second leg and the first's on the
+    # first.
+    weekly = index_on(
+        "P",
+        "Index P",
+        published_schedule(
+            ("Z26", "G27", "G27", "G27", "G27"),
+            dates("2026-12-01", "2027-02-01", "2027-02-08", "2027-02-15", "2027-02-22"),
+        ),
+        index_conventions("DOLLAR", "MMBTU", "DOLLAR", "ENERGY", "MMBTU", UNITS),
+        contract_specifications(
+            ("LOT", "MMBTU"),
+            numbers(10_000.0, 1.0),
+            ("MMBTU", "MMBTU"),
+            numbers(0.0, 0.0),
+            numbers(0.0, 0.0),
+            UNITS,
+        ),
+        None,
+        "LOT",
+        UNITS,
+    )
+    p = quoted(waha_history(DEC_15, {"Z26": -0.30}, weekly), -2.00)
+    several = (
+        "is 'lastday' on G27, a month of 4 prints, expected a month of one print; lastday is a "
+        "month's one print, and asian averages several"
+    )
+    assert refused((a, p), "G27", terms()) == f"second_schedule_method of the quote {several}"
+    assert refused((p, a), "G27", terms()) == f"schedule_method of the quote {several}"
 
 
 def test_the_period_the_payments_and_the_prices_are_asked_of_both_legs() -> None:

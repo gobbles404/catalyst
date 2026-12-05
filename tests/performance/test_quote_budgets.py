@@ -290,7 +290,8 @@ LEDGER = {
     "DiscountCurve.start_date": 2,
     "curve_starts_on": 1,
     "DiscountCurve.max_date": 1,
-    "trade_schedule_of": 2,  # the quote's own read and the observations'
+    "the_sides": 1,  # each index's side: its schedule, its method and the method's field
+    "trade_schedule_of": 2,  # the side's read and the observations'
     "the_method": 1,
     "the_period": 1,  # the span resolved under the frequency, request.py's since dated-quotes.md
     "the_request": 1,  # the observations, references, quantities and payments from it

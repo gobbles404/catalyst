@@ -82,6 +82,7 @@ from catalyst.trades.terms import (
     nearby_rules,
     payments_after_observations,
     period_words,
+    trade_schedule_of,
 )
 
 # The work a quote and a request report, beside the pipeline's own names where the fact is the
@@ -514,8 +515,31 @@ _EVERY_COMPONENT.setflags(write=False)
 
 
 # A leg as a quote is asked to make it: the index, its schedule, the words a refusal names that
-# schedule by, and the method the leg's observations are made by.
-Side = tuple[Index, TradeSchedule, str, ScheduleMethod]
+# schedule by, the method the leg's observations are made by and the field that method came
+# from, which a refusal of the method names.
+Side = tuple[Index, TradeSchedule, str, ScheduleMethod, str]
+# The field each leg's method is the template's value of, in leg order.
+_METHOD_FIELDS: Final = ("schedule_method", "second_schedule_method")
+
+
+def the_sides(indexes: tuple[Index, ...], terms: Terms) -> tuple[Side, ...]:
+    """Each index's side of a quote or a request, in leg order, one index or two, the count
+    held before by the_second_method: the index; its schedule as its kind gives it, a futures
+    or a published index's; the words a refusal names that schedule by, the index's schedule
+    on one index and the schedule by its index's name with two; the leg's method, the
+    template's own and for a second index its second, held against the index's kind by
+    the_method; and the field that method came from."""
+    paired = len(indexes) == 2
+    methods = (terms.method, terms.second_method)
+    sides: list[Side] = []
+    for k in range(len(indexes)):
+        index = indexes[k]
+        schedule = trade_schedule_of(index)
+        method = cast(ScheduleMethod, methods[k])  # a second index: the_second_method's rule
+        the_method(terms, schedule, method, _METHOD_FIELDS[k], paired)
+        words = f"the schedule of index {index.name!r}" if paired else "the index's schedule"
+        sides.append((index, schedule, words, method, _METHOD_FIELDS[k]))
+    return tuple(sides)
 
 
 def the_period(
@@ -543,7 +567,7 @@ def the_period(
             last_month = int(last_day.astype("datetime64[M]").astype(np.int64))
             month = np.arange(first_month, last_month + 1, dtype=np.int64)
             rows: list[NDArray[np.intp]] = []
-            for _, schedule, words, _ in sides:
+            for _, schedule, words, _, _ in sides:
                 months = schedule_months(schedule)
                 counter.hit(SCHEDULE_CODES_READ, len(schedule.codes))
                 rows.append(
@@ -563,7 +587,7 @@ def the_period(
         case SettlementFrequency.ONETIME:
             opens = np.array([first_day], dtype="datetime64[D]")
             rows = []
-            for _, schedule, words, _ in sides:
+            for _, schedule, words, _, _ in sides:
                 rows.append(
                     window_rows(contract_days(schedule), opens, lambda _: period_of(), words)
                 )
@@ -599,7 +623,7 @@ def the_request(
         return component_words(naming, first_contract, period, k)
 
     legs: list[Leg] = []
-    for (index, schedule, _, chosen), contract in zip(sides, contracts, strict=True):
+    for (index, schedule, _, chosen, field), contract in zip(sides, contracts, strict=True):
         codes = schedule.codes
 
         def booked(
@@ -615,6 +639,7 @@ def the_request(
             period.first,
             period.last,
             lambda _: "the quote",
+            field,
             booked=booked,
             dated=_EVERY_COMPONENT if dated else None,
         )

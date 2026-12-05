@@ -17,7 +17,6 @@ booked, retained or reported. docs/library/quoting/quote.md and
 docs/library/quoting/quote-by-dates.md are the pages."""
 
 from collections.abc import Callable
-from typing import cast
 
 import numpy as np
 
@@ -28,23 +27,21 @@ from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market import Market
 from catalyst.quoting.request import (
     Pricing,
-    Side,
     Terms,
     by_the_month,
     priced,
     pricing_of,
     the_curve,
     the_frequency,
-    the_method,
     the_nearby,
     the_period,
     the_request,
     the_second_method,
+    the_sides,
     the_terms,
 )
 from catalyst.quoting.template import QuoteTemplate
-from catalyst.trades.schedule_methods import ScheduleMethod
-from catalyst.trades.terms import pair_rules, trade_schedule_of
+from catalyst.trades.terms import pair_rules
 
 Span = tuple[np.datetime64, np.datetime64]
 
@@ -158,18 +155,7 @@ def _priced(
     the_frequency(terms, index.kind, "the quote", None if second is None else second.kind)
     the_nearby(terms, index.kind, "the quote", paired)
     curve = the_curve(terms, curve_set, as_of, counter)
-    schedule = trade_schedule_of(index)
-    the_method(terms, schedule, paired=paired)
-    if second is None:
-        sides: tuple[Side, ...] = ((index, schedule, "the index's schedule", terms.method),)
-    else:
-        chosen = cast(ScheduleMethod, terms.second_method)  # two indexes: the_second_method's rule
-        other = trade_schedule_of(second)
-        the_method(terms, other, chosen, "second_schedule_method", paired=True)
-        sides = (
-            (index, schedule, f"the schedule of index {index.name!r}", terms.method),
-            (second, other, f"the schedule of index {second.name!r}", chosen),
-        )
+    sides = the_sides((index,) if second is None else (index, second), terms)
     first_day, last_day = span(as_of)
     period, contracts = the_period(first_day, last_day, terms.frequency, sides, period_of, counter)
     request = the_request(sides, contracts, terms, period, counter, dated)
