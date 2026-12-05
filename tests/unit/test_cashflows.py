@@ -502,7 +502,7 @@ def a_sheet() -> dict[str, Any]:
         row("currency", "counterparty", "discount_curve_key"),
         row("USD", "Firm A", "SOFR"),
     )
-    batch = ENTRY["_CreateCashflows"](FIELDS, ROWS, template)
+    batch = ENTRY["_CreateCashflows"](template, FIELDS, ROWS)
     date = ENTRY["_CreateValuationDate"](serial(AS_OF), 0.5)
     curve = ENTRY["_CreateDiscountCurve"]("SOFR", CURVE_HEADERS, CURVE_BODY)
     curves = ENTRY["_CollectDiscountCurves"](curve)
@@ -608,26 +608,35 @@ def test_the_seam_refuses_in_its_own_words_and_relays_the_librarys() -> None:
     # so a cashflow header is refused as no field of fixed_float, and a ticket of the two fields
     # the instruments share reaches the library, which refuses the template by name.
     fixed = ENTRY["_CreateTradeTemplate"]("fixed_float", row("route"), row("cleared"))
-    assert str(ENTRY["_CreateCashflows"](FIELDS, ROWS, fixed)).startswith(
+    assert str(ENTRY["_CreateCashflows"](fixed, FIELDS, ROWS)).startswith(
         "#ERROR _CreateCashflows: fields cell (1, 3) is text 'amount', expected a field of "
         "fixed_float: trade_id, trade_date, contract_code,"
     )
-    assert ENTRY["_CreateCashflows"](row("trade_date"), row(serial(AS_OF)), fixed) == (
+    assert ENTRY["_CreateCashflows"](fixed, row("trade_date"), row(serial(AS_OF))) == (
         "#ERROR _CreateCashflows: ValueError: template is of instrument 'fixed_float', expected "
         "cashflow, the one instrument whose cashflows are built"
     )
-    assert ENTRY["_CreateCashflows"](row("quantity"), row(1.0), sheet["template"]) == (
+    assert ENTRY["_CreateCashflows"](sheet["template"], row("quantity"), row(1.0)) == (
         "#ERROR _CreateCashflows: fields cell (1, 1) is text 'quantity', expected a field of "
         "cashflow: trade_id, trade_date, amount, currency, payment_day, counterparty, "
         "description, discount_curve_key"
     )
     assert ENTRY["_CreateCashflows"](
+        sheet["template"],
         row("trade_date", "amount", "payment_day"),
         Cells.from_rows([[serial(AS_OF), "x", serial(A_YEAR)]]),
-        sheet["template"],
     ) == ("#ERROR _CreateCashflows: cashflow_rows cell (1, 2) is text 'x', expected number")
-    assert ENTRY["_CreateCashflows"](FIELDS, ROWS, MISSING) == (
+    assert ENTRY["_CreateCashflows"](MISSING, FIELDS, ROWS) == (
         "#ERROR _CreateCashflows: template is missing, expected trade template handle"
+    )
+    # The template leads since issue 289: named before a bad row of headers, and a call in the
+    # order before it, the headers first, is refused at its first argument.
+    assert ENTRY["_CreateCashflows"](MISSING, None, ROWS) == (
+        "#ERROR _CreateCashflows: template is missing, expected trade template handle"
+    )
+    assert ENTRY["_CreateCashflows"](FIELDS, ROWS, sheet["template"]) == (
+        f"#ERROR _CreateCashflows: template is {bridge.describe(FIELDS)}, expected trade template "
+        "handle"
     )
     assert ENTRY["_EvaluateCashflows"](MISSING, sheet["date"], sheet["curves"]) == (
         "#ERROR _EvaluateCashflows: cashflows is missing, expected cashflows handle"
@@ -989,6 +998,7 @@ def a_mixed_sheet() -> dict[str, Any]:
     """The ticket's two rows keyed in a ticket column, the two curves and their collection."""
     template = ENTRY["_CreateTradeTemplate"]("cashflow", row("currency"), row("USD"))
     batch = ENTRY["_CreateCashflows"](
+        template,
         row("trade_date", "amount", "payment_day", "discount_curve_key"),
         Cells.from_rows(
             [
@@ -996,7 +1006,6 @@ def a_mixed_sheet() -> dict[str, Any]:
                 [serial(AS_OF), -10_000.0, serial(A_YEAR), "FFOIS"],
             ]
         ),
-        template,
     )
     date = ENTRY["_CreateValuationDate"](serial(AS_OF), 0.5)
     sofr = ENTRY["_CreateDiscountCurve"](
@@ -1073,7 +1082,7 @@ def test_the_seam_refuses_a_curve_where_the_collection_goes_and_a_key_naming_non
     )
     fields = row("trade_date", "amount", "payment_day")
     cells = Cells.from_rows([[serial(AS_OF), 1.0, serial(A_YEAR)]])
-    assert ENTRY["_CreateCashflows"](fields, cells, sheet["template"]) == (
+    assert ENTRY["_CreateCashflows"](sheet["template"], fields, cells) == (
         "#ERROR _CreateCashflows: ValueError: discount_curve_key is missing, expected a value in "
         "the template or a column in the ticket"
     )
@@ -1089,9 +1098,9 @@ def test_the_seam_publishes_no_results_whose_curve_total_is_past_the_largest_num
         for sign, key in ((1.0, "SOFR"), (-1.0, "FFOIS"))
     ]
     batch = ENTRY["_CreateCashflows"](
+        template,
         row("trade_date", "amount", "payment_day", "discount_curve_key"),
         Cells.from_rows(body),
-        template,
     )
     date = ENTRY["_CreateValuationDate"](serial(AS_OF), 0.5)
     flat = Cells.from_rows([[serial(AS_OF), 1.0], [serial(FAR_DAYS[-1]), 1.0]])
@@ -1132,9 +1141,9 @@ def test_a_date_under_payment_day_books_from_the_template_or_the_ticket() -> Non
         "cashflow", row("currency", "discount_curve_key"), row("USD", "SOFR")
     )
     from_ticket = ENTRY["_CreateCashflows"](
+        keyed_template,
         row("trade_date", "amount", "payment_day"),
         Cells.from_rows([[serial(AS_OF), 100.0, serial(A_YEAR)]]),
-        keyed_template,
     )
     dated = ENTRY["_CreateTradeTemplate"](
         "cashflow",
@@ -1142,7 +1151,7 @@ def test_a_date_under_payment_day_books_from_the_template_or_the_ticket() -> Non
         row("USD", "SOFR", serial(A_YEAR)),
     )
     from_template = ENTRY["_CreateCashflows"](
-        row("trade_date", "amount"), Cells.from_rows([[serial(AS_OF), 100.0]]), dated
+        dated, row("trade_date", "amount"), Cells.from_rows([[serial(AS_OF), 100.0]])
     )
     # The template's readback names the field it holds, and both batches read back the same:
     # the day under payment_day, fourth here, a ticket without identifiers having no first column.
@@ -1168,15 +1177,15 @@ def test_a_date_under_payment_day_books_from_the_template_or_the_ticket() -> Non
     assert reads[0][2][4] == pytest.approx(95.0, **CLOSE)
     # In both, as any field: refused by its name.
     assert ENTRY["_CreateCashflows"](
+        dated,
         row("trade_date", "amount", "payment_day"),
         Cells.from_rows([[serial(AS_OF), 100.0, serial(A_YEAR)]]),
-        dated,
     ) == (
         "#ERROR _CreateCashflows: ValueError: payment_day is supplied by the template and by "
         "the ticket, expected by one of them"
     )
     assert ENTRY["_CreateCashflows"](
-        row("trade_date", "amount"), Cells.from_rows([[serial(AS_OF), 100.0]]), keyed_template
+        keyed_template, row("trade_date", "amount"), Cells.from_rows([[serial(AS_OF), 100.0]])
     ) == (
         "#ERROR _CreateCashflows: ValueError: payment_day is missing, expected a value in the "
         "template or a column in the ticket"
@@ -1194,9 +1203,9 @@ def test_the_old_header_is_no_field_and_a_rule_is_no_date_each_in_the_seams_word
     # No alias: the old header is refused in a ticket and in a template by the sentence for any
     # header that is no field, which lists the fields and so names the new one.
     assert ENTRY["_CreateCashflows"](
+        keyed_template,
         row("trade_date", "amount", "payment_date"),
         Cells.from_rows([[serial(AS_OF), 100.0, serial(A_YEAR)]]),
-        keyed_template,
     ) == (f"#ERROR _CreateCashflows: fields cell (1, 3) {no_field}")
     assert ENTRY["_CreateTradeTemplate"](
         "cashflow", row("currency", "payment_date"), row("USD", serial(A_YEAR))
@@ -1204,9 +1213,9 @@ def test_the_old_header_is_no_field_and_a_rule_is_no_date_each_in_the_seams_word
     # A rule, the trades' other form of the header, is text where a date goes: refused by its
     # cell, in the sentence for any cell of the wrong kind, which names no field.
     assert ENTRY["_CreateCashflows"](
+        keyed_template,
         row("trade_date", "amount", "payment_day"),
         Cells.from_rows([[serial(AS_OF), 100.0, "+5bd"]]),
-        keyed_template,
     ) == ("#ERROR _CreateCashflows: cashflow_rows cell (1, 3) is text '+5bd', expected date")
     assert ENTRY["_CreateTradeTemplate"](
         "cashflow", row("currency", "discount_curve_key", "payment_day"), row("USD", "SOFR", "+5bd")

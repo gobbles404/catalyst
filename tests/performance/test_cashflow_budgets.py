@@ -422,7 +422,7 @@ def test_the_two_creators_bind_resolve_book_and_publish_once(
 ) -> None:
     sheet = a_sheet(rows, days)
     template, body = sheet["template"], sheet["body"]
-    assert call_profile(lambda: ENTRY["_CreateCashflows"](FIELDS, body, template)) == {
+    assert call_profile(lambda: ENTRY["_CreateCashflows"](template, FIELDS, body)) == {
         "Registered.run": 1,
         "_arguments": 1,
         "_validate": 3,
@@ -445,7 +445,7 @@ def test_the_two_creators_bind_resolve_book_and_publish_once(
         **BOOKING_CALLS,
         "_publish": 1,
     }
-    assert numpy_calls(lambda: ENTRY["_CreateCashflows"](FIELDS, body, template)) == {
+    assert numpy_calls(lambda: ENTRY["_CreateCashflows"](template, FIELDS, body)) == {
         **BOOKING_NUMPY,
         "ndarray.any": 5,  # the booking's two and one look per typed column
         "ndarray.astype": 13,  # the booking's nine and the two date columns on their way to days
@@ -455,7 +455,7 @@ def test_the_two_creators_bind_resolve_book_and_publish_once(
         "numpy.array": 1,
         "ufunc.reduce": 5,
     }
-    batch = ENTRY["_CreateCashflows"](FIELDS, body, template)
+    batch = ENTRY["_CreateCashflows"](template, FIELDS, body)
     date, curve = sheet["date"], sheet["curve"]
     assert call_profile(lambda: ENTRY["_EvaluateCashflows"](batch, date, curve)) == {
         "Registered.run": 1,
@@ -483,12 +483,12 @@ def test_the_creators_cost_their_rows_and_days_and_keep_their_columns_until_rele
 ) -> None:
     sheet = a_sheet(rows, days)
     template, body, date, curve = sheet["template"], sheet["body"], sheet["date"], sheet["curve"]
-    assert least_peak(lambda: ENTRY["_CreateCashflows"](FIELDS, body, template)) <= (
+    assert least_peak(lambda: ENTRY["_CreateCashflows"](template, FIELDS, body)) <= (
         72 * rows + 56 * days + 8 * SLACK
     )
-    kept, after = retained_numpy_bytes(lambda: ENTRY["_CreateCashflows"](FIELDS, body, template))
+    kept, after = retained_numpy_bytes(lambda: ENTRY["_CreateCashflows"](template, FIELDS, body))
     assert 24 * rows + 16 * days <= kept <= 40 * rows + 64 * days + SLACK and after == 0
-    batch = ENTRY["_CreateCashflows"](FIELDS, body, template)
+    batch = ENTRY["_CreateCashflows"](template, FIELDS, body)
     assert least_peak(lambda: ENTRY["_EvaluateCashflows"](batch, date, curve)) <= (
         80 * days + 24 * days + 6 * SLACK
     )

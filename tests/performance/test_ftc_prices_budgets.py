@@ -91,10 +91,10 @@ def test_the_seam_spills_the_prices_resolving_two_handles_and_publishing_nothing
     live = bridge.live_handles()
     kinds, slots, _ = cast(
         tuple[NDArray[np.uint8], NDArray[np.float64], str],
-        PATH["_QuoteFTCPrices"](market, saved, 1.15, 2.0),
+        PATH["_QuoteFTCPrices"](saved, market, 1.15, 2.0),
     )
     assert kinds.shape == (7, 4) and slots[5:, 3].tolist() == [1.0, 1.2]
-    assert call_profile(lambda: PATH["_QuoteFTCPrices"](market, saved, 1.15, 2.0)) == {
+    assert call_profile(lambda: PATH["_QuoteFTCPrices"](saved, market, 1.15, 2.0)) == {
         "Registered.run": 1,
         "_arguments": 1,
         "_validate": 4,  # the two handles, the price and the decimals

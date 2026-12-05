@@ -17,8 +17,8 @@ The request of [rfq.md](rfq.md)'s example, January at 100,000 and February at 30
 | | A | B | C |
 |---|---|---|---|
 | 1 | contract_code | quantity | |
-| 2 | F27 | 100000 | `=_CreateRFQ(propane_index, A1:B1, A2:B3, quote_template)` shows `30512:rfq:PROPANE:46` |
-| 3 | G27 | 300000 | `=_QuoteRFQ(propane_market, C2, "flat", rates)` shows 1.1492307692307693 |
+| 2 | F27 | 100000 | `=_CreateRFQ(quote_template, propane_index, A1:B1, A2:B3)` shows `30512:rfq:PROPANE:46` |
+| 3 | G27 | 300000 | `=_QuoteRFQ(C2, propane_market, "flat", rates)` shows 1.1492307692307693 |
 | 4 | marketing | 0.02 | `=_QuoteMarketing(C2, B4, rates)` shows 7800 |
 
 The first two arguments are required. The request is the handle of [_CreateRFQ](rfq.md): its rows give the components and their quantities, and its quote template the route, the payment days and the name of the curve. The rate is one number for the whole request, the marketing charged per unit of quantity, zero or more. The collection is the one of [_CollectDiscountCurves](../globals/collect-discount-curves.md), given for a bilateral request and left out for a cleared one, as `_QuoteRFQ` takes it: the request holds the curve's name alone, the template's `discount_curve_key`, and the curve of that exact name is picked out of the collection on each call, so the day's curves value a request made once. No market is taken: marketing reads no price, and the valuation day is the curve's own first day, a curve starting there and never rebased.

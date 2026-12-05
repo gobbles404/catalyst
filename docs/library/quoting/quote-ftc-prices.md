@@ -6,8 +6,8 @@ Built from [ftc-monthly-prices.md](../../engineering-tickets/trade-valuation-pip
 
 ```python
 def _QuoteFTCPrices(
-    market: Handle[Market],
     rfq: Handle[Rfq],
+    market: Handle[Market],
     price: float,
     decimals: int,
 ) -> MixedArray: ...
@@ -17,9 +17,9 @@ Three months at 4.50, 4.30 and 3.00, the same quantity each, agreed at 3.95 with
 
 | | A | B | C | D |
 |---|---|---|---|---|
-| 6 | quote | `=_QuoteRFQ(gas_market, B5, "ftc", rates)` shows 3.9333 | | |
+| 6 | quote | `=_QuoteRFQ(B5, gas_market, "ftc", rates)` shows 3.9333 | | |
 | 7 | agreed | 3.95 | | |
-| 9 | `=_QuoteFTCPrices(gas_market, B5, B7, 2)` spills from here: `agreed_price` | 3.95 | - | - |
+| 9 | `=_QuoteFTCPrices(B5, gas_market, B7, 2)` spills from here: `agreed_price` | 3.95 | - | - |
 | 10 | `average_fixed_price` | 3.95333333333333 | - | - |
 | 11 | `difference` | 0.00333333333332986 | - | - |
 | 12 | `period` | `quantity` | `curve_price` | `fixed_price` |
@@ -37,8 +37,8 @@ The cell spills a table four cells wide. The check comes first, three rows that 
 | Item | Text |
 |---|---|
 | Function | Quotes the fixed price of each month of a saved request from one agreed fit-to-curve price, each month's own price moved by the same amount and rounded, and above them the agreed price, the average the fixed prices come back to and the difference. |
-| market | The market handle over the request's index: the cell showing _CreateMarket's result, such as I12, or a name for it, with the day's quotes over the history they follow. |
 | rfq | The request handle: the cell showing _CreateRFQ's result, such as B5, or a name for it. |
+| market | The market handle over the request's index: the cell showing _CreateMarket's result, such as I12, or a name for it, with the day's quotes over the history they follow. |
 | price | The one price agreed for the request, a fit-to-curve price, such as B7 or 3.95; every month's own price is moved by the same amount, this price less the request's fit-to-curve quote. |
 | decimals | The decimals a fixed price may hold, a whole number from 0 to 15, such as 2; each fixed price is rounded alone, as ROUND rounds. |
 
@@ -52,7 +52,7 @@ average    = sum(q_i * fixed_i) / sum(q_i)
 difference = average - price
 ```
 
-`curve_i` and the shares are [_QuoteRFQ](rfq.md)'s own under `ftc`, [quote.md](quote.md#the-pricing): the fixings for the observations that have passed, the day's quotes for the rest, the template's method, nearby and basis. So `ftc` here is to the last digit the number `_QuoteRFQ(market, rfq, "ftc", ...)` shows, and with that cell as the price nothing moves: the fixed prices are the curve's own at the decimals it is quoted to, and the difference is zero.
+`curve_i` and the shares are [_QuoteRFQ](rfq.md)'s own under `ftc`, [quote.md](quote.md#the-pricing): the fixings for the observations that have passed, the day's quotes for the rest, the template's method, nearby and basis. So `ftc` here is to the last digit the number `_QuoteRFQ(rfq, market, "ftc", ...)` shows, and with that cell as the price nothing moves: the fixed prices are the curve's own at the decimals it is quoted to, and the difference is zero.
 
 Every component takes the same amount and not the same percentage. The differences from month to month stay the market's; the amount is what a margin of two cents means; and it holds on any price a market holds, zero and below included, where a percentage turns the wrong way or has no meaning: a basis strip at 0.02, -0.50 and 0.00 quotes -0.16, and agreed at -0.15 its months are 0.03, -0.49 and 0.01.
 

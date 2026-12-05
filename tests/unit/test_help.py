@@ -702,6 +702,11 @@ def test_the_trades_creator_explains_itself() -> None:
     )
     assert arguments == [
         (
+            "template",
+            "The trade-template handle: the cell showing _CreateTradeTemplate's result, such as "
+            "B3, or a name for it, which selects the instrument and supplies the shared fields.",
+        ),
+        (
             "indexes",
             "The index handle, or a row or column of two for a pair: the cells showing "
             "_CreateIndex's results, such as I3 or I3:I4, or names for them, the first leg's "
@@ -716,11 +721,6 @@ def test_the_trades_creator_explains_itself() -> None:
             "trade_rows",
             "The rows under the headers, such as A5:E9, one trade per row, a repeated row a "
             "second trade.",
-        ),
-        (
-            "template",
-            "The trade-template handle: the cell showing _CreateTradeTemplate's result, such as "
-            "B3, or a name for it, which selects the instrument and supplies the shared fields.",
         ),
         (  # optional, since payment-calendar-keys.md
             "[holiday_calendars]",
@@ -822,6 +822,11 @@ def test_the_quote_explains_itself() -> None:
     )
     assert arguments == [
         (
+            "template",
+            "The quote-template handle: the cell showing _CreateQuoteTemplate's result, such as "
+            "B3, or a name for it, which supplies the quote's terms.",
+        ),
+        (
             "market",
             "The market handle: the cell showing _CreateMarket's result, such as I12, or a name "
             "for it, with the day's quotes over the history they follow.",
@@ -831,11 +836,6 @@ def test_the_quote_explains_itself() -> None:
             "The contract, strip or balance to quote, such as Z26, F27-G27, CAL27 or BALZ26, the "
             "balance from the market's valuation day, every month of it a contract of the "
             "market's schedule.",
-        ),
-        (
-            "template",
-            "The quote-template handle: the cell showing _CreateQuoteTemplate's result, such as "
-            "B3, or a name for it, which supplies the quote's terms.",
         ),
         (
             "pricing",
@@ -862,6 +862,12 @@ def test_the_quote_by_dates_explains_itself() -> None:
     )
     assert arguments == [
         (
+            "template",
+            "The quote-template handle: the cell showing _CreateQuoteTemplate's result, such as "
+            "B3, or a name for it, whose settlement_frequency makes the days one average or a "
+            "strip by the month.",
+        ),
+        (
             "market",
             "The market handle: the cell showing _CreateMarket's result, such as I12, or a name "
             "for it, with the day's quotes over the history they follow.",
@@ -871,12 +877,6 @@ def test_the_quote_by_dates_explains_itself() -> None:
             "end_date",
             "The last day it covers, inclusive, such as B2 or DATE(2026,6,25), on or after "
             "start_date.",
-        ),
-        (
-            "template",
-            "The quote-template handle: the cell showing _CreateQuoteTemplate's result, such as "
-            "B3, or a name for it, whose settlement_frequency makes the days one average or a "
-            "strip by the month.",
         ),
         (
             "pricing",
@@ -903,6 +903,12 @@ def test_the_cashflow_functions_explain_themselves() -> None:
     )
     assert arguments == [
         (
+            "template",
+            "The trade-template handle: the cell showing _CreateTradeTemplate's result for the "
+            "cashflow instrument, such as B3, or a name for it, which supplies the shared "
+            "fields.",
+        ),
+        (
             "fields",
             "The ticket's header cells in one row, such as A4:E4, using names shown by "
             "_ShowInstrument for cashflow and none the template supplies.",
@@ -911,12 +917,6 @@ def test_the_cashflow_functions_explain_themselves() -> None:
             "cashflow_rows",
             "The rows under the headers, such as A5:E9, one payment per row, a repeated row a "
             "second payment.",
-        ),
-        (
-            "template",
-            "The trade-template handle: the cell showing _CreateTradeTemplate's result for the "
-            "cashflow instrument, such as B3, or a name for it, which supplies the shared "
-            "fields.",
         ),
     ]
     description, arguments, hidden = SPECS["_EvaluateCashflows"]
@@ -1097,6 +1097,11 @@ def test_the_request_creator_explains_itself() -> None:
     )
     assert arguments == [
         (
+            "template",
+            "The quote-template handle: the cell showing _CreateQuoteTemplate's result, such as "
+            "B3, or a name for it, which supplies the request's terms and its frequency.",
+        ),
+        (
             "index",
             "The index handle: the cell showing _CreateIndex's result, such as I3, or a name for "
             "it, the one index every row of the request is on.",
@@ -1111,11 +1116,6 @@ def test_the_request_creator_explains_itself() -> None:
             "The rows under the headers, such as A2:D4, each a contract month or two dates with "
             "its quantity, and a payment date where that column is given.",
         ),
-        (
-            "template",
-            "The quote-template handle: the cell showing _CreateQuoteTemplate's result, such as "
-            "B3, or a name for it, which supplies the request's terms and its frequency.",
-        ),
     ]
 
 
@@ -1129,14 +1129,14 @@ def test_the_request_quote_explains_itself() -> None:
     )
     assert arguments == [
         (
-            "market",
-            "The market handle over the request's index: the cell showing _CreateMarket's result, "
-            "such as I12, or a name for it, with the day's quotes over the history they follow.",
-        ),
-        (
             "rfq",
             "The request handle: the cell showing _CreateRFQ's result, such as B5, or a name for "
             "it.",
+        ),
+        (
+            "market",
+            "The market handle over the request's index: the cell showing _CreateMarket's result, "
+            "such as I12, or a name for it, with the day's quotes over the history they follow.",
         ),
         (
             "pricing",
@@ -1163,14 +1163,14 @@ def test_the_fit_to_curve_prices_explain_themselves() -> None:
     )
     assert arguments == [
         (
-            "market",
-            "The market handle over the request's index: the cell showing _CreateMarket's result, "
-            "such as I12, or a name for it, with the day's quotes over the history they follow.",
-        ),
-        (
             "rfq",
             "The request handle: the cell showing _CreateRFQ's result, such as B5, or a name for "
             "it.",
+        ),
+        (
+            "market",
+            "The market handle over the request's index: the cell showing _CreateMarket's result, "
+            "such as I12, or a name for it, with the day's quotes over the history they follow.",
         ),
         (
             "price",

@@ -489,54 +489,54 @@ def test_the_three_worksheet_functions_take_the_pricing_through_the_seam() -> No
     )
     rates = ENTRY["_CollectDiscountCurves"](cells_of([sofr]))
     ticket = cells_of(*[[code, quantity] for code, quantity in zip(CODES, QUANTITY, strict=True)])
-    saved = ENTRY["_CreateRFQ"](ix, row("contract_code", "quantity"), ticket, otc_template)
+    saved = ENTRY["_CreateRFQ"](otc_template, ix, row("contract_code", "quantity"), ticket)
     start, end = serial("2027-01-01"), serial("2027-03-31")
     # The two prices on each function, one formula but for the word.
-    assert ENTRY["_QuoteRFQ"](market, saved, "flat", rates) == pytest.approx(FLAT, **CLOSE)
-    assert ENTRY["_QuoteRFQ"](market, saved, "ftc", rates) == pytest.approx(FTC, **CLOSE)
-    assert ENTRY["_Quote"](market, "F27-H27", otc_template, "flat", rates) == pytest.approx(
+    assert ENTRY["_QuoteRFQ"](saved, market, "flat", rates) == pytest.approx(FLAT, **CLOSE)
+    assert ENTRY["_QuoteRFQ"](saved, market, "ftc", rates) == pytest.approx(FTC, **CLOSE)
+    assert ENTRY["_Quote"](otc_template, market, "F27-H27", "flat", rates) == pytest.approx(
         BY_MONTH_FLAT, **CLOSE
     )
-    assert ENTRY["_Quote"](market, "F27-H27", otc_template, "ftc", rates) == pytest.approx(
+    assert ENTRY["_Quote"](otc_template, market, "F27-H27", "ftc", rates) == pytest.approx(
         BY_MONTH_FTC, **CLOSE
     )
-    assert ENTRY["_QuoteByDates"](market, start, end, otc_template, "flat", rates) == pytest.approx(
+    assert ENTRY["_QuoteByDates"](otc_template, market, start, end, "flat", rates) == pytest.approx(
         BY_MONTH_FLAT, **CLOSE
     )
-    assert ENTRY["_QuoteByDates"](market, start, end, otc_template, "ftc", rates) == pytest.approx(
+    assert ENTRY["_QuoteByDates"](otc_template, market, start, end, "ftc", rates) == pytest.approx(
         BY_MONTH_FTC, **CLOSE
     )
     # A cleared quote, its curve left out, is the same number under either.
     for pricing in ("flat", "ftc"):
         assert ENTRY["_Quote"](
-            market, "F27-H27", cleared_template, pricing, bridge.MISSING
+            cleared_template, market, "F27-H27", pricing, bridge.MISSING
         ) == pytest.approx(BY_MONTH_FTC, **CLOSE)
     # The seam's refusals of the argument alone, by type and shape: a blank cell, a left-out
     # argument, a number and a boolean are not text; then the library's, by name.
-    assert ENTRY["_Quote"](market, "F27-H27", otc_template, None, rates) == (
+    assert ENTRY["_Quote"](otc_template, market, "F27-H27", None, rates) == (
         "#ERROR _Quote: pricing is blank, expected text"
     )
-    assert ENTRY["_Quote"](market, "F27-H27", otc_template, bridge.MISSING, rates) == (
+    assert ENTRY["_Quote"](otc_template, market, "F27-H27", bridge.MISSING, rates) == (
         "#ERROR _Quote: pricing is missing, expected text"
     )
-    assert ENTRY["_QuoteByDates"](market, start, end, otc_template, 1.0, rates) == (
+    assert ENTRY["_QuoteByDates"](otc_template, market, start, end, 1.0, rates) == (
         "#ERROR _QuoteByDates: pricing is number 1.0, expected text"
     )
-    assert ENTRY["_QuoteRFQ"](market, saved, True, rates) == (
+    assert ENTRY["_QuoteRFQ"](saved, market, True, rates) == (
         "#ERROR _QuoteRFQ: pricing is boolean TRUE, expected text"
     )
-    assert ENTRY["_QuoteRFQ"](market, saved, "", rates) == (
+    assert ENTRY["_QuoteRFQ"](saved, market, "", rates) == (
         "#ERROR _QuoteRFQ: pricing is empty text, expected text"
     )
-    assert ENTRY["_Quote"](market, "F27-H27", otc_template, "FTC", rates) == (
+    assert ENTRY["_Quote"](otc_template, market, "F27-H27", "FTC", rates) == (
         "#ERROR _Quote: ValueError: pricing is 'FTC', expected flat or ftc"
     )
     # A formula written before the argument existed has its curve where the pricing now goes:
     # the handle's text is refused by name, a bilateral formula's, and a cleared one's, a cell
     # short, as a missing argument.
-    assert ENTRY["_Quote"](market, "F27-H27", otc_template, rates, bridge.MISSING) == (
+    assert ENTRY["_Quote"](otc_template, market, "F27-H27", rates, bridge.MISSING) == (
         f"#ERROR _Quote: ValueError: pricing is {rates!r}, expected flat or ftc"
     )
-    assert ENTRY["_QuoteRFQ"](market, saved, rates, bridge.MISSING) == (
+    assert ENTRY["_QuoteRFQ"](saved, market, rates, bridge.MISSING) == (
         f"#ERROR _QuoteRFQ: ValueError: pricing is {rates!r}, expected flat or ftc"
     )

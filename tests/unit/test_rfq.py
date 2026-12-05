@@ -997,36 +997,36 @@ def test_the_page_example_through_the_seam_and_the_seams_refusals() -> None:
     rates = ENTRY["_CollectDiscountCurves"](cells_of([sofr]))
     by_code = row("contract_code", "quantity")
     ticket = cells_of(["F27", 100_000.0], ["G27", 300_000.0])
-    saved = ENTRY["_CreateRFQ"](ix, by_code, ticket, otc_template)
+    saved = ENTRY["_CreateRFQ"](otc_template, ix, by_code, ticket)
     assert re.fullmatch(rf"{os.getpid()}:rfq:SEAM:\d+", str(saved))
     with_days = row("contract_code", "quantity", "payment_day")
     dated = ENTRY["_CreateRFQ"](
+        otc_template,
         ix,
         with_days,
         cells_of(
             ["F27", 100_000.0, serial("2027-02-08")], ["G27", 300_000.0, serial("2027-03-08")]
         ),
-        otc_template,
     )
-    assert ENTRY["_QuoteRFQ"](market, saved, "flat", rates) == pytest.approx(DEFAULT_PRICE, **CLOSE)
-    assert ENTRY["_QuoteRFQ"](market, dated, "flat", rates) == pytest.approx(
+    assert ENTRY["_QuoteRFQ"](saved, market, "flat", rates) == pytest.approx(DEFAULT_PRICE, **CLOSE)
+    assert ENTRY["_QuoteRFQ"](dated, market, "flat", rates) == pytest.approx(
         EXPLICIT_PRICE, **CLOSE
     )
-    one_cell = ENTRY["_CreateRFQ"](ix, by_code, cells_of(["G27", 5.0]), cleared_template)
-    assert ENTRY["_QuoteRFQ"](market, one_cell, "flat", bridge.MISSING) == pytest.approx(
+    one_cell = ENTRY["_CreateRFQ"](cleared_template, ix, by_code, cells_of(["G27", 5.0]))
+    assert ENTRY["_QuoteRFQ"](one_cell, market, "flat", bridge.MISSING) == pytest.approx(
         1.2, **CLOSE
     )
     by_dates = row("start_date", "end_date", "quantity", "payment_day")
     windowed = ENTRY["_CreateRFQ"](
+        onetime_template,
         ix,
         by_dates,
         cells_of(
             [serial(WINDOW[0]), serial(WINDOW[1]), 100_000.0, serial(PAYS[0])],
             [serial(SHORT[0]), serial(SHORT[1]), 300_000.0, serial(PAYS[1])],
         ),
-        onetime_template,
     )
-    assert ENTRY["_QuoteRFQ"](market, windowed, "flat", rates) == pytest.approx(
+    assert ENTRY["_QuoteRFQ"](windowed, market, "flat", rates) == pytest.approx(
         WINDOWS_PRICE, **CLOSE
     )
     table = spilled(ENTRY["util_ReadHandle"](dated))
@@ -1060,43 +1060,59 @@ def test_the_page_example_through_the_seam_and_the_seams_refusals() -> None:
     assert spilled(ENTRY["util_ReadHandle"](saved))[2][5:7] == ["template", serial("2027-02-05")]
     assert spilled(ENTRY["util_ReadHandle"](windowed))[2][1] == WINDOW_WORDS
     # The seam's refusals in signature order, then the library's with its prefix.
-    assert ENTRY["_CreateRFQ"](None, by_code, ticket, otc_template) == (
+    assert ENTRY["_CreateRFQ"](otc_template, None, by_code, ticket) == (
         "#ERROR _CreateRFQ: index is blank, expected index handle"
     )
     assert str(
-        ENTRY["_CreateRFQ"](ix, row("contract_codes", "quantity"), ticket, otc_template)
+        ENTRY["_CreateRFQ"](otc_template, ix, row("contract_codes", "quantity"), ticket)
     ).startswith(
         "#ERROR _CreateRFQ: fields cell (1, 1) is text 'contract_codes', expected a field of "
         "fixed_float: "
     )
     assert ENTRY["_CreateRFQ"](
-        ix, by_code, cells_of(["F27", 1.0], ["G27", "ten"]), otc_template
+        otc_template, ix, by_code, cells_of(["F27", 1.0], ["G27", "ten"])
     ) == ("#ERROR _CreateRFQ: rows cell (2, 2) is text 'ten', expected number")
     assert ENTRY["_CreateRFQ"](
-        ix, by_code, cells_of(["F27", 1.0], ["G27", None]), otc_template
+        otc_template, ix, by_code, cells_of(["F27", 1.0], ["G27", None])
     ) == ("#ERROR _CreateRFQ: rows cell (2, 2) is blank, expected number")
-    assert ENTRY["_CreateRFQ"](ix, by_code, ticket, market) == (
+    assert ENTRY["_CreateRFQ"](market, ix, by_code, ticket) == (
         f"#ERROR _CreateRFQ: template is market handle {market!r}, expected quote template handle"
     )
+    # The template leads since issue 289: of a bad template and a bad index the template is the
+    # one named, and a call in the order before it, the index first, is refused at once.
+    assert ENTRY["_CreateRFQ"](None, None, by_code, ticket) == (
+        "#ERROR _CreateRFQ: template is blank, expected quote template handle"
+    )
+    assert ENTRY["_CreateRFQ"](ix, by_code, ticket, otc_template) == (
+        f"#ERROR _CreateRFQ: template is index handle {ix!r}, expected quote template handle"
+    )
     assert ENTRY["_CreateRFQ"](
-        ix, row("trade_id", "quantity"), cells_of([1.0, 1.0]), otc_template
+        otc_template, ix, row("trade_id", "quantity"), cells_of([1.0, 1.0])
     ) == (
         "#ERROR _CreateRFQ: ValueError: trade_id is a field of booking alone, expected one a "
         "request's rows hold: contract_code, start_date, end_date, quantity, payment_day"
     )
-    assert ENTRY["_CreateRFQ"](ix, with_days, cells_of(["F27", 1.0, "+5bd"]), otc_template) == (
+    assert ENTRY["_CreateRFQ"](otc_template, ix, with_days, cells_of(["F27", 1.0, "+5bd"])) == (
         "#ERROR _CreateRFQ: ValueError: payment_day row 1 is '+5bd', expected a date; a request's "
         "rows pay on dates, and a rule is the template's to hold"
     )
-    assert ENTRY["_QuoteRFQ"](market, saved, "flat", bridge.MISSING) == (
+    assert ENTRY["_QuoteRFQ"](saved, market, "flat", bridge.MISSING) == (
         "#ERROR _QuoteRFQ: ValueError: discount_curve_set is missing, expected a collection of "
         "discount curves holding 'SOFR' with route = bilateral, under flat and ftc alike"
     )
-    assert ENTRY["_QuoteRFQ"](market, otc_template, "flat", rates) == (
+    assert ENTRY["_QuoteRFQ"](otc_template, market, "flat", rates) == (
         f"#ERROR _QuoteRFQ: rfq is quote template handle {otc_template!r}, expected rfq handle"
     )
-    assert ENTRY["_QuoteRFQ"](history, saved, "flat", rates) == (
+    assert ENTRY["_QuoteRFQ"](saved, history, "flat", rates) == (
         f"#ERROR _QuoteRFQ: market is market history handle {history!r}, expected market handle"
+    )
+    # The request leads since issue 289: named before a bad market, and the order before it,
+    # the market first, refused at once.
+    assert ENTRY["_QuoteRFQ"](otc_template, history, "flat", rates) == (
+        f"#ERROR _QuoteRFQ: rfq is quote template handle {otc_template!r}, expected rfq handle"
+    )
+    assert ENTRY["_QuoteRFQ"](market, saved, "flat", rates) == (
+        f"#ERROR _QuoteRFQ: rfq is market handle {market!r}, expected rfq handle"
     )
     assert isinstance(saved, str) and PaymentSource.REQUEST.value == "request"
 

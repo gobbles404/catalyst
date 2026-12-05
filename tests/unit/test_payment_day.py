@@ -352,7 +352,7 @@ def syn() -> dict[str, Any]:
         [1001.0, serial("2026-12-15"), "F27", 10_000.0, 2.65, "+2bd"],
         [1002.0, serial("2026-12-15"), "F27", 10_000.0, 2.65, serial("2027-02-25")],
     )
-    trades = ENTRY["_CreateTrades"](index, row(*HEADERS), body, bilateral_template)
+    trades = ENTRY["_CreateTrades"](bilateral_template, index, row(*HEADERS), body)
     return {
         "index": index,
         "calendar": calendar,
@@ -451,7 +451,7 @@ def test_a_cleared_strip_on_one_date_keeps_its_months_and_pays_them_together(
     # 54,000 of mark on 15 December 2026 and twelve contracts' exposure; after every month has
     # settled at 3.00, valued 20 January 2028, the twelve amounts are cash together, 42,000.
     body = rows([1001.0, serial("2026-12-15"), "CAL27", 10_000.0, 2.65, serial("2028-01-18")])
-    trades = str(ENTRY["_CreateTrades"](syn["index"], row(*HEADERS), body, syn["cleared"]))
+    trades = str(ENTRY["_CreateTrades"](syn["cleared"], syn["index"], row(*HEADERS), body))
     batch = {**syn, "trades": trades}
     quotes = (3.00, *(3.10,) * 12)  # Z26 the prompt, then the twelve months
     prepared, _, results = valued_on(batch, "2026-12-15", {}, bridge.MISSING, *quotes)
@@ -565,11 +565,11 @@ def test_a_quote_template_takes_the_date_through_the_seam(syn: dict[str, Any]) -
     template = ENTRY["_CreateQuoteTemplate"]("fixed_float", row(*fields), row(*fields.values()))
     history = a_history(syn["index"], "2026-10-29", "2026-12-15", SEAM_HOLIDAYS, {})
     market = a_market(history, "SYN", 3.00, 3.10, 3.20, 3.30)  # Z26 the prompt
-    assert ENTRY["_Quote"](market, "F27", template, "flat", bridge.MISSING) == pytest.approx(3.10)
-    assert ENTRY["_Quote"](market, "F27-G27", template, "flat", bridge.MISSING) == pytest.approx(
+    assert ENTRY["_Quote"](template, market, "F27", "flat", bridge.MISSING) == pytest.approx(3.10)
+    assert ENTRY["_Quote"](template, market, "F27-G27", "flat", bridge.MISSING) == pytest.approx(
         3.15
     )
-    assert ENTRY["_Quote"](market, "H27", template, "flat", bridge.MISSING) == (
+    assert ENTRY["_Quote"](template, market, "H27", "flat", bridge.MISSING) == (
         "#ERROR _Quote: ValueError: H27 pays on 2027-03-15, expected a day after its last "
         "observation, 2027-03-31, when its final price exists"
     )

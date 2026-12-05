@@ -40,7 +40,7 @@ layout; no transpose argument is introduced.
 The `fixed_float` schema as the sheet sees it, `src/catalyst/instruments/definitions.py` laid out by
 `src/catalyst/excel/instruments.py`. A template supplies defaults for
 recognized trade fields; the selected traded product/agreement constrains the resolved values.
-The index is not among the fields: `_CreateTrades(index, fields, trade_rows, template)` takes
+The index is not among the fields: `_CreateTrades(template, index, fields, trade_rows)` takes
 it as its first argument, once for the whole batch.
 
 | field | trade_id | trade_date | contract_code | start_date | end_date | schedule_method | route | settlement_method | clearing_house | counterparty | discount_curve_key | broker | quantity | quantity_unit | quantity_per | fixed_price | second_schedule_method | payment_day | payment_holiday_key | marketing_reserve | cva_reserve | settlement_frequency | nearby | fixed_price_currency_unit | fixed_price_quantity_unit |

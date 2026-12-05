@@ -2180,7 +2180,7 @@ def sheet() -> dict[str, Any]:
 
 def test_the_creator_publishes_the_batch_named_for_its_index(sheet: dict[str, Any]) -> None:
     handle = ENTRY["_CreateTrades"](
-        sheet["index"], sheet["headers"], sheet["rows"], sheet["template"]
+        sheet["template"], sheet["index"], sheet["headers"], sheet["rows"]
     )
     assert re.fullmatch(rf"{os.getpid()}:trades:Henry Hub NYMEX:\d+", str(handle))
     assert bridge.call("CatchTrades", [handle]) == 0.0
@@ -2198,49 +2198,54 @@ def test_the_creators_refusals_come_in_the_decided_order(sheet: dict[str, Any]) 
         sheet["rows"],
         sheet["template"],
     )
-    # The arguments alone, in signature order: the index, then the template, before any binding.
-    assert create(sheet["holidays"], row("Quantity"), rows, "x:trade_template:9") == (
-        f"#ERROR _CreateTrades: indexes is holiday calendar handle {sheet['holidays']!r}, "
-        "expected index handle"
-    )
-    assert create(ix, row("Quantity"), rows, "x:trade_template:9") == (
+    # The arguments alone, in signature order: the template, then the index, before any binding.
+    # The template leads since issue 289, so of a bad template and a bad index it is the one named.
+    assert create("x:trade_template:9", sheet["holidays"], row("Quantity"), rows) == (
         "#ERROR _CreateTrades: template is text 'x:trade_template:9' naming no live object, "
         "expected trade template handle"
     )
-    assert create(ix, row("Quantity"), rows, sheet["holidays"]) == (
+    assert create(sheet["holidays"], ix, row("Quantity"), rows) == (
         f"#ERROR _CreateTrades: template is holiday calendar handle {sheet['holidays']!r}, "
         "expected trade template handle"
     )
+    assert create(template, sheet["holidays"], row("Quantity"), rows) == (
+        f"#ERROR _CreateTrades: indexes is holiday calendar handle {sheet['holidays']!r}, "
+        "expected index handle"
+    )
+    # A call in the order before issue 289, the index first, is refused at its first argument.
+    assert create(ix, headers, rows, template) == (
+        f"#ERROR _CreateTrades: template is index handle {ix!r}, expected trade template handle"
+    )
     # Then the binding against the template's instrument: the width, the headers, the cells.
-    assert create(ix, row("quantity"), rows, template) == (
+    assert create(template, ix, row("quantity"), rows) == (
         "#ERROR _CreateTrades: fields has 1 headers, expected 5, one per column of trade_rows"
     )
     assert str(
         create(
+            template,
             ix,
             row("Trade_id", "trade_date", "contract_code", "quantity", "fixed_price"),
             rows,
-            template,
         )
     ).startswith(
         "#ERROR _CreateTrades: fields cell (1, 1) is text 'Trade_id', expected a field of "
         "fixed_float: "
     )
-    assert create(ix, headers, cells([1001.0, 46289.0, "Z26", "ten", 3.1]), template) == (
+    assert create(template, ix, headers, cells([1001.0, 46289.0, "Z26", "ten", 3.1])) == (
         "#ERROR _CreateTrades: trade_rows cell (1, 4) is text 'ten', expected number"
     )
     # Then the library: the overlap, the completion, the codes, the kernel.
     assert create(
-        ix, row(*NG_TICKET, "route"), cells([1.0, 46289.0, "Z26", 1.0, 3.0, "cleared"]), template
+        template, ix, row(*NG_TICKET, "route"), cells([1.0, 46289.0, "Z26", 1.0, 3.0, "cleared"])
     ) == (
         "#ERROR _CreateTrades: ValueError: route is supplied by the template and by the ticket, "
         "expected by one of them"
     )
-    assert create(ix, headers, cells([1.0, 46289.0, "G27", 1.0, 3.0]), template) == (
+    assert create(template, ix, headers, cells([1.0, 46289.0, "G27", 1.0, 3.0])) == (
         "#ERROR _CreateTrades: ValueError: contract_code row 1 is 'G27', expected months the "
         "index's schedule has a contract for; it has none for 2027-02"
     )
-    assert create(ix, headers, cells([1.0, 46289.0, "Z26", 2.5, 3.0]), template) == (
+    assert create(template, ix, headers, cells([1.0, 46289.0, "Z26", 2.5, 3.0])) == (
         "#ERROR _CreateTrades: ValueError: quantity of trade 1 at row 1 is 2.5, "
         "expected a whole number"
     )
@@ -2264,7 +2269,7 @@ def test_the_reader_spills_one_row_per_component_with_the_terms_and_the_encoding
     sheet: dict[str, Any],
 ) -> None:
     handle = ENTRY["_CreateTrades"](
-        sheet["index"], sheet["headers"], sheet["rows"], sheet["template"]
+        sheet["template"], sheet["index"], sheet["headers"], sheet["rows"]
     )
     table = spilled(handle)
     assert table[0] == [
@@ -2362,6 +2367,7 @@ def test_the_spill_shows_the_batchs_facts_wherever_they_came_from(sheet: dict[st
         row("NYMEX NG", "month", "lastday", "monthly", 1.0),
     )
     handle = ENTRY["_CreateTrades"](
+        template,
         sheet["index"],
         row(
             "trade_date",
@@ -2377,7 +2383,6 @@ def test_the_spill_shows_the_batchs_facts_wherever_they_came_from(sheet: dict[st
             [46289.0, "Z26", 1.0, 3.0, "bilateral", "physical", "ACME Trading", "SOFR"],
             [46289.0, "F27", 2.0, 3.0, "bilateral", "physical", "Beta Energy", "SOFR"],
         ),
-        template,
     )
     table = spilled(handle)
     assert table[0][:3] == ["row", "trade_date", "booked_period"]
@@ -2403,10 +2408,10 @@ def test_a_financial_batchs_spill_carries_its_payment_terms(sheet: dict[str, Any
         ),
     )
     handle = ENTRY["_CreateTrades"](
+        template,
         sheet["index"],
         row("trade_date", "contract_code", "quantity", "fixed_price", "broker"),
         cells([46289.0, "Z26-F27", 3.0, 3.2, "ION"]),
-        template,
     )
     table = spilled(handle)
     assert table[0] == [
@@ -2452,10 +2457,10 @@ def test_a_row_kept_ready_crosses_the_seam_as_a_number_and_reads_back_at_nothing
     sheet: dict[str, Any],
 ) -> None:
     handle = ENTRY["_CreateTrades"](
+        sheet["template"],
         sheet["index"],
         sheet["headers"],
         cells([1001.0, 46301.0, "Z26", 2.0, 3.0], [1002.0, 46301.0, "F27", 0.0, 3.3]),
-        sheet["template"],
     )
     table = spilled(handle)
     assert len(table) == 4  # two heading rows and both components, the second kept at nothing
@@ -2475,10 +2480,10 @@ def test_a_row_kept_ready_crosses_the_seam_as_a_number_and_reads_back_at_nothing
     ):
         message = str(
             create(
+                sheet["template"],
                 sheet["index"],
                 sheet["headers"],
                 cells([1.0, 46301.0, "Z26", cell, 3.0]),
-                sheet["template"],
             )
         )
         assert message.startswith(
@@ -2497,7 +2502,7 @@ def test_the_spill_keeps_the_entered_quantity_beside_the_days_and_the_months_qua
         "fixed_float", row(*NG_TEMPLATE), row(*{**NG_TEMPLATE, "quantity_per": "calday"}.values())
     )
     table = spilled(
-        ENTRY["_CreateTrades"](sheet["index"], sheet["headers"], sheet["rows"], template)
+        ENTRY["_CreateTrades"](template, sheet["index"], sheet["headers"], sheet["rows"])
     )
     assert table[0][8:] == [
         "quantity",
@@ -2548,10 +2553,10 @@ def test_a_dated_ticket_crosses_the_seam_and_spills_the_days_each_component_cove
     headers = row("trade_id", "trade_date", "start_date", "end_date", "quantity", "fixed_price")
     table = spilled(
         ENTRY["_CreateTrades"](
+            sheet["template"],
             sheet["index"],
             headers,
             cells([1001.0, 46289.0, 46357.0, 46387.0, 10.0, 3.1]),
-            sheet["template"],
         )
     )
     assert table[0][3] == "booked_period" and table[2][3] == "Z26"
@@ -2559,10 +2564,10 @@ def test_a_dated_ticket_crosses_the_seam_and_spills_the_days_each_component_cove
     assert table[2][12:18] == ["(not supplied)", 46357.0, 46387.0, 31.0, 10.0, 100_000.0]
     assert str(
         ENTRY["_CreateTrades"](
+            sheet["template"],
             sheet["index"],
             headers,
             cells([1001.0, 46289.0, 46371.0, 46387.0, 10.0, 3.1]),
-            sheet["template"],
         )
     ) == (
         "#ERROR _CreateTrades: ValueError: Z26 of trade 1001 at row 1 is covered from "
@@ -2584,10 +2589,10 @@ def test_a_dated_ticket_crosses_the_seam_and_spills_the_days_each_component_cove
     for label in ("Z26", "F27", "BALZ26"):
         table = spilled(
             ENTRY["_CreateTrades"](
+                sheet["template"],
                 sheet["index"],
                 three,
                 cells([1001.0, 46289.0, label, 46357.0, 46387.0, 10.0, 3.1]),
-                sheet["template"],
             )
         )
         assert table[2][3] == "Z26" and table[2][12:15] == [label, 46357.0, 46387.0]
@@ -2595,6 +2600,7 @@ def test_a_dated_ticket_crosses_the_seam_and_spills_the_days_each_component_cove
     # month and a pair alone books the days, in one ticket, the empty cells displacing no text.
     table = spilled(
         ENTRY["_CreateTrades"](
+            sheet["template"],
             sheet["index"],
             three,
             cells(
@@ -2602,7 +2608,6 @@ def test_a_dated_ticket_crosses_the_seam_and_spills_the_days_each_component_cove
                 [1002.0, 46289.0, None, 46357.0, 46387.0, -4.0, 3.15],
                 [1003.0, 46290.0, "", 46388.0, 46418.0, 7.0, 3.4],
             ),
-            sheet["template"],
         )
     )
     assert [line[3] for line in table[2:]] == ["Z26", "Z26", "F27"]
@@ -2624,17 +2629,17 @@ def test_a_dated_ticket_crosses_the_seam_and_spills_the_days_each_component_cove
             "row; contract_code, start_date and end_date are not supplied",
         ),
     ):
-        assert str(ENTRY["_CreateTrades"](sheet["index"], three, body, sheet["template"])) == (
+        assert str(ENTRY["_CreateTrades"](sheet["template"], sheet["index"], three, body)) == (
             f"#ERROR _CreateTrades: ValueError: {message}"
         )
     # A blank anywhere else keeps the seam's words, now the field's own: a blank is no quantity.
     assert (
         str(
             ENTRY["_CreateTrades"](
+                sheet["template"],
                 sheet["index"],
                 three,
                 cells([1001.0, 46289.0, "Z26", "", "", None, 3.1]),
-                sheet["template"],
             )
         )
         == "#ERROR _CreateTrades: trade_rows cell (1, 6) is blank, expected number"

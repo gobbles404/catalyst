@@ -342,7 +342,7 @@ def on_the_sheet() -> tuple[object, object, object, object, object]:
         ),
     )
     rates = PATH["_CollectDiscountCurves"](curve)
-    saved = PATH["_CreateRFQ"](ix, HEADERS, TICKET, template)
+    saved = PATH["_CreateRFQ"](template, ix, HEADERS, TICKET)
     return market, saved, rates, ix, template
 
 
@@ -357,7 +357,7 @@ def test_the_seam_creates_a_request_binding_its_columns_once_and_publishes_once(
     live = bridge.live_handles()
 
     def call() -> object:
-        return PATH["_CreateRFQ"](ix, HEADERS, TICKET, template)
+        return PATH["_CreateRFQ"](template, ix, HEADERS, TICKET)
 
     assert str(call()).split(":")[1:3] == ["rfq", "SEAM"]
     ran = call_profile(call)
@@ -370,8 +370,8 @@ def test_the_seam_quotes_a_saved_request_resolving_three_handles_and_publishing_
 ) -> None:
     market, saved, rates, _, _ = on_the_sheet()
     live = bridge.live_handles()
-    assert PATH["_QuoteRFQ"](market, saved, "flat", rates) == pytest.approx(448_200 / 390_000)
-    assert call_profile(lambda: PATH["_QuoteRFQ"](market, saved, "flat", rates)) == {
+    assert PATH["_QuoteRFQ"](saved, market, "flat", rates) == pytest.approx(448_200 / 390_000)
+    assert call_profile(lambda: PATH["_QuoteRFQ"](saved, market, "flat", rates)) == {
         "Registered.run": 1,
         "_arguments": 1,
         "_validate": 4,  # the three handles and the pricing, one argument more
