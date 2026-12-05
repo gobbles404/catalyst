@@ -299,6 +299,18 @@ namespace Catalyst.Host.Tests
             yield return new object[] { "util_EndDate", new object[] { "BALZ26", 46371.5 }, "#ERROR util_EndDate: valuation_date is number 46371.5, expected valuation date handle" };
             yield return new object[] { "util_StartDate", new object[] { "BALBALZ26", ExcelMissing.Value }, "#ERROR util_StartDate: ValueError: period is 'BALBALZ26', expected a contract or strip with two-digit years, such as F26, 1Q27, 1H27, CAL28, W29, S28 or F26-Z28" };
             yield return new object[] { "util_EndDate", new object[] { "BALZ28-F26", ExcelMissing.Value }, "#ERROR util_EndDate: ValueError: period is 'BALZ28-F26', expected range endpoints in chronological order" };
+            // The word for nothing, #NONE, issue 295: util_None shows it; in an argument that may be left out it is read as left out, a handle's and a text's alike; in a required one it is refused by name, before the type's own rule; the library's refusal of nothing keeps its words; another spelling is ordinary text, here a holiday key with no collection to select from.
+            yield return new object[] { "util_None", new object[] { }, "#NONE" };
+            yield return new object[] { "util_StartDate", new object[] { "F26", "#NONE" }, 46023.0 };
+            yield return new object[] { "util_EndDate", new object[] { "F26", "#NONE" }, 46053.0 };
+            yield return new object[] { "util_ShiftDate", new object[] { 46304.0, "+1bd", "#NONE", "#NONE" }, 46307.0 };
+            yield return new object[] { "util_StartDate", new object[] { "#NONE", ExcelMissing.Value }, "#ERROR util_StartDate: period is #NONE, expected text" };
+            yield return new object[] { "util_ShiftDate", new object[] { "#NONE", "+1bd", ExcelMissing.Value, ExcelMissing.Value }, "#ERROR util_ShiftDate: date is #NONE, expected date" };
+            yield return new object[] { "util_ReadHandle", new object[] { "#NONE" }, "#ERROR util_ReadHandle: handle is #NONE, expected a handle" };
+            yield return new object[] { "util_StartDate", new object[] { "BALZ26", "#NONE" }, "#ERROR util_StartDate: ValueError: valuation_date is missing, expected a valuation-date handle with 'BALZ26', whose day starts the balance of a period" };
+            yield return new object[] { "util_ShiftDate", new object[] { 46304.0, "+1bd", "#none", ExcelMissing.Value }, "#ERROR util_ShiftDate: ValueError: holiday_calendars is missing, expected a _CollectHolidayCalendars collection, which holiday_key selects a calendar from" };
+            // An array of one cell holding the word is an array and never the word, as the constant {"#NONE"} arrives: refused in a text's place as any array is.
+            yield return new object[] { "util_ShiftDate", new object[] { 46304.0, "+1bd", new object[,] { { "#NONE" } }, ExcelMissing.Value }, "#ERROR util_ShiftDate: holiday_key is 1x1 array, expected text" };
             // A date shifted by a text offset, the calendar left out: the ticket's table, Friday 9 October 2026 at 46304, the Saturday at 46305 and the Sunday at 46306; the month ends through a leap February; the library's words for no offset, a result past the sheet's calendar and a count of too many digits; the seam's for the date, the offset and a blank where the calendar should be, a blank being no omission.
             yield return new object[] { "util_ShiftDate", new object[] { 46304.0, "+1bd", ExcelMissing.Value, ExcelMissing.Value }, 46307.0 };
             yield return new object[] { "util_ShiftDate", new object[] { 46305.0, "+1bd", ExcelMissing.Value, ExcelMissing.Value }, 46307.0 };
@@ -2717,6 +2729,41 @@ namespace Catalyst.Host.Tests
             Assert.Equal(false, weekly[2, 5]);
             Assert.Equal("#ERROR _CreateIndex: ValueError: holiday_key is '" + Key(holidays) + "', expected none with a published schedule", Seam.Call("_CreateIndex", "DOE Diesel", "U.S. national retail diesel - EIA weekly", published, conventions, specifications, Key(holidays), ExcelMissing.Value, Calendars()));
             Assert.Equal("#ERROR _CreateIndex: index_conventions is holiday calendar handle '" + holidays + "', expected index conventions handle", Seam.Call("_CreateIndex", "Henry Hub NYMEX", "Henry Hub natural gas - NYMEX", schedule, holidays, specifications, Key(holidays), ExcelMissing.Value, Calendars()));
+        }
+
+        // The word for nothing, issue 295: one _CreateIndex call, every argument in its place, serves
+        // a futures index with its holiday key, reporting lot and collection, and a Gas Daily index
+        // with #NONE in all three, which is the index the three left out make. A futures index
+        // handed #NONE for its key is refused in the library's words for a key left out, and a
+        // required argument handed the word is refused by name in the seam's.
+        [Fact]
+        public void one_formula_serves_an_index_with_holiday_inputs_and_an_index_with_none()
+        {
+            var none = (string)Seam.Call("util_None");
+            Assert.Equal("#NONE", none);
+            var schedule = (string)Seam.Call("_CreateFuturesSchedule", Column("m26", "n26", "q26"), Column(46161.0, 46195.0, 46224.0), none);
+            var holidays = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), 46167.0);
+            var conventions = (string)Seam.Call("_CreateIndexConventions", "DOLLAR", "MMBTU", "DOLLAR", "ENERGY", "MMBTU");
+            var specifications = (string)Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), new object[,] { { "NYMEX NG", 10000.0, "MMBTU", 3.0, 2.0 }, { "ICE NG", 2500.0, "MMBTU", 0.75, 0.5 } });
+            var gasDaily = (string)Seam.Call("_CreateGasDailySchedule", Column("U26", "V26", "X26"), Column(46266.0, 46296.0, 46327.0), Column(46295.0, 46326.0, 46356.0));
+            var futures = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateIndex", "Henry Hub NYMEX", "Henry Hub natural gas - NYMEX", schedule, conventions, specifications, Key(holidays), "NYMEX NG", Calendars()));
+            Assert.Equal("futures", futures[2, 2]);
+            Assert.Equal(true, futures[2, 5]);
+            Assert.Equal("NYMEX NG", futures[2, 6]);
+            var daily = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateIndex", "Henry Hub Gas Daily", "Henry Hub natural gas - Platts Gas Daily", gasDaily, conventions, specifications, none, none, none));
+            var leftOut = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateIndex", "Henry Hub Gas Daily", "Henry Hub natural gas - Platts Gas Daily", gasDaily, conventions, specifications, ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value));
+            Assert.Equal(7, daily.GetLength(1));
+            Assert.Equal("Gas Daily", daily[2, 2]);
+            Assert.Equal(false, daily[2, 5]);
+            Assert.Equal("unset", daily[2, 6]);
+            Assert.Equal(7, leftOut.GetLength(1));
+            for (var column = 0; column < 7; column++)
+            {
+                Assert.Equal(leftOut[2, column], daily[2, column]);
+            }
+            Assert.Equal("#ERROR _CreateIndex: ValueError: holiday_key is missing, expected a holiday calendar's key with a futures schedule", Seam.Call("_CreateIndex", "Henry Hub NYMEX", "Henry Hub natural gas - NYMEX", schedule, conventions, specifications, none, none, none));
+            Assert.Equal("#ERROR _CreateIndex: name is #NONE, expected text", Seam.Call("_CreateIndex", none, "Henry Hub natural gas - NYMEX", schedule, conventions, specifications, Key(holidays), none, Calendars()));
+            Assert.Equal("#ERROR _CreateIndex: schedule is #NONE, expected a handle", Seam.Call("_CreateIndex", "Henry Hub NYMEX", "Henry Hub natural gas - NYMEX", none, conventions, specifications, Key(holidays), none, Calendars()));
         }
 
         // Futures fixings: a column of days, newest first, a column of settles and the index, holding

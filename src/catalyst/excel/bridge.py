@@ -12,7 +12,9 @@ the host's summary of which kinds occurred, which cells_from_buffers builds
 from the host's buffers. Excel errors never
 arrive; the host returns them before calling. The prepared path validates the
 type of every argument against the function's own signature, once, by type
-and shape and never by meaning; past it nothing checks. A table crosses as two
+and shape and never by meaning; past it nothing checks. One text is read as a
+word: NONE, which util_None shows, a whole argument with nothing in it, said on
+purpose. A table crosses as two
 arguments, a row of text for its headers and a mixed range for its body, and
 the prepared path binds the headers to the function's declared schema and
 hands the function typed columns. On the way back it
@@ -321,6 +323,13 @@ class Missing:
 
 
 MISSING: Final = Missing()
+
+# The word for an argument with nothing in it, said on purpose: what util_None shows, and what a
+# cell hands a function in place of leaving the argument out, which one formula down a table
+# cannot do row by row. Read once, in _validate, as a whole argument and by its exact spelling: a
+# word and not a handle, so nothing is held and it cannot go out of date.
+# docs/seam/inputs.md, The word for nothing.
+NONE: Final = "#NONE"
 
 
 class TypeValidationError(Exception):
@@ -2158,6 +2167,14 @@ def function_specs() -> list[tuple[str, str, list[tuple[str, str]], bool, bool]]
 def _validate(parameter: Parameter, value: object) -> object:
     if value is MISSING and parameter.default is not MISSING:
         return parameter.default
+    if isinstance(value, str) and value == NONE:
+        # The word for nothing, as a whole argument and before the type's own rule: nothing for
+        # an argument that may be left out with nothing in its place, whatever its type, and
+        # refused for every other, one with a default of its own among them, since the word
+        # never selects a default.
+        if parameter.default is None:
+            return None
+        raise TypeValidationError(f"{parameter.name} is {NONE}, expected {parameter.expected}")
     try:
         return parameter.accept(value)
     except _Rejected as rejected:

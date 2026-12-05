@@ -1,5 +1,6 @@
 """The utilities: worksheet functions that read what the library holds, or reshape what the sheet
-supplies, and change nothing. docs/library/utilities/ holds a page per function.
+supplies, and change nothing, and util_None, which shows the seam's word for an argument with
+nothing in it. docs/library/utilities/ holds a page per function.
 
 The docstring is what Excel shows about the function, and the words beside each parameter are
 what it shows about that argument as a person types the formula. How to write a line is
@@ -17,6 +18,7 @@ from catalyst.calendar.calendar import Calendar
 from catalyst.cashflows.booking import Cashflows
 from catalyst.cashflows.valuation import CashflowResults
 from catalyst.excel.bridge import (
+    NONE,
     NUMBER_CODE,
     TEXT_CODE,
     Date,
@@ -1477,3 +1479,11 @@ def util_BumpDiscountCurve(
     basis points, every day's factor moved from its start, ACT/365F, under the
     curve's rules, and shows the new curve's handle, an ordinary curve for _EvaluateTrades."""
     return bump_discount_curve(curve, bump_bps, WorkCounter())
+
+
+@excel_function
+def util_None() -> str:
+    """Shows the text #NONE. An optional argument with no default of its own that refers to a
+    cell showing it is read as left out, so one formula can serve every row of a table; an
+    argument with a default refuses it."""
+    return NONE
