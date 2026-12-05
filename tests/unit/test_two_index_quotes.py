@@ -6,6 +6,7 @@ observations; the template carries the second index's method and is refused wher
 markets does not take it; the pair is held to the batch's rules. Every expected number is hand
 arithmetic here; the production code is never asked for an expected answer."""
 
+import math
 from collections.abc import Mapping
 from typing import Any
 
@@ -18,6 +19,7 @@ from test_trades import dates, day, history_on, numbers, quoted, waha_history
 from test_two_index import (
     BILATERAL,
     PAYS,
+    SEAM,
     A,
     B,
     across,
@@ -178,6 +180,30 @@ def test_a_pair_may_price_at_zero_or_below() -> None:
     assert price(below, "F27", terms()) == pytest.approx(-1.0, **CLOSE)
     assert price(below, "G27", terms()) == pytest.approx(0.0, **CLOSE)
     assert price(below, "F27-G27", terms()) == pytest.approx(-0.9 / 1.7, **CLOSE)
+
+
+def test_a_month_whose_two_legs_sum_past_the_largest_number_still_prices() -> None:
+    # Two equal months, both legs at 9.5e307 in the first and at nothing in the second: the
+    # first month's two prices sum past the largest number, 1.8e308, and half of that sum with
+    # none of the second is 9.5e307. The price weighs each leg before it adds the two.
+    big = 9.5e307
+    pair = markets(quotes_a=(big, 0.0), quotes_b=(big, 0.0))
+    cleared = terms("cleared")
+    for pricing in ("flat", "ftc"):
+        assert price(pair, "F27-G27", cleared, None, pricing) == big
+    assert dated(pair, "2027-01-01", "2027-02-28", cleared, None) == big
+    # Bilateral, January weighs 0.90 of 1.70: twice 0.90 / 1.70 of 9.5e307.
+    assert price(pair, "F27-G27", terms()) == pytest.approx(2 * (0.9 / 1.7 * big), **CLOSE)
+    # Months that cancel: 1.75e308 on both legs in January and its negative in February, by
+    # the calendar day, 31 and 28. January's share of the two together is past the largest
+    # number; each leg alone is three fifty-ninths of 1.75e308.
+    large = 1.75e308
+    cancelling = markets(quotes_a=(large, -large), quotes_b=(large, -large))
+    assert price(cancelling, "F27-G27", terms("cleared", per="calday"), None) == pytest.approx(
+        2 * (large / 59 * 3), **CLOSE
+    )
+    # A price that is itself past the largest number is still no number: January alone.
+    assert price(pair, "F27", cleared, None) == math.inf
 
 
 # --- each leg's own method and days --------------------------------------------------------------
@@ -572,16 +598,19 @@ def test_a_pair_reads_each_legs_schedule_and_prices_and_makes_one_payment_a_mont
         "months_resolved": 2 + 2,
         "observations_made": 2 + 2,
         "live_prices_read": 2 + 2,
+        "price_reductions": 6,
     }
+    # The reductions are counted as made: a leg's months' prices and a leg's weighed price
+    # once per leg, the largest weight's exponent and the weights once, four on one index.
+    assert one["price_reductions"] == 4
     # What the legs share is made once: the rule read, the two payment days, their two
-    # factors, the curve and the price's four reductions.
+    # factors and the curve.
     for shared, count in (
         ("payment_rules_read", 1),
         ("payment_shifts", 1),
         ("payment_days_made", 2),
         ("payment_factors_read", 2),
         ("curves_selected", 1),
-        ("price_reductions", 4),
     ):
         assert one[shared] == count and two[shared] == count
 
@@ -681,6 +710,29 @@ def test_the_sheet_quotes_a_pair_from_a_column_or_a_row_of_two_markets(
     assert by_dates(
         sheet["outright"], a, serial("2027-02-01"), serial("2027-02-28"), "flat", rates
     ) == pytest.approx(3.50, **CLOSE)
+    # Both legs at 9.5e307 for G27 and at nothing for H27: the cell shows 9.5e307, G27's two
+    # prices never summed. G27 alone is past the largest number, and the seam says so.
+    big = 9.5e307
+    big_a = SEAM["_CreateMarket"](sheet["hist_a"], SEAM["_CreatePriceVector"]("A", down(big, 0.0)))
+    big_b = SEAM["_CreateMarket"](
+        sheet["hist_b"], SEAM["_CreatePriceVector"]("B", down(-0.38, big, 0.0))
+    )
+    cleared = sheet["cleared pair"]
+    assert quote_(cleared, down(big_a, big_b), "G27-H27", "flat", bridge.MISSING) == big
+    assert (
+        by_dates(
+            cleared,
+            down(big_a, big_b),
+            serial("2027-02-01"),
+            serial("2027-03-31"),
+            "ftc",
+            bridge.MISSING,
+        )
+        == big
+    )
+    assert quote_(cleared, down(big_a, big_b), "G27", "flat", bridge.MISSING) == (
+        "#ERROR _Quote: result is not a finite number"
+    )
 
 
 def test_the_sheet_refuses_a_pairs_markets_in_the_seams_words_and_the_librarys(

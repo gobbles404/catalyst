@@ -95,8 +95,9 @@ WINDOWS_RESOLVED: Final = "windows_resolved"  # the windows resolved to the cont
 # first day, since dated-quotes.md
 OBSERVATIONS_MADE: Final = "observations_made"  # observations made over the components
 PAYMENT_DAYS_MADE: Final = "payment_days_made"  # one per month of a financial quote or request
-PRICE_REDUCTIONS: Final = "price_reductions"  # the reductions formed: the months' prices,
-# the largest weight's exponent, the weights and the price
+PRICE_REDUCTIONS: Final = "price_reductions"  # the reductions formed: each leg's months'
+# prices, the largest weight's exponent, the weights and each leg's weighed price, four on
+# one index and six on a pair
 
 
 class Pricing(Enum):
@@ -780,20 +781,24 @@ def priced(
     counter: WorkCounter,
 ) -> float:
     """The price of a resolved request on its markets, one per leg in leg order, under the curve
-    its terms bound and the pricing its caller chose: each component's own price,
+    its terms bound and the pricing its caller chose: each leg's price of each component,
     component_prices, the fixings, the live prices and a physical request's contracts not yet
-    expired, the legs' prices added; a financial one's payment
+    expired; a financial one's payment
     factors, under flat the selected curve covering every payment after the valuation day, and
     under ftc, since fit-to-curve-price.md, one for every payment, no factor read and no
     coverage asked of the curve; then each month's share, shares, its quantity times its factor
-    over the weights' sum, and the price the shares' sum of the months' prices: a convex
+    over the weights' sum, and the price the shares' sum of each leg's months' prices, the
+    legs' sums added, weighed_price: a convex
     combination at each step, the observations' weights summing to one and the shares to one.
-    Work: the fixings and the live prices read, the factors read under flat, and four
-    reductions, the months' prices, the largest weight's exponent, the weights and the price."""
-    monthly = component_prices(request, markets, counter)
+    Work: the fixings and the live prices read, the factors read under flat, and the
+    reductions as made: each leg's months' prices and each leg's weighed price, once per leg,
+    and the largest weight's exponent and the weights, once: four on one index, six on a
+    pair."""
+    prices = component_prices(request, markets, counter)
+    components = request.quantity.size
     pays = request.payment_date
     if pays is None:
-        factor = np.ones(monthly.size)
+        factor = np.ones(components)
     else:
         match pricing:
             case Pricing.FLAT:
@@ -802,17 +807,32 @@ def priced(
                     curve, request.terms.key, pays, as_of, request.component, counter
                 )
             case Pricing.FTC:
-                factor = np.ones(monthly.size)
+                factor = np.ones(components)
             case _:
                 assert_never(pricing)
-    counter.hit(PRICE_REDUCTIONS, 4)
-    return float((shares(request.quantity, factor) * monthly).sum())
+    counter.hit(PRICE_REDUCTIONS, 2 + 2 * len(prices))
+    return weighed_price(shares(request.quantity, factor), prices)
+
+
+def weighed_price(share: NDArray[np.float64], prices: tuple[NDArray[np.float64], ...]) -> float:
+    """The one price the shares give the legs' component prices: each leg's own shares' sum of
+    its components' prices, a convex combination and so finite whatever finite prices the
+    leg holds, then the legs' sums added, which outruns the largest number only where the
+    price itself does. So a component whose two legs' prices sum past the largest number is
+    never formed: two legs at 9.5e307 in one of two equal months, and nothing in the other,
+    price at 9.5e307, where the months' sums formed first gave no number at all. One leg is
+    its own sum, the price a request on one index always had, to the last digit."""
+    total = float((share * prices[0]).sum())
+    for own in prices[1:]:
+        total += float((share * own).sum())
+    return total
 
 
 def component_prices(
     request: Request, markets: tuple[Market, ...], counter: WorkCounter
-) -> NDArray[np.float64]:
-    """Each component's own price on the request's markets, one per leg in leg order, the step
+) -> tuple[NDArray[np.float64], ...]:
+    """Each leg's price of each component on the request's markets, one array per leg and one
+    market per leg in leg order, the step
     a quote's one price and, since ftc-monthly-prices.md, a request's fit-to-curve prices
     share, so that neither forms a month's price a second way. For each leg on its own market:
     the observations' calendar rows on the market's calendar, a day before it refused by name;
@@ -821,11 +841,13 @@ def component_prices(
     weighted prices, the weights summing to one; and a physical request's contracts not yet
     expired, the check its prices' reading makes possible. A component's price is the sum of
     its legs', since issue 294: two indexes of one unit add, and one index is its leg's alone.
-    Work: the fixings and the live prices read; the reduction is the caller's to count with its
-    own."""
+    The legs are handed back apart and never added here, since a price weighs each leg before
+    it adds them, weighed_price.
+    Work: the fixings and the live prices read; the reductions, one per leg here, are the
+    caller's to count with its own."""
     components = request.period.first.size
     legs = request.legs
-    total: NDArray[np.float64] | None = None
+    prices: tuple[NDArray[np.float64], ...] = ()
     # By place and not by pairing the two tuples up: a request on one index, the usual one, then
     # holds nothing here that it did not hold before it had legs.
     for k in range(len(legs)):
@@ -838,14 +860,16 @@ def component_prices(
 
         rows = calendar_rows(leg.schedule, observations.date, calendar, named)
         is_fixed = calendar.is_fixed[rows]
-        prices = _the_prices(market, leg.references, rows, is_fixed, counter)
+        observed_prices = _the_prices(market, leg.references, rows, is_fixed, counter)
         own = np.bincount(
-            observations.component, weights=observations.weight * prices, minlength=components
+            observations.component,
+            weights=observations.weight * observed_prices,
+            minlength=components,
         )
         if request.payment_date is None:
             _not_expired(observations, is_fixed, calendar.valuation_date.as_of, request.component)
-        total = own if total is None else total + own
-    return cast(NDArray[np.float64], total)  # a request holds one leg at least
+        prices += (own,)
+    return prices
 
 
 def shares(quantity: NDArray[np.float64], factor: NDArray[np.float64]) -> NDArray[np.float64]:

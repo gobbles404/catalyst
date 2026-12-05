@@ -136,6 +136,7 @@ QUOTE_LEDGER = {
     "priced": 1,
     "component_prices": 1,  # each component's own price and its share, the two steps the
     "shares": 1,  # fit-to-curve prices share with the quote since ftc-monthly-prices.md
+    "weighed_price": 1,  # each leg's months weighed, the legs' sums added
     "calendar_rows": 1,
     "_the_prices": 1,
     "MarketHistory.fixed_prices": 1,  # each fixed day's settle, by its day and its contract
@@ -442,10 +443,13 @@ def test_a_request_retains_its_arrays_and_allocates_within_its_observations(
     # for the terms, the rows' periods and the arrays over the components; quoting the saved
     # request 3,011 and 15,562, about 52 an observation over 2,000, the rows, prices and masks
     # over the observations. Since issue 294 a request is made leg by leg, one leg here, through
-    # the steps a pair shares: measured on 2026-12-05, the year's creation 22,205 before and
-    # 22,425 to 22,617 after over five runs, a sample in three reaching 22,900 and one 23,808,
-    # and the month's 8,154 before and 8,048 to 8,205 after; the floor is 8,000 where it was
-    # 7,500, which the year had come to within 600 bytes of before this change.
+    # the steps a pair shares. Measured on 2026-12-05, the least of three samples in each of
+    # several processes: the year's creation 22,017 to 22,789 before, over four, and 22,425 to
+    # 22,696 after, over five, no change that stands out of the scatter from one process to
+    # the next, single samples reaching 23,353 before and 23,808 after; the month's 8,005 to
+    # 8,154 before and 8,048 to 8,205 after. The floor is 8,000 where it was 7,500: at 7,500
+    # the year's ceiling was 22,879, which one process in four came within 90 bytes of on
+    # the code as it was.
     assert least_peak(lambda: made(n, BILATERAL, None, WorkCounter())) <= (
         8_000 + 55 * observations + SLACK
     )
@@ -572,17 +576,18 @@ def test_a_pair_is_resolved_once_a_leg_and_quoted_off_each_legs_market() -> None
         "fixings_read": 2 * 118,
         "live_prices_read": 2 * 7,
         "payment_factors_read": 7,
-        "price_reductions": 4,
+        "price_reductions": 6,  # a leg's months' prices and its weighed price, twice
     }
     assert counted(lambda c: quote_rfq(PAIR, saved, "flat", RATES, c)) == quoted
     # The markets the other way round are matched to the same legs, for the same work.
     assert counted(lambda c: quote_rfq(PAIR[::-1], saved, "flat", RATES, c)) == quoted
-    # The fit-to-curve prices read the same prices and no factor: five reductions and a
-    # rounding a month, as on one index.
+    # The fit-to-curve prices read the same prices and no factor, and round a month's
+    # price once: seven reductions where one index makes five, a leg's months' prices
+    # and its share of the quote once per leg.
     assert counted(lambda c: ftc_prices(PAIR, saved, 40.0, 2, c)) == {
         "fixings_read": 2 * 118,
         "live_prices_read": 2 * 7,
-        "price_reductions": 5,
+        "price_reductions": 7,
         "prices_rounded": 12,
     }
 

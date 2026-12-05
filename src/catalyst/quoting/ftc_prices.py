@@ -25,7 +25,12 @@ from numpy.typing import NDArray
 
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market import Market
-from catalyst.quoting.request import PRICE_REDUCTIONS, component_prices, shares
+from catalyst.quoting.request import (
+    PRICE_REDUCTIONS,
+    component_prices,
+    shares,
+    weighed_price,
+)
 from catalyst.quoting.rfq import Rfq, its_markets
 from catalyst.trades.terms import period_words
 
@@ -78,9 +83,10 @@ def ftc_prices(
     shows before the one is taken from the other: a component's own price is a sum of weighted
     observations and carries the sixteenth digit's dust, so that prices which tie to the cent
     would otherwise differ by 4e-16, and a check that says so is no check. No curve is taken
-    and no factor read. Work: the fixings and the live prices read, as a quote's; five
-    reductions, the components' prices, the largest weight's exponent, the weights, the quote
-    and the average; and the prices rounded, one per component."""
+    and no factor read. Work: the fixings and the live prices read, as a quote's; the
+    reductions as made, each leg's components' prices and each leg's share of the quote once
+    per leg, and the largest weight's exponent, the weights and the average once, five on one
+    index and seven on a pair; and the prices rounded, one per component."""
     if not 0 <= decimals <= MOST_DECIMALS:
         raise ValueError(
             f"decimals is {decimals}, expected a whole number from 0 to {MOST_DECIMALS}, the "
@@ -88,9 +94,15 @@ def ftc_prices(
         )
     ordered = its_markets(markets, request)
     saved = request.request
-    curve = component_prices(saved, ordered, counter)
+    prices = component_prices(saved, ordered, counter)
+    # A component's own price is its leg's, and on a pair its two legs' added: past the largest
+    # number only where that component's own price is, which the rule below then refuses.
+    curve = prices[0]
+    with np.errstate(over="ignore"):
+        for own in prices[1:]:
+            curve = curve + own
     share = shares(saved.quantity, np.ones(curve.size))
-    quote = float((share * curve).sum())
+    quote = weighed_price(share, prices)
     with np.errstate(over="ignore", invalid="ignore"):  # the rule below is the judge
         shifted = curve + (price - quote)
     outrun = ~np.isfinite(shifted)
@@ -104,7 +116,7 @@ def ftc_prices(
     fixed = rounded(shifted, decimals)
     counter.hit(PRICES_ROUNDED, fixed.size)
     average, agreed = as_shown(np.array([float((share * fixed).sum()), price])).tolist()
-    counter.hit(PRICE_REDUCTIONS, 5)
+    counter.hit(PRICE_REDUCTIONS, 3 + 2 * len(prices))
     period, naming = saved.period, saved.legs[0]
     words = period_words(
         naming.schedule.codes, naming.contract, period.window, period.first, period.last

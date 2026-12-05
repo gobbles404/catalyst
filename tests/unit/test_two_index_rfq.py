@@ -20,7 +20,19 @@ from test_create_trades import a_ticket, seam_key, with_calendars
 from test_quote import a_template
 from test_rfq import HEADINGS, grid, under
 from test_trades import dates, day, history_on, numbers, quoted, waha_history
-from test_two_index import BILATERAL, A, B, across, booked, down, futures, iferc, serial, spilled
+from test_two_index import (
+    BILATERAL,
+    SEAM,
+    A,
+    B,
+    across,
+    booked,
+    down,
+    futures,
+    iferc,
+    serial,
+    spilled,
+)
 from test_two_index import the_sheet as the_pairs_sheet
 from test_two_index import valued as the_batch_valued
 from test_two_index_quotes import DEC_15, PAIR_FLAT, RATES, markets, terms
@@ -414,6 +426,32 @@ def test_the_fit_to_curve_prices_are_one_outright_price_a_month_and_never_one_a_
     assert str(refusal.value) == "markets are 1, expected 2, one per index of the request"
 
 
+def test_a_row_whose_two_legs_sum_past_the_largest_number_still_prices() -> None:
+    # The quote's own case on a saved request: both legs at 9.5e307 in F27 and at nothing in
+    # G27. The price weighs each leg before it adds the two, so F27's two prices are never
+    # summed: equal rows price at 9.5e307, and three of F27 to one of G27 at 1.5 times it.
+    big = 9.5e307
+    pair = markets(quotes_a=(big, 0.0), quotes_b=(big, 0.0))
+    equal = request(quantities=(1.0, 1.0), template=terms("cleared"))
+    for pricing in ("flat", "ftc"):
+        assert price(pair, equal, None, pricing) == big
+    assert price(pair[::-1], equal, None) == big
+    heavier = request(quantities=(3.0, 1.0), template=terms("cleared"))
+    assert price(pair, heavier, None) == pytest.approx(2 * (0.75 * big), **CLOSE)
+    # Bilateral, F27 weighs 0.90 of 1.70.
+    assert price(pair, request(quantities=(1.0, 1.0))) == pytest.approx(
+        2 * (0.9 / 1.7 * big), **CLOSE
+    )
+    # A row whose own price is past the largest number has no fixed price to show: the
+    # fit-to-curve prices, which show each row's own, refuse it by its row.
+    with pytest.raises(ValueError) as refusal:
+        ftc_prices(pair, equal, big, 2, WorkCounter())
+    assert str(refusal.value) == (
+        "price is 9.5e+307, expected a price the request's own can be moved to; F27 at inf, "
+        "moved by the price less the fit-to-curve quote of 9.5e+307, outruns the largest number"
+    )
+
+
 def test_the_marketing_charges_the_quantity_once_whatever_the_legs() -> None:
     # Two cents a unit on one of F27 at 0.90 and three of G27 at 0.80: 0.02 * 3.3, the number
     # a request on B alone gives, which pays on the same two days.
@@ -483,7 +521,17 @@ def test_creation_reads_each_legs_schedule_once_and_a_quote_reads_only_prices_an
         "fixings_read": 0,
         "live_prices_read": 2 + 2,
         "payment_factors_read": 2,
-        "price_reductions": 4,
+        "price_reductions": 6,  # a leg's months' prices and its weighed price, twice
+    }
+    # The fit-to-curve prices: seven reductions, the average the one more, and a rounding
+    # a row.
+    counter = WorkCounter()
+    ftc_prices(markets(), saved, 3.80, 2, counter)
+    assert counter.freeze().as_dict() == {
+        "fixings_read": 0,
+        "live_prices_read": 2 + 2,
+        "price_reductions": 7,
+        "prices_rounded": 2,
     }
 
 
@@ -594,6 +642,20 @@ def test_the_sheet_saves_a_pairs_request_and_prices_it_on_two_markets(
     assert fitted[6] == ["H27", 3.0, pytest.approx(3.18, **CLOSE), 3.22]
     assert fitted[1][:2] == ["average_fixed_price", 3.2] and fitted[2][:2] == ["difference", 0.0]
     assert ENTRY["_QuoteMarketing"](saved, 0.02, rates) == pytest.approx(0.02 * 3.93, **CLOSE)
+    # Both legs at 9.5e307 for G27 and at nothing for H27, one of each: the cell shows
+    # twice 0.99 / 1.97 of 9.5e307, G27's two prices never summed.
+    big = 9.5e307
+    big_a = SEAM["_CreateMarket"](sheet["hist_a"], SEAM["_CreatePriceVector"]("A", down(big, 0.0)))
+    big_b = SEAM["_CreateMarket"](
+        sheet["hist_b"], SEAM["_CreatePriceVector"]("B", down(-0.38, big, 0.0))
+    )
+    equal = ENTRY["_CreateRFQ"](
+        sheet["pair"], down(a, b), sheet["fields"], Cells.from_rows([["G27", 1.0], ["H27", 1.0]])
+    )
+    assert quote_(equal, down(big_a, big_b), "flat", rates) == pytest.approx(
+        2 * (0.99 / 1.97 * big), **CLOSE
+    )
+    assert quote_(equal, down(big_b, big_a), "ftc", rates) == big
     # One index in a cell is the request it always was.
     alone = ENTRY["_CreateRFQ"](sheet["outright"], a, sheet["fields"], sheet["ticket"])
     assert re.fullmatch(rf"{PID}:rfq:A:\d+", str(alone))
