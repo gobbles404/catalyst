@@ -428,8 +428,8 @@ def test_the_fit_to_curve_prices_are_one_outright_price_a_month_and_never_one_a_
 
 def test_a_row_whose_two_legs_sum_past_the_largest_number_still_prices() -> None:
     # The quote's own case on a saved request: both legs at 9.5e307 in F27 and at nothing in
-    # G27. The price weighs each leg before it adds the two, so F27's two prices are never
-    # summed: equal rows price at 9.5e307, and three of F27 to one of G27 at 1.5 times it.
+    # G27. Where a row's own price is no number the price weighs each leg before it adds the
+    # two: equal rows price at 9.5e307, and three of F27 to one of G27 at 1.5 times it.
     big = 9.5e307
     pair = markets(quotes_a=(big, 0.0), quotes_b=(big, 0.0))
     equal = request(quantities=(1.0, 1.0), template=terms("cleared"))
@@ -450,6 +450,28 @@ def test_a_row_whose_two_legs_sum_past_the_largest_number_still_prices() -> None
         "price is 9.5e+307, expected a price the request's own can be moved to; F27 at inf, "
         "moved by the price less the fit-to-curve quote of 9.5e+307, outruns the largest number"
     )
+
+
+def test_a_fit_to_curve_price_rounds_as_the_sheet_does_where_two_large_legs_nearly_cancel() -> None:
+    # One of F27 and four of G27, leg A at 5.125 and leg B at -5.000 in both: each row's own
+    # price is 0.125 exactly, and so is the request's quote. Agreed at 0.125 nothing moves, and
+    # the sheet's ROUND(0.125, 2) is 0.13 on both rows. A row's two prices are added before
+    # the shares weigh them: each leg weighed apart and then added gave a quote of
+    # 0.1250000000000009, which moved both rows a hair down and rounded them to 0.12.
+    pair = markets(quotes_a=(5.125, 5.125), quotes_b=(-5.0, -5.0))
+    saved = request(quantities=(1.0, 4.0), template=terms("cleared"))
+    assert price(pair, saved, None, "ftc") == 0.125
+    assert price(pair, saved, None) == 0.125
+    assert price(pair, request(quantities=(1.0, 4.0))) == pytest.approx(0.125, **CLOSE)
+    for on in (pair, pair[::-1]):
+        fitted = ftc_prices(on, saved, 0.125, 2, WorkCounter())
+        assert fitted.curve_price.tolist() == [0.125, 0.125]
+        assert fitted.fixed_price.tolist() == [0.13, 0.13]
+        assert fitted.average == 0.13
+        assert fitted.difference == pytest.approx(0.005, **CLOSE)
+    # At three decimals the rows are their own price, and the check is nothing.
+    exact = ftc_prices(pair, saved, 0.125, 3, WorkCounter())
+    assert exact.fixed_price.tolist() == [0.125, 0.125] and exact.difference == 0.0
 
 
 def test_the_marketing_charges_the_quantity_once_whatever_the_legs() -> None:
@@ -521,16 +543,16 @@ def test_creation_reads_each_legs_schedule_once_and_a_quote_reads_only_prices_an
         "fixings_read": 0,
         "live_prices_read": 2 + 2,
         "payment_factors_read": 2,
-        "price_reductions": 6,  # a leg's months' prices and its weighed price, twice
+        "price_reductions": 5,  # a leg's months' prices twice, the rest once
     }
-    # The fit-to-curve prices: seven reductions, the average the one more, and a rounding
+    # The fit-to-curve prices: six reductions, the average the one more, and a rounding
     # a row.
     counter = WorkCounter()
     ftc_prices(markets(), saved, 3.80, 2, counter)
     assert counter.freeze().as_dict() == {
         "fixings_read": 0,
         "live_prices_read": 2 + 2,
-        "price_reductions": 7,
+        "price_reductions": 6,
         "prices_rounded": 2,
     }
 
@@ -656,6 +678,21 @@ def test_the_sheet_saves_a_pairs_request_and_prices_it_on_two_markets(
         2 * (0.99 / 1.97 * big), **CLOSE
     )
     assert quote_(equal, down(big_b, big_a), "ftc", rates) == big
+    # One of G27 and four of H27 at 5.125 and -5.000 on both: the request quotes 0.125 to
+    # the last digit, and agreed there its fixed prices round to 0.13 as the sheet rounds.
+    near_a = SEAM["_CreateMarket"](
+        sheet["hist_a"], SEAM["_CreatePriceVector"]("A", down(5.125, 5.125))
+    )
+    near_b = SEAM["_CreateMarket"](
+        sheet["hist_b"], SEAM["_CreatePriceVector"]("B", down(-0.38, -5.0, -5.0))
+    )
+    one_and_four = ENTRY["_CreateRFQ"](
+        sheet["pair"], down(a, b), sheet["fields"], Cells.from_rows([["G27", 1.0], ["H27", 4.0]])
+    )
+    assert quote_(one_and_four, down(near_a, near_b), "ftc", rates) == 0.125
+    rounded = spilled(ENTRY["_QuoteFTCPrices"](one_and_four, down(near_a, near_b), 0.125, 2.0))
+    assert rounded[5] == ["G27", 1.0, 0.125, 0.13]
+    assert rounded[6] == ["H27", 4.0, 0.125, 0.13]
     # One index in a cell is the request it always was.
     alone = ENTRY["_CreateRFQ"](sheet["outright"], a, sheet["fields"], sheet["ticket"])
     assert re.fullmatch(rf"{PID}:rfq:A:\d+", str(alone))

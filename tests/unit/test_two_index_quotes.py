@@ -185,7 +185,8 @@ def test_a_pair_may_price_at_zero_or_below() -> None:
 def test_a_month_whose_two_legs_sum_past_the_largest_number_still_prices() -> None:
     # Two equal months, both legs at 9.5e307 in the first and at nothing in the second: the
     # first month's two prices sum past the largest number, 1.8e308, and half of that sum with
-    # none of the second is 9.5e307. The price weighs each leg before it adds the two.
+    # none of the second is 9.5e307. Where a month's own price is no number the price weighs
+    # each leg before it adds the two.
     big = 9.5e307
     pair = markets(quotes_a=(big, 0.0), quotes_b=(big, 0.0))
     cleared = terms("cleared")
@@ -204,6 +205,26 @@ def test_a_month_whose_two_legs_sum_past_the_largest_number_still_prices() -> No
     )
     # A price that is itself past the largest number is still no number: January alone.
     assert price(pair, "F27", cleared, None) == math.inf
+    # That way is two reductions more, a leg's weighed sum each, and is counted: seven
+    # where a pair makes five.
+    counter = WorkCounter()
+    price(pair, "F27-G27", cleared, None, counter=counter)
+    assert counter.freeze().as_dict()["price_reductions"] == 7
+
+
+def test_two_large_legs_that_nearly_cancel_leave_their_small_sum_exact() -> None:
+    # A price and a basis: 5.125 less 5.000 in January and 7.375 less 7.250 in February, 0.125
+    # in each. A month's two prices are added before any share weighs them, so the strip is
+    # 0.125 to the last digit whatever the weights, by the calendar day and discounted, 31 at
+    # 0.90 and 28 at 0.80, as much as one a month. Each leg weighed apart and then added, as a
+    # first fix of the overflow below had it, gave 0.12499999999999911 here: dust a cell
+    # shows, and enough to round a fit-to-curve price a cent low.
+    pair = markets(quotes_a=(5.125, 7.375), quotes_b=(-5.0, -7.25))
+    assert price(pair, "F27-G27", terms(per="calday")) == 0.125
+    assert price(pair, "F27-G27", terms()) == 0.125
+    assert price(pair, "F27-G27", terms("cleared", per="calday"), None) == 0.125
+    assert price(pair, "F27-G27", terms(per="calday"), pricing="ftc") == 0.125
+    assert dated(pair, "2027-01-01", "2027-02-28", terms(per="calday")) == 0.125
 
 
 # --- each leg's own method and days --------------------------------------------------------------
@@ -598,10 +619,10 @@ def test_a_pair_reads_each_legs_schedule_and_prices_and_makes_one_payment_a_mont
         "months_resolved": 2 + 2,
         "observations_made": 2 + 2,
         "live_prices_read": 2 + 2,
-        "price_reductions": 6,
+        "price_reductions": 5,
     }
-    # The reductions are counted as made: a leg's months' prices and a leg's weighed price
-    # once per leg, the largest weight's exponent and the weights once, four on one index.
+    # The reductions are counted as made: a leg's months' prices once per leg, and the
+    # largest weight's exponent, the weights and the price once, four on one index.
     assert one["price_reductions"] == 4
     # What the legs share is made once: the rule read, the two payment days, their two
     # factors and the curve.

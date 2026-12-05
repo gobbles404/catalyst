@@ -333,7 +333,8 @@ LEDGER = {
     "priced": 1,  # the request priced, since rfq-quoting.md, request.py
     "component_prices": 1,  # each component's own price and its share, the two steps a request's
     "shares": 1,  # fit-to-curve prices share with the quote since ftc-monthly-prices.md
-    "weighed_price": 1,  # each leg's months weighed, the legs' sums added
+    "own_prices": 1,  # each month's own price, its legs' added
+    "weighed_price": 1,  # the shares' sum of the months' own prices
     "the_factors": 1,
     "factors_on": 1,
     "WorkCounter.__init__": 1,
@@ -534,7 +535,7 @@ def test_a_pair_reports_each_legs_reads_and_one_payment_a_month() -> None:
         "payment_factors_read": 7,
         "payment_rules_read": 1,
         "payment_shifts": 1,
-        "price_reductions": 6,  # a leg's months' prices and its weighed price, twice
+        "price_reductions": 5,  # a leg's months' prices twice, the rest once
         "schedule_codes_read": 2 * 13,
         "template_fields_read": 10,  # the second method the tenth
     }

@@ -136,7 +136,8 @@ QUOTE_LEDGER = {
     "priced": 1,
     "component_prices": 1,  # each component's own price and its share, the two steps the
     "shares": 1,  # fit-to-curve prices share with the quote since ftc-monthly-prices.md
-    "weighed_price": 1,  # each leg's months weighed, the legs' sums added
+    "own_prices": 1,  # each month's own price, its legs' added
+    "weighed_price": 1,  # the shares' sum of the months' own prices
     "calendar_rows": 1,
     "_the_prices": 1,
     "MarketHistory.fixed_prices": 1,  # each fixed day's settle, by its day and its contract
@@ -576,18 +577,18 @@ def test_a_pair_is_resolved_once_a_leg_and_quoted_off_each_legs_market() -> None
         "fixings_read": 2 * 118,
         "live_prices_read": 2 * 7,
         "payment_factors_read": 7,
-        "price_reductions": 6,  # a leg's months' prices and its weighed price, twice
+        "price_reductions": 5,  # a leg's months' prices twice, the rest once
     }
     assert counted(lambda c: quote_rfq(PAIR, saved, "flat", RATES, c)) == quoted
     # The markets the other way round are matched to the same legs, for the same work.
     assert counted(lambda c: quote_rfq(PAIR[::-1], saved, "flat", RATES, c)) == quoted
     # The fit-to-curve prices read the same prices and no factor, and round a month's
-    # price once: seven reductions where one index makes five, a leg's months' prices
-    # and its share of the quote once per leg.
+    # price once: six reductions where one index makes five, a leg's months' prices
+    # once per leg.
     assert counted(lambda c: ftc_prices(PAIR, saved, 40.0, 2, c)) == {
         "fixings_read": 2 * 118,
         "live_prices_read": 2 * 7,
-        "price_reductions": 7,
+        "price_reductions": 6,
         "prices_rounded": 12,
     }
 
