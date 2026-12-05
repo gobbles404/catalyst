@@ -134,6 +134,7 @@ QUOTE_LEDGER = {
     "priced": 1,
     "component_prices": 1,  # each component's own price and its share, the two steps the
     "shares": 1,  # fit-to-curve prices share with the quote since ftc-monthly-prices.md
+    "weighed_price": 1,  # each leg's months weighed, the legs' sums added
     "calendar_rows": 1,
     "_the_prices": 1,
     "MarketHistory.fixed_prices": 1,  # each fixed day's settle, by its day and its contract

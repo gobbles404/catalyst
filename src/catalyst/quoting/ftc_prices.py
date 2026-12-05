@@ -25,7 +25,12 @@ from numpy.typing import NDArray
 
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market import Market
-from catalyst.quoting.request import PRICE_REDUCTIONS, component_prices, shares
+from catalyst.quoting.request import (
+    PRICE_REDUCTIONS,
+    component_prices,
+    shares,
+    weighed_price,
+)
 from catalyst.quoting.rfq import Rfq, on_its_index
 from catalyst.trades.terms import period_words
 
@@ -82,9 +87,10 @@ def ftc_prices(
         )
     on_its_index(market, request)
     saved = request.request
-    curve = component_prices(saved, (market,), counter)
+    prices = component_prices(saved, (market,), counter)
+    curve = prices[0]  # a request is on one index, and its leg's prices are the curve's
     share = shares(saved.quantity, np.ones(curve.size))
-    quote = float((share * curve).sum())
+    quote = weighed_price(share, prices)
     with np.errstate(over="ignore", invalid="ignore"):  # the rule below is the judge
         shifted = curve + (price - quote)
     outrun = ~np.isfinite(shifted)
@@ -98,7 +104,7 @@ def ftc_prices(
     fixed = rounded(shifted, decimals)
     counter.hit(PRICES_ROUNDED, fixed.size)
     average, agreed = as_shown(np.array([float((share * fixed).sum()), price])).tolist()
-    counter.hit(PRICE_REDUCTIONS, 5)
+    counter.hit(PRICE_REDUCTIONS, 3 + 2 * len(prices))
     period, naming = saved.period, saved.legs[0]
     words = period_words(
         naming.schedule.codes, naming.contract, period.window, period.first, period.last
