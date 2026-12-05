@@ -178,9 +178,9 @@ def _CreateRFQ(
     ],
     indexes: Annotated[
         Handles[Index],
-        "The index handle, or a row or column of two for a pair of indexes whose prices add: the "
-        "cells showing _CreateIndex's results, such as I3 or I3:I4, or names for them, the first "
-        "leg's index first; every row of the request is on them.",
+        "The index handle, or a row or column of two for a pair: the cells showing _CreateIndex's "
+        "results, such as I3 or I3:I4, or names for them, the first leg's index first, which a "
+        "float_float's second is taken from; every row of the request is on them.",
     ],
     fields: Annotated[
         TextRow,
@@ -193,10 +193,10 @@ def _CreateRFQ(
         "quantity, and a payment date where that column is given.",
     ],
 ) -> Handle[Rfq]:
-    """Creates a request for quote on one index, or on two for the sum of their prices, from a
-    ticket's rows under a quote template's terms, a month or two dates and a quantity per row,
+    """Creates a request for quote on one index, or on two for the sum or spread of their prices,
+    from a ticket's rows under a quote template, a month or two dates and a quantity per row,
     paying on the template's days or the dates given, and shows its handle."""
-    return rfq(indexes, rows, template, WorkCounter())
+    return rfq(indexes, rows, template, UNITS, WorkCounter())
 
 
 @excel_function
@@ -224,9 +224,9 @@ def _QuoteRFQ(
         "template names; left out for a cleared request.",
     ] = None,
 ) -> float:
-    """Quotes one fixed price, flat or fit to curve, for a saved request on its market, or its
-    two for a pair, each month at its quantity: fixings for observations passed, the day's quotes
-    for the rest, a flat bilateral price discounted on each month's day."""
+    """Quotes one price, flat or fit to curve, for a saved request on its market, or two for a
+    pair or spread, each month at its quantity: fixings for observations passed, the day's
+    quotes for the rest, a flat bilateral price discounted on each month's day."""
     return quote_rfq(markets, rfq, pricing, discount_curve_set, WorkCounter())
 
 
@@ -279,9 +279,9 @@ def _QuoteFTCPrices(
         "fixed price is rounded alone, as ROUND rounds.",
     ],
 ) -> MixedArray:
-    """Quotes the fixed price of each month of a saved request from one agreed fit-to-curve
-    price, each month's own price moved by the same amount and rounded, and above them the
-    agreed price, the average the fixed prices come back to and the difference."""
+    """Quotes each month's fixed price, or spread price on a spread, of a saved request from one
+    agreed fit-to-curve price, each month's own price moved by the same amount and rounded,
+    with the agreed price, the average they come back to and the difference."""
     return ftc_prices_table(ftc_prices(markets, rfq, price, decimals, WorkCounter()))
 
 
@@ -290,10 +290,12 @@ def ftc_prices_table(prices: FtcPrices) -> MixedArray:
     its number and a dash in the two cells beside them, `agreed_price`, `average_fixed_price`
     and `difference`, the average less the agreed, first so that they sit in the same cells
     whatever the request holds; a header row, `period`, `quantity`, `curve_price` and
-    `fixed_price`; a type row, `str` and `float64` three times; then one row per component in
-    the request's order. A column holds a word above numbers and a check row a word before a
-    number, so the rectangle is written by kind, as the risk report's is: the kinds, the slots
-    and the texts in sheet order. The numbers are placed as they are, the pricing having held
+    `fixed_price`; on a spread's request, since issue 280, `average_spread_price` and
+    `spread_price` where those two words stand, the price a float_float books; a type row,
+    `str` and `float64` three times; then one row per component in the request's order. A
+    column holds a word above numbers and a check row a word before a number, so the
+    rectangle is written by kind, as the risk report's is: the kinds, the slots and the texts
+    in sheet order. The numbers are placed as they are, the pricing having held
     them finite. Nothing is priced, summed or rounded here.
 
     Work: the rectangle filled once, a copy per column."""
@@ -306,11 +308,12 @@ def ftc_prices_table(prices: FtcPrices) -> MixedArray:
     slots[5:, 1] = prices.quantity
     slots[5:, 2] = prices.curve_price
     slots[5:, 3] = prices.fixed_price
+    booked = "spread_price" if prices.spread else "fixed_price"
     texts = (
         "agreed_price",
         "-",
         "-",
-        "average_fixed_price",
+        f"average_{booked}",
         "-",
         "-",
         "difference",
@@ -319,7 +322,7 @@ def ftc_prices_table(prices: FtcPrices) -> MixedArray:
         "period",
         "quantity",
         "curve_price",
-        "fixed_price",
+        booked,
         "str",
         "float64",
         "float64",

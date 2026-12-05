@@ -146,7 +146,7 @@ The first market is the one subtracted from. Nothing on a quote says which marke
 
 A month's spread is formed first and the shares then weigh the months, the pair's order above and for the pair's reason: 5.125 less 5.000 in every month quotes at 0.125 to the last digit whatever the weights. Only where a month's own spread is past the largest number is each leg weighed apart, as a pair's is.
 
-The limits are a booked spread's, one copy in the kernel, [kernel.md](../trades/kernel.md): two distinct indexes of one quantity type, settling in one currency unit, heat against heat or electricity against electricity; the bilateral route and a financial settlement; a nearby of 1; and a published index under `lastday` alone, over whole months. One window across two dates is [_QuoteByDates](quote-by-dates.md#a-spread)'s. A request for quote on a spread is refused by name, [rfq.md](rfq.md).
+The limits are a booked spread's, one copy in the kernel, [kernel.md](../trades/kernel.md): two distinct indexes of one quantity type, settling in one currency unit, heat against heat or electricity against electricity; the bilateral route and a financial settlement; a nearby of 1; and a published index under `lastday` alone, over whole months. One window across two dates is [_QuoteByDates](quote-by-dates.md#a-spread)'s. A request for quote saves the same spread, [rfq.md](rfq.md#a-spread): its rows carry their own quantities, and since a saved request knows which index is taken from which, its two markets give the same spread in either order.
 
 ## The balance of a period
 

@@ -52,7 +52,9 @@ class FtcPrices:
     agreed price, the average less the agreed, both as a cell shows them, to fifteen
     significant digits; and per component in the request's order its
     period in words, a contract code or a window's two dates, the quantity the average weighs
-    it by, its own price on the curve and its fixed price at the allowed decimals."""
+    it by, its own price on the curve and its fixed price at the allowed decimals. And, since
+    issue 280, whether the request is a spread's, whose prices are spread prices and are
+    shown under that word."""
 
     agreed: float
     average: float
@@ -61,6 +63,7 @@ class FtcPrices:
     quantity: NDArray[np.float64]
     curve_price: NDArray[np.float64]
     fixed_price: NDArray[np.float64]
+    spread: bool
 
 
 def ftc_prices(
@@ -74,7 +77,8 @@ def ftc_prices(
     this order, the first failure being the message: the decimals from 0 to 15; one market per
     index of the request, each over that index, the one object, a pair's two in either order,
     its_markets, before any data is gathered; each component's own price as
-    the quote forms it, on a pair its two legs' prices added and never a price per leg, a
+    the quote forms it, on a pair its two legs' prices added and on a spread the second's
+    taken from the first's in the unit the request answers in, never a price per leg, a
     physical request's contracts not yet expired; the request's
     fit-to-curve quote, the shares of the quantities alone, to the last digit the number
     `_QuoteRFQ` gives under ftc; the same amount on every component, the agreed price less that
@@ -122,7 +126,14 @@ def ftc_prices(
     for column in (curve, fixed):
         column.setflags(write=False)
     return FtcPrices(
-        price, average, average - agreed, tuple(words.tolist()), saved.quantity, curve, fixed
+        price,
+        average,
+        average - agreed,
+        tuple(words.tolist()),
+        saved.quantity,
+        curve,
+        fixed,
+        saved.terms.spread,
     )
 
 

@@ -460,7 +460,9 @@ def rfq_table(obj: Rfq) -> MixedArray:
     `component_quantity`, the component's quantity by the basis, `payment_source`, template or
     request, and `payment_date`, the component's effective day, a dash for both on a physical
     request; then the request's facts on every row so that a row reads whole, `index`,
-    `schedule_method`, `route`, `settlement_method`, `quote_unit`, `discount_curve_key`, a dash
+    `schedule_method`, `route`, `settlement_method`, `quote_unit`, the unit the request's
+    price is in, its index's or since issue 280 on a spread the unit its template types,
+    `discount_curve_key`, a dash
     on the cleared route, `settlement_frequency` and, since nearby-selection.md, `nearby`. A
     request on a pair of indexes, since issue 294, has four columns more after those, which a
     request on one index has not: `second_index` and `second_schedule_method`, the second
@@ -476,6 +478,11 @@ def rfq_table(obj: Rfq) -> MixedArray:
     n = occurrence.size
     every = np.ones(n, dtype=np.bool_)
     conventions = leg.index.conventions
+    answer = (  # a spread answers in the unit its template types
+        (conventions.quote_currency_unit, conventions.quote_quantity_unit)
+        if terms.price_unit is None
+        else (terms.price_unit.currency_unit, terms.price_unit.quantity_unit)
+    )
 
     def on_every(word: str) -> NDArray[np.object_]:
         return np.full(n, word, dtype=object)
@@ -516,12 +523,7 @@ def rfq_table(obj: Rfq) -> MixedArray:
             _words_on("schedule_method", on_every(terms.method.value)),
             _words_on("route", on_every(terms.route.value)),
             _words_on("settlement_method", on_every(terms.settlement.value)),
-            _words_on(
-                "quote_unit",
-                on_every(
-                    f"{conventions.quote_currency_unit} per {conventions.quote_quantity_unit}"
-                ),
-            ),
+            _words_on("quote_unit", on_every(f"{answer[0]} per {answer[1]}")),
             _words_on("discount_curve_key", on_every("-" if terms.key is None else terms.key)),
             _words_on("settlement_frequency", on_every(terms.frequency.value)),
             _numbers_on("nearby", np.full(n, float(terms.nearby)), every, "int64"),

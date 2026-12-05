@@ -157,6 +157,7 @@ def test_a_requests_row_is_told_to_supply_nearby_on_the_quote_template() -> None
             (ROLL,),
             a_ticket({"contract_code": ["N26"], "quantity": [1_000.0], "nearby": [2.0]}),
             monthly_quote(2),
+            UNITS,
             WorkCounter(),
         )
     assert str(refusal.value) == (
@@ -182,6 +183,7 @@ def test_a_label_and_a_request_read_the_next_contract_on_every_day_of_the_month(
         (ROLL,),
         a_ticket({"contract_code": ["N26"], "quantity": [1_000.0]}),
         monthly_quote(2),
+        UNITS,
         WorkCounter(),
     )
     assert quote_rfq((market,), saved, "flat", None, WorkCounter()) == pytest.approx(JULY_SECOND)
@@ -201,6 +203,7 @@ def test_a_later_nearby_is_refused_by_name_where_a_quote_does_not_price_it() -> 
             (ROLL,),
             a_ticket({"contract_code": ["N26"], "quantity": [1_000.0]}),
             monthly_quote(2, "lastday"),
+            UNITS,
             WorkCounter(),
         )
     assert str(refusal.value) == f"nearby of the request is 2, {NOT_ASIAN}"

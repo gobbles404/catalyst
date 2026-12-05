@@ -58,7 +58,7 @@ The example's request under each form a request takes, at a rate of 0.02 on a cu
 
 The first at a rate of 0.005 shows 1950.
 
-Every component counts at its whole quantity, whatever has already fixed: a request holds no fixing and the function reads no market, and marketing is charged on the deal's volume. A request on a pair of indexes, [rfq.md](rfq.md#a-pair-of-indexes), is charged the same way: each component's quantity once, on its one payment day, and not once a leg. A component whose payment day is on or before the curve's first day has paid and counts at a factor of one, the quote's rule: on a curve starting 6 February the example is 100,000 and 291,000, 7820. A row of no quantity adds nothing. A physical request clears, pays on no day and is discounted by nothing.
+Every component counts at its whole quantity, whatever has already fixed: a request holds no fixing and the function reads no market, and marketing is charged on the deal's volume. A request on a pair of indexes, [rfq.md](rfq.md#a-pair-of-indexes), or on a spread, [rfq.md](rfq.md#a-spread), is charged the same way: each component's quantity once, on its one payment day, and not once a leg. A component whose payment day is on or before the curve's first day has paid and counts at a factor of one, the quote's rule: on a curve starting 6 February the example is 100,000 and 291,000, 7820. A row of no quantity adds nothing. A physical request clears, pays on no day and is discounted by nothing.
 
 The rate multiplies the quantity as the request's rows typed it. A request's quantities carry no unit, since a price weighs them at any scale, so no unit is converted here: a rate per barrel against a quantity typed in lots is the caller's to see. The number is in the money the rate is in.
 
