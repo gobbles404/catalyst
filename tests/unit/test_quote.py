@@ -194,7 +194,7 @@ def quote_on(
     curves: DiscountCurveSet | None = None,
     counter: WorkCounter | None = None,
 ) -> float:
-    return quote((market,), code, template, "flat", curves, counter or WorkCounter())
+    return quote((market,), code, template, "flat", curves, UNITS, counter or WorkCounter())
 
 
 def refused(

@@ -1,10 +1,12 @@
-"""A quote template: the static terms of a quote under the fixed_float's definition, created once
+"""A quote template: the static terms of a quote under the fixed_float's definition, or since
+issue 280 the float_float's for the spread of two indexes, created once
 from a template's row and taken by every quote made under it beside the market and the contract
 code the quote prices. It retains the definition, the fields its row named and their values, as
 a trade template holds its defaults, and no index, market, period or quantity: a quote prices one
 contract or strip on the market it is given, and nothing is booked. Which fields it may hold is
-the definition's own metadata, the quote_allowed row of _ShowInstrument: the four codes, the
-curve key and the two payment fields, so a booking fact, an identifier, a date, the quantity and
+the definition's own metadata, the quote_allowed row of _ShowInstrument: the codes, the
+curve key and the two payment fields, on a float_float the two codes of the unit its answer is
+in besides, so a booking fact, an identifier, a date, the quantity and
 its unit, the price, a label or the reserve, is refused by name, and so is a period field, whose
 cell may be blank for a trade template and here owns nothing, the quote's own argument being the
 period. Each value is read once for the rule intrinsic to its field by the trade template's

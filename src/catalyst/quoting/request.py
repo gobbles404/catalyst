@@ -34,16 +34,18 @@ from numpy.typing import NDArray
 from catalyst.globals.discount_curve import DiscountCurve
 from catalyst.globals.discount_curve_set import DiscountCurveSet, curve_named, no_curve_named
 from catalyst.globals.payments import curve_starts_on, factors_on
+from catalyst.globals.unit_conversions import UnitConversions
 from catalyst.index_definitions.contract_codes import schedule_months
 from catalyst.index_definitions.date_offsets import Instruction, shift_days
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
 from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index_conventions import CURRENCY
 from catalyst.index_definitions.kind import Kind, named
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.index_definitions.sheet_days import SHEET_FIRST_DAY, SHEET_LAST_DAY
 from catalyst.instrumentation.work_counts import WorkCounter
-from catalyst.instruments.definitions import NONE, TWO_INDEXES
+from catalyst.instruments.definitions import FLOAT_FLOAT, NONE, TWO_INDEXES
 from catalyst.market.market import Market
 from catalyst.quoting.template import QuoteTemplate
 from catalyst.trades.encoding import observation_references
@@ -73,6 +75,7 @@ from catalyst.trades.template import (
 from catalyst.trades.terms import (
     BASES,
     FREQUENCIES,
+    PriceUnit,
     QuantityPer,
     Route,
     Settlement,
@@ -84,6 +87,9 @@ from catalyst.trades.terms import (
     pair_rules,
     payments_after_observations,
     period_words,
+    second_frequency_rules,
+    spread_rules,
+    spread_unit_rules,
     trade_schedule_of,
 )
 
@@ -129,7 +135,11 @@ class Terms:
     None, and both None for a request paying on its own dates under a template without one,
     rfq-quoting.md, and the calendar; and the curve key on the bilateral route. Since issue 294
     the second index's method, read where the template holds one and None where it holds none;
-    whether it must be there is the count of indexes', the_second_method."""
+    whether it must be there is the count of indexes', the_second_method. Since issue 280
+    whether the template is a float_float's, a spread, the first index's price less the
+    second's, and then the unit its answer is in, the template's two codes, as a booked
+    spread price's unit is typed; None for a fixed_float, whose quote answers in its
+    index's."""
 
     route: Route
     settlement: Settlement
@@ -143,6 +153,8 @@ class Terms:
     payment_rule_text: str | None
     payment_calendar: HolidayCalendar | None
     key: str | None
+    spread: bool
+    price_unit: PriceUnit | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,13 +178,18 @@ class Leg:
     window's first day, read for nothing that prices; the observations the leg's method gives
     the components over the request's days, on this index's own pricing days; and each
     observation's pricing reference. A request on one index holds one leg; the days, the
-    quantities and the payment days are the request's, shared by its legs."""
+    quantities and the payment days are the request's, shared by its legs. And since issue
+    280 the coefficient, what the leg's price is multiplied by in the request's price: one
+    on a fixed_float's legs, whose prices add as they are; on a spread the factor that
+    restates the leg's price in the unit the answer is in, and its negative on the second
+    leg, the one taken away, the_coefficients."""
 
     index: Index
     schedule: TradeSchedule
     contract: NDArray[np.intp]
     observations: Observations
     references: NDArray[np.intp]
+    coefficient: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -200,9 +217,10 @@ class Request:
     @property
     def descriptor(self) -> str:
         """The words a handle of a saved request carries where a single index's name stands: the
-        legs' index names in leg order, one index's name alone and a pair's joined by `+`, the
-        sum it prices, as a batch of trades names its own; read by nothing that decides."""
-        return "+".join([leg.index.name for leg in self.legs])
+        legs' index names in leg order, one index's name alone, a pair's joined by `+`, the
+        sum it prices, and a spread's by `-`, the difference, as a batch of trades names its
+        own; read by nothing that decides."""
+        return ("-" if self.terms.spread else "+").join([leg.index.name for leg in self.legs])
 
 
 def component_words(
@@ -240,6 +258,9 @@ def the_terms(
         if field.quote_required and field.name not in values:
             raise ValueError(f"{field.name} is missing, expected it in the quote template")
     route = route_of("route", _text(values, "route"))
+    spread = template.instrument is FLOAT_FLOAT
+    if spread:  # before any conditional field, so a cleared spread is refused as one
+        spread_rules(route, None, lambda _: "the quote")
     settlement = settlement_of("settlement_method", _text(values, "settlement_method"))
     method = schedule_method_of("schedule_method", _text(values, "schedule_method"))
     second_method = (
@@ -284,6 +305,13 @@ def the_terms(
         rule_text,
         payment_calendar,
         key,
+        spread,
+        PriceUnit(
+            _text(values, "spread_price_currency_unit"),
+            _text(values, "spread_price_quantity_unit"),
+        )
+        if spread
+        else None,
     )
 
 
@@ -306,16 +334,25 @@ def the_frequency(terms: Terms, kind: Kind, who: str, second: Kind | None = None
     settled, under the asian method and in a quantity of period or calday; under monthly a
     quantity of month or calday, period being a window's total. `second` is the second index's
     kind, None on one index: with two, since issue 294, the frequency is monthly, a onetime
-    period on a fixed_float's pair not being built, the batch's rule."""
+    period on a fixed_float's pair not being built, the batch's rule. A spread, since issue
+    280, takes a onetime period as a booked one does: two futures indexes and both
+    methods asian, the second's by second_frequency_rules."""
+    frequency = np.array([FREQUENCIES.index(terms.frequency)], dtype=np.intp)
     frequency_rules(
-        np.array([FREQUENCIES.index(terms.frequency)], dtype=np.intp),
+        frequency,
         np.array([BASES.index(terms.quantity_per)], dtype=np.intp),
         np.array([METHODS.index(terms.method)], dtype=np.intp),
         terms.settlement,
         kind,
         second,
         lambda _: who,
+        terms.spread,
     )
+    if terms.spread:
+        chosen = cast(ScheduleMethod, terms.second_method)  # a spread: the terms' rule
+        second_frequency_rules(
+            frequency, np.array([METHODS.index(chosen)], dtype=np.intp), lambda _: who
+        )
 
 
 def the_nearby(terms: Terms, kind: Kind, who: str, paired: bool = False) -> None:
@@ -363,7 +400,19 @@ def the_pair(indexes: tuple[Index, ...], terms: Terms, what: str) -> bool:
     none with one, the_second_method, `what` naming the argument that held them, a quote's
     markets or a request's indexes; then with two the pair's rules, the batch's own,
     pair_rules, two distinct indexes by object and by name, quoted and settled in one unit so
-    that their prices add, and a financial settlement."""
+    that their prices add, and a financial settlement. A float_float's template, a spread,
+    since issue 280, is on exactly two, the first index's price less the second's, held to
+    the spread's pair rules, pair_rules again: one quantity type, one settlement currency
+    unit, heat against heat or electricity against electricity, each index otherwise
+    quoting in its own unit."""
+    if terms.spread:
+        if len(indexes) != 2:
+            raise ValueError(
+                f"{what} are {len(indexes)}, expected two with a float_float; a spread is the "
+                "first index's price less the second's"
+            )
+        pair_rules(indexes[0], indexes[1], terms.settlement, True)
+        return True
     the_second_method(terms, len(indexes), what)
     if len(indexes) == 1:
         return False
@@ -615,9 +664,37 @@ def the_period(
             assert_never(frequency)
 
 
+def the_coefficients(
+    indexes: tuple[Index, ...], terms: Terms, units: UnitConversions
+) -> tuple[float, ...]:
+    """What each leg's price is multiplied by in the price of a quote or a request, in leg
+    order: one on a fixed_float's legs, whose prices are in one unit and add as they are,
+    the tables unread. On a spread, since issue 280, the template's unit is first read for
+    its meaning against the tables, spread_unit_rules, the booked spread's own rules; then
+    each leg's coefficient restates its price in that unit, the quantity factor from the
+    answer's quantity unit to the unit the index quotes per, 42 for a price a gallon
+    answered a barrel, times the currency factor from the unit the index quotes in to the
+    answer's, and the second leg's is negated, the one taken away. So a component's own
+    price, its legs' scaled prices added, is the fair spread in the answer's unit: RB at
+    2.10 a gallon less WTI at 70.00 a barrel is 18.20 dollars a barrel."""
+    if not terms.spread:
+        return (1.0,) * len(indexes)
+    unit = cast(PriceUnit, terms.price_unit)  # a spread: the terms' rule
+    spread_unit_rules(unit, indexes[0].conventions, units)
+    coefficients: list[float] = []
+    for k in range(len(indexes)):
+        conventions = indexes[k].conventions
+        restated = units.factor(
+            conventions.quantity_type, unit.quantity_unit, conventions.quote_quantity_unit
+        ) * units.factor(CURRENCY, conventions.quote_currency_unit, unit.currency_unit)
+        coefficients.append(restated if k == 0 else -restated)
+    return tuple(coefficients)
+
+
 def the_request(
     sides: tuple[Side, ...],
     contracts: tuple[NDArray[np.intp], ...],
+    coefficients: tuple[float, ...],
     terms: Terms,
     period: Period,
     counter: WorkCounter,
@@ -640,7 +717,9 @@ def the_request(
         return component_words(naming, first_contract, period, k)
 
     legs: list[Leg] = []
-    for (index, schedule, _, chosen, field), contract in zip(sides, contracts, strict=True):
+    for (index, schedule, _, chosen, field), contract, coefficient in zip(
+        sides, contracts, coefficients, strict=True
+    ):
         codes = schedule.codes
 
         def booked(
@@ -670,7 +749,7 @@ def the_request(
             np.full(n, terms.nearby, dtype=np.intp),
             component,
         )
-        legs.append(Leg(index, schedule, contract, observations, references))
+        legs.append(Leg(index, schedule, contract, observations, references, coefficient))
     return Request(
         tuple(legs),
         terms,
@@ -902,6 +981,9 @@ def component_prices(
             weights=observations.weight * observed_prices,
             minlength=components,
         )
+        if leg.coefficient != 1.0:  # a spread's leg, restated in the answer's unit and signed
+            with np.errstate(over="ignore"):  # the callers' rules are the judge
+                own = own * leg.coefficient
         if request.payment_date is None:
             _not_expired(observations, is_fixed, calendar.valuation_date.as_of, request.component)
         prices += (own,)

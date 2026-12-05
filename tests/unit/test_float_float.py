@@ -913,12 +913,21 @@ def test_the_sheet_refuses_what_a_spread_does_not_book(sheet: dict[str, Any]) ->
         "#ERROR _CreateTrades: ValueError: broker of trade 7 at row 1 is 'ICAP', expected none on "
         "a float_float; a brokered spread is not built"
     )
-    # No quote prices a spread: its template is refused as a cashflow's is.
-    assert bridge.entry("_CreateQuoteTemplate")(
+    # Since issue 280 a quote prices a spread, so its quote template is made; a booking
+    # field in one is refused as a fixed_float's is.
+    create_quote_template = bridge.entry("_CreateQuoteTemplate")
+    made = create_quote_template(
         "float_float", across("route"), across("bilateral"), bridge.MISSING
+    )
+    assert re.fullmatch(r"\d+:quote_template:\d+", str(made))
+    assert create_quote_template(
+        "float_float", across("spread_price"), across(3.80), bridge.MISSING
     ) == (
-        "#ERROR _CreateQuoteTemplate: ValueError: instrument is 'float_float', expected one a "
-        "quote prices: 'fixed_float'"
+        "#ERROR _CreateQuoteTemplate: ValueError: spread_price is a field of booking alone, "
+        "expected one a quote template holds: schedule_method, route, settlement_method, "
+        "discount_curve_key, quantity_per, spread_price_currency_unit, "
+        "spread_price_quantity_unit, second_schedule_method, payment_day, "
+        "payment_holiday_key, settlement_frequency, nearby"
     )
     # A row of nothing books a spread leg of nothing and is kept, ready for a deal.
     kept = create(

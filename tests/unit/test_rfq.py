@@ -600,6 +600,7 @@ def test_a_one_row_window_quotes_as_the_quote_by_dates_does() -> None:
                     template,
                     "flat",
                     curves,
+                    UNITS,
                     WorkCounter(),
                 ),
                 **CLOSE,

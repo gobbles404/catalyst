@@ -22,10 +22,17 @@ from typing import Final, assert_never, cast
 import numpy as np
 from numpy.typing import NDArray
 
+from catalyst.globals.unit_conversions import UnitConversions
 from catalyst.index_definitions.contract_codes import schedule_months
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
 from catalyst.index_definitions.index import Index, ReportingLot
+from catalyst.index_definitions.index_conventions import (
+    CURRENCY,
+    IndexConventions,
+    a_unit_of,
+    listed,
+)
 from catalyst.index_definitions.kind import Kind, described
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.instruments.definitions import FLOAT_FLOAT, Instrument
@@ -671,6 +678,37 @@ def spread_pair(first: Index, second: Index) -> None:
             f"{first.name!r} per {theirs.quote_quantity_unit}, expected two units of heat or "
             "two of electricity; a spread of power against fuel is struck at a heat rate, a "
             "ratio between the legs, which is not built"
+        )
+
+
+def spread_unit_rules(
+    unit: PriceUnit, conventions: IndexConventions, units: UnitConversions
+) -> None:
+    """A spread price's unit read for its meaning against the unit tables, since
+    float-float-units.md the kernel's one copy, the encoding's for a booked spread and since
+    issue 280 a quote's for the spread it answers in, the first failure being the message: the
+    currency unit a unit of the tables' currency category; the quantity unit a unit of the
+    indexes' quantity type, the one both share by spread_pair, `conventions` the first
+    index's; and of heat or of electricity as the two indexes quote in, the rule over the legs
+    carried to the third unit."""
+    money = units.categories[CURRENCY].sizes
+    if unit.currency_unit not in money:
+        raise ValueError(
+            f"spread_price_currency_unit is {unit.currency_unit!r}, expected {listed(money)}"
+        )
+    measure = units.categories[conventions.quantity_type].sizes
+    per = unit.quantity_unit
+    if per not in measure:
+        raise ValueError(
+            f"spread_price_quantity_unit is {per!r}, expected "
+            f"{a_unit_of(conventions.quantity_type, measure)}"
+        )
+    electric = conventions.quote_quantity_unit in ELECTRICITY
+    if (per in ELECTRICITY) != electric:
+        side = [each for each in measure if (each in ELECTRICITY) == electric]
+        raise ValueError(
+            f"spread_price_quantity_unit is {per!r}, expected a unit of "
+            f"{'electricity' if electric else 'heat'} as the two indexes quote in, {listed(side)}"
         )
 
 

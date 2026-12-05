@@ -120,7 +120,7 @@ def price(
     pricing: str = "flat",
     counter: WorkCounter | None = None,
 ) -> float:
-    return quote(on, code, template, pricing, curves, counter or WorkCounter())
+    return quote(on, code, template, pricing, curves, UNITS, counter or WorkCounter())
 
 
 def refused(
@@ -387,7 +387,7 @@ def dated(
     template: QuoteTemplate,
     curves: DiscountCurveSet | None = RATES,
 ) -> float:
-    return quote_by_dates(on, day(start), day(end), template, "flat", curves, WorkCounter())
+    return quote_by_dates(on, day(start), day(end), template, "flat", curves, UNITS, WorkCounter())
 
 
 def test_two_dates_quote_the_pair_by_the_month_and_a_part_of_a_printed_month_is_refused() -> None:

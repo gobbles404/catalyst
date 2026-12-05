@@ -1,7 +1,9 @@
 """A quote: one whole-period indicative fixed price for a contract or strip on one market from a
 quote template's static terms, template-based-quoting.md, and since dated-quotes.md one for the
 days between two dates, the trade-month window among them; since issue 294 on one market or on
-two, the price of the sum of their two indexes, each a leg of the request with its own
+two, the price of the sum of their two indexes, or since issue 280 under a float_float's
+template their spread, the first's less the second's in the unit the template names,
+each a leg of the request with its own
 schedule, method, observations and market, and the days, the quantity and the payment shared.
 The period is resolved against the
 market's schedule by request.py's one resolution under the template's frequency, a label's or a
@@ -21,6 +23,7 @@ from collections.abc import Callable
 import numpy as np
 
 from catalyst.globals.discount_curve_set import DiscountCurveSet
+from catalyst.globals.unit_conversions import UnitConversions
 from catalyst.index_definitions.periods import balance_of, end_date, start_date
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market import Market
@@ -31,6 +34,7 @@ from catalyst.quoting.request import (
     on_one_day,
     priced,
     pricing_of,
+    the_coefficients,
     the_curve,
     the_frequency,
     the_nearby,
@@ -51,6 +55,7 @@ def quote(
     template: QuoteTemplate,
     pricing: str,
     curve_set: DiscountCurveSet | None,
+    units: UnitConversions,
     counter: WorkCounter,
 ) -> float:
     """The price of the period on the market under the template's terms, or since issue 294 on
@@ -82,6 +87,7 @@ def quote(
         terms,
         chosen,
         curve_set,
+        units,
         lambda as_of: _the_span(contract_code, as_of),
         lambda: f"contract_code is {contract_code!r}",
         counter,
@@ -96,6 +102,7 @@ def quote_by_dates(
     template: QuoteTemplate,
     pricing: str,
     curve_set: DiscountCurveSet | None,
+    units: UnitConversions,
     counter: WorkCounter,
 ) -> float:
     """The price of the days from start to end on the market, or on two as a quote takes them,
@@ -122,6 +129,7 @@ def quote_by_dates(
         terms,
         chosen,
         curve_set,
+        units,
         lambda _: _the_dates(start, end),
         lambda: f"start_date is {start} and end_date {end}",
         counter,
@@ -134,6 +142,7 @@ def _priced(
     terms: Terms,
     pricing: Pricing,
     curve_set: DiscountCurveSet | None,
+    units: UnitConversions,
     span: Callable[[np.datetime64], Span],
     period_of: Callable[[], str],
     counter: WorkCounter,
@@ -159,9 +168,10 @@ def _priced(
     the_nearby(terms, index.kind, "the quote", paired)
     curve = the_curve(terms, curve_set, as_of, counter)
     sides = the_sides(indexes, terms)
+    coefficients = the_coefficients(indexes, terms, units)
     first_day, last_day = span(as_of)
     period, contracts = the_period(first_day, last_day, terms.frequency, sides, period_of, counter)
-    request = the_request(sides, contracts, terms, period, counter, dated)
+    request = the_request(sides, contracts, coefficients, terms, period, counter, dated)
     return priced(request, markets, curve, pricing, counter)
 
 

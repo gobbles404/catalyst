@@ -185,8 +185,43 @@ def test_the_float_float_is_the_fixed_float_with_a_spread_price_and_both_methods
     ]
     assert by_name["second_schedule_method"].required_when == NONE
     assert by_name["spread_price"].type is FieldType.NUMBER
-    assert not any(field.quote_allowed or field.quote_required for field in FLOAT_FLOAT.fields)
-    assert all(field.quote_required_when == NONE for field in FLOAT_FLOAT.fields)
+    # Since issue 280 a quote prices a spread: the fields a quote reads are allowed in a
+    # quote template, the instrument's own eight always required of one, and the three it
+    # books as a fixed_float does required as a fixed_float's quote requires them.
+    assert [field.name for field in FLOAT_FLOAT.fields if field.quote_allowed] == [
+        "schedule_method",
+        "route",
+        "settlement_method",
+        "discount_curve_key",
+        "quantity_per",
+        "spread_price_currency_unit",
+        "spread_price_quantity_unit",
+        "second_schedule_method",
+        "payment_day",
+        "payment_holiday_key",
+        "settlement_frequency",
+        "nearby",
+    ]
+    assert [field.name for field in FLOAT_FLOAT.fields if field.quote_required] == [
+        "schedule_method",
+        "route",
+        "settlement_method",
+        "quantity_per",
+        "spread_price_currency_unit",
+        "spread_price_quantity_unit",
+        "second_schedule_method",
+        "settlement_frequency",
+        "nearby",
+    ]
+    assert {
+        field.name: field.quote_required_when
+        for field in FLOAT_FLOAT.fields
+        if field.quote_required_when != NONE
+    } == {
+        "discount_curve_key": "route = bilateral",
+        "payment_day": "settlement_method = financial",
+        "payment_holiday_key": "settlement_method = financial",
+    }
     # What this slice narrows says so where the sheet reads it: one route, one settlement, one
     # frequency and the prompt contract alone.
     assert [by_name[name].options for name in ("route", "settlement_method")] == [

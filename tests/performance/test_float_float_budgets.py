@@ -146,6 +146,8 @@ def test_a_spread_runs_a_pairs_functions_and_its_own_two_rules(
         # the pair's rules of a spread where the one-unit rule ran inline, once in the
         # resolution, before a quantity unit is read on the second index, and once in the kernel,
         "spread_pair": 2,
+        "spread_unit_rules": 1,  # the spread price's unit read for its meaning, the
+        # kernel's one copy since issue 280, which a quote of a spread calls too
         # and the spread price's coefficient: each leg's selected specification restated in the
         # spread price's quantity unit, one factor each, and the currency factor.
         "_the_spread_coefficient": 1,

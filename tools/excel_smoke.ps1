@@ -2532,7 +2532,7 @@ $formulas = [ordered]@{
     '=_Quote(VF3,VA7,"F27","flat",UQ5)' = "#ERROR _Quote: ValueError: discount curve 'SOFR' starts on 2026-09-11, expected 2026-12-31, the valuation date; a curve is never rebased"
     '=_Quote(VF7,VA7,"CAL28","flat")' = "#ERROR _Quote: ValueError: contract_code is 'CAL28', expected months the index's schedule has a contract for; it has none for 2028-01"
     '=_CreateQuoteTemplate("fixed_float",FG1:FK1,FG2:FK2,ZU1)' = "#ERROR _CreateQuoteTemplate: ValueError: trade_id is a field of booking alone, expected one a quote template holds: schedule_method, route, settlement_method, discount_curve_key, quantity_per, second_schedule_method, payment_day, payment_holiday_key, settlement_frequency, nearby"
-    '=_CreateQuoteTemplate("cashflow",UH1:UL1,UH2:UL2,ZU1)' = "#ERROR _CreateQuoteTemplate: ValueError: instrument is 'cashflow', expected one a quote prices: 'fixed_float'"
+    '=_CreateQuoteTemplate("cashflow",UH1:UL1,UH2:UL2,ZU1)' = "#ERROR _CreateQuoteTemplate: ValueError: instrument is 'cashflow', expected one a quote prices: 'fixed_float', 'float_float'"
     '=_CreateQuoteTemplate("fixed_float",VF1:VM1,VF6:VM6,ZU1)' = "#ERROR _CreateQuoteTemplate: values cell (1, 8) is blank, expected text"
     "=LEFT(_CreateTrades(VF7,UX5,FG1:FK1,FG2:FK2,ZU1),55)" = "#ERROR _CreateTrades: template is quote template handle"
     # The balance of a period, balance-of-period-quotes.md: with both months ahead BALF27-G27 is the
@@ -2717,7 +2717,9 @@ $formulas = [ordered]@{
     "=_CreateTrades(WJ21,WJ5:WJ6,WL10:WP10,WL11:WP11,ZU1)" = "#ERROR _CreateTrades: fields cell (1, 5) is text 'spread_price', expected a field of fixed_float: trade_id, trade_date, contract_code, start_date, end_date, schedule_method, route, settlement_method, clearing_house, counterparty, discount_curve_key, broker, quantity, quantity_unit, quantity_per, fixed_price, second_schedule_method, payment_day, payment_holiday_key, marketing_reserve, cva_reserve, settlement_frequency, nearby, fixed_price_currency_unit, fixed_price_quantity_unit"
     "=_CreateTrades(WJ33,WJ5:WJ6,WL10:WQ10,WL11:WQ11,ZU1)" = "#ERROR _CreateTrades: ValueError: broker of trade 1 at row 1 is 'ICAP', expected none on a float_float; a brokered spread is not built"
     "=_CreateTrades(WJ39,WJ5:WJ6,WL10:WP10,WL11:WP11,ZU1)" = "#ERROR _CreateTrades: ValueError: route is 'cleared', expected 'bilateral' on a float_float; a cleared spread is not built"
-    '=_CreateQuoteTemplate("float_float",WP1,WP2,ZU1)' = "#ERROR _CreateQuoteTemplate: ValueError: instrument is 'float_float', expected one a quote prices: 'fixed_float'"
+    # Since issue 280 a quote prices a spread: its quote template is made, AEB1 below, and a
+    # booking field in one is refused as a fixed_float's is.
+    '=_CreateQuoteTemplate("float_float","spread_price",3.8,ZU1)' = "#ERROR _CreateQuoteTemplate: ValueError: spread_price is a field of booking alone, expected one a quote template holds: schedule_method, route, settlement_method, discount_curve_key, quantity_per, spread_price_currency_unit, spread_price_quantity_unit, second_schedule_method, payment_day, payment_holiday_key, settlement_frequency, nearby"
     # A crack, float-float-units.md: RB in DOLLAR per GAL with a LOT of 42,000 GAL less WTI in DOLLAR
     # per BBL with a LOT of 1,000 BBL, 1,000 BBL of G27 at a spread price of 15.00 typed in DOLLAR
     # per BBL, in YJ20, prepared in YJ21 and valued in YJ22 on the pair's SOFR at 0.95: 88,200
@@ -2828,6 +2830,31 @@ $formulas = [ordered]@{
     "=_CreateTrades(ACB17,VSTACK(YJ7,ACB2),ACD1:ACI1,ACD2:ACI2,ZU1)" = "#ERROR _CreateTrades: ValueError: quantity_per of trade 1 at row 1 is 'month', expected 'period' or 'calday' under settlement_frequency = onetime; month says nothing of a window, period is its total and calday its days"
     '=_CreateTrades(ACB18,VSTACK(YJ7,ACB2),HSTACK(ACD1:ACH1,"fixed_price"),ACD2:ACI2,ZU1)' = "#ERROR _CreateTrades: ValueError: settlement_frequency of trade 1 at row 1 is 'onetime', expected 'monthly' with two indexes on a fixed_float; a onetime period on two indexes is built for a float_float alone"
     '=_CreateTradeTemplate("fixed_float",HSTACK("route","spread_price_currency_unit"),HSTACK("bilateral","DOLLAR"))' = "#ERROR _CreateTradeTemplate: fields cell (1, 2) is text 'spread_price_currency_unit', expected a field of fixed_float: trade_id, trade_date, contract_code, start_date, end_date, schedule_method, route, settlement_method, clearing_house, counterparty, discount_curve_key, broker, quantity, quantity_unit, quantity_per, fixed_price, second_schedule_method, payment_day, payment_holiday_key, marketing_reserve, cva_reserve, settlement_frequency, nearby, fixed_price_currency_unit, fixed_price_quantity_unit"
+    # A spread quoted, issue 280, on the crack's cells. Under a float_float's quote template two
+    # markets are the first index's price less the second's in the unit the template types,
+    # dollars a barrel in AEB1 and cents a gallon in AEB2. G27 is RB at 2.10 a gallon, 88.20 a
+    # barrel, less WTI at 70.00: 18.20, and 43.33 cents a gallon; the markets the other way
+    # round are the spread the other way; G27 and H27 on one payment day are their plain
+    # average, 18.20 and 21.40 with RB's H27 at 2.20, and 18.20 and 18.88 with it at 2.14. The
+    # window's template in AEB3 quotes 20 January to 10 February as one spread of two
+    # averages, 42 * 2.125 less 70.60. Then one market, a cleared route in AEB4, a unit of
+    # another measure in AEB5 and a window asked by a label, by name; and a request on a
+    # spread, which is not built.
+    '=MID(AEB1,FIND(":",AEB1)+1,15)' = "quote_template:"
+    '=TEXT(_Quote(AEB1,YJ18:YK18,"G27","flat",WJ20),"0.000000000000")' = "18.200000000000"
+    '=TEXT(_Quote(AEB1,VSTACK(YJ18,YK18),"G27","flat",WJ20),"0.000000000000")' = "18.200000000000"
+    '=TEXT(_Quote(AEB2,YJ18:YK18,"G27","flat",WJ20),"0.000000000000")' = "43.333333333333"
+    '=TEXT(_Quote(AEB1,HSTACK(YK18,YJ18),"G27","flat",WJ20),"0.000000000000")' = "-18.200000000000"
+    '=TEXT(_Quote(AEB1,YJ18:YK18,"G27-H27","flat",WJ20),"0.000000000000")' = "19.800000000000"
+    '=TEXT(_Quote(AEB1,HSTACK(ACB7,ACB8),"G27-H27","ftc",WJ20),"0.000000000000")' = "18.540000000000"
+    '=TEXT(_QuoteByDates(AEB1,HSTACK(ACB7,ACB8),DATE(2027,2,1),DATE(2027,3,31),"flat",WJ20),"0.000000000000")' = "18.540000000000"
+    '=TEXT(_QuoteByDates(AEB3,HSTACK(ACB7,ACB8),DATE(2027,1,20),DATE(2027,2,10),"flat",WJ20),"0.000000000000")' = "18.650000000000"
+    '=_Quote(AEB1,YJ18,"G27","flat",WJ20)' = "#ERROR _Quote: ValueError: markets are 1, expected two with a float_float; a spread is the first index's price less the second's"
+    '=_QuoteByDates(AEB1,VSTACK(YJ18,YK18,YJ18),DATE(2027,2,1),DATE(2027,2,28),"flat",WJ20)' = "#ERROR _QuoteByDates: ValueError: markets are 3, expected two with a float_float; a spread is the first index's price less the second's"
+    '=_Quote(AEB4,YJ18:YK18,"G27","flat",WJ20)' = "#ERROR _Quote: ValueError: route is 'cleared', expected 'bilateral' on a float_float; a cleared spread is not built"
+    '=_Quote(AEB5,YJ18:YK18,"G27","flat",WJ20)' = "#ERROR _Quote: ValueError: spread_price_quantity_unit is 'MMBTU', expected a VOLUME unit, GAL, BBL, L or M3"
+    '=_Quote(AEB3,HSTACK(ACB7,ACB8),"G27","flat",WJ20)' = "#ERROR _Quote: ValueError: settlement_frequency is 'onetime', expected 'monthly'; a quote by contract code prices by the month, and _QuoteByDates prices a onetime period across two dates"
+    '=_CreateRFQ(AEB1,YJ7:YJ8,ADC9:ADD9,ADC10:ADD11)' = "#ERROR _CreateRFQ: ValueError: instrument is 'float_float', expected 'fixed_float' with a request for quote; a spread is quoted by _Quote and _QuoteByDates, and a request on one is not built"
     # A closed physical contract past its expiry, expired-physical-cash.md: one LOT of Z26 bought
     # at 3.00 and sold at 3.10 through ION under one clearing house, in ZJ19. On the expiry day,
     # 18 November, the 1,000 is the mark, ZJ21; the day after it is cash, ZJ23, whatever the
@@ -4809,6 +4836,16 @@ $cells = [ordered]@{
     "ACB16" = '=_CreateTradeTemplate("float_float",YL1:YY1,HSTACK(YL2:YN2,"period","last3day","asian",YR2:YW2,"onetime",YY2))'
     "ACB17" = '=_CreateTradeTemplate("float_float",YL1:YY1,HSTACK(YL2:YN2,"month","asian","asian",YR2:YW2,"onetime",YY2))'
     "ACB18" = '=_CreateTradeTemplate("fixed_float",YN1:YY1,HSTACK(YN2,"period","asian","asian",YR2:YW2,"onetime",YY2))'
+    # A spread quoted, issue 280, on the crack's cells: a float_float's quote template from the
+    # crack template's cells less the two fields of booking, quantity_unit and counterparty,
+    # answering in dollars a barrel in AEB1 and in cents a gallon in AEB2; the window's, a
+    # onetime period with both methods asian, in AEB3; and two no spread is quoted under, a
+    # cleared route in AEB4 and MMBTU, a unit of another measure, in AEB5.
+    "AEB1" = '=_CreateQuoteTemplate("float_float",HSTACK(YL1:YM1,YO1:YS1,YU1:YY1),HSTACK(YL2:YM2,YO2:YS2,YU2:YY2),ZU1)'
+    "AEB2" = '=_CreateQuoteTemplate("float_float",HSTACK(YL1:YM1,YO1:YS1,YU1:YY1),HSTACK("CENT","GAL",YO2:YS2,YU2:YY2),ZU1)'
+    "AEB3" = '=_CreateQuoteTemplate("float_float",HSTACK(YL1:YM1,YO1:YS1,YU1:YY1),HSTACK(YL2:YM2,"period","asian","asian",YR2:YS2,YU2:YW2,"onetime",YY2),ZU1)'
+    "AEB4" = '=_CreateQuoteTemplate("float_float",HSTACK(YL1:YM1,YO1:YS1,YU1:YY1),HSTACK(YL2:YM2,YO2:YQ2,"cleared",YS2,YU2:YY2),ZU1)'
+    "AEB5" = '=_CreateQuoteTemplate("float_float",HSTACK(YL1:YM1,YO1:YS1,YU1:YY1),HSTACK("DOLLAR","MMBTU",YO2:YS2,YU2:YY2),ZU1)'
     # expired-physical-cash.md: a closed physical contract past its expiry. A futures index over
     # X26, Z26 and F27 in ZA1:ZB3, Z26 expiring 18 November 2026, Christmas closed, quoted in DOLLAR
     # per MMBTU with a LOT of 10,000 MMBTU charging 10 and 4 a lot and a one-MMBTU unit, in ZJ5;

@@ -134,6 +134,11 @@ def rfq(
     _the_fields(ticket)
     dated = ticket.has("payment_day")
     terms = the_terms(template, counter, dated)
+    if terms.spread:
+        raise ValueError(
+            "instrument is 'float_float', expected 'fixed_float' with a request for quote; "
+            "a spread is quoted by _Quote and _QuoteByDates, and a request on one is not built"
+        )
     paired = the_pair(indexes, terms, "indexes")
     index = indexes[0]
     the_frequency(terms, index.kind, "the request", indexes[1].kind if paired else None)
@@ -222,7 +227,7 @@ def rfq(
             component,
         )
         references.setflags(write=False)
-        legs.append(Leg(leg_index, schedule, contract, observations, references))
+        legs.append(Leg(leg_index, schedule, contract, observations, references, 1.0))
     seen = tuple([leg.observations for leg in legs])
     if not dated:
         pays = the_payments(terms, seen, components, component, counter)
