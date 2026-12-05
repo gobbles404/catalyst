@@ -41,7 +41,7 @@ The `fixed_float` schema as the sheet sees it, `src/catalyst/instruments/definit
 `src/catalyst/excel/instruments.py`. A template supplies defaults for
 recognized trade fields; the selected traded product/agreement constrains the resolved values.
 The index is not among the fields: `_CreateTrades(template, index, fields, trade_rows)` takes
-it as its first argument, once for the whole batch.
+it as an argument of its own, once for the whole batch.
 
 | field | trade_id | trade_date | contract_code | start_date | end_date | schedule_method | route | settlement_method | clearing_house | counterparty | discount_curve_key | broker | quantity | quantity_unit | quantity_per | fixed_price | second_schedule_method | payment_day | payment_holiday_key | marketing_reserve | cva_reserve | settlement_frequency | nearby | fixed_price_currency_unit | fixed_price_quantity_unit |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -55,7 +55,7 @@ it as its first argument, once for the whole batch.
 | quote_required | FALSE | FALSE | FALSE | FALSE | FALSE | TRUE | TRUE | TRUE | FALSE | FALSE | FALSE | FALSE | FALSE | FALSE | TRUE | FALSE | FALSE | FALSE | FALSE | FALSE | FALSE | TRUE | TRUE | FALSE | FALSE |
 | quote_required_when | none | none | none | none | none | none | none | none | none | none | route = bilateral | none | none | none | none | none | none | settlement_method = financial | settlement_method = financial | none | none | none | none | none | none |
 
-The `float_float` schema: the first index's price less the second's against one agreed spread price, [float-float-spread.md](../../engineering-tickets/trade-valuation-pipeline/float-float-spread.md), the spread price in a unit of its own, [float-float-units.md](../../engineering-tickets/trade-valuation-pipeline/float-float-units.md). It is the `fixed_float`'s fields in their order with `spread_price` where `fixed_price` stands and the spread price's two units after it, typed on every `float_float` and never taken from an index, the second index's method always required, the choices this instrument narrows said in its own words, and no part in a quote. `_CreateTrades` takes its two indexes as its first argument, the first leg's first.
+The `float_float` schema: the first index's price less the second's against one agreed spread price, [float-float-spread.md](../../engineering-tickets/trade-valuation-pipeline/float-float-spread.md), the spread price in a unit of its own, [float-float-units.md](../../engineering-tickets/trade-valuation-pipeline/float-float-units.md). It is the `fixed_float`'s fields in their order with `spread_price` where `fixed_price` stands and the spread price's two units after it, typed on every `float_float` and never taken from an index, the second index's method always required, the choices this instrument narrows said in its own words, and no part in a quote. `_CreateTrades` takes its two indexes in one argument, the first leg's first.
 
 | field | trade_id | trade_date | contract_code | start_date | end_date | schedule_method | route | settlement_method | clearing_house | counterparty | discount_curve_key | broker | quantity | quantity_unit | quantity_per | spread_price | spread_price_currency_unit | spread_price_quantity_unit | second_schedule_method | payment_day | payment_holiday_key | marketing_reserve | cva_reserve | settlement_frequency | nearby |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -85,7 +85,7 @@ The `cashflow` schema, since #200: a known signed amount in one currency, payabl
 
 `fixed_float`, `future` until #174, is the first instrument defined: a fixed-for-floating position on a monthly contract or strip of a futures or a published index, built in
 #139 through #144 as [create-trades.md](../trades/create-trades.md) and
-[trade-template.md](../trades/trade-template.md) describe. The index is no field: it is the first
+[trade-template.md](../trades/trade-template.md) describe. The index is no field: it is an
 argument of `_CreateTrades`, once for the batch, and every other fact arrives as a template default
 or a ticket column, each from one source, a field supplied by both refused even to the same value.
 

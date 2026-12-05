@@ -1891,7 +1891,7 @@ namespace Catalyst.Host.Tests
         // weekend-only calendar; the month and calendar-day prices by hand, January alone 30, the strip's
         // balance the strip with both months ahead and the balance of a month gone refused, since
         // balance-of-period-quotes.md; the
-        // template's readback; a trade template and a blank fourth cell refused by the seam, a left-out or
+        // template's readback; a trade template and a blank cell where the collection goes refused by the seam, a left-out or
         // a surplus collection by the library, and the quote template refused where a trade template is taken.
         [Fact]
         public void a_quote_prices_the_tickets_strip_cleared_and_bilateral()

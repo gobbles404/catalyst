@@ -1133,7 +1133,8 @@ def test_the_page_example_through_the_seam_and_the_seams_refusals() -> None:
         CALDAY_BILATERAL, **CLOSE
     )
     # The seam's refusals in signature order, then the library's with its prefix; a trade
-    # template is refused by its kind, and a blank fourth cell is not a left-out one.
+    # template is refused by its kind, and a blank cell where the collection goes is not a
+    # left-out one.
     assert (
         ENTRY["_Quote"](cleared, None, "F27", "flat", bridge.MISSING)
         == "#ERROR _Quote: market is blank, expected market handle"
