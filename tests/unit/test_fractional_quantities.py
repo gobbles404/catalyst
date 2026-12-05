@@ -429,10 +429,10 @@ def test_the_sheet_books_prepares_values_and_reads_back_a_fraction(
     # One lot of the pair at the outright 3.00 against 3.10 marks 950, the pair test's hand
     # table: a lot and a half 1,425, a quarter sold -237.50, the lots of each leg the quantity.
     trades = SEAM["_CreateTrades"](
+        sheet["template"],
         down(sheet["a"], sheet["b"]),
         sheet["headers"],
         across(1.0, serial("2026-12-15"), "G27", quantity, 3.00),
-        sheet["template"],
     )
     assert under(read(trades), "quantity") == [quantity]
     prepared = SEAM["_PrepareTrades"](trades, down(sheet["hist_a"], sheet["hist_b"]))
@@ -465,12 +465,12 @@ def test_the_sheet_refuses_a_fraction_on_a_physical_row_in_the_words_it_always_g
     physical = SEAM["_CreateTradeTemplate"]("fixed_float", across(*terms), across(*terms.values()))
     create = SEAM["_CreateTrades"]
     row = across(1.0, serial("2026-12-15"), "G27", 1.5, 3.00)
-    assert create(sheet["a"], sheet["headers"], row, physical) == (
+    assert create(physical, sheet["a"], sheet["headers"], row) == (
         "#ERROR _CreateTrades: ValueError: quantity of trade 1 at row 1 is 1.5, expected a whole "
         "number"
     )
     whole = across(1.0, serial("2026-12-15"), "G27", 2.0, 3.00)
-    assert under(read(create(sheet["a"], sheet["headers"], whole, physical)), "quantity") == [2.0]
+    assert under(read(create(physical, sheet["a"], sheet["headers"], whole)), "quantity") == [2.0]
     # The template itself, holding both fields, refuses the fraction when it is made.
     assert SEAM["_CreateTradeTemplate"](
         "fixed_float",

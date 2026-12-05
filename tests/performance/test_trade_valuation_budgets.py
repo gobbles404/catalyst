@@ -142,7 +142,7 @@ def a_batch(
     )
     chosen = sheet["template"] if template is None else template
     held = sheet["calendars"] if calendars is None else calendars
-    return str(PATH["_CreateTrades"](sheet["index"], sheet["headers"], body, chosen, held))
+    return str(PATH["_CreateTrades"](chosen, sheet["index"], sheet["headers"], body, held))
 
 
 @pytest.fixture(scope="module")

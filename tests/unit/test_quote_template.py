@@ -419,11 +419,11 @@ def test_a_quote_template_books_nothing_and_a_trade_template_quotes_nothing() ->
     # seam's rule for every handle argument, so no booking fact is ever read off a quote
     # template; and a consumer of a quote template refuses a trade template the same way.
     quote = create("fixed_float", row("route"), row("cleared"))
-    assert ENTRY["_CreateCashflows"](row("amount"), row(100.0), quote) == (
+    assert ENTRY["_CreateCashflows"](quote, row("amount"), row(100.0)) == (
         f"#ERROR _CreateCashflows: template is quote template handle {quote!r}, expected trade "
         "template handle"
     )
-    assert ENTRY["_CreateTrades"](an_index(), row("quantity"), row(1.0), quote) == (
+    assert ENTRY["_CreateTrades"](quote, an_index(), row("quantity"), row(1.0)) == (
         f"#ERROR _CreateTrades: template is quote template handle {quote!r}, expected trade "
         "template handle"
     )

@@ -412,11 +412,11 @@ def test_the_page_example_through_the_seam_and_the_seams_refusals() -> None:
     rates = ENTRY["_CollectDiscountCurves"](cells_of([sofr]))
     by_code = row("contract_code", "quantity")
     ticket = cells_of(["F27", 100_000.0], ["G27", 300_000.0])
-    saved = ENTRY["_CreateRFQ"](ix, by_code, ticket, otc_template)
-    plain = ENTRY["_CreateRFQ"](ix, by_code, ticket, cleared_template)
+    saved = ENTRY["_CreateRFQ"](otc_template, ix, by_code, ticket)
+    plain = ENTRY["_CreateRFQ"](cleared_template, ix, by_code, ticket)
     live = bridge.live_handles()
     # The page's sheet: the request, its flat quote and its marketing at two cents.
-    assert ENTRY["_QuoteRFQ"](market, saved, "flat", rates) == pytest.approx(448_200 / 390_000)
+    assert ENTRY["_QuoteRFQ"](saved, market, "flat", rates) == pytest.approx(448_200 / 390_000)
     assert ENTRY["_QuoteMarketing"](saved, 0.02, rates) == 7_800.0
     assert ENTRY["_QuoteMarketing"](saved, 0.005, rates) == 1_950.0
     assert ENTRY["_QuoteMarketing"](plain, 0.02, bridge.MISSING) == 8_000.0

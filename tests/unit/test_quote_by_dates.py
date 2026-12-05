@@ -411,26 +411,35 @@ def test_the_page_example_through_the_seam_and_the_seams_refusals() -> None:
     )
     start, end = serial("2026-05-26"), serial("2026-06-25")
     assert ENTRY["_QuoteByDates"](
-        market, start, end, onetime, "flat", bridge.MISSING
+        onetime, market, start, end, "flat", bridge.MISSING
     ) == pytest.approx(PROJECTED, **CLOSE)
     assert ENTRY["_QuoteByDates"](
-        market, start, end, monthly, "flat", bridge.MISSING
+        monthly, market, start, end, "flat", bridge.MISSING
     ) == pytest.approx(BY_MONTH, **CLOSE)
     # The seam's refusals in signature order, then the library's with its prefix.
-    assert ENTRY["_QuoteByDates"](None, start, end, onetime, "flat", bridge.MISSING) == (
+    assert ENTRY["_QuoteByDates"](onetime, None, start, end, "flat", bridge.MISSING) == (
         "#ERROR _QuoteByDates: market is blank, expected market handle"
     )
-    assert ENTRY["_QuoteByDates"](market, None, end, onetime, "flat", bridge.MISSING) == (
+    assert ENTRY["_QuoteByDates"](onetime, market, None, end, "flat", bridge.MISSING) == (
         "#ERROR _QuoteByDates: start_date is blank, expected date"
     )
-    assert ENTRY["_QuoteByDates"](market, start, "2026-06-25", onetime, "flat", bridge.MISSING) == (
+    # The template leads since issue 289: named before a bad market, and a call in the order
+    # before it, the market first, is refused at its first argument.
+    assert ENTRY["_QuoteByDates"](None, None, start, end, "flat", bridge.MISSING) == (
+        "#ERROR _QuoteByDates: template is blank, expected quote template handle"
+    )
+    assert ENTRY["_QuoteByDates"](market, start, end, onetime, "flat", bridge.MISSING) == (
+        f"#ERROR _QuoteByDates: template is market handle {market!r}, expected quote template "
+        "handle"
+    )
+    assert ENTRY["_QuoteByDates"](onetime, market, start, "2026-06-25", "flat", bridge.MISSING) == (
         "#ERROR _QuoteByDates: end_date is text '2026-06-25', expected date"
     )
-    assert ENTRY["_QuoteByDates"](market, end, start, onetime, "flat", bridge.MISSING) == (
+    assert ENTRY["_QuoteByDates"](onetime, market, end, start, "flat", bridge.MISSING) == (
         "#ERROR _QuoteByDates: ValueError: end_date is 2026-05-26, expected a day on or after "
         "start_date, 2026-06-25"
     )
-    assert ENTRY["_Quote"](market, "K26-M26", onetime, "flat", bridge.MISSING) == (
+    assert ENTRY["_Quote"](onetime, market, "K26-M26", "flat", bridge.MISSING) == (
         "#ERROR _Quote: ValueError: settlement_frequency is 'onetime', expected 'monthly'; a "
         "quote by contract code prices by the month, and _QuoteByDates prices a onetime period "
         "across two dates"

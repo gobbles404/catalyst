@@ -384,8 +384,8 @@ def test_the_worksheet_function_spills_the_check_over_the_months_through_the_sea
         row("cleared", "financial", "asian", "month", "+1bd", weekends, "monthly", 1.0),
     )
     ticket = cells_of(*[[code, quantity] for code, quantity in zip(CODES, EQUAL, strict=True)])
-    saved = ENTRY["_CreateRFQ"](ix, row("contract_code", "quantity"), ticket, template)
-    table = spilled(ENTRY["_QuoteFTCPrices"](market, saved, AGREED, 2.0))
+    saved = ENTRY["_CreateRFQ"](template, ix, row("contract_code", "quantity"), ticket)
+    table = spilled(ENTRY["_QuoteFTCPrices"](saved, market, AGREED, 2.0))
     assert table[0][0] == "agreed_price" and table[0][1] == AGREED
     assert table[1][0] == "average_fixed_price"
     assert table[1][1] == pytest.approx(11.86 / 3, **CLOSE)
@@ -400,27 +400,27 @@ def test_the_worksheet_function_spills_the_check_over_the_months_through_the_sea
     assert [each[3] for each in table[5:]] == [4.52, 4.32, 3.02]
     assert len(table) == 8 and {len(each) for each in table} == {4}
     # The agreed price the quote's own cell: the curve's prices and a difference of zero.
-    quote = ENTRY["_QuoteRFQ"](market, saved, "ftc", bridge.MISSING)
-    at_quote = spilled(ENTRY["_QuoteFTCPrices"](market, saved, quote, 2.0))
+    quote = ENTRY["_QuoteRFQ"](saved, market, "ftc", bridge.MISSING)
+    at_quote = spilled(ENTRY["_QuoteFTCPrices"](saved, market, quote, 2.0))
     assert at_quote[2][1] == 0.0
     assert [each[3] for each in at_quote[5:]] == list(PRICES)
     # The seam's refusals of each argument alone, by type and shape, then the library's.
-    assert ENTRY["_QuoteFTCPrices"](market, saved, None, 2.0) == (
+    assert ENTRY["_QuoteFTCPrices"](saved, market, None, 2.0) == (
         "#ERROR _QuoteFTCPrices: price is blank, expected number"
     )
-    assert ENTRY["_QuoteFTCPrices"](market, saved, "3.95", 2.0) == (
+    assert ENTRY["_QuoteFTCPrices"](saved, market, "3.95", 2.0) == (
         "#ERROR _QuoteFTCPrices: price is text '3.95', expected number"
     )
-    assert ENTRY["_QuoteFTCPrices"](market, saved, AGREED, bridge.MISSING) == (
+    assert ENTRY["_QuoteFTCPrices"](saved, market, AGREED, bridge.MISSING) == (
         "#ERROR _QuoteFTCPrices: decimals is missing, expected whole number"
     )
-    assert ENTRY["_QuoteFTCPrices"](market, saved, AGREED, 2.5) == (
+    assert ENTRY["_QuoteFTCPrices"](saved, market, AGREED, 2.5) == (
         "#ERROR _QuoteFTCPrices: decimals is number 2.5, expected whole number"
     )
-    assert ENTRY["_QuoteFTCPrices"](market, saved, AGREED, True) == (
+    assert ENTRY["_QuoteFTCPrices"](saved, market, AGREED, True) == (
         "#ERROR _QuoteFTCPrices: decimals is boolean TRUE, expected whole number"
     )
-    assert ENTRY["_QuoteFTCPrices"](market, saved, AGREED, 16.0) == (
+    assert ENTRY["_QuoteFTCPrices"](saved, market, AGREED, 16.0) == (
         "#ERROR _QuoteFTCPrices: ValueError: decimals is 16, expected a whole number from 0 to "
         "15, the decimals a fixed price may hold"
     )
@@ -429,4 +429,12 @@ def test_the_worksheet_function_spills_the_check_over_the_months_through_the_sea
     )
     assert str(ENTRY["_QuoteFTCPrices"](market, market, AGREED, 2.0)).startswith(
         "#ERROR _QuoteFTCPrices: rfq is "
+    )
+    # The request leads since issue 289: named before a bad market, and a call in the order
+    # before it, the market first, is refused at its first argument.
+    assert ENTRY["_QuoteFTCPrices"](None, None, AGREED, 2.0) == (
+        "#ERROR _QuoteFTCPrices: rfq is blank, expected rfq handle"
+    )
+    assert ENTRY["_QuoteFTCPrices"](market, saved, AGREED, 2.0) == (
+        f"#ERROR _QuoteFTCPrices: rfq is market handle {market!r}, expected rfq handle"
     )

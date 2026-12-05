@@ -15,7 +15,7 @@ def _PrepareTrades(
 
 | | A | B |
 |---|---|---|
-| 10 | `=_CreateTrades(I3, A4:E4, A5:E9, B3)` | shows `30512:trades:Henry Hub NYMEX:41`, the NG example's five rows |
+| 10 | `=_CreateTrades(B3, I3, A4:E4, A5:E9)` | shows `30512:trades:Henry Hub NYMEX:41`, the NG example's five rows |
 | 11 | `=_PrepareTrades(A10, I11)` | shows `30512:prepared_trades:Henry Hub NYMEX:43`, I11 the index's history valued on 24 November 2026, beside the index in I3 and outside the reports' spills below |
 | | `=_PrepareTrades(A10, I11:I12)` | the same for a pair, since [two-index-fixed-float.md](../../engineering-tickets/trade-valuation-pipeline/two-index-fixed-float.md)'s third pull request, I11:I12 the two histories, one per index of the pair in either order, the handle `30512:prepared_trades:A+B:43` |
 

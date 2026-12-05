@@ -549,7 +549,7 @@ def test_the_window_crosses_the_seam_and_reads_back_its_dates_as_the_booked_peri
     headers = row("trade_id", "trade_date", "start_date", "end_date", "quantity", "fixed_price")
     booking = [1.0, serial("2026-05-15"), serial("2026-05-26"), serial("2026-06-25")]
     made = ENTRY["_CreateTrades"](
-        index, headers, rows([*booking, 2_200.0, 71.0]), templated([*fields], [*fields.values()])
+        templated([*fields], [*fields.values()]), index, headers, rows([*booking, 2_200.0, 71.0])
     )
     assert ":trades:CL:" in str(made), made
     table = spilled(ENTRY["util_ReadHandle"](made))
@@ -578,10 +578,10 @@ def test_the_window_crosses_the_seam_and_reads_back_its_dates_as_the_booked_peri
     shown = spilled(ENTRY["util_ReadHandle"](results))
     assert {line[shown[0].index("booked_period")] for line in shown[2:]} == {WINDOW}
     by_day = ENTRY["_CreateTrades"](
+        templated([*fields], [*{**fields, "quantity_per": "calday"}.values()]),
         index,
         headers,
         rows([*booking, 100.0, 71.0]),
-        templated([*fields], [*{**fields, "quantity_per": "calday"}.values()]),
     )
     daily = dict(zip(table[0], spilled(ENTRY["util_ReadHandle"](by_day))[2], strict=True))
     assert (daily["quantity"], daily["quantity_per"], daily["component_quantity"]) == (
@@ -591,10 +591,10 @@ def test_the_window_crosses_the_seam_and_reads_back_its_dates_as_the_booked_peri
     )
     assert str(
         ENTRY["_CreateTrades"](
+            templated([*fields], [*{**fields, "schedule_method": "lastday"}.values()]),
             index,
             headers,
             rows([*booking, 2_200.0, 71.0]),
-            templated([*fields], [*{**fields, "schedule_method": "lastday"}.values()]),
         )
     ) == (
         "#ERROR _CreateTrades: ValueError: schedule_method of trade 1 at row 1 is 'lastday', "

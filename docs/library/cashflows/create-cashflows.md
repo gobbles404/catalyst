@@ -6,7 +6,7 @@ A batch of cashflows: known signed amounts in one currency, each on its own expl
 
 ```python
 def _CreateCashflows(
-    fields: TextRow, cashflow_rows: FieldRows[TradeTemplate], template: Handle[TradeTemplate]
+    template: Handle[TradeTemplate], fields: TextRow, cashflow_rows: FieldRows[TradeTemplate]
 ) -> Handle[Cashflows]: ...
 ```
 
@@ -19,9 +19,9 @@ def _CreateCashflows(
 | 5 | 1 | 4-Jan-2027 | 10000 | 4-Jan-2028 | Receivable |
 | 6 | 2 | 4-Jan-2027 | -10000 | 3-Jan-2029 | Payable |
 | 7 | 3 | 4-Jan-2027 | 250 | 3-Jan-2027 | Earlier rebate |
-| 8 | `=_CreateCashflows(A4:E4,A5:E7,A3)` | shows `30512:cashflows:USD:3` | | | |
+| 8 | `=_CreateCashflows(A3,A4:E4,A5:E7)` | shows `30512:cashflows:USD:3` | | | |
 
-Three arguments, every one required and none with a default. The header row and the rows beneath it are the ticket, bound against the template's instrument through the field path of [inputs.md](../../seam/inputs.md), decision 42: each header a field of `cashflow` exactly, each cell typed by its field, a number, a date, text or the currency code, a blank or a wrong kind refused by its cell, and a header the template also supplies refused by name; a header that is a field of another instrument is refused as no field of this one, so a `fixed_float` template under a cashflow ticket is refused at its first cashflow header; the payment's header is `payment_day` since [cashflow-payment-day.md](../../engineering-tickets/trade-valuation-pipeline/cashflow-payment-day.md), the one the trades book under, where it was `payment_date`, which is now refused as any header that is no field, `fields cell (1, 4) is text 'payment_date', expected a field of cashflow: trade_id, trade_date, amount, currency, payment_day, counterparty, description, discount_curve_key`, in a ticket and in a template alike; it is a date only here, where a trade's takes a date or a rule, so a rule is text where a date goes and is refused by its cell, `cashflow_rows cell (1, 4) is text '+5bd', expected date`, the sentence for any cell of the wrong kind, which names no field; and a ticket of the two fields the instruments share reaches the library, which refuses the template by name. The template is a handle, the cell showing `_CreateTradeTemplate`'s result with `cashflow` as its instrument, resolved as any handle is. The result is a handle, text in the cell that stands for the batch the seam keeps, declared `Handle[Cashflows]` as [bridge.md](../../seam/bridge.md#a-handle-one-store-and-the-text) says, carrying the batch's currency where a batch of trades carries its index's name, `30512:cashflows:USD:3`; equal calls share one batch while any is live and it is released when Excel disconnects the last, [handles.md](../../seam/handles.md#publication-and-release). The batch is immutable: a curve or a valuation day changes nothing of it, and `_EvaluateCashflows` makes new results over it.
+Three arguments, every one required and none with a default. The template is a handle, the cell showing `_CreateTradeTemplate`'s result with `cashflow` as its instrument, resolved as any handle is. The header row and the rows beneath it are the ticket, bound against the template's instrument through the field path of [inputs.md](../../seam/inputs.md), decision 42: each header a field of `cashflow` exactly, each cell typed by its field, a number, a date, text or the currency code, a blank or a wrong kind refused by its cell, and a header the template also supplies refused by name; a header that is a field of another instrument is refused as no field of this one, so a `fixed_float` template under a cashflow ticket is refused at its first cashflow header; the payment's header is `payment_day` since [cashflow-payment-day.md](../../engineering-tickets/trade-valuation-pipeline/cashflow-payment-day.md), the one the trades book under, where it was `payment_date`, which is now refused as any header that is no field, `fields cell (1, 4) is text 'payment_date', expected a field of cashflow: trade_id, trade_date, amount, currency, payment_day, counterparty, description, discount_curve_key`, in a ticket and in a template alike; it is a date only here, where a trade's takes a date or a rule, so a rule is text where a date goes and is refused by its cell, `cashflow_rows cell (1, 4) is text '+5bd', expected date`, the sentence for any cell of the wrong kind, which names no field; and a ticket of the two fields the instruments share reaches the library, which refuses the template by name. The result is a handle, text in the cell that stands for the batch the seam keeps, declared `Handle[Cashflows]` as [bridge.md](../../seam/bridge.md#a-handle-one-store-and-the-text) says, carrying the batch's currency where a batch of trades carries its index's name, `30512:cashflows:USD:3`; equal calls share one batch while any is live and it is released when Excel disconnects the last, [handles.md](../../seam/handles.md#publication-and-release). The batch is immutable: a curve or a valuation day changes nothing of it, and `_EvaluateCashflows` makes new results over it.
 
 ## Excel help
 
@@ -30,9 +30,9 @@ Quoted from the declaration in `src/catalyst/excel/cashflows.py`, which `tests/u
 | Item | Text |
 |---|---|
 | Function | Creates a batch of cashflows, known signed amounts in one currency each on its own payment date, from a template's shared fields and a ticket's rows, and shows its handle, the text _EvaluateCashflows takes as the cashflows. |
+| `template` | The trade-template handle: the cell showing _CreateTradeTemplate's result for the cashflow instrument, such as B3, or a name for it, which supplies the shared fields. |
 | `fields` | The ticket's header cells in one row, such as A4:E4, using names shown by _ShowInstrument for cashflow and none the template supplies. |
 | `cashflow_rows` | The rows under the headers, such as A5:E9, one payment per row, a repeated row a second payment. |
-| `template` | The trade-template handle: the cell showing _CreateTradeTemplate's result for the cashflow instrument, such as B3, or a name for it, which supplies the shared fields. |
 
 ## The library checks
 

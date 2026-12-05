@@ -838,7 +838,7 @@ def sheet() -> dict[str, Any]:
 
 def test_the_sheet_books_prepares_and_values_a_spread(sheet: dict[str, Any]) -> None:
     booked_ = SEAM["_CreateTrades"](
-        down(sheet["a"], sheet["b"]), sheet["headers"], sheet["row"], sheet["template"]
+        sheet["template"], down(sheet["a"], sheet["b"]), sheet["headers"], sheet["row"]
     )
     assert re.fullmatch(rf"{PID}:trades:A-B:\d+", str(booked_))
     table = read(booked_)
@@ -876,7 +876,7 @@ def test_the_sheet_books_prepares_and_values_a_spread(sheet: dict[str, Any]) -> 
         rf"{PID}:trades:B-A:\d+",
         str(
             SEAM["_CreateTrades"](
-                across(sheet["b"], sheet["a"]), sheet["headers"], sheet["row"], sheet["template"]
+                sheet["template"], across(sheet["b"], sheet["a"]), sheet["headers"], sheet["row"]
             )
         ),
     )
@@ -887,11 +887,11 @@ def test_the_sheet_refuses_what_a_spread_does_not_book(sheet: dict[str, Any]) ->
     both = down(sheet["a"], sheet["b"])
     # Each instrument refuses the other's price at the header, as any unknown field.
     fixed = across("trade_id", "trade_date", "contract_code", "quantity", "fixed_price")
-    assert create(both, fixed, sheet["row"], sheet["template"]) == (
+    assert create(sheet["template"], both, fixed, sheet["row"]) == (
         "#ERROR _CreateTrades: fields cell (1, 5) is text 'fixed_price', expected a field of "
         f"float_float: {SPREAD_FIELDS}"
     )
-    assert create(both, sheet["headers"], sheet["row"], the_sheet()["template"]) == (
+    assert create(the_sheet()["template"], both, sheet["headers"], sheet["row"]) == (
         "#ERROR _CreateTrades: fields cell (1, 5) is text 'spread_price', expected a field of "
         f"fixed_float: {FIXED_FIELDS}"
     )
@@ -901,7 +901,7 @@ def test_the_sheet_refuses_what_a_spread_does_not_book(sheet: dict[str, Any]) ->
         "#ERROR _CreateTradeTemplate: fields cell (1, 2) is text 'fixed_price', expected a field "
         f"of float_float: {SPREAD_FIELDS}"
     )
-    assert create(sheet["a"], sheet["headers"], sheet["row"], sheet["template"]) == (
+    assert create(sheet["template"], sheet["a"], sheet["headers"], sheet["row"]) == (
         "#ERROR _CreateTrades: ValueError: indexes are 1, expected two with a float_float; a "
         "spread is the first index's price less the second's"
     )
@@ -909,7 +909,7 @@ def test_the_sheet_refuses_what_a_spread_does_not_book(sheet: dict[str, Any]) ->
         "trade_id", "trade_date", "contract_code", "quantity", "spread_price", "broker"
     )
     row = across(7.0, serial("2026-12-15"), "G27", 1.0, 3.80, "ICAP")
-    assert create(both, brokered, row, sheet["template"]) == (
+    assert create(sheet["template"], both, brokered, row) == (
         "#ERROR _CreateTrades: ValueError: broker of trade 7 at row 1 is 'ICAP', expected none on "
         "a float_float; a brokered spread is not built"
     )
@@ -922,10 +922,10 @@ def test_the_sheet_refuses_what_a_spread_does_not_book(sheet: dict[str, Any]) ->
     )
     # A row of nothing books a spread leg of nothing and is kept, ready for a deal.
     kept = create(
+        sheet["template"],
         both,
         sheet["headers"],
         across(1.0, serial("2026-12-15"), "G27", 0.0, 3.80),
-        sheet["template"],
     )
     assert under(read(kept), "offset") == [0.0]
 

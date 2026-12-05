@@ -1384,7 +1384,7 @@ def sheet() -> dict[str, Any]:
 
 def test_the_sheet_books_a_pair_from_a_column_of_two_index_handles(sheet: dict[str, Any]) -> None:
     create = SEAM["_CreateTrades"]
-    trades = create(down(sheet["a"], sheet["b"]), sheet["headers"], sheet["row"], sheet["template"])
+    trades = create(sheet["template"], down(sheet["a"], sheet["b"]), sheet["headers"], sheet["row"])
     assert re.fullmatch(rf"{PID}:trades:A\+B:\d+", str(trades))
     table = read(trades)
     assert len(table) == 3
@@ -1394,10 +1394,10 @@ def test_the_sheet_books_a_pair_from_a_column_of_two_index_handles(sheet: dict[s
     assert "second_fixed_price" not in table[0] and "second_offset" not in table[0]
     # cva-reserve.md: a CVA column books the row's signed amount once, the row's two legs apart.
     marked = create(
+        sheet["template"],
         down(sheet["a"], sheet["b"]),
         across("trade_id", "trade_date", "contract_code", "quantity", "fixed_price", "cva_reserve"),
         across(1.0, serial("2026-12-15"), "G27", 1.0, 3.00, -40.0),
-        sheet["template"],
     )
     assert under(read(marked), "cva_reserve") == [-40.0]
     # A row of two reads the same pair; the order entered is the legs' order and the handle's.
@@ -1405,14 +1405,14 @@ def test_the_sheet_books_a_pair_from_a_column_of_two_index_handles(sheet: dict[s
         rf"{PID}:trades:A\+B:\d+",
         str(
             create(
-                across(sheet["a"], sheet["b"]), sheet["headers"], sheet["row"], sheet["template"]
+                sheet["template"], across(sheet["a"], sheet["b"]), sheet["headers"], sheet["row"]
             )
         ),
     )
     assert re.fullmatch(
         rf"{PID}:trades:B\+A:\d+",
         str(
-            create(down(sheet["b"], sheet["a"]), sheet["headers"], sheet["row"], sheet["template"])
+            create(sheet["template"], down(sheet["b"], sheet["a"]), sheet["headers"], sheet["row"])
         ),
     )
 
@@ -1421,7 +1421,7 @@ def test_the_sheet_prepares_and_values_a_pair_from_ranges_in_either_order(
     sheet: dict[str, Any],
 ) -> None:
     trades = SEAM["_CreateTrades"](
-        down(sheet["a"], sheet["b"]), sheet["headers"], sheet["row"], sheet["template"]
+        sheet["template"], down(sheet["a"], sheet["b"]), sheet["headers"], sheet["row"]
     )
     # The histories as a column with B first: matched to the legs by index, not by place.
     prepared = SEAM["_PrepareTrades"](trades, down(sheet["hist_b"], sheet["hist_a"]))
@@ -1458,9 +1458,6 @@ def test_the_sheet_prepares_and_values_a_pair_from_ranges_in_either_order(
     assert "leg_dv01" not in table[0] and "leg_amount" not in table[0]
     # A single history and a single market in a cell, as every one-index sheet types them.
     alone = SEAM["_CreateTrades"](
-        sheet["a"],
-        across("trade_id", "trade_date", "contract_code", "quantity", "fixed_price"),
-        across(2.0, serial("2026-12-15"), "G27", 1.0, 3.30),
         SEAM["_CreateTradeTemplate"](
             "fixed_float",
             across(
@@ -1490,6 +1487,9 @@ def test_the_sheet_prepares_and_values_a_pair_from_ranges_in_either_order(
                 seam_key(SEAM["_CreateHolidayCalendar"](a_name(), serial("2027-01-01"))),
             ),
         ),
+        sheet["a"],
+        across("trade_id", "trade_date", "contract_code", "quantity", "fixed_price"),
+        across(2.0, serial("2026-12-15"), "G27", 1.0, 3.30),
     )
     assert re.fullmatch(rf"{PID}:trades:A:\d+", str(alone))
     one = SEAM["_EvaluateTrades"](
@@ -1514,30 +1514,30 @@ def test_the_sheet_refuses_a_pairs_ranges_in_the_seams_words_and_the_kernels(
         sheet["row"],
         sheet["template"],
     )
-    assert create(Cells.from_rows([[a, b], [a, b]]), headers, row, template) == (
+    assert create(template, Cells.from_rows([[a, b], [a, b]]), headers, row) == (
         "#ERROR _CreateTrades: indexes is 2x2 array, expected one cell, one row or one column of "
         "index handles"
     )
-    assert create(down(a, None), headers, row, template) == (
+    assert create(template, down(a, None), headers, row) == (
         "#ERROR _CreateTrades: indexes cell (2, 1) is blank, expected index handle"
     )
-    assert create(across(a, sheet["hist_a"]), headers, row, template) == (
+    assert create(template, across(a, sheet["hist_a"]), headers, row) == (
         f"#ERROR _CreateTrades: indexes cell (1, 2) is market history handle {sheet['hist_a']!r}, "
         "expected index handle"
     )
-    assert create(bridge.MISSING, headers, row, template) == (
+    assert create(template, bridge.MISSING, headers, row) == (
         "#ERROR _CreateTrades: indexes is missing, expected index handles in a cell, a row or a "
         "column"
     )
-    assert create(a, headers, row, template) == (
+    assert create(template, a, headers, row) == (
         "#ERROR _CreateTrades: ValueError: second_schedule_method is 'lastday', expected none "
         "unless two indexes"
     )
-    assert create(down(a, a), headers, row, template) == (
+    assert create(template, down(a, a), headers, row) == (
         "#ERROR _CreateTrades: ValueError: index 2 is index 1, 'A', again, expected two distinct "
         "indexes; a pair of one index is outside this version"
     )
-    trades = create(down(a, b), headers, row, template)
+    trades = create(template, down(a, b), headers, row)
     assert prepare(trades, sheet["hist_a"]) == (
         "#ERROR _PrepareTrades: ValueError: histories are 1, expected 2, one per leg of the trades"
     )
@@ -1585,7 +1585,7 @@ def test_the_sheet_refuses_a_second_price_as_a_field_the_instrument_has_not(
         "trade_id", "trade_date", "contract_code", "quantity", "fixed_price", "second_fixed_price"
     )
     row = across(1.0, serial("2026-12-15"), "G27", 1.0, 3.30, -0.30)
-    assert SEAM["_CreateTrades"](down(sheet["a"], sheet["b"]), headers, row, sheet["template"]) == (
+    assert SEAM["_CreateTrades"](sheet["template"], down(sheet["a"], sheet["b"]), headers, row) == (
         "#ERROR _CreateTrades: fields cell (1, 6) is text 'second_fixed_price', expected a field "
         f"of fixed_float: {FIELDS}"
     )
@@ -1598,10 +1598,10 @@ def test_the_sheet_refuses_a_second_price_as_a_field_the_instrument_has_not(
     # The one price's fixed leg is the trade's, once, whatever the row's quantity: a row of
     # nothing books a fixed leg of nothing and is kept, ready for a deal.
     kept = SEAM["_CreateTrades"](
+        sheet["template"],
         down(sheet["a"], sheet["b"]),
         sheet["headers"],
         across(1.0, serial("2026-12-15"), "G27", 0.0, 3.00),
-        sheet["template"],
     )
     assert re.fullmatch(rf"{PID}:trades:A\+B:\d+", str(kept))
     assert under(read(kept), "offset") == [0.0]

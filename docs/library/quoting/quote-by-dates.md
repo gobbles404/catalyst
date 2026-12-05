@@ -6,10 +6,10 @@ Built from [dated-quotes.md](../../engineering-tickets/trade-valuation-pipeline/
 
 ```python
 def _QuoteByDates(
+    template: Handle[QuoteTemplate],
     market: Handle[Market],
     start_date: Date,
     end_date: Date,
-    template: Handle[QuoteTemplate],
     pricing: str,
     discount_curve_set: Handle[DiscountCurveSet] | None = None,
 ) -> float: ...
@@ -18,21 +18,21 @@ def _QuoteByDates(
 The trade month, the market in a cell named `wti_market` and the templates in cells named for them:
 
 ```excel
-=_QuoteByDates(wti_market, DATE(2026,5,26), DATE(2026,6,25), wti_onetime_template, "flat")
-=_QuoteByDates(wti_market, DATE(2026,5,26), DATE(2026,6,25), wti_monthly_template, "flat")
+=_QuoteByDates(wti_onetime_template, wti_market, DATE(2026,5,26), DATE(2026,6,25), "flat")
+=_QuoteByDates(wti_monthly_template, wti_market, DATE(2026,5,26), DATE(2026,6,25), "flat")
 ```
 
-The first five arguments are required. The market is the one of [_CreateMarket](../market/market.md), the history it follows supplying the index, the valuation day, the calendar and the fixings, and its vector the day's quotes. The two dates are the first and the last day the quote covers, both inclusive, dates and never text, a blank cell refused as a blank, the end on or after the start; a label is [_Quote](quote.md)'s period and a pair of dates this function's, and neither reads the other's. The template is a quote template and no other kind, [quote-template.md](quote-template.md), its `settlement_frequency` choosing between the window and the strip; a trade template is refused by its kind. The pricing is `flat` or `ftc`, [quote.md](quote.md#the-pricing)'s two words, required and without a default as there. The sixth argument is the collection of [_CollectDiscountCurves](../globals/collect-discount-curves.md), required when the template's route is bilateral and left out when it is cleared, under either pricing; a blank cell in its place is a blank, not a left-out argument, the seam's rule. The seam checks the declared types, [inputs.md](../../seam/inputs.md) and [outputs.md](../../seam/outputs.md), and the cell shows the number.
+The first five arguments are required. The template is a quote template and no other kind, [quote-template.md](quote-template.md), its `settlement_frequency` choosing between the window and the strip; a trade template is refused by its kind. The market is the one of [_CreateMarket](../market/market.md), the history it follows supplying the index, the valuation day, the calendar and the fixings, and its vector the day's quotes. The two dates are the first and the last day the quote covers, both inclusive, dates and never text, a blank cell refused as a blank, the end on or after the start; a label is [_Quote](quote.md)'s period and a pair of dates this function's, and neither reads the other's. The pricing is `flat` or `ftc`, [quote.md](quote.md#the-pricing)'s two words, required and without a default as there. The sixth argument is the collection of [_CollectDiscountCurves](../globals/collect-discount-curves.md), required when the template's route is bilateral and left out when it is cleared, under either pricing; a blank cell in its place is a blank, not a left-out argument, the seam's rule. The seam checks the declared types, [inputs.md](../../seam/inputs.md) and [outputs.md](../../seam/outputs.md), and the cell shows the number.
 
 ## Excel help
 
 | Item | Text |
 |---|---|
 | Function | Quotes one fixed price, flat or fit to curve, from start_date to end_date on a market under a quote template, one average over the window under onetime and a strip by the month under monthly, fixings for days passed and the day's quotes for the rest. |
+| template | The quote-template handle: the cell showing _CreateQuoteTemplate's result, such as B3, or a name for it, whose settlement_frequency makes the days one average or a strip by the month. |
 | market | The market handle: the cell showing _CreateMarket's result, such as I12, or a name for it, with the day's quotes over the history they follow. |
 | start_date | The first day the quote covers, such as A2 or DATE(2026,5,26). |
 | end_date | The last day it covers, inclusive, such as B2 or DATE(2026,6,25), on or after start_date. |
-| template | The quote-template handle: the cell showing _CreateQuoteTemplate's result, such as B3, or a name for it, whose settlement_frequency makes the days one average or a strip by the month. |
 | pricing | The price to quote, flat or ftc: flat is one fixed price for the days, each component weighed by its quantity and its payment's discount factor; ftc, fit to curve, is the components' own prices averaged by quantity alone. |
 | [discount_curve_set] | The collection handle for a bilateral quote, under either pricing: the cell showing _CollectDiscountCurves's result, such as I13, or a name for it, holding the curve the template names; left out for a cleared quote. |
 

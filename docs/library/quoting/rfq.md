@@ -6,16 +6,16 @@ Built from [rfq-quoting.md](../../engineering-tickets/trade-valuation-pipeline/r
 
 ```python
 def _CreateRFQ(
+    template: Handle[QuoteTemplate],
     index: Handle[Index],
     fields: TextRow,
     rows: FieldRows[QuoteTemplate],
-    template: Handle[QuoteTemplate],
 ) -> Handle[Rfq]: ...
 
 
 def _QuoteRFQ(
-    market: Handle[Market],
     rfq: Handle[Rfq],
+    market: Handle[Market],
     pricing: str,
     discount_curve_set: Handle[DiscountCurveSet] | None = None,
 ) -> float: ...
@@ -26,40 +26,40 @@ The ticket's example, the index in a cell named `propane_index`, its market in `
 | | A | B | C | D |
 |---|---|---|---|---|
 | 1 | contract_code | quantity | payment_day | |
-| 2 | F27 | 100000 | 8-Feb-2027 | `=_CreateRFQ(propane_index, A1:B1, A2:B3, quote_template)` shows `30512:rfq:PROPANE:46` |
-| 3 | G27 | 300000 | 8-Mar-2027 | `=_CreateRFQ(propane_index, A1:C1, A2:C3, quote_template)` shows `30512:rfq:PROPANE:47` |
-| 4 | | | | `=_QuoteRFQ(propane_market, D2, "flat", rates)` shows 1.1492307692307693 |
-| 5 | | | | `=_QuoteRFQ(propane_market, D3, "flat", rates)` shows 1.1492227979274612 |
+| 2 | F27 | 100000 | 8-Feb-2027 | `=_CreateRFQ(quote_template, propane_index, A1:B1, A2:B3)` shows `30512:rfq:PROPANE:46` |
+| 3 | G27 | 300000 | 8-Mar-2027 | `=_CreateRFQ(quote_template, propane_index, A1:C1, A2:C3)` shows `30512:rfq:PROPANE:47` |
+| 4 | | | | `=_QuoteRFQ(D2, propane_market, "flat", rates)` shows 1.1492307692307693 |
+| 5 | | | | `=_QuoteRFQ(D3, propane_market, "flat", rates)` shows 1.1492227979274612 |
 
 And two windows by their dates under a template of the same terms holding `settlement_frequency = onetime` and `quantity_per = period` in `window_template`:
 
 | | A | B | C | D | E |
 |---|---|---|---|---|---|
 | 7 | start_date | end_date | quantity | payment_day | |
-| 8 | 11-Jan-2027 | 26-Feb-2027 | 100000 | 8-Mar-2027 | `=_CreateRFQ(propane_index, A7:D7, A8:D9, window_template)` shows `30512:rfq:PROPANE:48` |
-| 9 | 1-Feb-2027 | 12-Feb-2027 | 300000 | 5-Mar-2027 | `=_QuoteRFQ(propane_market, E8, "flat", rates)` shows 1.178737541528239 |
+| 8 | 11-Jan-2027 | 26-Feb-2027 | 100000 | 8-Mar-2027 | `=_CreateRFQ(window_template, propane_index, A7:D7, A8:D9)` shows `30512:rfq:PROPANE:48` |
+| 9 | 1-Feb-2027 | 12-Feb-2027 | 300000 | 5-Mar-2027 | `=_QuoteRFQ(E8, propane_market, "flat", rates)` shows 1.178737541528239 |
 
-`_CreateRFQ` takes four arguments, all required. The index is the one of [_CreateIndex](../index-definitions/index.md), the cell showing its handle or a name for it, the one index every row is on; `_QuoteRFQ` holds the market to that exact object. The headers are one row of the `fixed_float`'s field names, exactly as [_ShowInstrument](../instruments/show-instrument.md) spells them, from the five a request's rows hold, `contract_code`, `start_date`, `end_date`, `quantity` and `payment_day`, in any order and any subset that gives every row a period and a quantity; any other field is a field of booking and refused by name. The rows are the rectangle under them, one row per entered row, bound by the headers as a booking's ticket is bound, [create-trades.md](../trades/create-trades.md): a cell's type follows its field, a code text, a quantity a number, a date a date, and only a cell of the three period fields may be left blank, since a row chooses its period from them. The template is a quote template and no other kind, [quote-template.md](quote-template.md); it supplies the request's terms, and its `settlement_frequency` says what each row's period is.
+`_CreateRFQ` takes four arguments, all required. The template is a quote template and no other kind, [quote-template.md](quote-template.md); it supplies the request's terms, and its `settlement_frequency` says what each row's period is. The index is the one of [_CreateIndex](../index-definitions/index.md), the cell showing its handle or a name for it, the one index every row is on; `_QuoteRFQ` holds the market to that exact object. The headers are one row of the `fixed_float`'s field names, exactly as [_ShowInstrument](../instruments/show-instrument.md) spells them, from the five a request's rows hold, `contract_code`, `start_date`, `end_date`, `quantity` and `payment_day`, in any order and any subset that gives every row a period and a quantity; any other field is a field of booking and refused by name. The rows are the rectangle under them, one row per entered row, bound by the headers as a booking's ticket is bound, [create-trades.md](../trades/create-trades.md): a cell's type follows its field, a code text, a quantity a number, a date a date, and only a cell of the three period fields may be left blank, since a row chooses its period from them.
 
 Each row's period is chosen by booking's rule, since [dated-quotes.md](../../engineering-tickets/trade-valuation-pipeline/dated-quotes.md) the one rule a booking's rows and a request's share: a row with both dates books the days between them, a code beside them kept as entered text and never read; a row with neither books its code, read once per distinct text through the period grammar behind [util_StartDate](../utilities/start-date.md), `F27`, `g27`, `F27-G27` or `CAL27`, every month a contract of the index's schedule, a balance refused since a request has no valuation day; a row with one date and not the other, or with no code and no pair, is refused by the first such row from the top. The quantities are one number per row in one common unit, and the payment days, when the column is given, one date per row taken exactly; a template's rule stays in the template.
 
-`_QuoteRFQ` takes the market, the one of [_CreateMarket](../market/market.md) over the request's index, the request's handle, the pricing, `flat` or `ftc`, [quote.md](quote.md#the-pricing)'s two words, required and without a default, and the collection of [_CollectDiscountCurves](../globals/collect-discount-curves.md), required when the template's route is bilateral and left out when it is cleared, under either pricing, as `_Quote` takes it. The cell shows the number, in the index's quote units, exactly as `_Quote` shows one; nothing is published and nothing retained.
+`_QuoteRFQ` takes the request's handle, the market, the one of [_CreateMarket](../market/market.md) over the request's index, the pricing, `flat` or `ftc`, [quote.md](quote.md#the-pricing)'s two words, required and without a default, and the collection of [_CollectDiscountCurves](../globals/collect-discount-curves.md), required when the template's route is bilateral and left out when it is cleared, under either pricing, as `_Quote` takes it. The cell shows the number, in the index's quote units, exactly as `_Quote` shows one; nothing is published and nothing retained.
 
 ## Excel help
 
 | Item | Text |
 |---|---|
 | Function | Creates a request for quote on one index from a ticket's rows under a quote template's terms, a month or two dates and a quantity per row, paying on the template's days or the dates given, and shows its handle, the text _QuoteRFQ takes as the request. |
+| template | The quote-template handle: the cell showing _CreateQuoteTemplate's result, such as B3, or a name for it, which supplies the request's terms and its frequency. |
 | index | The index handle: the cell showing _CreateIndex's result, such as I3, or a name for it, the one index every row of the request is on. |
 | fields | The request's header cells in one row, such as A1:D1, from contract_code, start_date, end_date, quantity and payment_day, in any order. |
 | rows | The rows under the headers, such as A2:D4, each a contract month or two dates with its quantity, and a payment date where that column is given. |
-| template | The quote-template handle: the cell showing _CreateQuoteTemplate's result, such as B3, or a name for it, which supplies the request's terms and its frequency. |
 
 | Item | Text |
 |---|---|
 | Function | Quotes one fixed price, flat or fit to curve, for a saved request on one market, each month at its quantity, fixings for the observations that have passed and the day's quotes for the rest, a flat bilateral price discounted on each month's own day. |
-| market | The market handle over the request's index: the cell showing _CreateMarket's result, such as I12, or a name for it, with the day's quotes over the history they follow. |
 | rfq | The request handle: the cell showing _CreateRFQ's result, such as B5, or a name for it. |
+| market | The market handle over the request's index: the cell showing _CreateMarket's result, such as I12, or a name for it, with the day's quotes over the history they follow. |
 | pricing | The price to quote, flat or ftc: flat is one fixed price for the request, each component weighed by its quantity and its payment's discount factor; ftc, fit to curve, is the components' own prices averaged by quantity alone. |
 | [discount_curve_set] | The collection handle for a bilateral request, under either pricing: the cell showing _CollectDiscountCurves's result, such as I13, or a name for it, holding the curve the template names; left out for a cleared request. |
 

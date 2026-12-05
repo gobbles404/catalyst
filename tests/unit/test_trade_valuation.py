@@ -186,7 +186,7 @@ def ng() -> dict[str, Any]:
         [("NYMEX NG", 10_000.0)],
     )
     template = templated([*NG_TEMPLATE], [*NG_TEMPLATE.values()])
-    trades = ENTRY["_CreateTrades"](index, row(*NG_HEADERS), rows(*NG_ROWS), template)
+    trades = ENTRY["_CreateTrades"](template, index, row(*NG_HEADERS), rows(*NG_ROWS))
     history = a_history(index, "2026-10-29", "2026-11-24", holidays, {})
     market = a_market(history, "Henry Hub NYMEX", 3.20, 3.50)
     prepared = ENTRY["_PrepareTrades"](trades, history)
@@ -361,7 +361,7 @@ def test_a_tick_makes_new_results_over_the_same_preparation_and_the_old_stand(
 
 
 def test_one_trade_takes_the_same_path_as_five(ng: dict[str, Any]) -> None:
-    one = ENTRY["_CreateTrades"](ng["index"], row(*NG_HEADERS), rows(NG_ROWS[3]), ng["template"])
+    one = ENTRY["_CreateTrades"](ng["template"], ng["index"], row(*NG_HEADERS), rows(NG_ROWS[3]))
     prepared = ENTRY["_PrepareTrades"](one, ng["history"])
     results = ENTRY["_EvaluateTrades"](prepared, ng["market"], bridge.MISSING)
     values = spilled(ENTRY["_ReportValues"](results))
@@ -401,7 +401,7 @@ def toy() -> dict[str, Any]:
         "payment_holiday_key": calendar,
     }
     template = templated([*fields], [*fields.values()])
-    trades = ENTRY["_CreateTrades"](index, row(*NG_HEADERS), rows(*NG_ROWS), template)
+    trades = ENTRY["_CreateTrades"](template, index, row(*NG_HEADERS), rows(*NG_ROWS))
     return {"index": index, "template": template, "trades": trades}
 
 
@@ -624,7 +624,7 @@ def test_a_lag_past_the_sheets_calendar_fails_the_template_or_the_batch_in_the_l
     far = {**fields, "payment_day": "+2100000bd"}
     template = templated([*far], [*far.values()])
     assert ":trade_template:" in str(template)  # a lag the template cannot yet see past
-    assert ENTRY["_CreateTrades"](toy["index"], row(*NG_HEADERS), rows(*NG_ROWS), template) == (
+    assert ENTRY["_CreateTrades"](template, toy["index"], row(*NG_HEADERS), rows(*NG_ROWS)) == (
         "#ERROR _CreateTrades: ValueError: payment_day is '+2100000bd', counted from "
         "2026-11-25 to 10076-05-06, expected a payment day within the sheet's calendar, "
         "1900-03-01 to 9999-12-31"
@@ -640,7 +640,7 @@ def test_a_lag_past_the_sheets_calendar_fails_the_template_or_the_batch_in_the_l
     # December for F27, under a payment calendar closing New Year's Day.
     chain = {**fields, "payment_day": "+0EM-1bd+1BD"}
     template = templated([*chain], [*chain.values()])
-    made = ENTRY["_CreateTrades"](toy["index"], row(*NG_HEADERS), rows(*NG_ROWS), template)
+    made = ENTRY["_CreateTrades"](template, toy["index"], row(*NG_HEADERS), rows(*NG_ROWS))
     assert ":trades:" in str(made), made
     table = spilled(ENTRY["util_ReadHandle"](made))
     code, lag, pay = (
@@ -732,7 +732,7 @@ def phh() -> dict[str, Any]:
         "headers": headers,
         "long": long,
         "short": short,
-        "trades": ENTRY["_CreateTrades"](index, headers, rows(long), template),
+        "trades": ENTRY["_CreateTrades"](template, index, headers, rows(long)),
     }
 
 
@@ -841,13 +841,13 @@ def test_the_short_pen_and_the_long_sum_to_nothing_and_each_equals_itself_alone(
     phh: dict[str, Any],
 ) -> None:
     both = ENTRY["_CreateTrades"](
-        phh["index"], phh["headers"], rows(phh["long"], phh["short"]), phh["template"]
+        phh["template"], phh["index"], phh["headers"], rows(phh["long"], phh["short"])
     )
     reversed_rows = ENTRY["_CreateTrades"](
-        phh["index"], phh["headers"], rows(phh["short"], phh["long"]), phh["template"]
+        phh["template"], phh["index"], phh["headers"], rows(phh["short"], phh["long"])
     )
     short = ENTRY["_CreateTrades"](
-        phh["index"], phh["headers"], rows(phh["short"]), phh["template"]
+        phh["template"], phh["index"], phh["headers"], rows(phh["short"])
     )
     history = a_history(phh["index"], "2027-05-27", "2027-06-28", PHH_HOLIDAYS, PEN_FIXED)
     market = a_market(history, "Henry Hub NYMEX", 3.10, 3.15)
@@ -917,7 +917,7 @@ def strip() -> dict[str, Any]:
 
 
 def strip_batch(index: str, template: str, lines: list[list[object]]) -> str:
-    return str(ENTRY["_CreateTrades"](index, row(*NG_HEADERS), rows(*lines), template))
+    return str(ENTRY["_CreateTrades"](template, index, row(*NG_HEADERS), rows(*lines)))
 
 
 def strip_state(
@@ -1019,7 +1019,7 @@ def test_a_physical_pen_is_refused_when_the_batch_is_made(phh: dict[str, Any]) -
     physical = templated(
         [*fields], ["ICE PHH", "month", "penultimate", "cleared", "physical", "ICE Clear Europe"]
     )
-    assert ENTRY["_CreateTrades"](phh["index"], phh["headers"], rows(phh["long"]), physical) == (
+    assert ENTRY["_CreateTrades"](physical, phh["index"], phh["headers"], rows(phh["long"])) == (
         "#ERROR _CreateTrades: ValueError: settlement_method is 'physical', expected 'financial' "
         "with the penultimate method of trade 1 at row 1; a penultimate future is cash "
         "settled on the business day before its contract's expiry"
@@ -1044,7 +1044,7 @@ def test_the_wti_pen_values_its_thousand_barrel_lots_in_dollars_a_barrel() -> No
     )
     template = pen_template("ICE WTI T", str(clearing))
     trades = ENTRY["_CreateTrades"](
-        index, row(*NG_HEADERS), rows([1.0, serial("2026-12-01"), "F27", 3.0, 60.0]), template
+        template, index, row(*NG_HEADERS), rows([1.0, serial("2026-12-01"), "F27", 3.0, 60.0])
     )
     batch = spilled(ENTRY["util_ReadHandle"](trades))
     assert batch[2][batch[0].index("payment_date")] == serial("2026-12-21")
@@ -1079,7 +1079,7 @@ def valued_on_24_nov(
     index: str, name: str, template_fields: dict[str, object], row_: list[object]
 ) -> tuple[tuple[float, float, float], list[list[object]]]:
     template = templated([*template_fields], [*template_fields.values()])
-    trades = ENTRY["_CreateTrades"](index, row(*NG_HEADERS), rows(row_), template)
+    trades = ENTRY["_CreateTrades"](template, index, row(*NG_HEADERS), rows(row_))
     history = a_history(index, "2026-10-29", "2026-11-24", NG_HOLIDAYS, {})
     results = ENTRY["_EvaluateTrades"](
         ENTRY["_PrepareTrades"](trades, history),
@@ -1127,7 +1127,7 @@ def test_a_cents_index_reads_back_the_quote_quantity_apart_from_the_coefficient(
     )
     template = templated([*NG_TEMPLATE], [*NG_TEMPLATE.values()])
     trades = ENTRY["_CreateTrades"](
-        index, row(*NG_HEADERS), rows([1.0, serial("2026-09-24"), "Z26", 1.0, 300.0]), template
+        template, index, row(*NG_HEADERS), rows([1.0, serial("2026-09-24"), "Z26", 1.0, 300.0])
     )
     spill = spilled(ENTRY["util_ReadHandle"](trades))
     assert spill[2][spill[0].index("quote_quantity")] == 10_000.0
@@ -1151,10 +1151,10 @@ def test_the_old_field_is_refused_at_the_seam_as_unknown(ng: dict[str, Any]) -> 
     )
     assert str(
         ENTRY["_CreateTrades"](
+            ng["template"],
             ng["index"],
             row(*NG_HEADERS, "contract_specification"),
             rows([*NG_ROWS[0], "NYMEX NG"]),
-            ng["template"],
         )
     ).startswith("#ERROR _CreateTrades: fields cell (1, 6) is text 'contract_specification', ")
 
@@ -1176,10 +1176,10 @@ def entry_state(ng: dict[str, Any], second: float) -> tuple[str, str, str]:
     prepared and the results handles."""
     trades = str(
         ENTRY["_CreateTrades"](
+            ng["template"],
             ng["index"],
             row(*NG_HEADERS),
             rows(ENTRY_ROWS[0], [*ENTRY_ROWS[1][:3], second, 3.3]),
-            ng["template"],
         )
     )
     prepared = str(ENTRY["_PrepareTrades"](trades, ng["history"]))
@@ -1222,10 +1222,10 @@ def test_the_pages_example_marks_2000_with_the_row_kept_ready_and_1000_once_it_i
 
 def test_an_all_zero_batch_is_a_batch_like_any_other_reporting_nothing(ng: dict[str, Any]) -> None:
     trades = ENTRY["_CreateTrades"](
+        ng["template"],
         ng["index"],
         row(*NG_HEADERS),
         rows([*ENTRY_ROWS[0][:3], 0.0, 3.0], ENTRY_ROWS[1]),
-        ng["template"],
     )
     assert re.fullmatch(rf"{os.getpid()}:trades:Henry Hub NYMEX:\d+", str(trades))
     prepared = ENTRY["_PrepareTrades"](trades, ng["history"])
@@ -1248,10 +1248,10 @@ def test_an_all_zero_batch_is_a_batch_like_any_other_reporting_nothing(ng: dict[
 
 def test_a_zero_financial_trade_stays_at_nothing_live_fixed_and_paid(toy: dict[str, Any]) -> None:
     trades = ENTRY["_CreateTrades"](
+        toy["template"],
         toy["index"],
         row(*NG_HEADERS),
         rows([1000.0, serial("2026-10-06"), "Z26", 0.0, 3.1]),
-        toy["template"],
     )
     history = ""
     for as_of, settles, quotes in (
@@ -1297,10 +1297,10 @@ def test_zero_bypasses_neither_coverage_expiry_nor_identity_on_the_sheet(
     # An all-zero batch is held to the identity rules as any batch is: a history over another
     # index of the same facts and name, and a market over another history of the same index.
     nothing = ENTRY["_CreateTrades"](
+        ng["template"],
         ng["index"],
         row(*NG_HEADERS),
         rows([*ENTRY_ROWS[0][:3], 0.0, 3.0], ENTRY_ROWS[1]),
-        ng["template"],
     )
     # Since expired-physical-cash.md a contract of zero rows alone holds no position, so past
     # its expiry it is settled where a held one is a delivery: Z26's slot fixed and settled.
@@ -1426,7 +1426,7 @@ def test_the_refusals_come_in_the_seams_order_then_the_librarys(ng: dict[str, An
         ],
         ["NYMEX NG", "month", "lastday", "bilateral", "physical", "ACME Trading", "SOFR"],
     )
-    trades = ENTRY["_CreateTrades"](ng["index"], row(*NG_HEADERS), rows(*NG_ROWS), bilateral)
+    trades = ENTRY["_CreateTrades"](bilateral, ng["index"], row(*NG_HEADERS), rows(*NG_ROWS))
     assert evaluate(prepare(trades, ng["history"]), ng["market"], bridge.MISSING) == (
         "#ERROR _EvaluateTrades: ValueError: settlement_method is 'physical', expected 'financial' "
         "with a bilateral batch; a physical delivery has no payment to discount"
@@ -1484,7 +1484,7 @@ def l3d() -> dict[str, Any]:
         "index": index,
         "template": template,
         "headers": headers,
-        "trades": ENTRY["_CreateTrades"](index, headers, rows(L3D_A, L3D_B), template),
+        "trades": ENTRY["_CreateTrades"](template, index, headers, rows(L3D_A, L3D_B)),
     }
 
 
@@ -1596,7 +1596,7 @@ def test_a_last3day_strip_marks_42_with_a_delta_of_3_on_each_month_and_its_dupli
     l3d: dict[str, Any],
 ) -> None:
     for lines, mark, delta in ((rows(L3D_STRIP), 42, 3.0), (rows(L3D_STRIP, L3D_STRIP), 84, 6.0)):
-        strip = ENTRY["_CreateTrades"](l3d["index"], l3d["headers"], lines, l3d["template"])
+        strip = ENTRY["_CreateTrades"](l3d["template"], l3d["index"], l3d["headers"], lines)
         batch = spilled(ENTRY["util_ReadHandle"](strip))
         columns = batch[0]
         months = [line[columns.index("booked_period")] for line in batch[2:]]
@@ -1622,7 +1622,7 @@ def test_the_last3day_batch_equals_its_singletons_summed_in_either_order(
     l3d: dict[str, Any],
 ) -> None:
     def marked(lines: Cells) -> tuple[float, float, float]:
-        batch = ENTRY["_CreateTrades"](l3d["index"], l3d["headers"], lines, l3d["template"])
+        batch = ENTRY["_CreateTrades"](l3d["template"], l3d["index"], l3d["headers"], lines)
         return valued(l3d_state(l3d, "2026-12-03", (74.0, 80.0), batch)[2])
 
     a, b = marked(rows(L3D_A)), marked(rows(L3D_B))
@@ -1631,7 +1631,7 @@ def test_the_last3day_batch_equals_its_singletons_summed_in_either_order(
     assert both[0] == pytest.approx(a[0] + b[0]) and both[2] == pytest.approx(a[2] + b[2])
     zero: list[object] = [26.0, serial("2026-11-20"), "F27", 0.0, 71.0]
     kept = ENTRY["_CreateTrades"](
-        l3d["index"], l3d["headers"], rows(L3D_A, L3D_B, zero), l3d["template"]
+        l3d["template"], l3d["index"], l3d["headers"], rows(L3D_A, L3D_B, zero)
     )
     _, _, results = l3d_state(l3d, "2026-12-03", (74.0, 80.0), kept)
     assert valued(results) == (pytest.approx(150), 0.0, pytest.approx(20))
@@ -1644,7 +1644,7 @@ def test_a_physical_last3day_future_is_refused_when_the_batch_is_made_on_the_she
     l3d: dict[str, Any],
 ) -> None:
     physical = l3d_template(["2026-01-01"], "physical")
-    assert ENTRY["_CreateTrades"](l3d["index"], l3d["headers"], rows(L3D_A), physical) == (
+    assert ENTRY["_CreateTrades"](physical, l3d["index"], l3d["headers"], rows(L3D_A)) == (
         "#ERROR _CreateTrades: ValueError: settlement_method is 'physical', expected 'financial' "
         "with the last3day method of trade 1 at row 1; a last3day future is cash settled on the "
         "average of its last three pricing days"
@@ -1721,7 +1721,7 @@ def ethane() -> dict[str, Any]:
         "index": index,
         "template": template,
         "headers": headers,
-        "trades": ENTRY["_CreateTrades"](index, headers, rows(ETHANE_A, ETHANE_B), template),
+        "trades": ENTRY["_CreateTrades"](template, index, headers, rows(ETHANE_A, ETHANE_B)),
     }
 
 
@@ -1847,7 +1847,7 @@ def test_a_payment_calendar_closed_on_the_fourth_pays_on_the_sixth_on_the_sheet(
 ) -> None:
     closed_fourth = asian_template(["2027-01-01", "2027-01-04"])
     batch = ENTRY["_CreateTrades"](
-        ethane["index"], ethane["headers"], rows(ETHANE_A, ETHANE_B), closed_fourth
+        closed_fourth, ethane["index"], ethane["headers"], rows(ETHANE_A, ETHANE_B)
     )
     spill = spilled(ENTRY["util_ReadHandle"](batch))
     pay = spill[0].index("payment_date")
@@ -1866,7 +1866,7 @@ def test_an_asian_strip_marks_176_with_2200_on_each_month_and_its_duplicate_twic
         (rows(ETHANE_STRIP, ETHANE_STRIP), 352, 4_400.0, (200.0, 220.0)),
     ):
         strip = ENTRY["_CreateTrades"](
-            ethane["index"], ethane["headers"], lines, ethane["template"]
+            ethane["template"], ethane["index"], ethane["headers"], lines
         )
         batch = spilled(ENTRY["util_ReadHandle"](strip))
         columns = batch[0]
@@ -1890,7 +1890,7 @@ def test_the_asian_batch_equals_its_singletons_summed_in_either_order(
 ) -> None:
     def marked(lines: Cells) -> tuple[float, float, float]:
         batch = ENTRY["_CreateTrades"](
-            ethane["index"], ethane["headers"], lines, ethane["template"]
+            ethane["template"], ethane["index"], ethane["headers"], lines
         )
         return valued(ethane_state(ethane, "2026-12-02", LIVE_QUOTES, batch)[2])
 
@@ -1901,7 +1901,7 @@ def test_the_asian_batch_equals_its_singletons_summed_in_either_order(
     assert both[0] == pytest.approx(a[0] + b[0]) and both[2] == pytest.approx(a[2] + b[2])
     zero: list[object] = [26.0, serial("2026-11-20"), "F27", 0.0, 0.27]
     kept = ENTRY["_CreateTrades"](
-        ethane["index"], ethane["headers"], rows(ETHANE_A, ETHANE_B, zero), ethane["template"]
+        ethane["template"], ethane["index"], ethane["headers"], rows(ETHANE_A, ETHANE_B, zero)
     )
     _, _, results = ethane_state(ethane, "2026-12-02", LIVE_QUOTES, kept)
     assert valued(results) == (pytest.approx(84), 0.0, pytest.approx(2_100))
@@ -1914,7 +1914,7 @@ def test_a_physical_asian_future_is_refused_when_the_batch_is_made_on_the_sheet(
     ethane: dict[str, Any],
 ) -> None:
     physical = asian_template(["2027-01-01"], "physical")
-    assert ENTRY["_CreateTrades"](ethane["index"], ethane["headers"], rows(ETHANE_A), physical) == (
+    assert ENTRY["_CreateTrades"](physical, ethane["index"], ethane["headers"], rows(ETHANE_A)) == (
         "#ERROR _CreateTrades: ValueError: settlement_method is 'physical', expected 'financial' "
         "with the asian method of trade 1 at row 1; an asian future is cash settled on the "
         "average of its month's pricing days"
@@ -1930,16 +1930,16 @@ def test_a_calday_batch_values_as_the_month_batch_of_its_component_quantity(
     # 96.1 and the delta 155 * 21 = 3,255; paid on 5 January, the fixings summing to 6.12 as
     # well, the cash is 96.1. The spill keeps 110 beside 31 days and 3,410.
     by_day = ENTRY["_CreateTrades"](
+        asian_template(["2027-01-01"], basis="calday"),
         ethane["index"],
         ethane["headers"],
         rows([3.0, serial("2026-11-20"), "Z26", 110.0, 0.25]),
-        asian_template(["2027-01-01"], basis="calday"),
     )
     by_month = ENTRY["_CreateTrades"](
+        ethane["template"],
         ethane["index"],
         ethane["headers"],
         rows([13.0, serial("2026-11-20"), "Z26", 3_410.0, 0.25]),
-        ethane["template"],
     )
     for as_of, quotes, expected in (
         ("2026-12-02", LIVE_QUOTES, (96.1, 0.0, 3_255.0)),
@@ -2022,19 +2022,19 @@ def booked(ethane: dict[str, Any]) -> dict[str, Any]:
     assert (start, end) == (serial("2026-12-15"), serial("2026-12-31"))
     headers = row(*DATE_HEADERS)
     helped = ENTRY["_CreateTrades"](
-        ethane["index"], headers, dated_rows((16, start, end, 2_000.0)), ethane["template"]
+        ethane["template"], ethane["index"], headers, dated_rows((16, start, end, 2_000.0))
     )
     typed = ENTRY["_CreateTrades"](
+        ethane["template"],
         ethane["index"],
         headers,
         dated_rows((16, serial("2026-12-15"), serial("2026-12-31"), 2_000.0)),
-        ethane["template"],
     )
     by_day = ENTRY["_CreateTrades"](
+        asian_template(["2027-01-01"], basis="calday"),
         ethane["index"],
         headers,
         dated_rows((16, serial("2026-12-15"), serial("2026-12-31"), 2_000.0)),
-        asian_template(["2027-01-01"], basis="calday"),
     )
     return {"headers": headers, "helped": helped, "typed": typed, "by_day": by_day}
 
@@ -2153,22 +2153,22 @@ def test_two_starts_on_one_contract_share_a_batch_and_two_ends_pay_apart(
     p = (16, serial("2026-12-15"), last, 2_000.0)
     q = (17, first, last, 2_200.0)
     together = ENTRY["_CreateTrades"](
-        ethane["index"], headers, dated_rows(p, q), ethane["template"]
+        ethane["template"], ethane["index"], headers, dated_rows(p, q)
     )
     reversed_rows = ENTRY["_CreateTrades"](
-        ethane["index"], headers, dated_rows(q, p), ethane["template"]
+        ethane["template"], ethane["index"], headers, dated_rows(q, p)
     )
     doubled = ENTRY["_CreateTrades"](
-        ethane["index"], headers, dated_rows(p, q, p), ethane["template"]
+        ethane["template"], ethane["index"], headers, dated_rows(p, q, p)
     )
     with_zero = ENTRY["_CreateTrades"](
-        ethane["index"], headers, dated_rows(p, q, (26, first, last, 0.0)), ethane["template"]
+        ethane["template"], ethane["index"], headers, dated_rows(p, q, (26, first, last, 0.0))
     )
     _, _, both = period_state(ethane, together, "2026-12-02", LIVE_QUOTES)
     _, _, only_p = period_state(ethane, booked["typed"], "2026-12-02", LIVE_QUOTES)
     _, _, only_q = period_state(
         ethane,
-        ENTRY["_CreateTrades"](ethane["index"], headers, dated_rows(q), ethane["template"]),
+        ENTRY["_CreateTrades"](ethane["template"], ethane["index"], headers, dated_rows(q)),
         "2026-12-02",
         LIVE_QUOTES,
     )
@@ -2182,10 +2182,10 @@ def test_two_starts_on_one_contract_share_a_batch_and_two_ends_pay_apart(
     _, _, zeroed = period_state(ethane, with_zero, "2026-12-02", LIVE_QUOTES)
     assert valued(zeroed) == valued(both)
     apart = ENTRY["_CreateTrades"](
+        ethane["template"],
         ethane["index"],
         headers,
         dated_rows(p, (17, first, serial("2026-12-30"), 2_200.0)),
-        ethane["template"],
     )
     batch = spilled(ENTRY["util_ReadHandle"](apart))
     assert [line[batch[0].index("payment_date")] for line in batch[2:]] == [
@@ -2249,7 +2249,7 @@ def pays() -> dict[str, Any]:
         "index": index,
         "template": template,
         "headers": headers,
-        "trades": ENTRY["_CreateTrades"](index, headers, rows(PAYS_A, PAYS_B), template),
+        "trades": ENTRY["_CreateTrades"](template, index, headers, rows(PAYS_A, PAYS_B)),
     }
 
 
@@ -2378,7 +2378,7 @@ def test_two_payment_days_equal_their_singletons_and_matching_days_compress_on_t
     pays: dict[str, Any],
 ) -> None:
     def marked(lines: Cells, as_of: str, quotes: tuple[float, ...]) -> tuple[float, float, float]:
-        batch = ENTRY["_CreateTrades"](pays["index"], pays["headers"], lines, pays["template"])
+        batch = ENTRY["_CreateTrades"](pays["template"], pays["index"], pays["headers"], lines)
         return valued(pays_state(pays, as_of, quotes, batch)[2])
 
     for as_of, quotes, mark, cash, delta, _ in PAYS_STATES:
@@ -2390,7 +2390,7 @@ def test_two_payment_days_equal_their_singletons_and_matching_days_compress_on_t
     # A at +3bd too: one group paying the 9th, three slots, and nothing paid on the 7th.
     same: list[object] = [*PAYS_A[:5], "+3bd"]
     one_group = ENTRY["_CreateTrades"](
-        pays["index"], pays["headers"], rows(same, PAYS_B), pays["template"]
+        pays["template"], pays["index"], pays["headers"], rows(same, PAYS_B)
     )
     _, prepared, results = pays_state(pays, "2026-12-07", (80.0,), one_group)
     assert len(spilled(ENTRY["util_ReadHandle"](prepared))) == 5
@@ -2488,7 +2488,7 @@ def mixed() -> dict[str, Any]:
         "template": template,
         "headers": headers,
         "trades": ENTRY["_CreateTrades"](
-            index, headers, rows(MIXED_A, MIXED_B, MIXED_C, MIXED_D), template
+            template, index, headers, rows(MIXED_A, MIXED_B, MIXED_C, MIXED_D)
         ),
     }
 
@@ -2530,10 +2530,10 @@ def test_the_mixed_batch_reads_back_each_rows_own_choices(mixed: dict[str, Any])
     # month: its two components show S's choices, not row 1's.
     strip: list[object] = [19.0, "Z26-F27", 5.0, "GAL", "month", "asian", "Clearer B"]
     handle = ENTRY["_CreateTrades"](
+        mixed["template"],
         mixed["index"],
         mixed["headers"],
         rows(MIXED_A, MIXED_B, MIXED_C, MIXED_D, strip),
-        mixed["template"],
     )
     batch = spilled(ENTRY["util_ReadHandle"](handle))
     columns = batch[0]
@@ -2593,7 +2593,7 @@ def test_the_mixed_batch_equals_its_singletons_on_the_sheet_and_a_uniform_field_
     mixed: dict[str, Any],
 ) -> None:
     def marked(lines: Cells, as_of: str, quotes: tuple[float, ...]) -> tuple[float, float, float]:
-        batch = ENTRY["_CreateTrades"](mixed["index"], mixed["headers"], lines, mixed["template"])
+        batch = ENTRY["_CreateTrades"](mixed["template"], mixed["index"], mixed["headers"], lines)
         return valued(mixed_state(mixed, as_of, quotes, batch)[2])
 
     for as_of, quotes, mark, cash, delta in MIXED_STATES:
@@ -2619,27 +2619,27 @@ def test_the_mixed_batch_equals_its_singletons_on_the_sheet_and_a_uniform_field_
         ],
     )
     shorter = [[*line[:5], *line[6:]] for line in (MIXED_A, MIXED_B, MIXED_C, MIXED_D)]
-    by_template = ENTRY["_CreateTrades"](mixed["index"], without, rows(*shorter), lastday_template)
+    by_template = ENTRY["_CreateTrades"](lastday_template, mixed["index"], without, rows(*shorter))
     uniform = [[*line[:5], "lastday", line[6]] for line in (MIXED_A, MIXED_B, MIXED_C, MIXED_D)]
     by_ticket = ENTRY["_CreateTrades"](
-        mixed["index"], mixed["headers"], rows(*uniform), mixed["template"]
+        mixed["template"], mixed["index"], mixed["headers"], rows(*uniform)
     )
     for as_of, quotes, *_ in MIXED_STATES[:3]:
         assert valued(mixed_state(mixed, as_of, quotes, by_template)[2]) == valued(
             mixed_state(mixed, as_of, quotes, by_ticket)[2]
         )
     assert str(
-        ENTRY["_CreateTrades"](mixed["index"], mixed["headers"], rows(*uniform), lastday_template)
+        ENTRY["_CreateTrades"](lastday_template, mixed["index"], mixed["headers"], rows(*uniform))
     ) == (
         "#ERROR _CreateTrades: ValueError: schedule_method is supplied by the template and by the "
         "ticket, expected by one of them"
     )
     assert str(
         ENTRY["_CreateTrades"](
+            mixed["template"],
             mixed["index"],
             mixed["headers"],
             rows(MIXED_A, [2.0, "Z26", -2.0, "ICE", "calday", "penultimate", "Clearer B"]),
-            mixed["template"],
         )
     ) == (
         "#ERROR _CreateTrades: ValueError: quantity_unit row 2 is 'ICE', expected one of the "
@@ -2759,7 +2759,7 @@ def ete_state(
     """That ticket on the index under the template, prepared against the history valued that
     day, 3.00 on every fixed day but the settles given, and evaluated at the quotes: the trades,
     the prepared and the results handles."""
-    trades = str(ENTRY["_CreateTrades"](index, row(*headers), rows(*lines), template))
+    trades = str(ENTRY["_CreateTrades"](template, index, row(*headers), rows(*lines)))
     history = a_history(index, "2026-11-30", as_of, ETE_HOLIDAYS, settles)
     prepared = str(ENTRY["_PrepareTrades"](trades, history))
     results = str(
@@ -3014,7 +3014,7 @@ def test_the_reporting_lot_is_the_indexs_choice_and_scales_the_lots_alone() -> N
         market = a_market(history, "Henry Hub NYMEX", 3.20, 3.50)
         for quantity, lots_reported in zip((10_000.0, 2_500.0), expected, strict=True):
             line: list[object] = [5.0, serial("2026-09-24"), "Z26", quantity, 3.1]
-            trades = ENTRY["_CreateTrades"](index, row(*NG_HEADERS), rows(line), template)
+            trades = ENTRY["_CreateTrades"](template, index, row(*NG_HEADERS), rows(line))
             results = str(
                 ENTRY["_EvaluateTrades"](
                     ENTRY["_PrepareTrades"](trades, history), market, bridge.MISSING
@@ -3170,7 +3170,7 @@ def wti() -> dict[str, Any]:
     return {
         "index": index,
         "template": template,
-        "trades": ENTRY["_CreateTrades"](index, row(*DATE_HEADERS), rows(WTI_ROW), template),
+        "trades": ENTRY["_CreateTrades"](template, index, row(*DATE_HEADERS), rows(WTI_ROW)),
     }
 
 
@@ -3270,7 +3270,7 @@ def test_two_groups_on_one_pricing_day_read_back_apart_by_their_booked_periods(
         70.0,
         "lastday",
     ]
-    pair = ENTRY["_CreateTrades"](wti["index"], headers, rows(asian, future), template)
+    pair = ENTRY["_CreateTrades"](template, wti["index"], headers, rows(asian, future))
     _, _, both = wti_state(wti, "2026-12-01", (72.0, 75.0), pair)
     slots = spilled(ENTRY["util_ReadHandle"](both))[2:]
     assert len(slots) == 16  # the asian's fifteen days and the lastday's one
@@ -3280,8 +3280,8 @@ def test_two_groups_on_one_pricing_day_read_back_apart_by_their_booked_periods(
     alone = [
         wti_state(wti, "2026-12-01", (72.0, 75.0), one)[2]
         for one in (
-            ENTRY["_CreateTrades"](wti["index"], headers, rows(asian), template),
-            ENTRY["_CreateTrades"](wti["index"], headers, rows(future), template),
+            ENTRY["_CreateTrades"](template, wti["index"], headers, rows(asian)),
+            ENTRY["_CreateTrades"](template, wti["index"], headers, rows(future)),
         )
     ]
     assert [valued(one) for one in alone] == [
@@ -3298,18 +3298,18 @@ def test_a_code_entry_and_the_dates_of_the_whole_month_agree_on_the_wti_asian(
     # same payment on 5 January and the same 6,500 of mark at 72 and 75 on 1 December, 2.2 lots,
     # 1.5 on F27 and 0.7 on G27.
     by_code = ENTRY["_CreateTrades"](
+        wti["template"],
         wti["index"],
         row(*NG_HEADERS),
         rows([26.0, serial("2026-11-20"), "Z26", 2_200.0, 70.0]),
-        wti["template"],
     )
     by_dates = ENTRY["_CreateTrades"](
+        wti["template"],
         wti["index"],
         row(*DATE_HEADERS),
         rows(
             [26.0, serial("2026-11-20"), serial("2026-12-01"), serial("2026-12-31"), 2_200.0, 70.0]
         ),
-        wti["template"],
     )
     _, prepared_by_code, code = wti_state(wti, "2026-12-01", (72.0, 75.0), by_code)
     _, prepared_by_dates, dated = wti_state(wti, "2026-12-01", (72.0, 75.0), by_dates)
@@ -3359,8 +3359,8 @@ def monthly() -> dict[str, Any]:
         "index": index,
         "template": template,
         "headers": headers,
-        "trades": ENTRY["_CreateTrades"](index, headers, rows(asian, pen), template),
-        "reversed": ENTRY["_CreateTrades"](index, headers, rows(pen, asian), template),
+        "trades": ENTRY["_CreateTrades"](template, index, headers, rows(asian, pen)),
+        "reversed": ENTRY["_CreateTrades"](template, index, headers, rows(pen, asian)),
     }
 
 
@@ -3594,7 +3594,7 @@ def waha() -> dict[str, Any]:
         "payment_holiday_key": pays,
     }
     template = templated([*fields], [*fields.values()])
-    trades = ENTRY["_CreateTrades"](index, row(*NG_HEADERS), rows(WAHA_ROW), template)
+    trades = ENTRY["_CreateTrades"](template, index, row(*NG_HEADERS), rows(WAHA_ROW))
     return {"index": index, "pays": pays, "fields": fields, "template": template, "trades": trades}
 
 
@@ -3721,17 +3721,17 @@ def test_a_monthly_batch_takes_a_financial_asian_or_lastday_row_and_refuses_the_
         "settlement_method": "physical",
     }
     template = templated([*physical], [*physical.values()])
-    assert ENTRY["_CreateTrades"](waha["index"], row(*NG_HEADERS), rows(WAHA_ROW), template) == (
+    assert ENTRY["_CreateTrades"](template, waha["index"], row(*NG_HEADERS), rows(WAHA_ROW)) == (
         "#ERROR _CreateTrades: ValueError: settlement_method is 'physical', expected 'financial' "
         "on a published index; nothing is delivered against a published price"
     )
     by_row = {key: value for key, value in waha["fields"].items() if key != "schedule_method"}
     template = templated([*by_row], [*by_row.values()])
     assert ENTRY["_CreateTrades"](
+        template,
         waha["index"],
         row(*NG_HEADERS, "schedule_method"),
         rows([*WAHA_ROW, "penultimate"]),
-        template,
     ) == (
         "#ERROR _CreateTrades: ValueError: schedule_method of trade 1001 at row 1 is "
         "'penultimate', expected 'asian' or 'lastday' on a published index; a published month "
@@ -3739,10 +3739,10 @@ def test_a_monthly_batch_takes_a_financial_asian_or_lastday_row_and_refuses_the_
     )
     # asian on a month of one print is that print whole: the row books and pays as lastday's.
     averaged = ENTRY["_CreateTrades"](
+        template,
         waha["index"],
         row(*NG_HEADERS, "schedule_method"),
         rows([*WAHA_ROW, "asian"]),
-        template,
     )
     assert by_header(str(averaged), "payment_date") == by_header(
         str(waha["trades"]), "payment_date"
@@ -3761,12 +3761,13 @@ ID_ROWS: list[list[object]] = [
 
 
 def test_numeric_ids_cross_the_seam_and_read_back_as_numbers(ng: dict[str, Any]) -> None:
-    trades = ENTRY["_CreateTrades"](ng["index"], row(*NG_HEADERS), rows(*ID_ROWS), ng["template"])
+    trades = ENTRY["_CreateTrades"](ng["template"], ng["index"], row(*NG_HEADERS), rows(*ID_ROWS))
     table = spilled(ENTRY["util_ReadHandle"](trades))
     assert table[0][1] == "trade_id" and table[1][1] == "int64"
     assert [line[1] for line in table[2:]] == [123456.0, 123457.0, 123456.0]
     assert [line[0] for line in table[2:]] == [1.0, 2.0, 3.0]
     big = ENTRY["_CreateTrades"](
+        ng["template"],
         ng["index"],
         row(*NG_HEADERS),
         rows(
@@ -3774,7 +3775,6 @@ def test_numeric_ids_cross_the_seam_and_read_back_as_numbers(ng: dict[str, Any])
             [-999_999_999_999_999.0, serial("2026-10-09"), "F27", 1.0, 3.0],
             [0.0, serial("2026-10-09"), "Z26", 1.0, 3.0],
         ),
-        ng["template"],
     )
     assert [line[1] for line in spilled(ENTRY["util_ReadHandle"](big))[2:]] == [
         999_999_999_999_999.0,
@@ -3794,14 +3794,14 @@ def test_a_templates_numeric_id_reads_back_as_a_number_and_reaches_every_row(
     at = shown[0].index("trade_id")
     assert (shown[1][at], shown[2][at]) == ("float64", 77.0)
     trades = ENTRY["_CreateTrades"](
-        ng["index"], row(*NG_HEADERS[1:]), rows(*[line[1:] for line in ID_ROWS]), template
+        template, ng["index"], row(*NG_HEADERS[1:]), rows(*[line[1:] for line in ID_ROWS])
     )
     assert [line[1] for line in spilled(ENTRY["util_ReadHandle"](trades))[2:]] == [77.0] * 3
     assert templated([*fields], [*{**fields, "trade_id": 12.5}.values()]) == (
         "#ERROR _CreateTradeTemplate: ValueError: trade_id is 12.5, expected a whole number of at "
         "most 15 digits"
     )
-    assert ENTRY["_CreateTrades"](ng["index"], row(*NG_HEADERS), rows(*ID_ROWS), template) == (
+    assert ENTRY["_CreateTrades"](template, ng["index"], row(*NG_HEADERS), rows(*ID_ROWS)) == (
         "#ERROR _CreateTrades: ValueError: trade_id is supplied by the template and by the ticket, "
         "expected by one of them"
     )
@@ -3841,10 +3841,10 @@ def test_an_id_cell_that_is_not_a_whole_number_fails_in_the_seams_or_the_library
 ) -> None:
     assert (
         ENTRY["_CreateTrades"](
+            ng["template"],
             ng["index"],
             row(*NG_HEADERS),
             rows([cell, serial("2026-10-09"), "Z26", 1.0, 3.0]),
-            ng["template"],
         )
         == message
     )
@@ -3935,7 +3935,7 @@ def test_one_batch_keeps_its_reserves_through_ticks_fixings_corrections_and_paym
     # and 4 January, paid: the mark and the cash move, the reserves never.
     index = fees["index"]
     trades = str(
-        ENTRY["_CreateTrades"](index, row(*ETE_HEADERS), rows(*RESERVE_ROWS), fees["template"])
+        ENTRY["_CreateTrades"](fees["template"], index, row(*ETE_HEADERS), rows(*RESERVE_ROWS))
     )
     live = a_history(index, "2026-11-30", "2026-12-02", ETE_HOLIDAYS, {})
     prepared = str(ENTRY["_PrepareTrades"](trades, live))
@@ -4039,11 +4039,11 @@ def test_reserves_past_the_largest_number_publish_no_batch() -> None:
     ]
     seam_calendars()  # the tests' collection, published before the count is taken
     live = bridge.live_handles()
-    assert ENTRY["_CreateTrades"](huge, row(*ETE_HEADERS), rows(*two), template) == (
+    assert ENTRY["_CreateTrades"](template, huge, row(*ETE_HEADERS), rows(*two)) == (
         "#ERROR _CreateTrades: ValueError: brokerage reserve of trade 101 at row 1 is inf, "
         "expected a finite amount of DOLLAR; 2.0 of 'LOT' at 1e+308 a lot"
     )
-    assert ENTRY["_CreateTrades"](huge, row(*ETE_HEADERS), rows(*ones), template) == (
+    assert ENTRY["_CreateTrades"](template, huge, row(*ETE_HEADERS), rows(*ones)) == (
         "#ERROR _CreateTrades: ValueError: the batch has inf of brokerage reserve in all, expected "
         "a finite amount of DOLLAR; the components' reserves, each finite, sum past the largest "
         "number"
@@ -4137,7 +4137,7 @@ def bbl() -> dict[str, Any]:
 def bbl_valued(bbl: dict[str, Any], *lines: list[object]) -> tuple[str, tuple[float, float, float]]:
     """A batch of those rows on the acceptance index, and its mark, cash and delta on 1 October."""
     batch = ENTRY["_CreateTrades"](
-        bbl["index"], row(*CODE_DATE_HEADERS), rows(*lines), bbl["template"]
+        bbl["template"], bbl["index"], row(*CODE_DATE_HEADERS), rows(*lines)
     )
     prepared = ENTRY["_PrepareTrades"](batch, bbl["history"])
     return str(batch), valued(
@@ -4203,10 +4203,10 @@ def test_the_three_rows_of_the_ticket_value_as_the_page_says_and_sum_their_singl
         "fixed_price",
     )
     dated_only = ENTRY["_CreateTrades"](
+        bbl["template"],
         bbl["index"],
         row(*headers),
         rows(*[[*line[:2], *line[3:]] for line in BBL_ROWS[1:]]),
-        bbl["template"],
     )
     _, two = bbl_valued(bbl, *BBL_ROWS[1:])
     assert (
@@ -4255,19 +4255,19 @@ def test_a_row_booking_half_a_period_or_none_fails_on_the_sheet_in_the_librarys_
     create = ENTRY["_CreateTrades"]
     headers = row(*CODE_DATE_HEADERS)
     assert create(
+        bbl["template"],
         bbl["index"],
         headers,
         rows(code_date_row(5, "V26", serial("2026-10-12"), "", 100.0, "month")),
-        bbl["template"],
     ) == (
         "#ERROR _CreateTrades: ValueError: start_date row 1 is 2026-10-12 without end_date row 1, "
         "expected both dates, the period's first and last day, or neither and a contract_code"
     )
     assert create(
+        bbl["template"],
         bbl["index"],
         headers,
         rows(BBL_ROWS[0], code_date_row(6, None, "", None, 100.0, "month")),
-        bbl["template"],
     ) == (
         "#ERROR _CreateTrades: ValueError: row 2 has no period, expected a contract_code or "
         "start_date with end_date on each row; contract_code, start_date and end_date are not "
@@ -4276,19 +4276,19 @@ def test_a_row_booking_half_a_period_or_none_fails_on_the_sheet_in_the_librarys_
     # A number where a code or a date should be is the field's type refusing it, as ever.
     assert (
         create(
+            bbl["template"],
             bbl["index"],
             headers,
             rows(code_date_row(7, 26.0, "", "", 100.0, "month")),
-            bbl["template"],
         )
         == "#ERROR _CreateTrades: trade_rows cell (1, 3) is number 26.0, expected text"
     )
     assert (
         create(
+            bbl["template"],
             bbl["index"],
             headers,
             rows(code_date_row(8, "", "October", serial("2026-10-20"), 100.0, "month")),
-            bbl["template"],
         )
         == "#ERROR _CreateTrades: trade_rows cell (1, 4) is text 'October', expected date"
     )
@@ -4397,16 +4397,16 @@ def test_a_marketing_reserve_is_refused_by_its_row_its_cell_or_its_template(
     create = ENTRY["_CreateTrades"]
     index, template = fees["index"], fees["template"]
     negative = [[*line[:-1], -5.0] if line[0] == 1002.0 else line for line in MARKETING_ROWS]
-    assert create(index, row(*MARKETING_HEADERS), rows(*negative), template) == (
+    assert create(template, index, row(*MARKETING_HEADERS), rows(*negative)) == (
         "#ERROR _CreateTrades: ValueError: marketing_reserve row 2 is -5.0, expected a finite "
         "amount of zero or more"
     )
     blank = [[*line[:-1], None] if line[0] == 1003.0 else line for line in MARKETING_ROWS]
-    assert create(index, row(*MARKETING_HEADERS), rows(*blank), template) == (
+    assert create(template, index, row(*MARKETING_HEADERS), rows(*blank)) == (
         "#ERROR _CreateTrades: trade_rows cell (3, 8) is blank, expected number"
     )
     worded = [[*line[:-1], "ten"] if line[0] == 1001.0 else line for line in MARKETING_ROWS]
-    assert create(index, row(*MARKETING_HEADERS), rows(*worded), template) == (
+    assert create(template, index, row(*MARKETING_HEADERS), rows(*worded)) == (
         "#ERROR _CreateTrades: trade_rows cell (1, 8) is text 'ten', expected number"
     )
     assert templated(["marketing_reserve"], [-5.0]) == (
@@ -4417,7 +4417,7 @@ def test_a_marketing_reserve_is_refused_by_its_row_its_cell_or_its_template(
         ("quantity_per", *ETE_FIELDS, "broker", "marketing_reserve"),
         ("month", "cleared", "financial", "ETE Clearing", "+1bd", "ION", 7.0),
     )
-    assert create(index, row(*MARKETING_HEADERS), rows(*MARKETING_ROWS), seven) == (
+    assert create(seven, index, row(*MARKETING_HEADERS), rows(*MARKETING_ROWS)) == (
         "#ERROR _CreateTrades: ValueError: marketing_reserve is supplied by the template and by "
         "the ticket, expected by one of them"
     )
@@ -4515,21 +4515,21 @@ def test_a_cva_reserve_is_refused_by_its_row_its_cell_its_template_or_its_total(
     create = ENTRY["_CreateTrades"]
     index, template = fees["index"], fees["template"]
     infinite = [[*line[:-1], float("inf")] if line[0] == 1002.0 else line for line in CVA_ROWS]
-    assert create(index, row(*CVA_HEADERS), rows(*infinite), template) == (
+    assert create(template, index, row(*CVA_HEADERS), rows(*infinite)) == (
         "#ERROR _CreateTrades: ValueError: cva_reserve row 2 is inf, expected a finite amount"
     )
     blank = [[*line[:-1], None] if line[0] == 1003.0 else line for line in CVA_ROWS]
-    assert create(index, row(*CVA_HEADERS), rows(*blank), template) == (
+    assert create(template, index, row(*CVA_HEADERS), rows(*blank)) == (
         "#ERROR _CreateTrades: trade_rows cell (3, 8) is blank, expected number"
     )
     worded = [[*line[:-1], "ten"] if line[0] == 1001.0 else line for line in CVA_ROWS]
-    assert create(index, row(*CVA_HEADERS), rows(*worded), template) == (
+    assert create(template, index, row(*CVA_HEADERS), rows(*worded)) == (
         "#ERROR _CreateTrades: trade_rows cell (1, 8) is text 'ten', expected number"
     )
     assert templated(["cva_reserve"], [float("nan")]) == (
         "#ERROR _CreateTradeTemplate: ValueError: cva_reserve is nan, expected a finite amount"
     )
-    assert create(index, row(*CVA_HEADERS), rows(*CVA_ROWS), a_cva_template_of(-40.0)) == (
+    assert create(a_cva_template_of(-40.0), index, row(*CVA_HEADERS), rows(*CVA_ROWS)) == (
         "#ERROR _CreateTrades: ValueError: cva_reserve is supplied by the template and by the "
         "ticket, expected by one of them"
     )
@@ -4537,7 +4537,7 @@ def test_a_cva_reserve_is_refused_by_its_row_its_cell_its_template_or_its_total(
     # the batch, naming the reserve and no row.
     for sign, text in ((1.0, "inf"), (-1.0, "-inf")):
         huge = [[*line[:-1], sign * 9e307] for line in CVA_ROWS[:2]]
-        assert create(index, row(*CVA_HEADERS), rows(*huge), template) == (
+        assert create(template, index, row(*CVA_HEADERS), rows(*huge)) == (
             f"#ERROR _CreateTrades: ValueError: the batch has {text} of cva reserve in all, "
             "expected a finite amount of DOLLAR; the rows' amounts, each finite, sum past the "
             "largest number"
@@ -4584,7 +4584,7 @@ def test_a_bilateral_batch_names_its_counterparty_and_is_refused_at_evaluation_a
 ) -> None:
     index = fees["index"]
     shared = a_template_of((*BILATERAL_FIELDS, "counterparty"), (*BILATERAL_VALUES, "ACME Trading"))
-    trades = str(ENTRY["_CreateTrades"](index, row(*ETE_HEADERS), rows(*RESERVE_ROWS), shared))
+    trades = str(ENTRY["_CreateTrades"](shared, index, row(*ETE_HEADERS), rows(*RESERVE_ROWS)))
     assert trades.split(":")[1:3] == ["trades", "ETE"]
     table = spilled(ENTRY["util_ReadHandle"](trades))
     i = table[0].index("counterparty")
@@ -4607,24 +4607,24 @@ def test_a_bilateral_batch_names_its_counterparty_and_is_refused_at_evaluation_a
     names = ["ACME Trading", "Beta Energy", "ACME Trading", "gamma gas"]
     lines = [[*line, name] for line, name in zip(RESERVE_ROWS, names, strict=True)]
     trades = str(
-        ENTRY["_CreateTrades"](index, row(*ETE_HEADERS, "counterparty"), rows(*lines), by_row)
+        ENTRY["_CreateTrades"](by_row, index, row(*ETE_HEADERS, "counterparty"), rows(*lines))
     )
     table = spilled(ENTRY["util_ReadHandle"](trades))
     assert [line[table[0].index("counterparty")] for line in table[2:]] == names
     # The conditions: a bilateral batch without one, a cleared batch with one, a blank cell.
-    assert ENTRY["_CreateTrades"](index, row(*ETE_HEADERS), rows(*RESERVE_ROWS), by_row) == (
+    assert ENTRY["_CreateTrades"](by_row, index, row(*ETE_HEADERS), rows(*RESERVE_ROWS)) == (
         "#ERROR _CreateTrades: ValueError: counterparty is missing, expected it when "
         "route = bilateral"
     )
     assert ENTRY["_CreateTrades"](
-        index, row(*ETE_HEADERS, "counterparty"), rows(*lines), fees["template"]
+        fees["template"], index, row(*ETE_HEADERS, "counterparty"), rows(*lines)
     ) == (
         "#ERROR _CreateTrades: ValueError: counterparty is 'ACME Trading', expected none unless "
         "route = bilateral"
     )
     blank = [[*line[:-1], None] for line in lines]
     assert ENTRY["_CreateTrades"](
-        index, row(*ETE_HEADERS, "counterparty"), rows(*blank), by_row
+        by_row, index, row(*ETE_HEADERS, "counterparty"), rows(*blank)
     ) == ("#ERROR _CreateTrades: trade_rows cell (1, 8) is blank, expected text")
 
 
@@ -4728,9 +4728,9 @@ def unit() -> dict[str, Any]:
         "index": index,
         "payments": payments,
         "template": template,
-        "trades": str(ENTRY["_CreateTrades"](index, headers, rows(*UNIT_ROWS), template)),
-        "one": str(ENTRY["_CreateTrades"](index, headers, rows(UNIT_ROWS[0]), template)),
-        "one_cleared": str(ENTRY["_CreateTrades"](index, headers, rows(UNIT_ROWS[0]), cleared)),
+        "trades": str(ENTRY["_CreateTrades"](template, index, headers, rows(*UNIT_ROWS))),
+        "one": str(ENTRY["_CreateTrades"](template, index, headers, rows(UNIT_ROWS[0]))),
+        "one_cleared": str(ENTRY["_CreateTrades"](cleared, index, headers, rows(UNIT_ROWS[0]))),
     }
 
 
@@ -5050,7 +5050,7 @@ def test_the_curves_rules_reach_the_sheet_and_publish_nothing(unit: dict[str, An
     delivery = str(
         ENTRY["_PrepareTrades"](
             ENTRY["_CreateTrades"](
-                unit["index"], row(*NG_HEADERS), rows(UNIT_ROWS[0][:5]), physical
+                physical, unit["index"], row(*NG_HEADERS), rows(UNIT_ROWS[0][:5])
             ),
             history,
         )
@@ -5115,10 +5115,10 @@ def test_a_batch_keyed_on_two_curves_reads_back_each_key_and_curve_and_reports_b
     )
     trades = str(
         ENTRY["_CreateTrades"](
+            unkeyed,
             unit["index"],
             row(*UNIT_HEADERS, "discount_curve_key"),
             rows([*UNIT_ROWS[0], "SOFR"], [*UNIT_ROWS[1], "FFOIS"]),
-            unkeyed,
         )
     )
     batch = spilled(ENTRY["util_ReadHandle"](trades))
@@ -5201,10 +5201,10 @@ def test_the_keys_name_rule_refuses_whitespace_where_the_key_is_typed(
 
     def ticket(first: str, second: str) -> object:
         return ENTRY["_CreateTrades"](
+            unkeyed,
             unit["index"],
             headers,
             rows([*UNIT_ROWS[0], first], [*UNIT_ROWS[1], second]),
-            unkeyed,
         )
 
     assert ticket("SOFR", "FFOIS ") == (
@@ -5261,7 +5261,7 @@ def test_bilateral_batches_reconcile_both_deltas_on_every_axis(
             1_200.0,
             70.0,
         ]
-        trades = ENTRY["_CreateTrades"](wti["index"], row(*DATE_HEADERS), rows(strip), template)
+        trades = ENTRY["_CreateTrades"](template, wti["index"], row(*DATE_HEADERS), rows(strip))
         history = a_history(wti["index"], "2026-11-23", "2026-12-18", WTI_HOLIDAYS, WTI_SETTLES)
         market = a_market(history, "WTI", 72.0, 75.0, 76.0)
         as_of = "2026-12-18"
@@ -5279,7 +5279,7 @@ def test_bilateral_batches_reconcile_both_deltas_on_every_axis(
             ),
         )
         trades = ENTRY["_CreateTrades"](
-            pays["index"], pays["headers"], rows(PAYS_A, PAYS_B), template
+            template, pays["index"], pays["headers"], rows(PAYS_A, PAYS_B)
         )
         history = a_history(pays["index"], "2026-12-01", "2026-12-02", PAYS_HOLIDAYS, PAYS_SETTLES)
         market = a_market(history, "PAYS", 74.0, 80.0)
@@ -5294,7 +5294,7 @@ def test_bilateral_batches_reconcile_both_deltas_on_every_axis(
             [1.0, serial("2026-11-20"), "F27", 1_200.0, "BBL", "month", 70.0],
             [2.0, serial("2026-11-20"), "G27", 2.0, "LOT", "calday", 70.0],
         ]
-        trades = ENTRY["_CreateTrades"](wti["index"], headers, rows(*lines), template)
+        trades = ENTRY["_CreateTrades"](template, wti["index"], headers, rows(*lines))
         history = a_history(wti["index"], "2026-11-23", "2026-12-18", WTI_HOLIDAYS, WTI_SETTLES)
         market = a_market(history, "WTI", 72.0, 75.0, 76.0)
         as_of = "2026-12-18"
@@ -5377,6 +5377,7 @@ def test_a_half_year_values_as_its_six_months_do() -> None:
 
     def booked(*codes: str) -> tuple[str, str]:
         trades = ENTRY["_CreateTrades"](
+            template,
             index,
             row(*NG_HEADERS),
             rows(
@@ -5385,7 +5386,6 @@ def test_a_half_year_values_as_its_six_months_do() -> None:
                     for k, code in enumerate(codes)
                 ]
             ),
-            template,
         )
         results = ENTRY["_EvaluateTrades"](
             ENTRY["_PrepareTrades"](trades, history), market, bridge.MISSING
@@ -5466,7 +5466,7 @@ def fee_state(
 ) -> tuple[str, str]:
     """The batch made and valued on 2 December 2026 at 28 and 29, a bilateral one on the curve of
     ones: the trades and the results handles."""
-    trades = ENTRY["_CreateTrades"](index, row(*headers), rows(*lines), template)
+    trades = ENTRY["_CreateTrades"](template, index, row(*headers), rows(*lines))
     assert not str(trades).startswith("#ERROR"), trades
     history = a_history(index, "2026-11-30", "2026-12-02", ETE_HOLIDAYS, {})
     prepared = str(ENTRY["_PrepareTrades"](str(trades), history))
@@ -5539,11 +5539,11 @@ def test_a_blank_broker_and_a_broker_in_both_template_and_ticket_are_still_refus
     index = fees["index"]
     headers = (*ETE_HEADERS, "broker")
     blank = ENTRY["_CreateTrades"](
-        index, row(*headers), rows([*TEN_LOTS[0], None]), fee_template("cleared")
+        fee_template("cleared"), index, row(*headers), rows([*TEN_LOTS[0], None])
     )
     assert blank == "#ERROR _CreateTrades: trade_rows cell (1, 8) is blank, expected text"
     both = ENTRY["_CreateTrades"](
-        index, row(*headers), rows([*TEN_LOTS[0], "None"]), fee_template("cleared", "ION")
+        fee_template("cleared", "ION"), index, row(*headers), rows([*TEN_LOTS[0], "None"])
     )
     assert both == (
         "#ERROR _CreateTrades: ValueError: broker is supplied by the template and by the ticket, "
@@ -5563,7 +5563,7 @@ def test_a_number_past_the_largest_number_fails_each_creator_and_publishes_nothi
     # refused by the trade and the operation, the live count standing.
     live = bridge.live_handles()
     huge: list[list[object]] = [[1001.0, serial("2026-09-24"), "Z26", 1e308, 3.1]]
-    assert ENTRY["_CreateTrades"](ng["index"], row(*NG_HEADERS), rows(*huge), ng["template"]) == (
+    assert ENTRY["_CreateTrades"](ng["template"], ng["index"], row(*NG_HEADERS), rows(*huge)) == (
         "#ERROR _CreateTrades: ValueError: trade 1001 at row 1 has inf of quote quantity, expected "
         "a finite number of MMBTU; its count times its specification's size in the quote unit "
         "outruns the largest number"

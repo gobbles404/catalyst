@@ -115,7 +115,7 @@ def booked(
     """A batch on the diesel index from those ticket rows under the template, a field changed."""
     lines = [list(line) for line in tickets or (TICKET,)]
     made = ENTRY["_CreateTrades"](
-        diesel["index"], row(*headers), rows(*lines), a_template(diesel, **changed)
+        a_template(diesel, **changed), diesel["index"], row(*headers), rows(*lines)
     )
     return str(made)
 
@@ -516,32 +516,32 @@ def test_a_quote_and_the_same_trade_booked_agree(diesel: dict[str, Any]) -> None
     template = a_quote_template(diesel)
     none = bridge.MISSING
     for pricing in ("flat", "ftc"):
-        assert ENTRY["_Quote"](market, "U26", template, pricing, none) == pytest.approx(3.30)
-        assert ENTRY["_Quote"](market, "BALU26", template, pricing, none) == pytest.approx(3.50)
+        assert ENTRY["_Quote"](template, market, "U26", pricing, none) == pytest.approx(3.30)
+        assert ENTRY["_Quote"](template, market, "BALU26", pricing, none) == pytest.approx(3.50)
         assert ENTRY["_QuoteByDates"](
-            market, serial("2026-09-16"), serial("2026-09-30"), template, pricing, none
+            template, market, serial("2026-09-16"), serial("2026-09-30"), pricing, none
         ) == pytest.approx(3.50)
         assert ENTRY["_QuoteByDates"](
-            market, serial("2026-09-01"), serial("2026-09-30"), template, pricing, none
+            template, market, serial("2026-09-01"), serial("2026-09-30"), pricing, none
         ) == pytest.approx(3.30)
-    month = cast(float, ENTRY["_Quote"](market, "U26", template, "flat", none))
+    month = cast(float, ENTRY["_Quote"](template, market, "U26", "flat", none))
     at_quote = booked(diesel, [1001.0, serial("2026-08-20"), "U26", 40_000.0, month])
     assert valued(state(diesel, at_quote, "2026-09-16", SEPTEMBER))[0] == pytest.approx(
         0.0, abs=1e-6
     )
-    balance = cast(float, ENTRY["_Quote"](market, "BALU26", template, "flat", none))
+    balance = cast(float, ENTRY["_Quote"](template, market, "BALU26", "flat", none))
     booked_balance = by_dates(diesel, "2026-09-16", "2026-09-30", balance)
     assert valued(state(diesel, booked_balance, "2026-09-16", SEPTEMBER))[0] == pytest.approx(
         0.0, abs=1e-6
     )
     # lastday on a month of four prints is refused in a quote as in a batch, and so is a method
     # that counts back from an expiry.
-    assert ENTRY["_Quote"](market, "U26", a_quote_template(diesel, "lastday"), "flat", none) == (
+    assert ENTRY["_Quote"](a_quote_template(diesel, "lastday"), market, "U26", "flat", none) == (
         "#ERROR _Quote: ValueError: schedule_method of the quote is 'lastday' on U26, a month of "
         "4 prints, expected a month of one print; lastday is a month's one print, and asian "
         "averages several"
     )
-    assert ENTRY["_Quote"](market, "U26", a_quote_template(diesel, "last3day"), "flat", none) == (
+    assert ENTRY["_Quote"](a_quote_template(diesel, "last3day"), market, "U26", "flat", none) == (
         "#ERROR _Quote: ValueError: schedule_method is 'last3day', expected 'asian' or 'lastday' "
         "on a published index; a published month is the average of its prints, or its one print"
     )
@@ -552,17 +552,17 @@ def test_a_quote_and_the_same_trade_booked_agree(diesel: dict[str, Any]) -> None
 def test_a_request_for_quote_prices_each_month_on_its_own_prints(diesel: dict[str, Any]) -> None:
     market = market_on(diesel, "2026-09-16", SEPTEMBER)
     rfq = ENTRY["_CreateRFQ"](
+        a_quote_template(diesel),
         diesel["index"],
         row("contract_code", "quantity"),
         rows(["U26", 40_000.0], ["V26", 40_000.0]),
-        a_quote_template(diesel),
     )
     assert str(rfq).startswith(f"{PID}:rfq:{DIESEL}:")
     for pricing in ("flat", "ftc"):
-        assert ENTRY["_QuoteRFQ"](market, rfq, pricing, bridge.MISSING) == pytest.approx(
+        assert ENTRY["_QuoteRFQ"](rfq, market, pricing, bridge.MISSING) == pytest.approx(
             (3.30 + 3.65) / 2
         )
-    prices = spilled(ENTRY["_QuoteFTCPrices"](market, rfq, 3.50, 4.0))
+    prices = spilled(ENTRY["_QuoteFTCPrices"](rfq, market, 3.50, 4.0))
     numbers = [cell for line in prices for cell in line if isinstance(cell, float)]
     assert any(cell == pytest.approx(3.325) for cell in numbers)  # September, moved by 0.025
     assert any(cell == pytest.approx(3.675) for cell in numbers)  # October, by the same

@@ -80,6 +80,11 @@ def _CreateQuoteTemplate(
 
 @excel_function
 def _Quote(
+    template: Annotated[
+        Handle[QuoteTemplate],
+        "The quote-template handle: the cell showing _CreateQuoteTemplate's result, such as B3, "
+        "or a name for it, which supplies the quote's terms.",
+    ],
     market: Annotated[
         Handle[Market],
         "The market handle: the cell showing _CreateMarket's result, such as I12, or a name for "
@@ -90,11 +95,6 @@ def _Quote(
         "The contract, strip or balance to quote, such as Z26, F27-G27, CAL27 or BALZ26, the "
         "balance from the market's valuation day, every month of it a contract of the market's "
         "schedule.",
-    ],
-    template: Annotated[
-        Handle[QuoteTemplate],
-        "The quote-template handle: the cell showing _CreateQuoteTemplate's result, such as B3, "
-        "or a name for it, which supplies the quote's terms.",
     ],
     pricing: Annotated[
         str,
@@ -117,6 +117,12 @@ def _Quote(
 
 @excel_function
 def _QuoteByDates(
+    template: Annotated[
+        Handle[QuoteTemplate],
+        "The quote-template handle: the cell showing _CreateQuoteTemplate's result, such as B3, "
+        "or a name for it, whose settlement_frequency makes the days one average or a strip by "
+        "the month.",
+    ],
     market: Annotated[
         Handle[Market],
         "The market handle: the cell showing _CreateMarket's result, such as I12, or a name for "
@@ -126,12 +132,6 @@ def _QuoteByDates(
     end_date: Annotated[
         Date,
         "The last day it covers, inclusive, such as B2 or DATE(2026,6,25), on or after start_date.",
-    ],
-    template: Annotated[
-        Handle[QuoteTemplate],
-        "The quote-template handle: the cell showing _CreateQuoteTemplate's result, such as B3, "
-        "or a name for it, whose settlement_frequency makes the days one average or a strip by "
-        "the month.",
     ],
     pricing: Annotated[
         str,
@@ -156,6 +156,11 @@ def _QuoteByDates(
 
 @excel_function
 def _CreateRFQ(
+    template: Annotated[
+        Handle[QuoteTemplate],
+        "The quote-template handle: the cell showing _CreateQuoteTemplate's result, such as B3, "
+        "or a name for it, which supplies the request's terms and its frequency.",
+    ],
     index: Annotated[
         Handle[Index],
         "The index handle: the cell showing _CreateIndex's result, such as I3, or a name for it, "
@@ -171,11 +176,6 @@ def _CreateRFQ(
         "The rows under the headers, such as A2:D4, each a contract month or two dates with its "
         "quantity, and a payment date where that column is given.",
     ],
-    template: Annotated[
-        Handle[QuoteTemplate],
-        "The quote-template handle: the cell showing _CreateQuoteTemplate's result, such as B3, "
-        "or a name for it, which supplies the request's terms and its frequency.",
-    ],
 ) -> Handle[Rfq]:
     """Creates a request for quote on one index from a ticket's rows under a quote template's
     terms, a month or two dates and a quantity per row, paying on the template's days or the
@@ -185,14 +185,14 @@ def _CreateRFQ(
 
 @excel_function
 def _QuoteRFQ(
+    rfq: Annotated[
+        Handle[Rfq],
+        "The request handle: the cell showing _CreateRFQ's result, such as B5, or a name for it.",
+    ],
     market: Annotated[
         Handle[Market],
         "The market handle over the request's index: the cell showing _CreateMarket's result, "
         "such as I12, or a name for it, with the day's quotes over the history they follow.",
-    ],
-    rfq: Annotated[
-        Handle[Rfq],
-        "The request handle: the cell showing _CreateRFQ's result, such as B5, or a name for it.",
     ],
     pricing: Annotated[
         str,
@@ -240,14 +240,14 @@ def _QuoteMarketing(
 
 @excel_function
 def _QuoteFTCPrices(
+    rfq: Annotated[
+        Handle[Rfq],
+        "The request handle: the cell showing _CreateRFQ's result, such as B5, or a name for it.",
+    ],
     market: Annotated[
         Handle[Market],
         "The market handle over the request's index: the cell showing _CreateMarket's result, "
         "such as I12, or a name for it, with the day's quotes over the history they follow.",
-    ],
-    rfq: Annotated[
-        Handle[Rfq],
-        "The request handle: the cell showing _CreateRFQ's result, such as B5, or a name for it.",
     ],
     price: Annotated[
         float,
