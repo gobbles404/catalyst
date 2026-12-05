@@ -32,6 +32,7 @@ from catalyst.quoting.request import (
     OBSERVATIONS_MADE,
     PAYMENT_DAYS_MADE,
     WINDOWS_RESOLVED,
+    Leg,
     Period,
     Request,
     component_words,
@@ -156,7 +157,7 @@ def rfq(index: Index, ticket: FieldValues, template: QuoteTemplate, counter: Wor
     counter.hit(WINDOWS_RESOLVED if onetime else MONTHS_RESOLVED, components)
     for column in (occurrence, contract, start, end, window):
         column.setflags(write=False)
-    period = Period(contract, start, end, window)
+    period = Period(start, end, window)
     quantity = _the_quantities(ticket.numbers("quantity"))
     component_quantity = _the_component_quantities(
         terms.quantity_per, quantity, occurrence, start, end
@@ -169,7 +170,7 @@ def rfq(index: Index, ticket: FieldValues, template: QuoteTemplate, counter: Wor
         return "the window" if window[k] else codes[int(contract[k])]
 
     def component(k: int) -> str:
-        return f"{component_words(codes, period, k)} of row {int(occurrence[k]) + 1}"
+        return f"{component_words(codes, contract, period, k)} of row {int(occurrence[k]) + 1}"
 
     method = np.full(components, METHODS.index(terms.method), dtype=np.intp)
     observations = observed(
@@ -187,7 +188,7 @@ def rfq(index: Index, ticket: FieldValues, template: QuoteTemplate, counter: Wor
     )
     references.setflags(write=False)
     if not dated:
-        pays = the_payments(terms, observations, components, component, counter)
+        pays = the_payments(terms, (observations,), components, component, counter)
         source = None if pays is None else PaymentSource.TEMPLATE
     else:
         pays = _the_dates(ticket)[occurrence]
@@ -197,9 +198,8 @@ def rfq(index: Index, ticket: FieldValues, template: QuoteTemplate, counter: Wor
         payments_after_observations(pays, last_days(observations, components), component)
         pays.setflags(write=False)
         source = PaymentSource.REQUEST
-    request = Request(
-        index, schedule, terms, period, observations, references, component_quantity, pays
-    )
+    leg = Leg(index, schedule, contract, observations, references)
+    request = Request((leg,), terms, period, component_quantity, pays)
     return Rfq(template, n, occurrence, quantity, component_quantity, source, request)
 
 
@@ -222,7 +222,7 @@ def quote_rfq(
     on_its_index(market, request)
     as_of = market.market_history.calendar.valuation_date.as_of
     curve = the_curve(request.request.terms, curve_set, as_of, counter)
-    return priced(request.request, market, curve, chosen, counter)
+    return priced(request.request, (market,), curve, chosen, counter)
 
 
 def on_its_index(market: Market, request: Rfq) -> None:
@@ -230,7 +230,7 @@ def on_its_index(market: Market, request: Rfq) -> None:
     the check every reading of a saved request on a market makes before any data is gathered:
     its quote, and since ftc-monthly-prices.md its fit-to-curve prices."""
     index = market.market_history.calendar.index
-    mine = request.request.index
+    mine = request.request.legs[0].index
     if index is not mine:
         raise ValueError(
             f"market is over another index, {index.name!r}, expected the request's, {mine.name!r}"

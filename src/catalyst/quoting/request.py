@@ -140,53 +140,73 @@ class Terms:
 
 @dataclass(frozen=True, slots=True)
 class Period:
-    """The components a request prices, resolved once, since dated-quotes.md the one form a
-    label's months, a span's months and a span's one window take: contract[k] the k-th
-    component's row of the schedule, a month's own contract or the contract pricing a window's
-    first day, read for nothing that prices; first[k] and last[k] the days it covers, a month's
-    clipped to the span's; and window[k] whether it is a onetime window, named by its two dates
-    where a month is named by its code."""
+    """The days a request's components cover, resolved once, since dated-quotes.md the one form
+    a label's months, a span's months and a span's one window take: first[k] and last[k] the
+    days the k-th component covers, a month's clipped to the span's; and window[k] whether it is
+    a onetime window, named by its two dates where a month is named by its code. The days are
+    the request's, the same for every index it prices on; a component's row of a schedule is
+    its leg's, Leg.contract."""
 
-    contract: NDArray[np.intp]
     first: NDArray[np.datetime64]
     last: NDArray[np.datetime64]
     window: NDArray[np.bool_]
 
 
 @dataclass(frozen=True, slots=True)
-class Request:
-    """What a quote prices, resolved once and read for nothing else: the index and its schedule,
-    the terms, the period, each component a row of the schedule with the days it covers, the
-    observations the method gives the components and each observation's pricing reference, each
-    component's quantity, one or its calendar days for a quote and the row's own quantity for a
-    request for quote, which the price weighs with the factor at any scale, and for a financial
-    settlement each component's payment day, None for a physical one, which pays on no day. No
-    history, price, factor or valuation day: those are the market's, read when the request is
-    priced."""
+class Leg:
+    """One index's side of a request, since issue 294: the index and its schedule; contract[k]
+    the k-th component's row of that schedule, a month's own contract or the contract pricing a
+    window's first day, read for nothing that prices; the observations the leg's method gives
+    the components over the request's days, on this index's own pricing days; and each
+    observation's pricing reference. A request on one index holds one leg; the days, the
+    quantities and the payment days are the request's, shared by its legs."""
 
     index: Index
     schedule: TradeSchedule
-    terms: Terms
-    period: Period
+    contract: NDArray[np.intp]
     observations: Observations
     references: NDArray[np.intp]
+
+
+@dataclass(frozen=True, slots=True)
+class Request:
+    """What a quote prices, resolved once and read for nothing else: the legs, one per index,
+    each its index and schedule with the components' rows, observations and pricing references;
+    the terms; the period, the days each component covers; each component's quantity, one or
+    its calendar days for a quote and the row's own quantity for a request for quote, which the
+    price weighs with the factor at any scale; and for a financial settlement each component's
+    payment day, None for a physical one, which pays on no day. No history, price, factor or
+    valuation day: those are the markets', read when the request is priced."""
+
+    legs: tuple[Leg, ...]
+    terms: Terms
+    period: Period
     quantity: NDArray[np.float64]
     payment_date: NDArray[np.datetime64] | None
 
     def component(self, k: int) -> str:
-        """The k-th component as a refusal names it: a month's contract code, the schedule's
-        spelling, or a window's two dates."""
-        return component_words(self.schedule.codes, self.period, k)
+        """The k-th component as a refusal names it: a month's contract code, the first leg's
+        schedule's spelling, or a window's two dates."""
+        first = self.legs[0]
+        return component_words(first.schedule.codes, first.contract, self.period, k)
+
+    @property
+    def descriptor(self) -> str:
+        """The words a handle of a saved request carries where a single index's name stands: the
+        legs' index names in leg order, one index's name alone and a pair's joined by `+`, the
+        sum it prices, as a batch of trades names its own; read by nothing that decides."""
+        return "+".join([leg.index.name for leg in self.legs])
 
 
-def component_words(codes: tuple[str, ...], period: Period, k: int) -> str:
+def component_words(
+    codes: tuple[str, ...], contract: NDArray[np.intp], period: Period, k: int
+) -> str:
     """The k-th component of a period in words, the one form period_words gives every reader of
-    a period: its contract's code, `F27`, or a window's two dates, `2026-05-26 to 2026-06-25`."""
+    a period: its contract's code on the schedule the rows are of, `F27`, or a window's two
+    dates, `2026-05-26 to 2026-06-25`."""
     at = slice(k, k + 1)
     return str(
-        period_words(
-            codes, period.contract[at], period.window[at], period.first[at], period.last[at]
-        )[0]
+        period_words(codes, contract[at], period.window[at], period.first[at], period.last[at])[0]
     )
 
 
@@ -439,105 +459,128 @@ _EVERY_COMPONENT: Final = np.ones(1, dtype=np.bool_)
 _EVERY_COMPONENT.setflags(write=False)
 
 
+# A leg as a quote is asked to make it: the index, its schedule, the words a refusal names that
+# schedule by, and the method the leg's observations are made by.
+Side = tuple[Index, TradeSchedule, str, ScheduleMethod]
+
+
 def the_period(
     first_day: np.datetime64,
     last_day: np.datetime64,
     frequency: SettlementFrequency,
-    schedule: TradeSchedule,
+    sides: tuple[Side, ...],
     period_of: Callable[[], str],
     counter: WorkCounter,
-) -> Period:
+) -> tuple[Period, tuple[NDArray[np.intp], ...]]:
     """The components of the days from first_day to last_day under the frequency, since
-    dated-quotes.md the one resolution a quote's label and a quote's two dates share. Under
-    monthly the span is split at month ends, the first and the last month clipped to the days
-    the span covers and a month between them whole, as the resolution splits a dated row; every
-    schedule code is read for its month, and a month the schedule lacks is refused by name in
-    the period's words. Under onetime the span is one component, the window, whatever months it
-    crosses, its schedule row the contract pricing its first day by window_rows, the one search
-    a booking's windows take, a window opening after the last day the schedule's contracts price
-    refused in the period's words. Work: the codes read and the months resolved, or the window
-    resolved."""
+    dated-quotes.md the one resolution a quote's label and a quote's two dates share, and each
+    component's row on each leg's schedule, the days found once and the rows once per schedule.
+    Under monthly the span is split at month ends, the first and the last month clipped to the
+    days the span covers and a month between them whole, as the resolution splits a dated row;
+    every schedule code is read for its month, and a month a schedule lacks is refused by name
+    in the period's words, the schedule named as its side gives it. Under onetime the span is
+    one component, the window, whatever months it crosses, its schedule row the contract
+    pricing its first day by window_rows, the one search a booking's windows take, a window
+    opening after the last day the schedule's contracts price refused in the period's words.
+    Work: for each schedule the codes read and the months resolved, or the window resolved."""
     match frequency:
         case SettlementFrequency.MONTHLY:
             first_month = int(first_day.astype("datetime64[M]").astype(np.int64))
             last_month = int(last_day.astype("datetime64[M]").astype(np.int64))
             month = np.arange(first_month, last_month + 1, dtype=np.int64)
-            months = schedule_months(schedule)
-            counter.hit(SCHEDULE_CODES_READ, len(schedule.codes))
-            contract = schedule_rows(
-                months, month, np.arange(month.size, dtype=np.intp), lambda _: period_of()
-            )
-            counter.hit(MONTHS_RESOLVED, month.size)
+            rows: list[NDArray[np.intp]] = []
+            for _, schedule, words, _ in sides:
+                months = schedule_months(schedule)
+                counter.hit(SCHEDULE_CODES_READ, len(schedule.codes))
+                rows.append(
+                    schedule_rows(
+                        months,
+                        month,
+                        np.arange(month.size, dtype=np.intp),
+                        lambda _: period_of(),
+                        words,
+                    )
+                )
+                counter.hit(MONTHS_RESOLVED, month.size)
             first, last = month_bounds(month)
             first[0] = max(first[0], first_day)
             last[-1] = min(last[-1], last_day)
-            return Period(contract, first, last, np.zeros(month.size, dtype=np.bool_))
+            return Period(first, last, np.zeros(month.size, dtype=np.bool_)), tuple(rows)
         case SettlementFrequency.ONETIME:
             opens = np.array([first_day], dtype="datetime64[D]")
-            contract = window_rows(contract_days(schedule), opens, lambda _: period_of())
-            counter.hit(WINDOWS_RESOLVED, 1)
+            rows = []
+            for _, schedule, words, _ in sides:
+                rows.append(
+                    window_rows(contract_days(schedule), opens, lambda _: period_of(), words)
+                )
+                counter.hit(WINDOWS_RESOLVED, 1)
             closes = np.array([last_day], dtype="datetime64[D]")
-            return Period(contract, opens, closes, np.ones(1, dtype=np.bool_))
+            return Period(opens, closes, np.ones(1, dtype=np.bool_)), tuple(rows)
         case _:
             assert_never(frequency)
 
 
 def the_request(
-    index: Index,
-    schedule: TradeSchedule,
+    sides: tuple[Side, ...],
+    contracts: tuple[NDArray[np.intp], ...],
     terms: Terms,
     period: Period,
     counter: WorkCounter,
     dated: bool,
 ) -> Request:
-    """A quote's request from its resolved period, the steps a label and two dates share: the
-    observations by the template's method over each component's days, a window's over the whole
-    of it, `dated` saying whether the period is a window of dates, two dates or the balance of
-    a label, or the months a label names, which a published index selects its prints by, the
-    quote named in a refusal and a component by what it is booked under, its code or `the
-    window`; each observation's pricing reference by the pipeline's rules, a component named
-    by its code or its two dates; each component's quantity, one or its calendar days; and a
-    financial quote's payment days from the template, after each component's last observation.
-    Work: the observations made, and the payments' as the_payments reports it."""
-    n = period.contract.size
-    codes = schedule.codes
-
-    def booked(k: int) -> str:
-        return "the window" if period.window[k] else codes[int(period.contract[k])]
+    """A quote's request from its resolved period, the steps a label and two dates share, each
+    leg made the same way on its own index: the observations by the leg's method over each
+    component's days, a window's over the whole of it, `dated` saying whether the period is a
+    window of dates, two dates or the balance of a label, or the months a label names, which a
+    published index selects its prints by, the quote named in a refusal and a component by what
+    it is booked under, its code on the leg's schedule or `the window`; each observation's
+    pricing reference by the pipeline's rules, a component named by its code or its two dates.
+    Then what the legs share: each component's quantity, one or its calendar days; and a
+    financial quote's payment days from the template, after each component's last observation
+    on every leg. Work: the observations made, and the payments' as the_payments reports it."""
+    n = period.first.size
+    naming, first_contract = sides[0][1].codes, contracts[0]
 
     def component(k: int) -> str:
-        return component_words(codes, period, k)
+        return component_words(naming, first_contract, period, k)
 
-    method = np.full(n, METHODS.index(terms.method), dtype=np.intp)
-    observations = observed(
-        method,
-        index,
-        period.contract,
-        period.first,
-        period.last,
-        lambda _: "the quote",
-        booked=booked,
-        dated=_EVERY_COMPONENT if dated else None,
-    )
-    counter.hit(OBSERVATIONS_MADE, observations.component.size)
-    references = observation_references(
-        schedule,
-        index.holiday_calendar,
-        observations,
-        period.contract,
-        method,
-        np.full(n, terms.nearby, dtype=np.intp),
-        component,
-    )
+    legs: list[Leg] = []
+    for (index, schedule, _, chosen), contract in zip(sides, contracts, strict=True):
+        codes = schedule.codes
+
+        def booked(
+            k: int, codes: tuple[str, ...] = codes, rows: NDArray[np.intp] = contract
+        ) -> str:
+            return "the window" if period.window[k] else codes[int(rows[k])]
+
+        method = np.full(n, METHODS.index(chosen), dtype=np.intp)
+        observations = observed(
+            method,
+            index,
+            contract,
+            period.first,
+            period.last,
+            lambda _: "the quote",
+            booked=booked,
+            dated=_EVERY_COMPONENT if dated else None,
+        )
+        counter.hit(OBSERVATIONS_MADE, observations.component.size)
+        references = observation_references(
+            schedule,
+            index.holiday_calendar,
+            observations,
+            contract,
+            method,
+            np.full(n, terms.nearby, dtype=np.intp),
+            component,
+        )
+        legs.append(Leg(index, schedule, contract, observations, references))
     return Request(
-        index,
-        schedule,
+        tuple(legs),
         terms,
         period,
-        observations,
-        references,
         _the_quantities(terms.quantity_per, period.first, period.last),
-        the_payments(terms, observations, n, component, counter),
+        the_payments(terms, tuple([leg.observations for leg in legs]), n, component, counter),
     )
 
 
@@ -561,7 +604,7 @@ def _the_quantities(
 
 def the_payments(
     terms: Terms,
-    observations: Observations,
+    legs: tuple[Observations, ...],
     components: int,
     component: Callable[[int], str],
     counter: WorkCounter,
@@ -573,11 +616,16 @@ def the_payments(
     on the payment calendar, within the sheet's calendar; either way after each month's last
     observation, when the month's final price exists, the kernel's own rule for it, so a dated
     template serves any request whose last observation falls before its date; None for a
-    physical settlement, which pays on no day. Work: the rule read and its instructions applied
-    once over the months, none of either for a date, and the payment days made."""
+    physical settlement, which pays on no day. `legs` is each leg's observations: with two the
+    anchor is the later of the two legs' last observation days, since issue 294 as a booked
+    pair's is, one day both legs pay from and one payment a component. Work: the rule read and
+    its instructions applied once over the months, none of either for a date, and the payment
+    days made."""
     if terms.settlement is Settlement.PHYSICAL:
         return None
-    anchors = last_days(observations, components)
+    anchors = last_days(legs[0], components)
+    for observations in legs[1:]:
+        anchors = np.maximum(anchors, last_days(observations, components))
     if terms.payment_day is not None:
         pays = np.full(components, terms.payment_day, dtype="datetime64[D]")
         counter.hit(PAYMENT_RULES_READ, 0)
@@ -610,14 +658,15 @@ def the_payments(
 
 def priced(
     request: Request,
-    market: Market,
+    markets: tuple[Market, ...],
     curve: DiscountCurve | None,
     pricing: Pricing,
     counter: WorkCounter,
 ) -> float:
-    """The price of a resolved request on a market, under the curve its terms bound and the
-    pricing its caller chose: each component's own price, component_prices, the fixings, the
-    live prices and a physical request's contracts not yet expired; a financial one's payment
+    """The price of a resolved request on its markets, one per leg in leg order, under the curve
+    its terms bound and the pricing its caller chose: each component's own price,
+    component_prices, the fixings, the live prices and a physical request's contracts not yet
+    expired, the legs' prices added; a financial one's payment
     factors, under flat the selected curve covering every payment after the valuation day, and
     under ftc, since fit-to-curve-price.md, one for every payment, no factor read and no
     coverage asked of the curve; then each month's share, shares, its quantity times its factor
@@ -625,14 +674,14 @@ def priced(
     combination at each step, the observations' weights summing to one and the shares to one.
     Work: the fixings and the live prices read, the factors read under flat, and four
     reductions, the months' prices, the largest weight's exponent, the weights and the price."""
-    monthly = component_prices(request, market, counter)
+    monthly = component_prices(request, markets, counter)
     pays = request.payment_date
     if pays is None:
         factor = np.ones(monthly.size)
     else:
         match pricing:
             case Pricing.FLAT:
-                as_of = market.market_history.calendar.valuation_date.as_of
+                as_of = markets[0].market_history.calendar.valuation_date.as_of
                 factor = the_factors(
                     curve, request.terms.key, pays, as_of, request.component, counter
                 )
@@ -644,33 +693,43 @@ def priced(
     return float((shares(request.quantity, factor) * monthly).sum())
 
 
-def component_prices(request: Request, market: Market, counter: WorkCounter) -> NDArray[np.float64]:
-    """Each component's own price on a market, the step a quote's one price and, since
-    ftc-monthly-prices.md, a request's fit-to-curve prices share, so that neither forms a
-    month's price a second way: the observations' calendar rows on the market's calendar, a day
-    before it refused by name; a fixed day's price off the history and a live day's off the
-    market's quotes, each distinct live contract once; each component's price the sum of its
-    observations' weighted prices, the weights summing to one; and a physical request's
-    contracts not yet expired, the check its prices' reading makes possible. Work: the fixings
-    and the live prices read; the reduction is the caller's to count with its own."""
-    calendar = market.market_history.calendar
-    observations = request.observations
-    rows = calendar_rows(
-        request.schedule,
-        observations.date,
-        calendar,
-        lambda j: request.component(int(observations.component[j])),
-    )
-    is_fixed = calendar.is_fixed[rows]
-    prices = _the_prices(market, request.references, rows, is_fixed, counter)
-    own = np.bincount(
-        observations.component,
-        weights=observations.weight * prices,
-        minlength=request.period.contract.size,
-    )
-    if request.payment_date is None:
-        _not_expired(observations, is_fixed, calendar.valuation_date.as_of, request.component)
-    return own
+def component_prices(
+    request: Request, markets: tuple[Market, ...], counter: WorkCounter
+) -> NDArray[np.float64]:
+    """Each component's own price on the request's markets, one per leg in leg order, the step
+    a quote's one price and, since ftc-monthly-prices.md, a request's fit-to-curve prices
+    share, so that neither forms a month's price a second way. For each leg on its own market:
+    the observations' calendar rows on the market's calendar, a day before it refused by name;
+    a fixed day's price off the history and a live day's off the market's quotes, each distinct
+    live contract once; each component's price on that leg the sum of its observations'
+    weighted prices, the weights summing to one; and a physical request's contracts not yet
+    expired, the check its prices' reading makes possible. A component's price is the sum of
+    its legs', since issue 294: two indexes of one unit add, and one index is its leg's alone.
+    Work: the fixings and the live prices read; the reduction is the caller's to count with its
+    own."""
+    components = request.period.first.size
+    legs = request.legs
+    total: NDArray[np.float64] | None = None
+    # By place and not by pairing the two tuples up: a request on one index, the usual one, then
+    # holds nothing here that it did not hold before it had legs.
+    for k in range(len(legs)):
+        leg, market = legs[k], markets[k]
+        calendar = market.market_history.calendar
+        observations = leg.observations
+
+        def named(j: int, seen: Observations = observations) -> str:
+            return request.component(int(seen.component[j]))
+
+        rows = calendar_rows(leg.schedule, observations.date, calendar, named)
+        is_fixed = calendar.is_fixed[rows]
+        prices = _the_prices(market, leg.references, rows, is_fixed, counter)
+        own = np.bincount(
+            observations.component, weights=observations.weight * prices, minlength=components
+        )
+        if request.payment_date is None:
+            _not_expired(observations, is_fixed, calendar.valuation_date.as_of, request.component)
+        total = own if total is None else total + own
+    return cast(NDArray[np.float64], total)  # a request holds one leg at least
 
 
 def shares(quantity: NDArray[np.float64], factor: NDArray[np.float64]) -> NDArray[np.float64]:

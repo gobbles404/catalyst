@@ -249,7 +249,7 @@ def test_a_requests_rows_select_their_prints_by_code_or_by_dates_row_by_row() ->
         starts=[None, "2026-09-01"],
         ends=[None, "2026-09-30"],
     )
-    made = asked.request.observations
+    made = asked.request.legs[0].observations
     assert [[str(d) for d in made.date[made.component == k]] for k in range(2)] == [
         list(PRINTS[:4]),
         list(PRINTS[1:5]),

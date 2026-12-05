@@ -82,7 +82,7 @@ def ftc_prices(
         )
     on_its_index(market, request)
     saved = request.request
-    curve = component_prices(saved, market, counter)
+    curve = component_prices(saved, (market,), counter)
     share = shares(saved.quantity, np.ones(curve.size))
     quote = float((share * curve).sum())
     with np.errstate(over="ignore", invalid="ignore"):  # the rule below is the judge
@@ -99,9 +99,9 @@ def ftc_prices(
     counter.hit(PRICES_ROUNDED, fixed.size)
     average, agreed = as_shown(np.array([float((share * fixed).sum()), price])).tolist()
     counter.hit(PRICE_REDUCTIONS, 5)
-    period = saved.period
+    period, naming = saved.period, saved.legs[0]
     words = period_words(
-        saved.schedule.codes, period.contract, period.window, period.first, period.last
+        naming.schedule.codes, naming.contract, period.window, period.first, period.last
     )
     for column in (curve, fixed):
         column.setflags(write=False)

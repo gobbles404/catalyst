@@ -146,9 +146,10 @@ def _priced(
     schedule = trade_schedule_of(index)
     the_method(terms, schedule)
     first_day, last_day = span(as_of)
-    period = the_period(first_day, last_day, terms.frequency, schedule, period_of, counter)
-    request = the_request(index, schedule, terms, period, counter, dated)
-    return priced(request, market, curve, pricing, counter)
+    sides = ((index, schedule, "the index's schedule", terms.method),)
+    period, contracts = the_period(first_day, last_day, terms.frequency, sides, period_of, counter)
+    request = the_request(sides, contracts, terms, period, counter, dated)
+    return priced(request, (market,), curve, pricing, counter)
 
 
 # --- the span ------------------------------------------------------------------------------------
