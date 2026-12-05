@@ -42,7 +42,7 @@ from catalyst.index_definitions.kind import Kind, named
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.index_definitions.sheet_days import SHEET_FIRST_DAY, SHEET_LAST_DAY
 from catalyst.instrumentation.work_counts import WorkCounter
-from catalyst.instruments.definitions import NONE
+from catalyst.instruments.definitions import NONE, TWO_INDEXES
 from catalyst.market.market import Market
 from catalyst.quoting.template import QuoteTemplate
 from catalyst.trades.encoding import observation_references
@@ -123,11 +123,14 @@ class Terms:
     for a financial settlement the payment day, since
     payment-day-date-or-rule.md a date as entered or a rule read whole with its text, the other
     None, and both None for a request paying on its own dates under a template without one,
-    rfq-quoting.md, and the calendar; and the curve key on the bilateral route."""
+    rfq-quoting.md, and the calendar; and the curve key on the bilateral route. Since issue 294
+    the second index's method, read where the template holds one and None where it holds none;
+    whether it must be there is the count of indexes', the_second_method."""
 
     route: Route
     settlement: Settlement
     method: ScheduleMethod
+    second_method: ScheduleMethod | None
     quantity_per: QuantityPer
     frequency: SettlementFrequency
     nearby: int
@@ -235,6 +238,11 @@ def the_terms(
     route = route_of("route", _text(values, "route"))
     settlement = settlement_of("settlement_method", _text(values, "settlement_method"))
     method = schedule_method_of("schedule_method", _text(values, "schedule_method"))
+    second_method = (
+        schedule_method_of("second_schedule_method", _text(values, "second_schedule_method"))
+        if "second_schedule_method" in values
+        else None
+    )
     quantity_per = quantity_per_of("quantity_per", _text(values, "quantity_per"))
     frequency = settlement_frequency_of(
         "settlement_frequency", _text(values, "settlement_frequency")
@@ -263,6 +271,7 @@ def the_terms(
         route,
         settlement,
         method,
+        second_method,
         quantity_per,
         frequency,
         nearby,
@@ -286,38 +295,62 @@ def by_the_month(terms: Terms, who: str) -> None:
         )
 
 
-def the_frequency(terms: Terms, kind: Kind, who: str) -> None:
+def the_frequency(terms: Terms, kind: Kind, who: str, second: Kind | None = None) -> None:
     """The template's frequency with the terms it stands under, since dated-quotes.md the
-    kernel's one rule, frequency_rules, over the template's one set of terms on one index,
-    named as the quote or the request in a refusal: a onetime period on a futures index alone,
-    financially settled, under the asian method and in a quantity of period or calday; under
-    monthly a quantity of month or calday, period being a window's total."""
+    kernel's one rule, frequency_rules, over the template's one set of terms, named as the
+    quote or the request in a refusal: a onetime period on a futures index alone, financially
+    settled, under the asian method and in a quantity of period or calday; under monthly a
+    quantity of month or calday, period being a window's total. `second` is the second index's
+    kind, None on one index: with two, since issue 294, the frequency is monthly, a onetime
+    period on a fixed_float's pair not being built, the batch's rule."""
     frequency_rules(
         np.array([FREQUENCIES.index(terms.frequency)], dtype=np.intp),
         np.array([BASES.index(terms.quantity_per)], dtype=np.intp),
         np.array([METHODS.index(terms.method)], dtype=np.intp),
         terms.settlement,
         kind,
-        None,
+        second,
         lambda _: who,
     )
 
 
-def the_nearby(terms: Terms, kind: Kind, who: str) -> None:
+def the_nearby(terms: Terms, kind: Kind, who: str, paired: bool = False) -> None:
     """The template's nearby with the terms it stands under, since nearby-selection.md the
-    kernel's one rule, nearby_rules, over the template's one set of terms on one index, named
-    as the quote or the request in a refusal: a nearby above 1, a contract after the day's
-    prompt, on a futures index alone, financially settled and under the asian method. Whether
-    the schedule lists a contract that far on is the reference rule's, day by day, a fixing
-    the history's reader's and a live price the market's."""
+    kernel's one rule, nearby_rules, over the template's one set of terms, named as the quote
+    or the request in a refusal: a nearby above 1, a contract after the day's prompt, on a
+    futures index alone, on one index, `paired` saying there are two, financially settled and
+    under the asian method. Whether the schedule lists a contract that far on is the reference
+    rule's, day by day, a fixing the history's reader's and a live price the market's."""
     nearby_rules(
         np.array([terms.nearby], dtype=np.intp),
         np.array([METHODS.index(terms.method)], dtype=np.intp),
         terms.settlement,
         kind,
-        False,
+        paired,
         lambda _: who,
     )
+
+
+def the_second_method(terms: Terms, indexes: int, what: str) -> None:
+    """The count of indexes a quote is asked on, one or two, and the template's second method
+    with it, since issue 294 the batch's rule in a quote's words: with two indexes the template
+    holds second_schedule_method, the second index's own method, and with one it holds none, so
+    that one template is for outright quotes or for pairs and never both. `what` names the
+    argument that held the count, the markets of a quote."""
+    if not 1 <= indexes <= 2:
+        raise ValueError(
+            f"{what} are {indexes}, expected one or two; a quote is on one index or on a pair "
+            "whose prices add"
+        )
+    if indexes == 2 and terms.second_method is None:
+        raise ValueError(
+            "second_schedule_method is missing, expected it in the quote template with two indexes"
+        )
+    if indexes == 1 and terms.second_method is not None:
+        raise ValueError(
+            f"second_schedule_method is {terms.second_method.value!r}, expected none in the quote "
+            "template unless two indexes"
+        )
 
 
 def _the_conditions(
@@ -325,12 +358,14 @@ def _the_conditions(
 ) -> None:
     """Each conditional field of a quote present exactly when its condition holds, the condition
     the definition's own words over the route and the settlement; a request's own dates stand in
-    for the template's payment_day, and a request without them is told of that other source."""
+    for the template's payment_day, and a request without them is told of that other source.
+    The second index's method, whose condition is the count of indexes, is the_second_method's
+    to hold where that count is known, as a batch's is its creation's."""
     values = template.values
     facts = {"route": route.value, "settlement_method": settlement.value}
     for field in template.instrument.fields:
         condition = field.quote_required_when
-        if condition == NONE:
+        if condition in (NONE, TWO_INDEXES):
             continue
         fact, _, value = condition.partition(" = ")
         if facts[fact] != value:
@@ -402,33 +437,52 @@ def the_curve(
             assert_never(terms.route)
 
 
-def _the_published_terms(terms: Terms) -> None:
+def _the_published_terms(
+    settlement: Settlement, method: ScheduleMethod, field: str, paired: bool
+) -> None:
     """The terms a published index takes, the batch's rules in a quote's words: a financial
     settlement, nothing being delivered against a published price, and the asian method, a
     month being the average of its prints, or lastday, a month's one print, which the
-    observations hold to a month that has one."""
-    if terms.settlement is Settlement.PHYSICAL:
+    observations hold to a month that has one. With two indexes, `paired`, lastday alone, a
+    pair on a published index's averaged prints not being built; `field` names the method's
+    own field, a second index's second_schedule_method."""
+    if settlement is Settlement.PHYSICAL:
         raise ValueError(
             "settlement_method is 'physical', expected 'financial' on a published index; "
             "nothing is delivered against a published price"
         )
-    if terms.method not in (ScheduleMethod.ASIAN, ScheduleMethod.LASTDAY):
+    if paired:
+        if method is not ScheduleMethod.LASTDAY:
+            raise ValueError(
+                f"{field} is {method.value!r}, expected 'lastday' on a published index with two "
+                "indexes; a pair on a published index's averaged prints is not built"
+            )
+        return
+    if method not in (ScheduleMethod.ASIAN, ScheduleMethod.LASTDAY):
         raise ValueError(
-            f"schedule_method is {terms.method.value!r}, expected 'asian' or 'lastday' on a "
+            f"{field} is {method.value!r}, expected 'asian' or 'lastday' on a "
             "published index; a published month is the average of its prints, or its one "
             "print"
         )
 
 
-def the_method(terms: Terms, schedule: TradeSchedule) -> None:
+def the_method(
+    terms: Terms,
+    schedule: TradeSchedule,
+    method: ScheduleMethod | None = None,
+    field: str = "schedule_method",
+    paired: bool = False,
+) -> None:
     """The terms against the index's kind, the batch's rules: on a futures index a physical
     settlement with lastday alone, the other three methods settling on a price other than the
     expiry's settle; on a published index a financial settlement and asian or lastday, a
-    month being the average of its prints or its one print."""
-    method = terms.method
+    month being the average of its prints or its one print. The method is the template's own
+    unless one is given, a second index's with the field it came from, since issue 294; with
+    two indexes, `paired`, a published index takes lastday alone."""
+    method = terms.method if method is None else method
     match schedule:
         case PublishedSchedule():
-            _the_published_terms(terms)
+            _the_published_terms(terms.settlement, method, field, paired)
         case FuturesSchedule():
             if terms.settlement is Settlement.FINANCIAL:
                 return

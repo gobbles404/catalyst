@@ -116,10 +116,13 @@ def test_the_catalog_holds_the_fixed_float_with_its_twenty_five_fields_in_order(
     assert by_name["payment_day"].required_when == "settlement_method = financial"
     # Since two-index-fixed-float.md the second leg's method, required with two indexes, the
     # count _CreateTrades alone knows, and since two-index-one-price.md the one field a second
-    # leg adds, the fixed price being the trade's; a quote template holds it not.
+    # leg adds, the fixed price being the trade's; since issue 294 a quote template may hold
+    # it, for a quote on two markets, required there on the same condition, the count the
+    # quote alone knows.
     second = by_name["second_schedule_method"]
     assert second.required_when == "two indexes" and not second.required
-    assert not second.quote_allowed
+    assert second.quote_allowed and not second.quote_required
+    assert second.quote_required_when == "two indexes"
     assert "second_fixed_price" not in by_name
     assert by_name["payment_holiday_key"].required_when == "settlement_method = financial"
     # A key, text, since payment-calendar-keys.md: no field of any instrument takes a handle.
@@ -222,6 +225,7 @@ def test_the_quote_metadata_says_what_a_quote_template_may_hold_and_a_quote_requ
         "settlement_method",
         "discount_curve_key",
         "quantity_per",
+        "second_schedule_method",
         "payment_day",
         "payment_holiday_key",
         "settlement_frequency",

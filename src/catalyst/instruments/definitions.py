@@ -22,6 +22,9 @@ ROWS = (
     "quote_required_when",
 )
 NONE = "none"  # a field with no condition says so, in a cell that is never blank
+# The condition the count of indexes decides, the second leg's: a batch's indexes and, since
+# issue 294, a quote's markets, each checked where its count is known and by no template.
+TWO_INDEXES = "two indexes"
 
 
 class FieldType(Enum):
@@ -281,12 +284,14 @@ FIXED_FLOAT = Instrument(
             "second_schedule_method",
             "How the second leg's observations determine its floating price, with two indexes",
             False,
-            "two indexes",
+            TWO_INDEXES,
             FieldType.CODE,
             "asian, lastday, penultimate, last3day",
             "The second index's method, the same choices as schedule_method under the second "
             "index's kind, lastday alone on a published index; required with two indexes and "
             "refused with one",
+            quote_allowed=True,
+            quote_required_when=TWO_INDEXES,
         ),
         Field(
             "payment_day",

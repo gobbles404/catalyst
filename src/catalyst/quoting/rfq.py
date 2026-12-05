@@ -43,6 +43,7 @@ from catalyst.quoting.request import (
     the_method,
     the_nearby,
     the_payments,
+    the_second_method,
     the_terms,
 )
 from catalyst.quoting.template import QuoteTemplate
@@ -123,6 +124,9 @@ def rfq(index: Index, ticket: FieldValues, template: QuoteTemplate, counter: Wor
     _the_fields(ticket)
     dated = ticket.has("payment_day")
     terms = the_terms(template, counter, dated)
+    the_second_method(
+        terms, 1, "indexes"
+    )  # a request is on one index: a pair's template is not its
     the_frequency(terms, index.kind, "the request")
     the_nearby(terms, index.kind, "the request")
     schedule = trade_schedule_of(index)

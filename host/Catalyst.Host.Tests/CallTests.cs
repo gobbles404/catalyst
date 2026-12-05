@@ -375,8 +375,8 @@ namespace Catalyst.Host.Tests
             // fractional-quantities.md: a quantity's rule follows the settlement method, so the fraction is refused where the template settles physically, in the words a template always gave.
             yield return new object[] { "_CreateTradeTemplate", new object[] { "fixed_float", Row("settlement_method", "quantity"), Row("physical", 1.5) }, "#ERROR _CreateTradeTemplate: ValueError: quantity is 1.5, expected a whole number" };
             // The quote template, template-based-quoting.md: a booking field and a blank period header refused by name, the cashflow refused as no instrument a quote prices, a value by the trade template's rule; and the quote's arguments in the seam's words, the template or the request, the first argument since issue 289, left out or naming nothing.
-            yield return new object[] { "_CreateQuoteTemplate", new object[] { "fixed_float", Row("route", "quantity"), Row("cleared", 10.0), ExcelMissing.Value }, "#ERROR _CreateQuoteTemplate: ValueError: quantity is a field of booking alone, expected one a quote template holds: schedule_method, route, settlement_method, discount_curve_key, quantity_per, payment_day, payment_holiday_key, settlement_frequency, nearby" };
-            yield return new object[] { "_CreateQuoteTemplate", new object[] { "fixed_float", Row("contract_code", "route"), Row(ExcelEmpty.Value, "cleared"), ExcelMissing.Value }, "#ERROR _CreateQuoteTemplate: ValueError: contract_code is a field of booking alone, expected one a quote template holds: schedule_method, route, settlement_method, discount_curve_key, quantity_per, payment_day, payment_holiday_key, settlement_frequency, nearby" };
+            yield return new object[] { "_CreateQuoteTemplate", new object[] { "fixed_float", Row("route", "quantity"), Row("cleared", 10.0), ExcelMissing.Value }, "#ERROR _CreateQuoteTemplate: ValueError: quantity is a field of booking alone, expected one a quote template holds: schedule_method, route, settlement_method, discount_curve_key, quantity_per, second_schedule_method, payment_day, payment_holiday_key, settlement_frequency, nearby" };
+            yield return new object[] { "_CreateQuoteTemplate", new object[] { "fixed_float", Row("contract_code", "route"), Row(ExcelEmpty.Value, "cleared"), ExcelMissing.Value }, "#ERROR _CreateQuoteTemplate: ValueError: contract_code is a field of booking alone, expected one a quote template holds: schedule_method, route, settlement_method, discount_curve_key, quantity_per, second_schedule_method, payment_day, payment_holiday_key, settlement_frequency, nearby" };
             yield return new object[] { "_CreateQuoteTemplate", new object[] { "cashflow", Row("currency"), "USD", ExcelMissing.Value }, "#ERROR _CreateQuoteTemplate: ValueError: instrument is 'cashflow', expected one a quote prices: 'fixed_float'" };
             yield return new object[] { "_CreateQuoteTemplate", new object[] { "fixed_float", Row("route"), "Cleared", ExcelMissing.Value }, "#ERROR _CreateQuoteTemplate: ValueError: route is 'Cleared', expected cleared or bilateral" };
             yield return new object[] { "_Quote", new object[] { ExcelMissing.Value, ExcelMissing.Value, "F27", "flat", ExcelMissing.Value }, "#ERROR _Quote: template is missing, expected quote template handle" };
@@ -933,6 +933,46 @@ namespace Catalyst.Host.Tests
             Assert.StartsWith("#ERROR _CreateTrades: fields cell (1, 6) is text 'second_fixed_price', expected a field of fixed_float: trade_id,", (string)Trades(Column(a, b), Row("trade_id", "trade_date", "contract_code", "quantity", "fixed_price", "second_fixed_price"), Row(1.0, 46371.0, "G27", 1.0, 3.30, -0.30), template));
         }
 
+        // Issue 294: the same pair quoted. One outright price for the sum of the two indexes from a column
+        // or a row of two markets, the first leg's first: G27 is 3.50 and -0.40, 3.10, and H27 3.60 and
+        // -0.42, 3.18, each month paying a business day after the later of its two observations, B's
+        // print, 2 February at 0.99 and 2 March at 0.98; fit to curve their plain average; the same months
+        // by their dates; one market in a cell still one index; then the template's second method held to
+        // the count of markets, the pair's rules and the seam's words for the range.
+        [Fact]
+        public void a_pair_of_markets_is_quoted_at_one_price_for_the_sum_of_two_indexes()
+        {
+            var a = Index((string)Seam.Call("_CreateFuturesSchedule", Column("F27", "G27", "H27"), Column(46385.0, 46414.0, 46442.0), ExcelMissing.Value), (string)Seam.Call("_CreateHolidayCalendar", Fresh(), 46388.0), "A");
+            var b = Index((string)Seam.Call("_CreatePublishedSchedule", Column("Z26", "F27", "G27", "H27"), Column(46357.0, 46391.0, 46419.0, 46447.0)), ExcelMissing.Value, "B");
+            var date = (string)Seam.Call("_CreateValuationDate", 46391.0, 0.5);
+            var historyA = (string)Seam.Call("_CreateMarketHistory", (string)Seam.Call("_CreateCalendar", date, a), (string)Seam.Call("_CreateFuturesFixings", Column(46387.0, 46386.0), Column(3.60, 3.58), a));
+            var historyB = (string)Seam.Call("_CreateMarketHistory", (string)Seam.Call("_CreateCalendar", date, b), (string)Seam.Call("_CreatePublishedFixings", Column(46357.0), Column(-0.30), b));
+            var marketA = (string)Seam.Call("_CreateMarket", historyA, (string)Seam.Call("_CreatePriceVector", "A", Column(3.50, 3.60)));
+            var marketB = (string)Seam.Call("_CreateMarket", historyB, (string)Seam.Call("_CreatePriceVector", "B", Column(-0.38, -0.40, -0.42)));
+            var weekends = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), 47484.0);
+            var pair = (string)Template("_CreateQuoteTemplate", "fixed_float", Row("route", "settlement_method", "schedule_method", "second_schedule_method", "quantity_per", "payment_day", "payment_holiday_key", "discount_curve_key", "settlement_frequency", "nearby"), Row("bilateral", "financial", "lastday", "lastday", "month", "+1bd", weekends, "SOFR", "monthly", 1.0));
+            var outright = (string)Template("_CreateQuoteTemplate", "fixed_float", Row("route", "settlement_method", "schedule_method", "quantity_per", "payment_day", "payment_holiday_key", "discount_curve_key", "settlement_frequency", "nearby"), Row("bilateral", "financial", "lastday", "month", "+1bd", weekends, "SOFR", "monthly", 1.0));
+            var rates = (string)Seam.Call("_CollectDiscountCurves", (string)Seam.Call("_CreateDiscountCurve", "SOFR", Row("date", "discount_factor"), new object[,] { { 46391.0, 1.0 }, { 46420.0, 0.99 }, { 46448.0, 0.98 } }));
+            var flat = (0.99 * 3.10 + 0.98 * 3.18) / 1.97;
+            Assert.Equal(flat, (double)Seam.Call("_Quote", pair, Column(marketA, marketB), "G27-H27", "flat", rates), 12);
+            Assert.Equal(flat, (double)Seam.Call("_Quote", pair, Row(marketA, marketB), "G27-H27", "flat", rates), 12);
+            Assert.Equal(3.14, (double)Seam.Call("_Quote", pair, Column(marketA, marketB), "G27-H27", "ftc", rates), 12);
+            Assert.Equal(3.10, (double)Seam.Call("_Quote", pair, Column(marketA, marketB), "G27", "flat", rates), 12);
+            Assert.Equal(flat, (double)Seam.Call("_QuoteByDates", pair, Column(marketA, marketB), 46419.0, 46477.0, "flat", rates), 12);
+            Assert.Equal(3.50, (double)Seam.Call("_Quote", outright, marketA, "G27", "flat", rates), 12);
+            Assert.Equal(3.50, (double)Seam.Call("_QuoteByDates", outright, marketA, 46419.0, 46446.0, "flat", rates), 12);
+            var shown = (object[,])Seam.Call("util_ReadHandle", pair);
+            Assert.Equal("lastday", shown[2, Heading(shown, "second_schedule_method")]);
+            Assert.Equal("#ERROR _Quote: ValueError: second_schedule_method is 'lastday', expected none in the quote template unless two indexes", Seam.Call("_Quote", pair, marketA, "G27", "flat", rates));
+            Assert.Equal("#ERROR _Quote: ValueError: second_schedule_method is missing, expected it in the quote template with two indexes", Seam.Call("_Quote", outright, Column(marketA, marketB), "G27", "flat", rates));
+            Assert.Equal("#ERROR _Quote: ValueError: markets are 3, expected one or two; a quote is on one index or on a pair whose prices add", Seam.Call("_Quote", pair, Column(marketA, marketB, marketA), "G27", "flat", rates));
+            Assert.Equal("#ERROR _Quote: ValueError: index 2 is index 1, 'A', again, expected two distinct indexes; a pair of one index is outside this version", Seam.Call("_Quote", pair, Column(marketA, marketA), "G27", "flat", rates));
+            Assert.Equal("#ERROR _QuoteByDates: ValueError: index 2 is index 1, 'A', again, expected two distinct indexes; a pair of one index is outside this version", Seam.Call("_QuoteByDates", pair, Row(marketA, marketA), 46419.0, 46446.0, "flat", rates));
+            Assert.Equal("#ERROR _Quote: markets is 2x2 array, expected one cell, one row or one column of market handles", Seam.Call("_Quote", pair, new object[,] { { marketA, marketB }, { marketA, marketB } }, "G27", "flat", rates));
+            Assert.Equal("#ERROR _Quote: markets cell (2, 1) is market history handle '" + historyB + "', expected market handle", Seam.Call("_Quote", pair, Column(marketA, historyB), "G27", "flat", rates));
+            Assert.Equal("#ERROR _Quote: markets is blank, expected market handles in a cell, a row or a column", Seam.Call("_Quote", pair, ExcelEmpty.Value, "G27", "flat", rates));
+        }
+
         // float-float-spread.md: the pair's two indexes under a float_float, A less B against one spread price.
         // One NYMEX NG lot of G27 at a spread price of 3.80, A quoted 3.50 and B -0.40, 3.90 apart: one net
         // payment of 1,000 a year on at 0.95, the handles reading as a difference, A's delta one lot and B's
@@ -1344,6 +1384,8 @@ namespace Catalyst.Host.Tests
             Assert.Equal(false, shown[8, 19]);
             Assert.Equal("settlement_method = financial", shown[9, 19]);
             Assert.Equal("route = bilateral", shown[9, 11]);
+            Assert.Equal(true, shown[7, 17]);  // second_schedule_method: held for a quote on two markets, issue 294
+            Assert.Equal("two indexes", shown[9, 17]);
             Assert.Equal("none", shown[9, 1]);
         }
 

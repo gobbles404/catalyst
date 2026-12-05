@@ -27,6 +27,7 @@ from catalyst.excel.bridge import (
     FieldRow,
     FieldRows,
     Handle,
+    Handles,
     MixedArray,
     TextRow,
     excel_function,
@@ -85,10 +86,11 @@ def _Quote(
         "The quote-template handle: the cell showing _CreateQuoteTemplate's result, such as B3, "
         "or a name for it, which supplies the quote's terms.",
     ],
-    market: Annotated[
-        Handle[Market],
-        "The market handle: the cell showing _CreateMarket's result, such as I12, or a name for "
-        "it, with the day's quotes over the history they follow.",
+    markets: Annotated[
+        Handles[Market],
+        "The market handle, or a row or column of two for a pair of indexes whose prices add: "
+        "the cells showing _CreateMarket's results, such as I12 or I12:I13, or names for them, "
+        "the first leg's market first.",
     ],
     contract_code: Annotated[
         str,
@@ -109,10 +111,10 @@ def _Quote(
         "template names; left out for a cleared quote.",
     ] = None,
 ) -> float:
-    """Quotes one fixed price, flat or fit to curve, for a contract or strip on a market from a
-    quote template's terms, fixings for the observations that have passed and the day's quotes
-    for the rest, a flat bilateral price discounted on the template's curve."""
-    return quote(market, contract_code, template, pricing, discount_curve_set, WorkCounter())
+    """Quotes one fixed price, flat or fit to curve, for a contract or strip on a market, or on
+    two for the sum of two indexes, from a quote template's terms: fixings for observations
+    passed, the day's quotes for the rest, a flat bilateral price discounted."""
+    return quote(markets, contract_code, template, pricing, discount_curve_set, WorkCounter())
 
 
 @excel_function
@@ -123,10 +125,11 @@ def _QuoteByDates(
         "or a name for it, whose settlement_frequency makes the days one average or a strip by "
         "the month.",
     ],
-    market: Annotated[
-        Handle[Market],
-        "The market handle: the cell showing _CreateMarket's result, such as I12, or a name for "
-        "it, with the day's quotes over the history they follow.",
+    markets: Annotated[
+        Handles[Market],
+        "The market handle, or a row or column of two for a pair of indexes whose prices add: "
+        "the cells showing _CreateMarket's results, such as I12 or I12:I13, or names for them, "
+        "the first leg's market first.",
     ],
     start_date: Annotated[Date, "The first day the quote covers, such as A2 or DATE(2026,5,26)."],
     end_date: Annotated[
@@ -146,11 +149,11 @@ def _QuoteByDates(
         "template names; left out for a cleared quote.",
     ] = None,
 ) -> float:
-    """Quotes one fixed price, flat or fit to curve, from start_date to end_date on a market
-    under a quote template, one average over the window under onetime and a strip by the month
-    under monthly, fixings for days passed and the day's quotes for the rest."""
+    """Quotes one fixed price, flat or fit to curve, from start_date to end_date on a market, or
+    on two for the sum of two indexes, under a quote template: one average over the window
+    under onetime, a strip by the month under monthly."""
     return quote_by_dates(
-        market, start_date, end_date, template, pricing, discount_curve_set, WorkCounter()
+        markets, start_date, end_date, template, pricing, discount_curve_set, WorkCounter()
     )
 
 

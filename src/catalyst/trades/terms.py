@@ -740,35 +740,7 @@ def _the_second_leg(
     price of its own since two-index-one-price.md. Subtracted, since float-float-spread.md,
     when the batch is a float_float."""
     index = second.index
-    if index is first:
-        raise ValueError(
-            f"index 2 is index 1, {first.name!r}, again, expected two distinct indexes; a pair of "
-            "one index is outside this version"
-        )
-    if index.name == first.name:
-        raise ValueError(
-            f"index 2 is another index named {index.name!r}, the name of index 1, expected one "
-            "index for one name"
-        )
-    mine, theirs = index.conventions, first.conventions
-    if subtracted:
-        spread_pair(first, index)
-    elif (mine.quote_currency_unit, mine.quote_quantity_unit, mine.currency_unit) != (
-        theirs.quote_currency_unit,
-        theirs.quote_quantity_unit,
-        theirs.currency_unit,
-    ):
-        raise ValueError(
-            f"index 2 {index.name!r} quotes in {mine.quote_currency_unit} per "
-            f"{mine.quote_quantity_unit} and settles in {mine.currency_unit}, expected "
-            f"{theirs.quote_currency_unit} per {theirs.quote_quantity_unit} settled in "
-            f"{theirs.currency_unit} as index 1 {first.name!r}; two legs' prices add in one unit"
-        )
-    if settlement is Settlement.PHYSICAL:
-        raise ValueError(
-            "settlement_method is 'physical', expected 'financial' with two indexes; a two-index "
-            "physical settlement is outside this version"
-        )
+    pair_rules(first, index, settlement, subtracted)
     schedule = trade_schedule_of(index)
     lot = reporting_lot_of(index)
     _the_leg_selections(index, second.specification, second.schedule_method, occurrences, "second_")
@@ -794,6 +766,45 @@ def _the_second_leg(
         second.schedule_month,
         subtracted,
     )
+
+
+def pair_rules(first: Index, second: Index, settlement: Settlement, subtracted: bool) -> None:
+    """The rules over a pair of indexes, the kernel's one copy, since two-index-fixed-float.md a
+    batch's on two indexes and since issue 294 a quote's on two markets, in this order, the
+    first failure being the message: another index than the first, by identity and by name; on
+    a fixed_float the first's quote currency, quote quantity and settlement currency units, its
+    two prices adding in one unit, and on a float_float, `subtracted`, since
+    float-float-units.md the spread's pair rules, spread_pair, each leg quoting in its own; and
+    a financial settlement, a two-index physical one being outside this version."""
+    if second is first:
+        raise ValueError(
+            f"index 2 is index 1, {first.name!r}, again, expected two distinct indexes; a pair of "
+            "one index is outside this version"
+        )
+    if second.name == first.name:
+        raise ValueError(
+            f"index 2 is another index named {second.name!r}, the name of index 1, expected one "
+            "index for one name"
+        )
+    mine, theirs = second.conventions, first.conventions
+    if subtracted:
+        spread_pair(first, second)
+    elif (mine.quote_currency_unit, mine.quote_quantity_unit, mine.currency_unit) != (
+        theirs.quote_currency_unit,
+        theirs.quote_quantity_unit,
+        theirs.currency_unit,
+    ):
+        raise ValueError(
+            f"index 2 {second.name!r} quotes in {mine.quote_currency_unit} per "
+            f"{mine.quote_quantity_unit} and settles in {mine.currency_unit}, expected "
+            f"{theirs.quote_currency_unit} per {theirs.quote_quantity_unit} settled in "
+            f"{theirs.currency_unit} as index 1 {first.name!r}; two legs' prices add in one unit"
+        )
+    if settlement is Settlement.PHYSICAL:
+        raise ValueError(
+            "settlement_method is 'physical', expected 'financial' with two indexes; a two-index "
+            "physical settlement is outside this version"
+        )
 
 
 def trade_schedule_of(index: Index) -> TradeSchedule:

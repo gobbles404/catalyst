@@ -69,12 +69,12 @@ def on_aug_18() -> Market:
 
 
 def by_code(code: str, template: QuoteTemplate | None = None) -> float:
-    return quote(on_aug_18(), code, template or financial(), "flat", None, WorkCounter())
+    return quote((on_aug_18(),), code, template or financial(), "flat", None, WorkCounter())
 
 
 def by_dates(start: str, end: str) -> float:
     return quote_by_dates(
-        on_aug_18(), day(start), day(end), financial(), "flat", None, WorkCounter()
+        (on_aug_18(),), day(start), day(end), financial(), "flat", None, WorkCounter()
     )
 
 

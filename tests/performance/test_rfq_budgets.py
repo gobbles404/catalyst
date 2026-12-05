@@ -210,6 +210,7 @@ def test_creation_runs_the_resolution_once_and_nothing_of_the_pricing(
         "choice": 5,
         "payment_rule_of": 1,
         "read_offset": 1,
+        "the_second_method": 1,  # one index and no second method, issue 294
         "the_frequency": 1,  # the kernel's rule over the template's one set of terms
         "the_nearby": 1,  # the nearby.s, nearby-selection.md, over the same terms
         "nearby_rules": 1,
