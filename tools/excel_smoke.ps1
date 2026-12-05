@@ -3028,6 +3028,13 @@ $formulas = [ordered]@{
     "=_QuoteMarketing(XD3,0.02,ADA1)"     = "230000"
     "=_QuoteMarketing(ADA1,0.02)"         = "#ERROR _QuoteMarketing: rfq is #NONE, expected rfq handle"
     "=_QuoteMarketing(XD3,ADA1)"          = "#ERROR _QuoteMarketing: marketing_rate is #NONE, expected number"
+    # One cell is the whole argument however it is referred to, ADA1:ADA1 as ADA1, since Excel
+    # sends a reference to one cell as a scalar. An array is not, at any size: the constant
+    # {"#NONE"} is a 1x1 array holding the text, refused in a text's place as any array is and
+    # read as text, no date, in a column's.
+    '=util_ShiftDate(DATE(2026,10,9),"+1bd",ADA1:ADA1,ADA1:ADA1)' = "46307"
+    '=util_ShiftDate(DATE(2026,10,9),"+1bd",{"#NONE"})' = "#ERROR util_ShiftDate: holiday_key is 1x1 array, expected text"
+    '=_CreateFuturesSchedule(AE2:AE7,AF2:AF7,{"#NONE"})' = "#ERROR _CreateFuturesSchedule: option_expiry cell (1, 1) is text '#NONE', expected date"
 }
 
 # What the cells hold before the formulas run, typed the way a person would type them.

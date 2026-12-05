@@ -254,7 +254,9 @@ def test_inside_a_range_the_word_is_ordinary_text() -> None:
         tuple[object, object, str], bridge.call("EchoMixed", [Cells.from_rows([[NONE, 1.0]])])
     )
     assert echoed[2] == NONE
-    # A range of one cell is a range: text in a row of text, and an array in a scalar's place.
+    # An array of one cell is an array, as the constant {"#NONE"} arrives: text in a row of
+    # text, and an array in a scalar's place. A reference to one cell, A1 or A1:A1, is a scalar
+    # and so the word, which the smoke pins in Excel.
     one_cell = Cells.from_rows([[NONE]])
     given = [MISSING] * 6 + [one_cell, MISSING, MISSING]
     assert bridge.call("NoneOrEach", given) == "nothing " * 6 + "given nothing nothing"
