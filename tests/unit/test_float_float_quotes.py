@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from types import MappingProxyType
 from typing import Any
 
+import numpy as np
 import pytest
 from holiday_fixtures import a_name
 from test_bilateral_kernel import CLOSE, curve_of, curve_set
@@ -41,6 +42,7 @@ from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FLOAT_FLOAT
 from catalyst.market.market import Market
 from catalyst.quoting.quote import quote, quote_by_dates
+from catalyst.quoting.request import as_legs_show
 from catalyst.quoting.rfq import rfq
 from catalyst.quoting.template import QuoteTemplate
 from catalyst.trades.template import DayOrRule
@@ -188,10 +190,15 @@ def test_the_first_market_is_the_one_subtracted_from() -> None:
     # Each market takes its own method by its place: RB averaged over February, eighteen days
     # of H27 to its expiry on the 24th at 2.14 and two of J27 at 2.20, against WTI's G27 on
     # its expiry; the markets and the methods both turned are the same deal's other side.
-    rb, wti = crack(rb=(2.10, 2.14, 2.20))
+    rb, wti = crack(rb=(2.10, 2.14, 2.20), wti=(70.00, 71.00, 72.00))
     averaged = 42 * (18 * 2.14 + 2 * 2.20) / 20 - 70.00
+    assert averaged == pytest.approx(20.132, **CLOSE)
     assert price((rb, wti), "G27", spread(method="asian")) == pytest.approx(averaged, **CLOSE)
     assert price((wti, rb), "G27", spread(second="asian")) == pytest.approx(-averaged, **CLOSE)
+    # The markets alone turned round under that template are another deal and no refusal: a
+    # quote gives the methods by position, so WTI is now the one averaged, eighteen days at
+    # 71 and two at 72, 71.10, against RB's G27 on its expiry, 88.20 a barrel.
+    assert price((wti, rb), "G27", spread(method="asian")) == pytest.approx(71.10 - 88.20, **CLOSE)
 
 
 def test_a_strip_weighs_each_months_spread_once() -> None:
@@ -496,10 +503,63 @@ def test_a_month_whose_spread_is_past_the_largest_number_still_prices() -> None:
     assert price(pair, "F27-G27", template, a_year_on, counter=counter) == big
     assert counter.freeze().as_dict()["price_reductions"] == 7
     assert price(pair, "F27-G27", template, a_year_on, "ftc") == big
-    # A spread that is itself past the largest number is still no number, and so is a leg
-    # that its own restating carries past it: 1e307 a gallon is 4.2e308 a barrel.
+    # A spread that is itself past the largest number is still no number: 1e307 a gallon is
+    # 4.2e308 a barrel, and 70 less is no nearer.
     assert price(pair, "F27", template, a_year_on) == math.inf
     assert price(crack(rb=(1e307,)), "G27", spread()) == math.inf
+
+
+def test_a_spread_that_fits_prices_where_its_restated_leg_does_not() -> None:
+    # RB at 4.3e306 a gallon is 1.806e308 a barrel, past the largest number, 1.797e308; less
+    # WTI at 9.5e307 the spread is 8.56e307, which fits. The two are restated and taken apart
+    # at half scale, 21 * 4.3e306 less half of 9.5e307, and the difference doubled.
+    fits = 2 * (21 * 4.3e306 - 0.5 * 9.5e307)
+    assert fits == pytest.approx(8.56e307, **CLOSE)
+    pair = on(RB, WTI, (4.3e306, 0.0), (9.5e307, 0.0))
+    for pricing in ("flat", "ftc"):
+        assert price(pair, "G27", spread(), pricing=pricing) == fits
+        # Two equal months on one payment day, the second at nothing: half of it.
+        assert price(pair, "G27-H27", spread(), pricing=pricing) == fits / 2
+    # And where the month's own spread is past the largest number too, 1.806e308 less
+    # -9.5e307, each leg is weighed first and restated second, at half scale again: half of
+    # 2.756e308 with none of the second month, seven reductions.
+    past = on(RB, WTI, (4.3e306, 0.0), (-9.5e307, 0.0))
+    assert price(past, "G27", spread()) == math.inf
+    counter = WorkCounter()
+    assert price(past, "G27-H27", spread(), counter=counter) == pytest.approx(1.378e308, **CLOSE)
+    assert counter.freeze().as_dict()["price_reductions"] == 7
+
+
+def test_two_months_of_one_crack_quote_one_price_to_the_last_digit() -> None:
+    # G27 is 42 * 2.0475 less 77.87 and H27 42 * 1.9875 less 75.35: 8.125 a barrel in both.
+    # The plain arithmetic comes out a hair under it in one month and a hair over it in the
+    # other, since no leg is finer than its sixteenth digit and 85.995 less 77.87 keeps the
+    # dust of both. A month's spread is read to the digits its legs show, fifteen as a cell
+    # shows a number, thirteen decimals beside 85.995: 8.125 in both months, which the same
+    # rounding then books at the same cent.
+    assert 42 * 2.0475 - 77.87 < 8.125 < 42 * 1.9875 - 75.35
+    pair = on(RB, WTI, (2.0475, 1.9875), (77.87, 75.35))
+    for pricing in ("flat", "ftc"):
+        assert price(pair, "G27", spread(), pricing=pricing) == 8.125
+        assert price(pair, "H27", spread(), pricing=pricing) == 8.125
+        assert price(pair, "G27-H27", spread(), pricing=pricing) == 8.125
+    assert dated(pair, "2027-02-01", "2027-03-31", spread()) == 8.125
+    # The crack of the page reads clean too, 18.20, which the plain arithmetic misses.
+    assert price(crack(), "G27", spread()) == 18.2
+    assert 42 * 2.10 - 70.00 != 18.2
+
+
+def test_a_price_is_read_beside_its_largest_leg_and_left_where_no_digit_is_held() -> None:
+    # Beside a leg of 85.995 a price holds thirteen decimals, whatever its sign. A leg under
+    # 1e-8, a leg of fifteen digits or more before the point and a price that is no number
+    # are left as they come; a hair under nothing is zero and never minus zero.
+    own = np.array(
+        [8.124999999999986, -8.124999999999986, 1.2345678901234567e-10, 1.5e15, -1e-20, np.inf]
+    )
+    largest = np.array([85.995, 85.995, 5e-9, 3e15, 2.0, np.inf])
+    read = as_legs_show(own, largest)
+    assert read.tolist() == [8.125, -8.125, 1.2345678901234567e-10, 1.5e15, 0.0, np.inf]
+    assert not np.signbit(read[4])
 
 
 # --- the template's rules ------------------------------------------------------------------------
@@ -682,6 +742,7 @@ def sheet() -> dict[str, Any]:
             ),
         )
         cells[key] = made
+        cells[f"hist_{key}"] = history
         cells[f"market_{key}"] = SEAM["_CreateMarket"](
             history, SEAM["_CreatePriceVector"](name, down(*quotes))
         )
@@ -759,6 +820,30 @@ def test_the_sheet_quotes_a_spread_from_two_markets_in_the_templates_unit(
     shown = spilled(SEAM["util_ReadHandle"](sheet["cents"]))
     assert shown[2][shown[0].index("spread_price_currency_unit")] == "CENT"
     assert shown[2][shown[0].index("spread_price_quantity_unit")] == "GAL"
+
+    def quoted_at(rb_quotes: tuple[float, ...], wti_quotes: tuple[float, ...]) -> Cells:
+        """The crack's two markets on the sheet's histories at other quotes."""
+        return down(
+            SEAM["_CreateMarket"](
+                sheet["hist_rb"], SEAM["_CreatePriceVector"]("RB", down(*rb_quotes))
+            ),
+            SEAM["_CreateMarket"](
+                sheet["hist_wti"], SEAM["_CreatePriceVector"]("WTI", down(*wti_quotes))
+            ),
+        )
+
+    # Two months of one crack, 42 * 2.0475 less 77.87 and 42 * 1.9875 less 75.35, show one
+    # price in the cell, 8.125, where the plain arithmetic leaves a hair under and a hair over.
+    even = quoted_at((2.0475, 1.9875), (77.87, 75.35))
+    assert quote_(sheet["monthly"], even, "G27", "flat", curves) == 8.125
+    assert quote_(sheet["monthly"], even, "H27", "flat", curves) == 8.125
+    # A spread that fits is shown where its restated leg is past the largest number: RB at
+    # 4.3e306 a gallon less WTI at 9.5e307 a barrel is 8.56e307.
+    large = quoted_at((4.3e306, 0.0), (9.5e307, 0.0))
+    for pricing in ("flat", "ftc"):
+        assert quote_(sheet["monthly"], large, "G27", pricing, curves) == pytest.approx(
+            8.56e307, **CLOSE
+        )
 
 
 def test_the_sheet_refuses_a_spread_in_the_librarys_words(sheet: dict[str, Any]) -> None:

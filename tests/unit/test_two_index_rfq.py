@@ -472,6 +472,16 @@ def test_a_fit_to_curve_price_rounds_as_the_sheet_does_where_two_large_legs_near
     # At three decimals the rows are their own price, and the check is nothing.
     exact = ftc_prices(pair, saved, 0.125, 3, WorkCounter())
     assert exact.fixed_price.tolist() == [0.125, 0.125] and exact.difference == 0.0
+    # Two rows that add to 0.125 from prices a cell cannot hold exactly, 4.02 and -3.895, a
+    # hair under it by the plain sum, and 4.03 and -3.905, a hair over: each row's sum is read
+    # to the digits its legs show, so both are 0.125 and both book at 0.13, where the plain
+    # sums booked 0.12 and 0.13 and showed no difference.
+    uneven = markets(quotes_a=(4.02, 4.03), quotes_b=(-3.895, -3.905))
+    level = ftc_prices(uneven, request(quantities=(1.0, 1.0)), 0.125, 2, WorkCounter())
+    assert level.curve_price.tolist() == [0.125, 0.125]
+    assert level.fixed_price.tolist() == [0.13, 0.13]
+    assert level.average == 0.13
+    assert level.difference == pytest.approx(0.005, **CLOSE)
 
 
 def test_the_marketing_charges_the_quantity_once_whatever_the_legs() -> None:
