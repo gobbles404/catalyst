@@ -7,7 +7,7 @@ Built from [ftc-monthly-prices.md](../../engineering-tickets/trade-valuation-pip
 ```python
 def _QuoteFTCPrices(
     rfq: Handle[Rfq],
-    market: Handle[Market],
+    markets: Handles[Market],
     price: float,
     decimals: int,
 ) -> MixedArray: ...
@@ -28,7 +28,7 @@ Three months at 4.50, 4.30 and 3.00, the same quantity each, agreed at 3.95 with
 | 15 | G27 | 10000 | 4.3 | 4.32 |
 | 16 | H27 | 10000 | 3 | 3.02 |
 
-All four arguments are required. The request is the handle of [_CreateRFQ](rfq.md): its rows give the months and their quantities, and its quote template how each month's own price is formed. The market is the one of [_CreateMarket](../market/market.md) over the request's index, held to that exact object as `_QuoteRFQ` holds it. The price is the one agreed for the whole request, a fit-to-curve price, any number. The decimals are a whole number from 0 to 15. No collection of curves is taken on either route: a fit-to-curve price discounts nothing.
+All four arguments are required. The request is the handle of [_CreateRFQ](rfq.md): its rows give the months and their quantities, and its quote template how each month's own price is formed. The markets are one cell, the one of [_CreateMarket](../market/market.md) over the request's index, or for a request on a pair a row or a column of two, one over each of its indexes in either order, each held to its index's exact object as `_QuoteRFQ` holds it, [rfq.md](rfq.md#a-pair-of-indexes). On a pair a component's own price is its two legs' prices added, and the fixed price is one outright price for the component, never one a leg. The price is the one agreed for the whole request, a fit-to-curve price, any number. The decimals are a whole number from 0 to 15. No collection of curves is taken on either route: a fit-to-curve price discounts nothing.
 
 The cell spills a table four cells wide. The check comes first, three rows that sit in the same cells whatever the request holds, each a word, its number and a dash in the two cells beside them, since a spilled table holds no empty cell: `agreed_price`, the price as given; `average_fixed_price`, what the fixed prices come back to; and `difference`, the average less the agreed. Then the header row, the type row every table of the library carries, and one row per component in the request's order: its `period`, a contract code in the schedule's spelling or a window's two dates; its `quantity`, the one the average weighs it by, the row's own per month or per period and the row's times its days per calendar day; its `curve_price`, the component's own price as the quote forms it; and its `fixed_price`, the price to book, under the name the booking's own field has. Nothing is published and nothing retained.
 
@@ -38,7 +38,7 @@ The cell spills a table four cells wide. The check comes first, three rows that 
 |---|---|
 | Function | Quotes the fixed price of each month of a saved request from one agreed fit-to-curve price, each month's own price moved by the same amount and rounded, and above them the agreed price, the average the fixed prices come back to and the difference. |
 | rfq | The request handle: the cell showing _CreateRFQ's result, such as B5, or a name for it. |
-| market | The market handle over the request's index: the cell showing _CreateMarket's result, such as I12, or a name for it, with the day's quotes over the history they follow. |
+| markets | The market handle over the request's index, or a row or column of two for a pair, one over each of its indexes in either order: the cells showing _CreateMarket's results, such as I12 or I12:I13, or names for them. |
 | price | The one price agreed for the request, a fit-to-curve price, such as B7 or 3.95; every month's own price is moved by the same amount, this price less the request's fit-to-curve quote. |
 | decimals | The decimals a fixed price may hold, a whole number from 0 to 15, such as 2; each fixed price is rounded alone, as ROUND rounds. |
 
@@ -75,7 +75,7 @@ The rules in this order, the first failure being the cell's text after `#ERROR _
 | Check | Refused as |
 |---|---|
 | the decimals from 0 to 15, the digits a cell shows of a number | `decimals is 16, expected a whole number from 0 to 15, the decimals a fixed price may hold` |
-| the market's index is the request's, the one object, before any data is gathered, [rfq.md](rfq.md)'s check | `market is over another index, 'TOY_GAS', expected the request's, 'STRIP'` |
+| one market per index of the request, each over that index, the one object, a pair's two in either order, before any data is gathered, [rfq.md](rfq.md)'s check | `market is over another index, 'TOY_GAS', expected the request's, 'STRIP'`; `markets are 1, expected 2, one per index of the request` |
 | the market's own rules, as the request's quote meets them: a day before the calendar, a contract beyond the market's coverage, a physical request's contract expired, [quote.md](quote.md) | `F27 expired 2027-01-29, before valuation date 2027-02-01; a physical fixed_float after its expiry is not supported` |
 | every component's price, moved, is a finite number | `price is 1e+308, expected a price the request's own can be moved to; F27 at 1e+308, moved by the price less the fit-to-curve quote of 0.0, outruns the largest number` |
 

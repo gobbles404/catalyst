@@ -112,7 +112,7 @@ The first market takes `schedule_method` and the second `second_schedule_method`
 
 The pair's rules are the booking's, one copy in the kernel, [kernel.md](../trades/kernel.md): two distinct indexes, by object and by name, quoting in one currency unit and one quantity unit and settling in one currency unit; a financial settlement; `monthly`; a nearby of 1; and a published index under `lastday` alone, a month's one print. Both markets are valued on one day. A balance or two dates that cut a month are refused under `lastday`, as on one index, so a pair with a published leg quotes whole months and leaves nothing out silently.
 
-A request for quote holds one index: `_CreateRFQ`, `_QuoteRFQ` and `_QuoteFTCPrices` take one, [rfq.md](rfq.md).
+A request for quote saves the same pair, [rfq.md](rfq.md#a-pair-of-indexes): its rows carry their own quantities, and since a saved request knows its indexes its two markets are matched to its legs in either order.
 
 ## The balance of a period
 

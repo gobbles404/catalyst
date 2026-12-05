@@ -164,10 +164,11 @@ def _CreateRFQ(
         "The quote-template handle: the cell showing _CreateQuoteTemplate's result, such as B3, "
         "or a name for it, which supplies the request's terms and its frequency.",
     ],
-    index: Annotated[
-        Handle[Index],
-        "The index handle: the cell showing _CreateIndex's result, such as I3, or a name for it, "
-        "the one index every row of the request is on.",
+    indexes: Annotated[
+        Handles[Index],
+        "The index handle, or a row or column of two for a pair of indexes whose prices add: the "
+        "cells showing _CreateIndex's results, such as I3 or I3:I4, or names for them, the first "
+        "leg's index first; every row of the request is on them.",
     ],
     fields: Annotated[
         TextRow,
@@ -180,10 +181,10 @@ def _CreateRFQ(
         "quantity, and a payment date where that column is given.",
     ],
 ) -> Handle[Rfq]:
-    """Creates a request for quote on one index from a ticket's rows under a quote template's
-    terms, a month or two dates and a quantity per row, paying on the template's days or the
-    dates given, and shows its handle, the text _QuoteRFQ takes as the request."""
-    return rfq(index, rows, template, WorkCounter())
+    """Creates a request for quote on one index, or on two for the sum of their prices, from a
+    ticket's rows under a quote template's terms, a month or two dates and a quantity per row,
+    paying on the template's days or the dates given, and shows its handle."""
+    return rfq(indexes, rows, template, WorkCounter())
 
 
 @excel_function
@@ -192,10 +193,11 @@ def _QuoteRFQ(
         Handle[Rfq],
         "The request handle: the cell showing _CreateRFQ's result, such as B5, or a name for it.",
     ],
-    market: Annotated[
-        Handle[Market],
-        "The market handle over the request's index: the cell showing _CreateMarket's result, "
-        "such as I12, or a name for it, with the day's quotes over the history they follow.",
+    markets: Annotated[
+        Handles[Market],
+        "The market handle over the request's index, or a row or column of two for a pair, one "
+        "over each of its indexes in either order: the cells showing _CreateMarket's results, "
+        "such as I12 or I12:I13, or names for them.",
     ],
     pricing: Annotated[
         str,
@@ -210,10 +212,10 @@ def _QuoteRFQ(
         "template names; left out for a cleared request.",
     ] = None,
 ) -> float:
-    """Quotes one fixed price, flat or fit to curve, for a saved request on one market, each
-    month at its quantity, fixings for the observations that have passed and the day's quotes
-    for the rest, a flat bilateral price discounted on each month's own day."""
-    return quote_rfq(market, rfq, pricing, discount_curve_set, WorkCounter())
+    """Quotes one fixed price, flat or fit to curve, for a saved request on its market, or its
+    two for a pair, each month at its quantity: fixings for observations passed, the day's quotes
+    for the rest, a flat bilateral price discounted on each month's day."""
+    return quote_rfq(markets, rfq, pricing, discount_curve_set, WorkCounter())
 
 
 @excel_function
@@ -247,10 +249,11 @@ def _QuoteFTCPrices(
         Handle[Rfq],
         "The request handle: the cell showing _CreateRFQ's result, such as B5, or a name for it.",
     ],
-    market: Annotated[
-        Handle[Market],
-        "The market handle over the request's index: the cell showing _CreateMarket's result, "
-        "such as I12, or a name for it, with the day's quotes over the history they follow.",
+    markets: Annotated[
+        Handles[Market],
+        "The market handle over the request's index, or a row or column of two for a pair, one "
+        "over each of its indexes in either order: the cells showing _CreateMarket's results, "
+        "such as I12 or I12:I13, or names for them.",
     ],
     price: Annotated[
         float,
@@ -267,7 +270,7 @@ def _QuoteFTCPrices(
     """Quotes the fixed price of each month of a saved request from one agreed fit-to-curve
     price, each month's own price moved by the same amount and rounded, and above them the
     agreed price, the average the fixed prices come back to and the difference."""
-    return ftc_prices_table(ftc_prices(market, rfq, price, decimals, WorkCounter()))
+    return ftc_prices_table(ftc_prices(markets, rfq, price, decimals, WorkCounter()))
 
 
 def ftc_prices_table(prices: FtcPrices) -> MixedArray:

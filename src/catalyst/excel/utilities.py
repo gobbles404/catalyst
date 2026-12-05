@@ -62,9 +62,9 @@ from catalyst.quoting.template import QuoteTemplate
 from catalyst.trades.aggregation import AggregateResults
 from catalyst.trades.encoding import Encoded, EncodedLeg
 from catalyst.trades.preparation import PreparedTrades
-from catalyst.trades.resolution import Trades
+from catalyst.trades.resolution import Trades, last_days
 from catalyst.trades.results import LegResults, TradeResults
-from catalyst.trades.schedule_methods import METHOD_NAMES
+from catalyst.trades.schedule_methods import METHOD_NAMES, ScheduleMethod
 from catalyst.trades.template import DayOrRule, TradeTemplate
 from catalyst.trades.terms import (
     BASIS_NAMES,
@@ -461,8 +461,12 @@ def rfq_table(obj: Rfq) -> MixedArray:
     request, and `payment_date`, the component's effective day, a dash for both on a physical
     request; then the request's facts on every row so that a row reads whole, `index`,
     `schedule_method`, `route`, `settlement_method`, `quote_unit`, `discount_curve_key`, a dash
-    on the cleared route, `settlement_frequency` and, since nearby-selection.md, `nearby`. Saved
-    facts alone: nothing is priced and no
+    on the cleared route, `settlement_frequency` and, since nearby-selection.md, `nearby`. A
+    request on a pair of indexes, since issue 294, has four columns more after those, which a
+    request on one index has not: `second_index` and `second_schedule_method`, the second
+    leg's, and `last_observation` and `second_last_observation`, each leg's last observation
+    day of the component, the later of the two being the day its one payment counts from or
+    stands after. Saved facts alone: nothing is priced and no
     factor is shown."""
     request = obj.request
     terms = request.terms
@@ -478,6 +482,16 @@ def rfq_table(obj: Rfq) -> MixedArray:
 
     source = "-" if obj.payment_source is None else obj.payment_source.value
     pays = request.payment_date
+    pair: list[Added] = []
+    if len(request.legs) == 2:
+        second = request.legs[1]
+        chosen = cast(ScheduleMethod, terms.second_method)  # a pair: the request's own rule
+        pair = [
+            _words_on("second_index", on_every(second.index.name)),
+            _words_on("second_schedule_method", on_every(chosen.value)),
+            _dates_on("last_observation", last_days(leg.observations, n)),
+            _dates_on("second_last_observation", last_days(second.observations, n)),
+        ]
     return _assembled(
         [
             _numbers_on("row", (occurrence + 1).astype(np.float64), every, "int64"),
@@ -511,6 +525,7 @@ def rfq_table(obj: Rfq) -> MixedArray:
             _words_on("discount_curve_key", on_every("-" if terms.key is None else terms.key)),
             _words_on("settlement_frequency", on_every(terms.frequency.value)),
             _numbers_on("nearby", np.full(n, float(terms.nearby)), every, "int64"),
+            *pair,
         ]
     )
 

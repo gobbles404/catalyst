@@ -32,7 +32,7 @@ def test_the_value_reads_the_curve_as_a_flat_quote_does_and_no_market() -> None:
         "payment_factors_read": 7,
         "quantities_summed": 12,
     }
-    quote = counted(lambda c: quote_rfq(MARKET, saved, "flat", RATES, c))
+    quote = counted(lambda c: quote_rfq((MARKET,), saved, "flat", RATES, c))
     assert (quote["curves_selected"], quote["payment_factors_read"]) == (1, 7)
     assert counted(lambda c: quote_marketing(made(1), RATE, RATES, c)) == {
         "curves_selected": 1,
@@ -73,7 +73,7 @@ def test_a_month_and_a_year_are_valued_through_the_same_functions_once(
         "shares",
         "Market.live_prices",
         "MarketHistory.fixed_prices",
-        "on_its_index",
+        "its_markets",
         "rfq",
     } & set(LEDGER)
     # A cleared request binds nothing and reads nothing: the one sum.

@@ -13,7 +13,7 @@ from types import MappingProxyType
 import numpy as np
 import pytest
 from holiday_fixtures import a_name, key_in
-from test_quote_budgets import BILATERAL, CAL, CLEARED, MARKET, RATES
+from test_quote_budgets import BASIS, BILATERAL, CAL, CLEARED, MARKET, PAIR, PAIRED, RATES
 from test_seam_allocation import SLACK, least_peak
 
 from catalyst.excel import bridge
@@ -21,6 +21,7 @@ from catalyst.excel.utilities import shown
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FIXED_FLOAT
 from catalyst.instruments.fields import DatesOrTexts, FieldValues
+from catalyst.quoting.ftc_prices import ftc_prices
 from catalyst.quoting.rfq import Rfq, quote_rfq, rfq
 from catalyst.quoting.template import QuoteTemplate
 
@@ -69,7 +70,7 @@ def made(
     dates: np.ndarray | None = None,
     counter: WorkCounter | None = None,
 ) -> Rfq:
-    return rfq(CAL, ticket_of(n, dates is not None), template, counter or WorkCounter())
+    return rfq((CAL,), ticket_of(n, dates is not None), template, counter or WorkCounter())
 
 
 def counted(fn: Callable[[WorkCounter], object]) -> dict[str, int]:
@@ -104,14 +105,14 @@ def test_quoting_a_saved_request_prices_and_resolves_nothing() -> None:
     # curve selected and seven factors ahead, four reductions; no month resolved, no
     # observation made, no payment shifted. The cleared request reads no curve.
     saved = made()
-    assert counted(lambda c: quote_rfq(MARKET, saved, "flat", RATES, c)) == {
+    assert counted(lambda c: quote_rfq((MARKET,), saved, "flat", RATES, c)) == {
         "curves_selected": 1,
         "fixings_read": 118,
         "live_prices_read": 7,
         "payment_factors_read": 7,
         "price_reductions": 4,
     }
-    assert counted(lambda c: quote_rfq(MARKET, made(12, CLEARED), "flat", None, c)) == {
+    assert counted(lambda c: quote_rfq((MARKET,), made(12, CLEARED), "flat", None, c)) == {
         "fixings_read": 118,
         "live_prices_read": 7,
         "price_reductions": 4,
@@ -125,7 +126,8 @@ QUOTE_LEDGER = {
     "quote_rfq": 1,
     "pricing_of": 1,  # the pricing read once, flat or ftc, since fit-to-curve-price.md
     "choice": 1,
-    "on_its_index": 1,  # the market over the request's index, the check its prices share
+    "its_markets": 1,  # one market per index of the request, over it, the check its
+    # prices share
     "the_curve": 1,
     "curve_named": 1,  # the shared step, shared-curve-binding.md
     "DiscountCurve.start_date": 2,
@@ -150,10 +152,12 @@ def test_a_month_and_a_year_quote_through_the_same_functions_once(
 ) -> None:
     month, year = made(1), made(12)
     assert (
-        call_profile(lambda: quote_rfq(MARKET, month, "flat", RATES, WorkCounter())) == QUOTE_LEDGER
+        call_profile(lambda: quote_rfq((MARKET,), month, "flat", RATES, WorkCounter()))
+        == QUOTE_LEDGER
     )
     assert (
-        call_profile(lambda: quote_rfq(MARKET, year, "flat", RATES, WorkCounter())) == QUOTE_LEDGER
+        call_profile(lambda: quote_rfq((MARKET,), year, "flat", RATES, WorkCounter()))
+        == QUOTE_LEDGER
     )
 
 
@@ -164,23 +168,23 @@ def test_a_fit_to_curve_price_of_a_saved_request_reads_no_factor(
     # and no factor read; the functions the flat price runs but the factors'; a cleared request
     # the same work under either; within the flat price's bound.
     saved = made()
-    assert counted(lambda c: quote_rfq(MARKET, saved, "ftc", RATES, c)) == {
+    assert counted(lambda c: quote_rfq((MARKET,), saved, "ftc", RATES, c)) == {
         "curves_selected": 1,
         "fixings_read": 118,
         "live_prices_read": 7,
         "price_reductions": 4,
     }
     factors = ("the_factors", "factors_on", "DiscountCurve.max_date")
-    assert call_profile(lambda: quote_rfq(MARKET, saved, "ftc", RATES, WorkCounter())) == {
+    assert call_profile(lambda: quote_rfq((MARKET,), saved, "ftc", RATES, WorkCounter())) == {
         **{name: count for name, count in QUOTE_LEDGER.items() if name not in factors},
         "DiscountCurve.start_date": 1,  # read for the start alone, not again for a factor
         "WorkCounter.hit": 4,  # one fewer, the factors uncounted
     }
     cleared = made(12, CLEARED)
-    assert counted(lambda c: quote_rfq(MARKET, cleared, "ftc", None, c)) == counted(
-        lambda c: quote_rfq(MARKET, cleared, "flat", None, c)
+    assert counted(lambda c: quote_rfq((MARKET,), cleared, "ftc", None, c)) == counted(
+        lambda c: quote_rfq((MARKET,), cleared, "flat", None, c)
     )
-    assert least_peak(lambda: quote_rfq(MARKET, saved, "ftc", RATES, WorkCounter())) <= (
+    assert least_peak(lambda: quote_rfq((MARKET,), saved, "ftc", RATES, WorkCounter())) <= (
         2_000 + 55 * 261 + SLACK
     )
 
@@ -210,12 +214,14 @@ def test_creation_runs_the_resolution_once_and_nothing_of_the_pricing(
         "choice": 5,
         "payment_rule_of": 1,
         "read_offset": 1,
-        "the_second_method": 1,  # one index and no second method, issue 294
+        "the_pair": 1,  # one index or two, issue 294: here one, and no second method
+        "the_second_method": 1,
         "the_frequency": 1,  # the kernel's rule over the template's one set of terms
         "the_nearby": 1,  # the nearby.s, nearby-selection.md, over the same terms
         "nearby_rules": 1,
         "frequency_rules": 1,
-        "trade_schedule_of": 2,  # the request's own read and the observations'
+        "the_sides": 1,  # each index's side: its schedule, its method and the method's field
+        "trade_schedule_of": 2,  # the side's read and the observations'
         "the_method": 1,
         "_texts_of": 1,  # the codes with which rows supplied one
         "FieldValues.supplied_rows": 1,
@@ -250,6 +256,7 @@ def test_creation_runs_the_resolution_once_and_nothing_of_the_pricing(
         "contract_on": 1,
         "requires_booked_reference": 1,
         "the_payments": 1,
+        "the_anchors": 1,  # the day each payment counts from
         "last_days": 1,
         "shift_days": 1,
         "payments_after_observations": 1,
@@ -378,6 +385,7 @@ def test_the_seam_quotes_a_saved_request_resolving_three_handles_and_publishing_
         "_validate": 4,  # the three handles and the pricing, one argument more
         "_text": 4,  # each handle cell's text, and the pricing's
         "_resolve": 3,
+        "_resolve_each": 1,  # the markets, a cell, a row or a column of them, issue 294
         "_QuoteRFQ": 1,
         **QUOTE_LEDGER,
         "_number_out": 1,  # the price sent as a number
@@ -433,11 +441,15 @@ def test_a_request_retains_its_arrays_and_allocates_within_its_observations(
     # observations and 20,122 for the year's 261, about 48 an observation over a floor of 7,500
     # for the terms, the rows' periods and the arrays over the components; quoting the saved
     # request 3,011 and 15,562, about 52 an observation over 2,000, the rows, prices and masks
-    # over the observations.
+    # over the observations. Since issue 294 a request is made leg by leg, one leg here, through
+    # the steps a pair shares: measured on 2026-12-05, the year's creation 22,205 before and
+    # 22,425 to 22,617 after over five runs, a sample in three reaching 22,900 and one 23,808,
+    # and the month's 8,154 before and 8,048 to 8,205 after; the floor is 8,000 where it was
+    # 7,500, which the year had come to within 600 bytes of before this change.
     assert least_peak(lambda: made(n, BILATERAL, None, WorkCounter())) <= (
-        7_500 + 55 * observations + SLACK
+        8_000 + 55 * observations + SLACK
     )
-    assert least_peak(lambda: quote_rfq(MARKET, saved, "flat", RATES, WorkCounter())) <= (
+    assert least_peak(lambda: quote_rfq((MARKET,), saved, "flat", RATES, WorkCounter())) <= (
         2_000 + 55 * observations + SLACK
     )
 
@@ -480,7 +492,7 @@ BY_CODE = (
 def test_a_request_of_windows_resolves_each_row_once_and_reprices_resolving_nothing(
     call_profile: CallProfile,
 ) -> None:
-    assert counted(lambda c: rfq(CAL, WINDOWS, ONETIME, c)) == {
+    assert counted(lambda c: rfq((CAL,), WINDOWS, ONETIME, c)) == {
         "observations_made": 128,
         "payment_days_made": 12,
         "payment_rules_read": 1,
@@ -491,7 +503,7 @@ def test_a_request_of_windows_resolves_each_row_once_and_reprices_resolving_noth
         "windows_resolved": 12,
     }
     by_code = call_profile(lambda: made(12, BILATERAL, None, WorkCounter()))
-    by_dates = call_profile(lambda: rfq(CAL, WINDOWS, ONETIME, WorkCounter()))
+    by_dates = call_profile(lambda: rfq((CAL,), WINDOWS, ONETIME, WorkCounter()))
     assert by_dates == {
         **{name: count for name, count in by_code.items() if name not in BY_CODE},
         "_the_averaged": 1,  # the method's look under onetime, a step of its own since #279
@@ -501,8 +513,8 @@ def test_a_request_of_windows_resolves_each_row_once_and_reprices_resolving_noth
         "month_bounds": 2,  # and the windows' last months' ends
         "window_rows": 1,  # the windows' contracts, the first pricing each one's first day
     }
-    saved = rfq(CAL, WINDOWS, ONETIME, WorkCounter())
-    assert counted(lambda c: quote_rfq(MARKET, saved, "flat", RATES, c)) == {
+    saved = rfq((CAL,), WINDOWS, ONETIME, WorkCounter())
+    assert counted(lambda c: quote_rfq((MARKET,), saved, "flat", RATES, c)) == {
         "curves_selected": 1,
         "fixings_read": 57,
         "live_prices_read": 7,
@@ -510,7 +522,8 @@ def test_a_request_of_windows_resolves_each_row_once_and_reprices_resolving_noth
         "price_reductions": 4,
     }
     assert (
-        call_profile(lambda: quote_rfq(MARKET, saved, "flat", RATES, WorkCounter())) == QUOTE_LEDGER
+        call_profile(lambda: quote_rfq((MARKET,), saved, "flat", RATES, WorkCounter()))
+        == QUOTE_LEDGER
     )
     assert retained(saved) == 8 * 6 * 12 + 12 + 32 * 128
     # Measured on 2026-11-01: creation 12,560 bytes, within the request's own bound; the quote
@@ -521,8 +534,111 @@ def test_a_request_of_windows_resolves_each_row_once_and_reprices_resolving_noth
     # every quote of a saved request, the markets' tuple and the count over the legs, 10,968
     # before and 11,120 after on 2026-12-05, the same three samples each time; the floor is
     # 3,200 where it was 3,000, which left 96 bytes.
-    assert least_peak(lambda: rfq(CAL, WINDOWS, ONETIME, WorkCounter())) <= 7_500 + 55 * 128 + SLACK
     assert (
-        least_peak(lambda: quote_rfq(MARKET, saved, "flat", RATES, WorkCounter()))
+        least_peak(lambda: rfq((CAL,), WINDOWS, ONETIME, WorkCounter())) <= 7_500 + 55 * 128 + SLACK
+    )
+    assert (
+        least_peak(lambda: quote_rfq((MARKET,), saved, "flat", RATES, WorkCounter()))
         <= 3_200 + 55 * 128 + SLACK
+    )
+
+
+# --- a request on a pair of indexes, issue 294 ---------------------------------------------------
+# The year's twelve rows on the quote budgets' pair, CAL and BASIS, both averaged. What is a
+# leg's own is done once per leg and kept: its schedule's codes read, its months resolved, its
+# observations made. What the legs share is done once: the terms, the ticket's codes, the
+# payment rule and the twelve payment days. A quote then reads each leg's fixings and live
+# prices off its own market and the seven factors once, and resolves nothing.
+
+
+def paired(n: int = 12, counter: WorkCounter | None = None) -> Rfq:
+    return rfq((CAL, BASIS), ticket_of(n, False), PAIRED, counter or WorkCounter())
+
+
+def test_a_pair_is_resolved_once_a_leg_and_quoted_off_each_legs_market() -> None:
+    assert counted(lambda c: paired(12, c)) == {
+        "months_resolved": 2 * 12,
+        "observations_made": 2 * 261,
+        "payment_days_made": 12,
+        "payment_rules_read": 1,
+        "payment_shifts": 1,
+        "schedule_codes_read": 2 * 13,
+        "template_fields_read": 10,  # the second method the tenth
+        "ticket_codes_read": 12,
+    }
+    saved = paired()
+    quoted = {
+        "curves_selected": 1,
+        "fixings_read": 2 * 118,
+        "live_prices_read": 2 * 7,
+        "payment_factors_read": 7,
+        "price_reductions": 4,
+    }
+    assert counted(lambda c: quote_rfq(PAIR, saved, "flat", RATES, c)) == quoted
+    # The markets the other way round are matched to the same legs, for the same work.
+    assert counted(lambda c: quote_rfq(PAIR[::-1], saved, "flat", RATES, c)) == quoted
+    # The fit-to-curve prices read the same prices and no factor: five reductions and a
+    # rounding a month, as on one index.
+    assert counted(lambda c: ftc_prices(PAIR, saved, 40.0, 2, c)) == {
+        "fixings_read": 2 * 118,
+        "live_prices_read": 2 * 7,
+        "price_reductions": 5,
+        "prices_rounded": 12,
+    }
+
+
+# The functions a pair's quote runs: a saved request's, a leg's pricing twice and the two
+# markets held to one day.
+PRICED_PER_LEG = (
+    "calendar_rows",
+    "_the_prices",
+    "MarketHistory.fixed_prices",
+    "Market.live_prices",
+)
+PAIR_QUOTE_LEDGER = {
+    **{name: count * (2 if name in PRICED_PER_LEG else 1) for name, count in QUOTE_LEDGER.items()},
+    "on_one_day": 1,
+    "WorkCounter.hit": 7,  # two more, the second leg's fixings and live prices
+}
+
+
+def test_a_pairs_quote_prices_each_leg_once_and_resolves_nothing(
+    call_profile: CallProfile,
+) -> None:
+    month, year = paired(1), paired(12)
+    assert (
+        call_profile(lambda: quote_rfq(PAIR, month, "flat", RATES, WorkCounter()))
+        == PAIR_QUOTE_LEDGER
+    )
+    assert (
+        call_profile(lambda: quote_rfq(PAIR, year, "flat", RATES, WorkCounter()))
+        == PAIR_QUOTE_LEDGER
+    )
+
+
+@pytest.mark.parametrize(("n", "observations"), [(1, 21), (12, 261)], ids=["a month", "a year"])
+def test_a_pair_retains_a_leg_more_and_allocates_within_both_legs_observations(
+    n: int, observations: int
+) -> None:
+    # Retained: what a request on one index keeps, and for the second leg its contract rows,
+    # eight bytes a month, and 32 an observation, its component, day, weight and reference;
+    # the days, the quantities and the payment days are kept once.
+    saved = paired(n)
+    second = saved.request.legs[1]
+    kept = [
+        second.contract,
+        second.references,
+        second.observations.component,
+        second.observations.date,
+        second.observations.weight,
+    ]
+    assert sum(column.nbytes for column in kept) == 8 * n + 32 * observations
+    assert retained(saved) == 8 * 6 * n + n + 32 * observations  # the first leg's, as on one index
+    # Measured on 2026-12-05: creation 9,942 bytes for a month and 32,233 for the year, about 37
+    # for each observation of the second leg over a request on one index; a quote 3,629 and
+    # 18,325, about 10 for each observation of the other leg over one index's 15,730, a leg's
+    # rows, prices and masks being made while the other leg's are let go.
+    assert least_peak(lambda: paired(n)) <= 8_000 + (55 + 40) * observations + SLACK
+    assert least_peak(lambda: quote_rfq(PAIR, saved, "flat", RATES, WorkCounter())) <= (
+        2_000 + (55 + 12) * observations + SLACK
     )
