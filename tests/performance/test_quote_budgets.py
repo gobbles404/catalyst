@@ -403,8 +403,10 @@ def test_a_fit_to_curve_quote_allocates_within_the_flat_quotes_bound() -> None:
 # tuples that hold them stand beside the arrays whatever the observations. Measured on
 # 2026-12-06, a window's 143 observations peak at 20,331 bytes where they peaked at 20,131,
 # and June, the year and the balance of the year by about as much more: 200 bytes on the
-# floor, so that each bound keeps the room it had.
-FLOOR = 10_200
+# floor, so that each bound keeps the room it had. Since issue 280, a leg's coefficient and
+# the grid its prices are settled on among what one index carries, the window peaks at 20,371,
+# 40 bytes more: 250 on the floor in all.
+FLOOR = 10_250
 
 
 @pytest.mark.parametrize(
