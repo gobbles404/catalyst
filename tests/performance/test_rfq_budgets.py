@@ -13,11 +13,23 @@ from types import MappingProxyType
 import numpy as np
 import pytest
 from holiday_fixtures import a_name, key_in
-from test_quote_budgets import BASIS, BILATERAL, CAL, CLEARED, MARKET, PAIR, PAIRED, RATES
+from test_quote_budgets import (
+    BASIS,
+    BILATERAL,
+    CAL,
+    CLEARED,
+    MARKET,
+    PAIR,
+    PAIRED,
+    PARTED,
+    RATES,
+    RESTATED,
+)
 from test_seam_allocation import SLACK, least_peak
 
 from catalyst.excel import bridge
 from catalyst.excel.utilities import shown
+from catalyst.globals.unit_conversions import UNITS
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FIXED_FLOAT
 from catalyst.instruments.fields import DatesOrTexts, FieldValues
@@ -26,6 +38,16 @@ from catalyst.quoting.rfq import Rfq, quote_rfq, rfq
 from catalyst.quoting.template import QuoteTemplate
 
 CallProfile = Callable[[Callable[[], object]], dict[str, int]]
+# The floor of every ceiling on making a request: the terms, the rows' periods and the arrays
+# over the components. 9,000 since issue 280, where it was 8,000. Measured on 2026-12-05, a
+# fresh process each time and Python's collector off, so that nothing freed mid-call lowers a
+# reading: making the year's request on one index peaks at 22,484 to 22,911 bytes on the code
+# as it was; at 22,911 to 23,060 on the new source with the old test modules; and at 23,428
+# to 23,628 once the new test modules are imported as well. The same source reads 500 bytes
+# apart by what else the process holds, so a reading is the code's peak and the process's
+# state together, and the year's ceiling at 8,000, 23,379, stood inside that band: with the
+# collector on, four fresh processes in eleven read 23,475 to 23,679.
+MADE = 9_000
 PATH = {name: bridge.entry(name) for name, *_ in bridge.function_specs()}
 LETTERS = "FGHJKMNQUVXZ"
 CODES = tuple(f"{LETTERS[i]}27" for i in range(12))
@@ -70,7 +92,7 @@ def made(
     dates: np.ndarray | None = None,
     counter: WorkCounter | None = None,
 ) -> Rfq:
-    return rfq((CAL,), ticket_of(n, dates is not None), template, counter or WorkCounter())
+    return rfq((CAL,), ticket_of(n, dates is not None), template, UNITS, counter or WorkCounter())
 
 
 def counted(fn: Callable[[WorkCounter], object]) -> dict[str, int]:
@@ -223,6 +245,7 @@ def test_creation_runs_the_resolution_once_and_nothing_of_the_pricing(
         "nearby_rules": 1,
         "frequency_rules": 1,
         "the_sides": 1,  # each index's side: its schedule, its method and the method's field
+        "the_coefficients": 1,  # what each leg's price is multiplied by, one on a fixed_float
         "trade_schedule_of": 2,  # the side's read and the observations'
         "the_method": 1,
         "_texts_of": 1,  # the codes with which rows supplied one
@@ -448,11 +471,10 @@ def test_a_request_retains_its_arrays_and_allocates_within_its_observations(
     # several processes: the year's creation 22,017 to 22,789 before, over four, and 22,425 to
     # 22,696 after, over five, no change that stands out of the scatter from one process to
     # the next, single samples reaching 23,353 before and 23,808 after; the month's 8,005 to
-    # 8,154 before and 8,048 to 8,205 after. The floor is 8,000 where it was 7,500: at 7,500
-    # the year's ceiling was 22,879, which one process in four came within 90 bytes of on
-    # the code as it was.
+    # 8,154 before and 8,048 to 8,205 after. The floor was then 8,000 where it had been 7,500;
+    # it is MADE since issue 280, whose note has the readings that moved it.
     assert least_peak(lambda: made(n, BILATERAL, None, WorkCounter())) <= (
-        8_000 + 55 * observations + SLACK
+        MADE + 55 * observations + SLACK
     )
     assert least_peak(lambda: quote_rfq((MARKET,), saved, "flat", RATES, WorkCounter())) <= (
         2_000 + 55 * observations + SLACK
@@ -497,7 +519,7 @@ BY_CODE = (
 def test_a_request_of_windows_resolves_each_row_once_and_reprices_resolving_nothing(
     call_profile: CallProfile,
 ) -> None:
-    assert counted(lambda c: rfq((CAL,), WINDOWS, ONETIME, c)) == {
+    assert counted(lambda c: rfq((CAL,), WINDOWS, ONETIME, UNITS, c)) == {
         "observations_made": 128,
         "payment_days_made": 12,
         "payment_rules_read": 1,
@@ -508,7 +530,7 @@ def test_a_request_of_windows_resolves_each_row_once_and_reprices_resolving_noth
         "windows_resolved": 12,
     }
     by_code = call_profile(lambda: made(12, BILATERAL, None, WorkCounter()))
-    by_dates = call_profile(lambda: rfq((CAL,), WINDOWS, ONETIME, WorkCounter()))
+    by_dates = call_profile(lambda: rfq((CAL,), WINDOWS, ONETIME, UNITS, WorkCounter()))
     assert by_dates == {
         **{name: count for name, count in by_code.items() if name not in BY_CODE},
         "_the_averaged": 1,  # the method's look under onetime, a step of its own since #279
@@ -518,7 +540,7 @@ def test_a_request_of_windows_resolves_each_row_once_and_reprices_resolving_noth
         "month_bounds": 2,  # and the windows' last months' ends
         "window_rows": 1,  # the windows' contracts, the first pricing each one's first day
     }
-    saved = rfq((CAL,), WINDOWS, ONETIME, WorkCounter())
+    saved = rfq((CAL,), WINDOWS, ONETIME, UNITS, WorkCounter())
     assert counted(lambda c: quote_rfq((MARKET,), saved, "flat", RATES, c)) == {
         "curves_selected": 1,
         "fixings_read": 57,
@@ -540,7 +562,8 @@ def test_a_request_of_windows_resolves_each_row_once_and_reprices_resolving_noth
     # before and 11,120 after on 2026-12-05, the same three samples each time; the floor is
     # 3,200 where it was 3,000, which left 96 bytes.
     assert (
-        least_peak(lambda: rfq((CAL,), WINDOWS, ONETIME, WorkCounter())) <= 7_500 + 55 * 128 + SLACK
+        least_peak(lambda: rfq((CAL,), WINDOWS, ONETIME, UNITS, WorkCounter()))
+        <= 7_500 + 55 * 128 + SLACK
     )
     assert (
         least_peak(lambda: quote_rfq((MARKET,), saved, "flat", RATES, WorkCounter()))
@@ -557,7 +580,7 @@ def test_a_request_of_windows_resolves_each_row_once_and_reprices_resolving_noth
 
 
 def paired(n: int = 12, counter: WorkCounter | None = None) -> Rfq:
-    return rfq((CAL, BASIS), ticket_of(n, False), PAIRED, counter or WorkCounter())
+    return rfq((CAL, BASIS), ticket_of(n, False), PAIRED, UNITS, counter or WorkCounter())
 
 
 def test_a_pair_is_resolved_once_a_leg_and_quoted_off_each_legs_market() -> None:
@@ -646,7 +669,59 @@ def test_a_pair_retains_a_leg_more_and_allocates_within_both_legs_observations(
     # for each observation of the second leg over a request on one index; a quote 3,629 and
     # 18,325, about 10 for each observation of the other leg over one index's 15,730, a leg's
     # rows, prices and masks being made while the other leg's are let go.
-    assert least_peak(lambda: paired(n)) <= 8_000 + (55 + 40) * observations + SLACK
+    assert least_peak(lambda: paired(n)) <= MADE + (55 + 40) * observations + SLACK
     assert least_peak(lambda: quote_rfq(PAIR, saved, "flat", RATES, WorkCounter())) <= (
         2_000 + (55 + 12) * observations + SLACK
+    )
+
+
+# --- a request on a spread, issue 280 ------------------------------------------------------------
+# The same year on the same two indexes under the quote budgets' float_float template, the
+# first less the second, answered in cents a gallon. A spread's request is a pair's work and
+# the template's two unit codes more. The unit tables are read when the request is made, four
+# factors, and each leg keeps one number, what its price is multiplied by; a quote of the
+# saved request reads no table and runs a pair's functions.
+
+
+def parted(n: int = 12, counter: WorkCounter | None = None) -> Rfq:
+    return rfq((CAL, BASIS), ticket_of(n, False), PARTED, UNITS, counter or WorkCounter())
+
+
+def test_a_spread_is_resolved_and_quoted_with_a_pairs_work() -> None:
+    made = counted(lambda c: paired(12, c))
+    assert counted(lambda c: parted(12, c)) == {**made, "template_fields_read": 12}
+    spread, pair = parted(), paired()
+    for on in (PAIR, PAIR[::-1]):
+        assert counted(lambda c, on=on: quote_rfq(on, spread, "flat", RATES, c)) == counted(
+            lambda c, on=on: quote_rfq(on, pair, "flat", RATES, c)
+        )
+    assert counted(lambda c: ftc_prices(PAIR, spread, 40.0, 2, c)) == counted(
+        lambda c: ftc_prices(PAIR, pair, 40.0, 2, c)
+    )
+
+
+def test_a_spreads_quote_runs_a_pairs_functions_and_reads_no_unit_table(
+    call_profile: CallProfile,
+) -> None:
+    month, year = parted(1), parted(12)
+    assert (
+        call_profile(lambda: quote_rfq(PAIR, month, "flat", RATES, WorkCounter()))
+        == PAIR_QUOTE_LEDGER
+    )
+    assert (
+        call_profile(lambda: quote_rfq(PAIR, year, "flat", RATES, WorkCounter()))
+        == PAIR_QUOTE_LEDGER
+    )
+
+
+@pytest.mark.parametrize(("n", "observations"), [(1, 21), (12, 261)], ids=["a month", "a year"])
+def test_a_spread_retains_what_a_pair_does_and_allocates_within_its_restated_months(
+    n: int, observations: int
+) -> None:
+    # Retained: a pair's bytes, a leg's one number being no array.
+    saved = parted(n)
+    assert retained(saved) == retained(paired(n))
+    assert least_peak(lambda: parted(n)) <= MADE + (55 + 40) * observations + RESTATED + SLACK
+    assert least_peak(lambda: quote_rfq(PAIR, saved, "flat", RATES, WorkCounter())) <= (
+        2_000 + (55 + 12) * observations + RESTATED + SLACK
     )

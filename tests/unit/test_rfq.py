@@ -153,6 +153,7 @@ def request(
         (ix,),
         a_ticket(columns),
         cleared() if template is None else template,
+        UNITS,
         counter or WorkCounter(),
     )
 
@@ -527,6 +528,7 @@ def test_the_requests_dates_take_precedence_and_stand_in_for_a_missing_day() -> 
                 }
             ),
             otc(),
+            UNITS,
             WorkCounter(),
         )
     assert str(ruled.value) == (
@@ -774,7 +776,13 @@ def test_each_row_takes_its_period_by_the_bookings_rule() -> None:
         ends=[WINDOW[1]],
     )
     with pytest.raises(ValueError) as booking_field:
-        rfq((STRIP,), a_ticket({"trade_id": [1.0], "quantity": [1.0]}), cleared(), WorkCounter())
+        rfq(
+            (STRIP,),
+            a_ticket({"trade_id": [1.0], "quantity": [1.0]}),
+            cleared(),
+            UNITS,
+            WorkCounter(),
+        )
     assert str(booking_field.value) == (
         "trade_id is a field of booking alone, expected one a request's rows hold: contract_code, "
         "start_date, end_date, quantity, payment_day"
@@ -788,14 +796,14 @@ def test_each_row_takes_its_period_by_the_bookings_rule() -> None:
             name: [value],
         }
         with pytest.raises(ValueError) as template_field:
-            rfq((STRIP,), a_ticket(columns), cleared(), WorkCounter())
+            rfq((STRIP,), a_ticket(columns), cleared(), UNITS, WorkCounter())
         assert str(template_field.value) == (
             f"{name} is a field of the quote template, expected one a request's rows hold: "
             "contract_code, start_date, end_date, quantity, payment_day; "
             f"supply {name} on the quote template"
         )
     with pytest.raises(ValueError) as unweighted:
-        rfq((STRIP,), a_ticket({"contract_code": ["F27"]}), cleared(), WorkCounter())
+        rfq((STRIP,), a_ticket({"contract_code": ["F27"]}), cleared(), UNITS, WorkCounter())
     assert str(unweighted.value) == (
         "quantity is missing, expected a column of the request, one per row"
     )

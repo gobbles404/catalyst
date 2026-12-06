@@ -16,14 +16,7 @@ import numpy as np
 import pytest
 from holiday_fixtures import a_name
 from test_bilateral_kernel import CLOSE, curve_of, curve_set
-from test_create_trades import (
-    a_ticket,
-    bound_calendar,
-    key_of,
-    seam_calendars,
-    seam_key,
-    with_calendars,
-)
+from test_create_trades import bound_calendar, key_of, seam_calendars, seam_key, with_calendars
 from test_float_float import NTO, PAN
 from test_float_float_onetime import WTI as WTI_SHUT_10
 from test_float_float_units import C5, CRACK, HO, NBP, PJM, RB, WTI, an_index
@@ -43,7 +36,6 @@ from catalyst.instruments.definitions import FLOAT_FLOAT
 from catalyst.market.market import Market
 from catalyst.quoting.quote import quote, quote_by_dates
 from catalyst.quoting.request import settled
-from catalyst.quoting.rfq import rfq
 from catalyst.quoting.template import QuoteTemplate
 from catalyst.trades.template import DayOrRule
 
@@ -738,16 +730,6 @@ def test_a_spread_is_on_two_distinct_markets_of_one_measure_valued_on_one_day() 
     )
 
 
-def test_a_request_for_quote_on_a_spread_is_refused_by_name() -> None:
-    ticket = a_ticket({"contract_code": ["G27", "H27"], "quantity": [1.0, 3.0]})
-    with pytest.raises(ValueError) as refusal:
-        rfq((RB, WTI), ticket, spread(), WorkCounter())
-    assert str(refusal.value) == (
-        "instrument is 'float_float', expected 'fixed_float' with a request for quote; a spread "
-        "is quoted by _Quote and _QuoteByDates, and a request on one is not built"
-    )
-
-
 # --- the work ------------------------------------------------------------------------------------
 
 
@@ -767,10 +749,7 @@ def test_a_spread_is_a_pairs_work_and_two_template_fields_more() -> None:
 
 # --- the worksheet functions ---------------------------------------------------------------------
 
-ENTRY = {
-    name: bridge.entry(name)
-    for name in ("_Quote", "_QuoteByDates", "_CreateQuoteTemplate", "_CreateRFQ")
-}
+ENTRY = {name: bridge.entry(name) for name in ("_Quote", "_QuoteByDates", "_CreateQuoteTemplate")}
 ENTRY["_CreateQuoteTemplate"] = with_calendars(ENTRY["_CreateQuoteTemplate"])
 FIELDS = (
     "route",
@@ -788,18 +767,25 @@ FIELDS = (
 )
 
 
-@pytest.fixture(scope="module")
-def sheet() -> dict[str, Any]:
+def the_cracks_sheet(later: tuple[tuple[str, str], ...] = ()) -> dict[str, Any]:
     """The crack on a sheet: RB in DOLLAR per GAL and WTI in DOLLAR per BBL over F27, G27 and
-    H27, 1 January 2027 closed on both and 10 February on WTI alone; valued 4 January 2027, RB
-    quoted 2.10 and 2.14 and WTI 70 and 71, SOFR at 0.95 a year on, when every template pays;
-    a float_float's quote template by the month, one in cents a gallon and one for a window."""
+    H27, and any later contracts given with their expiries, 1 January 2027 closed on both and
+    10 February on WTI alone; valued 4 January 2027, RB quoted 2.10 and 2.14 and WTI 70 and
+    71, SOFR at 0.95 a year on, when every template pays; HO a gallon and BRENT a barrel
+    beside them; a float_float's quote template by the month, one in cents a gallon and one
+    for a window."""
+    contracts = (
+        ("F27", "2026-12-29"),
+        ("G27", "2027-01-27"),
+        ("H27", "2027-02-24"),
+        *later,
+    )
     headers = across(
         "name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"
     )
     schedule = SEAM["_CreateFuturesSchedule"](
-        down("F27", "G27", "H27"),
-        down(serial("2026-12-29"), serial("2027-01-27"), serial("2027-02-24")),
+        down(*(code for code, _ in contracts)),
+        down(*(serial(expiry) for _, expiry in contracts)),
         bridge.MISSING,
     )
     date = SEAM["_CreateValuationDate"](serial(AS_OF), 0.5)
@@ -812,6 +798,7 @@ def sheet() -> dict[str, Any]:
         ("rb", "RB", "GAL", 42000.0, (2.05, 2.04), (2.10, 2.14), open_days),
         ("wti", "WTI", "BBL", 1000.0, (70.50, 70.40), (70.00, 71.00), shut),
         ("ho", "HO", "GAL", 42000.0, (2.25, 2.24), (2.30, 2.34), open_days),
+        ("brent", "BRENT", "BBL", 1000.0, (69.50, 69.40), (69.00, 70.00), open_days),
     ):
         made = SEAM["_CreateIndex"](
             name,
@@ -876,6 +863,11 @@ def sheet() -> dict[str, Any]:
         quantity_per="period",
     )
     return cells
+
+
+@pytest.fixture(scope="module")
+def sheet() -> dict[str, Any]:
+    return the_cracks_sheet()
 
 
 def test_the_sheet_quotes_a_spread_from_two_markets_in_the_templates_unit(
@@ -981,15 +973,4 @@ def test_the_sheet_refuses_a_spread_in_the_librarys_words(sheet: dict[str, Any])
     )
     assert quote_(short, down(rb, wti), "G27", "flat", curves) == (
         "#ERROR _Quote: ValueError: schedule_method is missing, expected it in the quote template"
-    )
-    # A request on a spread is not built: its creator refuses the template by name.
-    assert ENTRY["_CreateRFQ"](
-        monthly,
-        down(sheet["rb"], sheet["wti"]),
-        across("contract_code", "quantity"),
-        Cells.from_rows([["G27", 1.0], ["H27", 3.0]]),
-    ) == (
-        "#ERROR _CreateRFQ: ValueError: instrument is 'float_float', expected 'fixed_float' with "
-        "a request for quote; a spread is quoted by _Quote and _QuoteByDates, and a request on "
-        "one is not built"
     )
