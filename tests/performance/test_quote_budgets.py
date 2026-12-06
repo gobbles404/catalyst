@@ -392,13 +392,23 @@ def test_a_fit_to_curve_quote_allocates_within_the_flat_quotes_bound() -> None:
     peak = least_peak(
         lambda: quote((MARKET,), "CAL27", BILATERAL, "ftc", RATES, UNITS, WorkCounter())
     )
-    assert peak <= 10_000 + 70 * 261 + SLACK
+    assert peak <= FLOOR + 70 * 261 + SLACK
 
 
 # The peak of a quote, measured on 2026-10-18: 11,134 bytes for June's 22 observations and 26,579
 # for the year's 261, about 65 bytes an observation, the arrays over the observations, their
 # dates, weights, references, rows, prices and masks, over a floor of about 9,700 for the terms,
 # the key bound and the arrays over the months: 70 an observation over 10,000 and the slack.
+# Since issue 294 a quote is made of its legs, one index's of one: the leg, its side and the
+# tuples that hold them stand beside the arrays whatever the observations. Measured on
+# 2026-12-06, a window's 143 observations peak at 20,331 bytes where they peaked at 20,131,
+# and June, the year and the balance of the year by about as much more: 200 bytes on the
+# floor, so that each bound keeps the room it had. Since issue 280, a leg's coefficient and
+# the grid its prices are settled on among what one index carries, the window peaks at 20,371,
+# 40 bytes more: 250 on the floor in all.
+FLOOR = 10_250
+
+
 @pytest.mark.parametrize(
     ("code", "observations"),
     [("M27", 22), ("CAL27", 261), ("BALCAL27", 143)],
@@ -408,7 +418,7 @@ def test_a_quote_allocates_within_its_observations(code: str, observations: int)
     peak = least_peak(
         lambda: quote((MARKET,), code, BILATERAL, "flat", RATES, UNITS, WorkCounter())
     )
-    assert peak <= 10_000 + 70 * observations + SLACK
+    assert peak <= FLOOR + 70 * observations + SLACK
 
 
 # --- the quote by dates, dated-quotes.md ----------------------------------------------------------
@@ -504,7 +514,7 @@ def test_a_window_allocates_within_its_observations() -> None:
             (MARKET,), JUNE_16, DEC_31, ONETIME_BILATERAL, "flat", RATES, UNITS, WorkCounter()
         )
     )
-    assert peak <= 10_000 + 70 * 143 + SLACK
+    assert peak <= FLOOR + 70 * 143 + SLACK
 
 
 # --- a quote on two markets, issue 294 -----------------------------------------------------------
@@ -615,7 +625,7 @@ def test_a_pair_allocates_within_the_observations_of_both_legs(
     code: str, observations: int
 ) -> None:
     peak = least_peak(lambda: quote(PAIR, code, PAIRED, "flat", RATES, UNITS, WorkCounter()))
-    assert peak <= 10_000 + 70 * observations + SLACK
+    assert peak <= FLOOR + 70 * observations + SLACK
 
 
 # --- a quote of a spread, issue 280 --------------------------------------------------------------
@@ -689,4 +699,4 @@ def test_a_spread_allocates_within_a_pairs_bound_and_its_restated_months(
     code: str, observations: int
 ) -> None:
     peak = least_peak(lambda: quote(PAIR, code, PARTED, "flat", RATES, UNITS, WorkCounter()))
-    assert peak <= 10_000 + 70 * observations + RESTATED + SLACK
+    assert peak <= FLOOR + 70 * observations + RESTATED + SLACK
