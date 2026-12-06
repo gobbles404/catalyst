@@ -1360,6 +1360,26 @@ namespace Catalyst.Host.Tests
             Assert.Equal(0.02 * 4 * 0.95, (double)Seam.Call("_QuoteMarketing", barrels, 0.02, curves), 12);
             Assert.Equal("#ERROR _CreateRFQ: ValueError: indexes are 1, expected two with a float_float; a spread is the first index's price less the second's", Seam.Call("_CreateRFQ", monthly, rb, requestFields, requestRows));
             Assert.Equal("#ERROR _QuoteRFQ: ValueError: markets are 1, expected 2, one per index of the request", Seam.Call("_QuoteRFQ", saved, marketRb, "flat", curves));
+            // Two rows of one crack book at one price: G27 at 42 * 2.0475 less 77.87 and H27 at 42 * 1.9875 less
+            // 75.35 are both 8.125, in equal volumes, and agreed at 8.125 with two decimals both show 8.13 and
+            // the check half a cent, where the plain arithmetic, a hair under in one row and a hair over in the
+            // other, showed 8.12 and 8.13 and no difference. A row's spread is read to the digits its legs show.
+            var evenRb = (string)Seam.Call("_CreateMarket", historyRb, (string)Seam.Call("_CreatePriceVector", "RB", Column(2.0475, 1.9875)));
+            var evenWti = (string)Seam.Call("_CreateMarket", historyWti, (string)Seam.Call("_CreatePriceVector", "WTI", Column(77.87, 75.35)));
+            Assert.Equal(8.125, (double)Seam.Call("_Quote", monthly, Column(evenRb, evenWti), "G27", "flat", curves));
+            Assert.Equal(8.125, (double)Seam.Call("_Quote", monthly, Column(evenRb, evenWti), "H27", "flat", curves));
+            var level = (string)Seam.Call("_CreateRFQ", monthly, Column(rb, wti), requestFields, new object[,] { { "G27", 1.0 }, { "H27", 1.0 } });
+            var booked = (object[,])Seam.Call("_QuoteFTCPrices", level, Column(evenRb, evenWti), 8.125, 2.0);
+            Assert.Equal(8.13, (double)booked[5, 3]);
+            Assert.Equal(8.13, (double)booked[6, 3]);
+            Assert.Equal(8.13, (double)booked[1, 1]);
+            Assert.Equal(0.005, (double)booked[2, 1], 12);
+            // A spread that fits is shown where its restated leg is past the largest number: RB at 4.3e306 a
+            // gallon is 1.8e308 a barrel, and less WTI at 9.5e307 the spread is 8.56e307.
+            var largeRb = (string)Seam.Call("_CreateMarket", historyRb, (string)Seam.Call("_CreatePriceVector", "RB", Column(4.3e306, 0.0)));
+            var largeWti = (string)Seam.Call("_CreateMarket", historyWti, (string)Seam.Call("_CreatePriceVector", "WTI", Column(9.5e307, 0.0)));
+            Assert.InRange((double)Seam.Call("_Quote", monthly, Column(largeRb, largeWti), "G27", "flat", curves), 8.5599e307, 8.5601e307);
+            Assert.InRange((double)Seam.Call("_Quote", monthly, Column(largeRb, largeWti), "G27", "ftc", curves), 8.5599e307, 8.5601e307);
         }
 
         // Since expired-physical-cash.md a physical contract past its expiry is cash where the batch holds no

@@ -148,7 +148,9 @@ The price is formed as the quote's is: a row's two prices are added first and th
 
 From [issue 280](https://github.com/gobbles404/catalyst/issues/280). Under a `float_float`'s quote template the request's two indexes are a spread, the first's price less the second's in the unit the template types, the spread [_Quote](quote.md#a-spread) quotes. `indexes` is a row or a column of two cells, the one subtracted from first. Each row is one period and one quantity, as on a pair.
 
-The request is saved knowing which index is taken from which. When it is made it reads the unit tables once and keeps, on each leg, the one number that restates the leg's price in the answer's unit, negative on the second leg. So `_QuoteRFQ` and `_QuoteFTCPrices` take the two markets in either order and give the same spread, where a plain quote, which holds nothing to match its markets against, gives the other sign.
+The request is saved knowing which index is taken from which. When it is made it reads the unit tables once and keeps, on each leg, the one number that restates the leg's price in the answer's unit, negative on the second leg. So `_QuoteRFQ` and `_QuoteFTCPrices` take the two markets in either order and give the same spread, each market matched to its leg and priced by its leg's own method. A plain quote holds nothing to match its markets against, so it takes them by position: the first is the one subtracted from and takes `schedule_method`, the second takes `second_schedule_method`. Its markets turned round give the other sign only where both legs take one method, and another deal where they take two, [quote.md](quote.md#a-spread).
+
+Each row's spread is read to the digits its legs show, as the quote's is, so that two rows of one crack book at one price: G27 at `42 * 2.0475 - 77.87` and H27 at `42 * 1.9875 - 75.35` are both 8.125, and agreed at 8.125 with two decimals both book at 8.13, where the plain arithmetic, a hair under in one row and a hair over in the other, would book 8.12 and 8.13.
 
 The issue's example, NTO less PAN in dollars an MMBTU, valued 15 December 2026, `lastday` on both legs and paying `+1bd`:
 

@@ -35,7 +35,7 @@ from test_float_float_units import booked as booked_crack
 from test_float_float_units import valued as the_batch_valued
 from test_rfq import HEADINGS, grid, under
 from test_trades import day, quoted, waha_history
-from test_two_index import AS_OF, PAY, A, B, across, down, serial, spilled
+from test_two_index import AS_OF, PAY, SEAM, A, B, across, down, serial, spilled
 from test_two_index_quotes import DEC_15, RATES, markets
 from test_two_index_rfq import request as a_pairs_request
 
@@ -360,6 +360,44 @@ def test_two_large_prices_a_little_apart_round_as_the_sheet_does() -> None:
     assert price(on(RB, HO, (big, 0.0), (-big, 0.0), DEC_15), equal, a_year_on) == big
 
 
+def test_two_rows_of_one_crack_book_at_one_price() -> None:
+    # The review's two rows, in equal volumes: G27 at 42 * 2.0475 less 77.87 and H27 at
+    # 42 * 1.9875 less 75.35, 8.125 a barrel in both. Agreed at 8.125 with two decimals
+    # nothing moves, and both rows book at 8.13, as the sheet's ROUND(8.125, 2) is, half a
+    # cent over the agreed price. The plain arithmetic left a hair under 8.125 in one row and
+    # a hair over it in the other, which booked 8.12 and 8.13 and showed no difference; each
+    # row's spread is read to the digits its legs show.
+    assert 42 * 2.0475 - 77.87 < 8.125 < 42 * 1.9875 - 75.35
+    pair = on(RB, WTI, (2.0475, 1.9875), (77.87, 75.35))
+    saved = request((RB, WTI), ("G27", "H27"), (1.0, 1.0), spread())
+    for pricing in ("flat", "ftc"):
+        assert price(pair, saved, ONE_PAYMENT, pricing) == 8.125
+    for on_markets in (pair, pair[::-1]):
+        fitted = ftc_prices(on_markets, saved, 8.125, 2, WorkCounter())
+        assert fitted.curve_price.tolist() == [8.125, 8.125]
+        assert fitted.fixed_price.tolist() == [8.13, 8.13]
+        assert fitted.average == 8.13
+        assert fitted.difference == pytest.approx(0.005, **CLOSE)
+    # In unequal volumes too: one of G27 and four of H27.
+    uneven = ftc_prices(
+        pair, request((RB, WTI), ("G27", "H27"), (1.0, 4.0), spread()), 8.125, 2, WorkCounter()
+    )
+    assert uneven.fixed_price.tolist() == [8.13, 8.13]
+
+
+def test_a_request_on_a_spread_that_fits_prices_where_its_restated_leg_does_not() -> None:
+    # RB at 4.3e306 a gallon is past the largest number a barrel; less WTI at 9.5e307 the
+    # spread is 8.56e307, which fits, on a saved request as on a quote.
+    fits = 2 * (21 * 4.3e306 - 0.5 * 9.5e307)
+    pair = on(RB, WTI, (4.3e306, 0.0), (9.5e307, 0.0))
+    one = request((RB, WTI), ("G27",), (1.0,), spread())
+    for pricing in ("flat", "ftc"):
+        assert price(pair, one, ONE_PAYMENT, pricing) == fits
+    two = request((RB, WTI), ("G27", "H27"), (1.0, 1.0), spread())
+    assert price(pair, two, ONE_PAYMENT) == fits / 2
+    assert price(pair[::-1], two, ONE_PAYMENT) == fits / 2
+
+
 def test_the_marketing_charges_the_quantity_once_as_any_requests() -> None:
     # Two cents a unit on one of F27 at 0.90 and three of G27 at 0.80: 0.02 * 3.3, what a
     # fixed_float's request paying on the same two days gives. No market is read.
@@ -516,6 +554,34 @@ def test_the_sheet_saves_a_spreads_request_and_prices_it_on_two_markets(
     assert [line[3] for line in table[5:]] == [14.49, 15.17]
     # The marketing at two cents: 0.02 * (0.90 + 3 * 0.80).
     assert ENTRY["_QuoteMarketing"](saved, 0.02, rates) == pytest.approx(0.066, **CLOSE)
+
+
+def test_the_sheet_books_two_rows_of_one_crack_at_one_price(sheet: dict[str, Any]) -> None:
+    # The review's two worksheet rows: G27 and H27 in equal volumes, RB at 2.0475 and 1.9875 a
+    # gallon and WTI at 77.87 and 75.35 a barrel, 8.125 in both; agreed at 8.125 with two
+    # decimals. Both rows show 8.13 and the check half a cent, where the spill gave 8.12 and
+    # 8.13 and no difference.
+    markets_at = down(
+        SEAM["_CreateMarket"](
+            sheet["hist_rb"], SEAM["_CreatePriceVector"]("RB", down(2.0475, 1.9875))
+        ),
+        SEAM["_CreateMarket"](
+            sheet["hist_wti"], SEAM["_CreatePriceVector"]("WTI", down(77.87, 75.35))
+        ),
+    )
+    saved = ENTRY["_CreateRFQ"](
+        sheet["monthly"],
+        down(sheet["rb"], sheet["wti"]),
+        sheet["fields"],
+        Cells.from_rows([["G27", 1.0], ["H27", 1.0]]),
+    )
+    table = spilled(ENTRY["_QuoteFTCPrices"](saved, markets_at, 8.125, 2))
+    assert [line[0] for line in table[5:]] == ["G27", "H27"]
+    assert [line[2] for line in table[5:]] == [8.125, 8.125]
+    assert [line[3] for line in table[5:]] == [8.13, 8.13]
+    assert (table[0][1], table[1][1]) == (8.125, 8.13)
+    assert table[2][1] == pytest.approx(0.005, **CLOSE)
+    assert ENTRY["_QuoteRFQ"](saved, markets_at, "ftc", sheet["curves"]) == 8.125
 
 
 def test_the_sheet_refuses_a_spreads_request_in_the_librarys_words(

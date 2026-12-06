@@ -2875,6 +2875,16 @@ $formulas = [ordered]@{
     '=TEXT(_QuoteMarketing(AEB6,0.02,WJ20),"0.000000000000")' = "0.076000000000"
     "=_CreateRFQ(AEB1,YJ7,ADC9:ADD9,ADC10:ADD11)" = "#ERROR _CreateRFQ: ValueError: indexes are 1, expected two with a float_float; a spread is the first index's price less the second's"
     '=_QuoteRFQ(AEB6,YJ18,"flat",WJ20)' = "#ERROR _QuoteRFQ: ValueError: markets are 1, expected 2, one per index of the request"
+    # Two rows of one crack book at one price, from the review of #301: G27 at 42 * 2.0475 less
+    # 77.87 and H27 at 42 * 1.9875 less 75.35 are both 8.125, and the cell shows 8.125 for
+    # each, no hair under or over. Agreed at 8.125 with two decimals both rows book at 8.13 and
+    # the check shows half a cent, where the spill gave 8.12 and 8.13 and no difference.
+    '=_Quote(AEB1,AEB10:AEB11,"G27","flat",WJ20)' = "8.125"
+    '=_Quote(AEB1,AEB10:AEB11,"H27","flat",WJ20)' = "8.125"
+    "=INDEX(_QuoteFTCPrices(AEB12,AEB10:AEB11,8.125,2),6,4)" = "8.13"
+    "=INDEX(_QuoteFTCPrices(AEB12,AEB10:AEB11,8.125,2),7,4)" = "8.13"
+    "=INDEX(_QuoteFTCPrices(AEB12,AEB10:AEB11,8.125,2),2,2)" = "8.13"
+    '=TEXT(INDEX(_QuoteFTCPrices(AEB12,AEB10:AEB11,8.125,2),3,2),"0.000000000000")' = "0.005000000000"
     # A closed physical contract past its expiry, expired-physical-cash.md: one LOT of Z26 bought
     # at 3.00 and sold at 3.10 through ION under one clearing house, in ZJ19. On the expiry day,
     # 18 November, the 1,000 is the mark, ZJ21; the day after it is cash, ZJ23, whatever the
@@ -4871,6 +4881,17 @@ $cells = [ordered]@{
     # gallon in AEB7.
     "AEB6" = "=_CreateRFQ(AEB1,YJ7:YJ8,ADC9:ADD9,ADC10:ADD11)"
     "AEB7" = "=_CreateRFQ(AEB2,YJ7:YJ8,ADC9:ADD9,ADC10:ADD11)"
+    # Two rows of one crack, from the review of #301: RB at 2.0475 and 1.9875 a gallon in
+    # AEC1:AEC2 and WTI at 77.87 and 75.35 a barrel in AED1:AED2, 8.125 a barrel in both months,
+    # their markets on the crack's histories in AEB10:AEB11; and G27 and H27 in equal volumes,
+    # AEC4:AED5, saved under AEB1 in AEB12.
+    "AEC1" = "2.0475"; "AEC2" = "1.9875"; "AED1" = "77.87"; "AED2" = "75.35"
+    "AEC4" = "G27"; "AED4" = "1"; "AEC5" = "H27"; "AED5" = "1"
+    "AEB8" = '=_CreatePriceVector("RB",AEC1:AEC2)'
+    "AEB9" = '=_CreatePriceVector("WTI",AED1:AED2)'
+    "AEB10" = "=_CreateMarket(YJ14,AEB8)"
+    "AEB11" = "=_CreateMarket(YJ15,AEB9)"
+    "AEB12" = "=_CreateRFQ(AEB1,YJ7:YJ8,ADC9:ADD9,AEC4:AED5)"
     # expired-physical-cash.md: a closed physical contract past its expiry. A futures index over
     # X26, Z26 and F27 in ZA1:ZB3, Z26 expiring 18 November 2026, Christmas closed, quoted in DOLLAR
     # per MMBTU with a LOT of 10,000 MMBTU charging 10 and 4 a lot and a one-MMBTU unit, in ZJ5;
