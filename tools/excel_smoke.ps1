@@ -752,6 +752,8 @@ $formulas = [ordered]@{
     '=INDEX(_ShowInstrument("fixed_float"),9,20)' = "FALSE"
     '=INDEX(_ShowInstrument("fixed_float"),10,20)' = "settlement_method = financial"
     '=INDEX(_ShowInstrument("fixed_float"),10,12)' = "route = bilateral"
+    '=INDEX(_ShowInstrument("fixed_float"),8,18)' = "TRUE"
+    '=INDEX(_ShowInstrument("fixed_float"),10,18)' = "two indexes"
     '=_ShowInstrument("Future")' = "#ERROR _ShowInstrument: ValueError: instrument is 'Future', expected one of: 'fixed_float', 'float_float', 'cashflow'"
     '=LEFT(_ShowInstrument("future"),100)' = "#ERROR _ShowInstrument: ValueError: instrument is 'future', expected one of: 'fixed_float', 'float_f"
     "=_ShowInstrument(C2)"       = "#ERROR _ShowInstrument: instrument is blank, expected text"
@@ -1865,7 +1867,7 @@ $formulas = [ordered]@{
     "=_CreateTrades(ABB9,ABB3,HSTACK(ABD12:ABI12,ABK12),HSTACK(ABD13:ABI13,ABK13),ZU1)" = "#ERROR _CreateTrades: ValueError: fixed_price_currency_unit is missing, expected a value in the template or a column in the ticket beside fixed_price_quantity_unit; a fixed price's unit is both fields, or neither for the index's quote units"
     '=_CreateTradeTemplate("fixed_float",HSTACK(ABD9:ABL9,"fixed_price_unit"),HSTACK(ABD10:ABL10,"DOLLAR/MT"))' = "#ERROR _CreateTradeTemplate: fields cell (1, 10) is text 'fixed_price_unit', expected a field of fixed_float: trade_id, trade_date, contract_code, start_date, end_date, schedule_method, route, settlement_method, clearing_house, counterparty, discount_curve_key, broker, quantity, quantity_unit, quantity_per, fixed_price, second_schedule_method, payment_day, payment_holiday_key, marketing_reserve, cva_reserve, settlement_frequency, nearby, fixed_price_currency_unit, fixed_price_quantity_unit"
     '=_CreateTrades(ABB9,ABB3,HSTACK(ABD12:ABI12,"fixed_price_unit"),HSTACK(ABD13:ABI13,"DOLLAR/MT"),ZU1)' = "#ERROR _CreateTrades: fields cell (1, 7) is text 'fixed_price_unit', expected a field of fixed_float: trade_id, trade_date, contract_code, start_date, end_date, schedule_method, route, settlement_method, clearing_house, counterparty, discount_curve_key, broker, quantity, quantity_unit, quantity_per, fixed_price, second_schedule_method, payment_day, payment_holiday_key, marketing_reserve, cva_reserve, settlement_frequency, nearby, fixed_price_currency_unit, fixed_price_quantity_unit"
-    '=_CreateQuoteTemplate("fixed_float",HSTACK(XQ47:XX47,"fixed_price_quantity_unit"),HSTACK(XQ50:XX50,"MT"),ZU1)' = "#ERROR _CreateQuoteTemplate: ValueError: fixed_price_quantity_unit is a field of booking alone, expected one a quote template holds: schedule_method, route, settlement_method, discount_curve_key, quantity_per, payment_day, payment_holiday_key, settlement_frequency, nearby"
+    '=_CreateQuoteTemplate("fixed_float",HSTACK(XQ47:XX47,"fixed_price_quantity_unit"),HSTACK(XQ50:XX50,"MT"),ZU1)' = "#ERROR _CreateQuoteTemplate: ValueError: fixed_price_quantity_unit is a field of booking alone, expected one a quote template holds: schedule_method, route, settlement_method, discount_curve_key, quantity_per, second_schedule_method, payment_day, payment_holiday_key, settlement_frequency, nearby"
     # The Gas Daily schedule: a creator over three contract months, their codes and the first and
     # last day of gas of each, in DG to DI, and over the first row alone, read back through
     # util_ReadHandle; a first-date column one row long and a last-date column one row short, the
@@ -2529,7 +2531,7 @@ $formulas = [ordered]@{
     '=_Quote(VF7,VA7,"F27","flat",VN6)' = "#ERROR _Quote: ValueError: discount_curve_set is a collection of 1 curve, expected none with route = cleared; a cleared quote discounts nothing"
     '=_Quote(VF3,VA7,"F27","flat",UQ5)' = "#ERROR _Quote: ValueError: discount curve 'SOFR' starts on 2026-09-11, expected 2026-12-31, the valuation date; a curve is never rebased"
     '=_Quote(VF7,VA7,"CAL28","flat")' = "#ERROR _Quote: ValueError: contract_code is 'CAL28', expected months the index's schedule has a contract for; it has none for 2028-01"
-    '=_CreateQuoteTemplate("fixed_float",FG1:FK1,FG2:FK2,ZU1)' = "#ERROR _CreateQuoteTemplate: ValueError: trade_id is a field of booking alone, expected one a quote template holds: schedule_method, route, settlement_method, discount_curve_key, quantity_per, payment_day, payment_holiday_key, settlement_frequency, nearby"
+    '=_CreateQuoteTemplate("fixed_float",FG1:FK1,FG2:FK2,ZU1)' = "#ERROR _CreateQuoteTemplate: ValueError: trade_id is a field of booking alone, expected one a quote template holds: schedule_method, route, settlement_method, discount_curve_key, quantity_per, second_schedule_method, payment_day, payment_holiday_key, settlement_frequency, nearby"
     '=_CreateQuoteTemplate("cashflow",UH1:UL1,UH2:UL2,ZU1)' = "#ERROR _CreateQuoteTemplate: ValueError: instrument is 'cashflow', expected one a quote prices: 'fixed_float'"
     '=_CreateQuoteTemplate("fixed_float",VF1:VM1,VF6:VM6,ZU1)' = "#ERROR _CreateQuoteTemplate: values cell (1, 8) is blank, expected text"
     "=LEFT(_CreateTrades(VF7,UX5,FG1:FK1,FG2:FK2,ZU1),55)" = "#ERROR _CreateTrades: template is quote template handle"
@@ -3035,6 +3037,33 @@ $formulas = [ordered]@{
     '=util_ShiftDate(DATE(2026,10,9),"+1bd",ADA1:ADA1,ADA1:ADA1)' = "46307"
     '=util_ShiftDate(DATE(2026,10,9),"+1bd",{"#NONE"})' = "#ERROR util_ShiftDate: holiday_key is 1x1 array, expected text"
     '=_CreateFuturesSchedule(AE2:AE7,AF2:AF7,{"#NONE"})' = "#ERROR _CreateFuturesSchedule: option_expiry cell (1, 1) is text '#NONE', expected date"
+    # A quote on two markets, issue 294: the pair's markets, A's in WJ17 and B's in WJ18, under
+    # a quote template holding the second index's method, ADB1, on a curve of 0.99 on 2 February
+    # and 0.98 on 2 March, ADB4. G27 is 3.50 and -0.40, 3.10, and H27 3.60 and -0.42, 3.18, each
+    # month paying a business day after B's print, the later of its two observations: flat
+    # (0.99 * 3.10 + 0.98 * 3.18) / 1.97, fit to curve their plain average. A column or a row
+    # of two, in either order under one method on both; the same months by their dates; one
+    # market under an outright template, ADB2, as before. Then the template's second method
+    # held to the count of markets, the pair's rules and the seam's words for the range.
+    '=TEXT(_Quote(ADB1,WJ17:WJ18,"G27-H27","flat",ADB4),"0.000000000000")' = "3.139796954315"
+    '=TEXT(_Quote(ADB1,WJ17:WK17,"G27-H27","flat",ADB4),"0.000000000000")' = "3.139796954315"
+    '=TEXT(_Quote(ADB1,WK18:WK19,"G27-H27","flat",ADB4),"0.000000000000")' = "3.139796954315"
+    '=TEXT(_Quote(ADB1,WJ17:WJ18,"G27-H27","ftc",ADB4),"0.000000000000")' = "3.140000000000"
+    '=TEXT(_Quote(ADB1,WJ17:WJ18,"G27","flat",ADB4),"0.000000000000")' = "3.100000000000"
+    '=TEXT(_QuoteByDates(ADB1,WJ17:WJ18,DATE(2027,2,1),DATE(2027,3,31),"flat",ADB4),"0.000000000000")' = "3.139796954315"
+    '=_Quote(ADB2,WJ17,"G27","flat",ADB4)' = "3.5"
+    '=_QuoteByDates(ADB2,WJ17,DATE(2027,2,1),DATE(2027,2,28),"flat",ADB4)' = "3.5"
+    '=_Quote(ADB1,WJ17,"G27","flat",ADB4)' = "#ERROR _Quote: ValueError: second_schedule_method is 'lastday', expected none in the quote template unless two indexes"
+    '=_Quote(ADB2,WJ17:WJ18,"G27","flat",ADB4)' = "#ERROR _Quote: ValueError: second_schedule_method is missing, expected it in the quote template with two indexes"
+    '=_Quote(ADB1,VSTACK(WJ17:WJ18,WJ17),"G27","flat",ADB4)' = "#ERROR _Quote: ValueError: markets are 3, expected one or two; a quote is on one index or on a pair whose prices add"
+    '=_Quote(ADB1,VSTACK(WJ17,WJ17),"G27","flat",ADB4)' = "#ERROR _Quote: ValueError: index 2 is index 1, 'A', again, expected two distinct indexes; a pair of one index is outside this version"
+    '=_QuoteByDates(ADB1,HSTACK(WJ17,WJ17),DATE(2027,2,1),DATE(2027,2,28),"flat",ADB4)' = "#ERROR _QuoteByDates: ValueError: index 2 is index 1, 'A', again, expected two distinct indexes; a pair of one index is outside this version"
+    '=_Quote(ADB1,WJ17:WK18,"G27","flat",ADB4)' = "#ERROR _Quote: markets is 2x2 array, expected one cell, one row or one column of market handles"
+    '=LEFT(_Quote(ADB1,VSTACK(WJ17,WJ14),"G27","flat",ADB4),61)' = "#ERROR _Quote: markets cell (2, 1) is market history handle '"
+    '=_Quote(ADB1,C2,"G27","flat",ADB4)' = "#ERROR _Quote: markets is blank, expected market handles in a cell, a row or a column"
+    '=_Quote(ADB1,,"G27","flat",ADB4)' = "#ERROR _Quote: markets is missing, expected market handles in a cell, a row or a column"
+    "=INDEX(util_ReadHandle(ADB1),1,5)" = "second_schedule_method"
+    "=INDEX(util_ReadHandle(ADB1),3,5)" = "lastday"
 }
 
 # What the cells hold before the formulas run, typed the way a person would type them.
@@ -4829,6 +4858,20 @@ $cells = [ordered]@{
     "ADA4" = '=_CreateIndex(EC4,"Henry Hub natural gas - Platts Gas Daily",DK1,AP1,BY1,ADA1,ADA1,ADA1)'
     "ADA5" = '=_CreateIndex(EC4,"Henry Hub natural gas - Platts Gas Daily",DK1,AP1,BY1)'
     "ADA6" = '=_CreateIndex(EC4,"Henry Hub natural gas - Platts Gas Daily",DK1,AP1,BY1,ADA2,ADA2,ADA2)'
+    # A quote on two markets, issue 294, over the pair's own cells, the markets in WJ17:WJ18:
+    # a pair's quote template in ADB1 from the ten fields in ADC1:ADL2, the second index's
+    # method the fourth; an outright one in ADB2 from the same cells less that one; a curve of
+    # 0.99 on 2 February and 0.98 on 2 March 2027, ADC4:ADD7, in ADB3 and its collection in ADB4.
+    "ADC1" = "route"; "ADD1" = "settlement_method"; "ADE1" = "schedule_method"; "ADF1" = "second_schedule_method"; "ADG1" = "quantity_per"; "ADH1" = "payment_day"; "ADI1" = "payment_holiday_key"; "ADJ1" = "discount_curve_key"; "ADK1" = "settlement_frequency"; "ADL1" = "nearby"
+    "ADC2" = "bilateral"; "ADD2" = "financial"; "ADE2" = "lastday"; "ADF2" = "lastday"; "ADG2" = "month"; "ADH2" = "+1bd"; "ADI2" = "WJ2"; "ADJ2" = "SOFR"; "ADK2" = "monthly"; "ADL2" = "1"
+    "ADC4" = "date"; "ADD4" = "discount_factor"
+    "ADC5" = "4-Jan-2027"; "ADD5" = "1"
+    "ADC6" = "2-Feb-2027"; "ADD6" = "0.99"
+    "ADC7" = "2-Mar-2027"; "ADD7" = "0.98"
+    "ADB1" = '=_CreateQuoteTemplate("fixed_float",ADC1:ADL1,ADC2:ADL2,ZU1)'
+    "ADB2" = '=_CreateQuoteTemplate("fixed_float",HSTACK(ADC1:ADE1,ADG1:ADL1),HSTACK(ADC2:ADE2,ADG2:ADL2),ZU1)'
+    "ADB3" = '=_CreateDiscountCurve("SOFR",ADC4:ADD4,ADC5:ADD7)'
+    "ADB4" = "=_CollectDiscountCurves(ADB3)"
     # The fixings of more than one nearby, nearby-selection.md: the ROLL index's schedule in XQ1:XR5,
     # its one holiday and the valuation day in XS1:XS2, its barrel specification in XQ7:XU7 under
     # the headers in EI1:EM1, and its objects down XV: the schedule, the holiday calendar, the

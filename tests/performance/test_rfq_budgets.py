@@ -134,6 +134,8 @@ QUOTE_LEDGER = {
     "priced": 1,
     "component_prices": 1,  # each component's own price and its share, the two steps the
     "shares": 1,  # fit-to-curve prices share with the quote since ftc-monthly-prices.md
+    "own_prices": 1,  # each month's own price, its legs' added
+    "weighed_price": 1,  # the shares' sum of the months' own prices
     "calendar_rows": 1,
     "_the_prices": 1,
     "MarketHistory.fixed_prices": 1,  # each fixed day's settle, by its day and its contract
@@ -210,6 +212,7 @@ def test_creation_runs_the_resolution_once_and_nothing_of_the_pricing(
         "choice": 5,
         "payment_rule_of": 1,
         "read_offset": 1,
+        "the_second_method": 1,  # one index and no second method, issue 294
         "the_frequency": 1,  # the kernel's rule over the template's one set of terms
         "the_nearby": 1,  # the nearby.s, nearby-selection.md, over the same terms
         "nearby_rules": 1,
@@ -396,14 +399,14 @@ def retained(saved: Rfq) -> int:
         saved.quantity,
         saved.component_quantity,
         request.quantity,
-        request.period.contract,
+        request.legs[0].contract,
         request.period.first,
         request.period.last,
         request.period.window,
-        request.references,
-        request.observations.component,
-        request.observations.date,
-        request.observations.weight,
+        request.legs[0].references,
+        request.legs[0].observations.component,
+        request.legs[0].observations.date,
+        request.legs[0].observations.weight,
         request.payment_date,
     ]
     seen: set[int] = set()
@@ -515,9 +518,13 @@ def test_a_request_of_windows_resolves_each_row_once_and_reprices_resolving_noth
     # Measured on 2026-11-01: creation 12,560 bytes, within the request's own bound; the quote
     # 10,952, about 70 an observation where the year's is 52, since 70 of the 128 observations are
     # live and each live one carries its reference and its place among the distinct contracts
-    # beside the fixed one's search, where the year in June has 143 live of 261.
+    # beside the fixed one's search, where the year in June has 143 live of 261. Since issue 294
+    # a request is priced leg by leg on a tuple of markets, one of each here: 152 bytes more on
+    # every quote of a saved request, the markets' tuple and the count over the legs, 10,968
+    # before and 11,120 after on 2026-12-05, the same three samples each time; the floor is
+    # 3,200 where it was 3,000, which left 96 bytes.
     assert least_peak(lambda: rfq(CAL, WINDOWS, ONETIME, WorkCounter())) <= 7_500 + 55 * 128 + SLACK
     assert (
         least_peak(lambda: quote_rfq(MARKET, saved, "flat", RATES, WorkCounter()))
-        <= 3_000 + 55 * 128 + SLACK
+        <= 3_200 + 55 * 128 + SLACK
     )

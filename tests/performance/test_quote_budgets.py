@@ -25,6 +25,7 @@ from catalyst.globals.valuation_date import valuation_date
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.futures_schedule import futures_schedule
 from catalyst.index_definitions.holiday_calendar import holiday_calendar
+from catalyst.index_definitions.index import Index
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FIXED_FLOAT
@@ -174,14 +175,14 @@ def a_template(route: str) -> QuoteTemplate:
     return QuoteTemplate(FIXED_FLOAT, tuple(values), MappingProxyType(values), WEEKENDS_ONLY)
 
 
-def in_june() -> Market:
-    cal = calendar(valuation_date(JUNE_16, 0.5), CAL)
+def in_june(ix: Index = CAL) -> Market:
+    cal = calendar(valuation_date(JUNE_16, 0.5), ix)
     priced = cal.dates[cal.is_fixed & cal.is_priced]
     settles = np.where(priced >= np.datetime64("2027-06-01", "D"), 38.0, 30.0)
     history = market_history(
-        cal, futures_fixings(priced[::-1].copy(), settles[::-1, None].copy(), CAL)
+        cal, futures_fixings(priced[::-1].copy(), settles[::-1, None].copy(), ix)
     )
-    return market(history, price_vector("CAL", np.array([42.0, *[40.0] * 6])))
+    return market(history, price_vector(ix.name, np.array([42.0, *[40.0] * 6])))
 
 
 MARKET = in_june()
@@ -193,7 +194,7 @@ def counted(
     code: str, template: QuoteTemplate, curves: DiscountCurveSet | None, pricing: str = "flat"
 ) -> dict[str, int]:
     counter = WorkCounter()
-    quote(MARKET, code, template, pricing, curves, counter)
+    quote((MARKET,), code, template, pricing, curves, counter)
     return counter.freeze().as_dict()
 
 
@@ -278,6 +279,8 @@ LEDGER = {
     "payment_rule_of": 1,
     "read_offset": 1,
     "by_the_month": 1,  # a label names months, since dated-quotes.md
+    "_the_second_index": 1,  # one market or two, and a pair by the batch's rules, issue 294
+    "the_second_method": 1,  # the count of indexes and the template's second method with it
     "the_frequency": 1,  # the kernel's rule over the template's one set of terms
     "the_nearby": 1,  # the nearby.s, nearby-selection.md, over the same terms
     "nearby_rules": 1,
@@ -287,7 +290,8 @@ LEDGER = {
     "DiscountCurve.start_date": 2,
     "curve_starts_on": 1,
     "DiscountCurve.max_date": 1,
-    "trade_schedule_of": 2,  # the quote's own read and the observations'
+    "the_sides": 1,  # each index's side: its schedule, its method and the method's field
+    "trade_schedule_of": 2,  # the side's read and the observations'
     "the_method": 1,
     "the_period": 1,  # the span resolved under the frequency, request.py's since dated-quotes.md
     "the_request": 1,  # the observations, references, quantities and payments from it
@@ -328,6 +332,8 @@ LEDGER = {
     "priced": 1,  # the request priced, since rfq-quoting.md, request.py
     "component_prices": 1,  # each component's own price and its share, the two steps a request's
     "shares": 1,  # fit-to-curve prices share with the quote since ftc-monthly-prices.md
+    "own_prices": 1,  # each month's own price, its legs' added
+    "weighed_price": 1,  # the shares' sum of the months' own prices
     "the_factors": 1,
     "factors_on": 1,
     "WorkCounter.__init__": 1,
@@ -336,8 +342,8 @@ LEDGER = {
 
 
 def test_a_month_and_a_strip_run_the_same_functions_once(call_profile: CallProfile) -> None:
-    month = call_profile(lambda: quote(MARKET, "M27", BILATERAL, "flat", RATES, WorkCounter()))
-    strip = call_profile(lambda: quote(MARKET, "CAL27", BILATERAL, "flat", RATES, WorkCounter()))
+    month = call_profile(lambda: quote((MARKET,), "M27", BILATERAL, "flat", RATES, WorkCounter()))
+    strip = call_profile(lambda: quote((MARKET,), "CAL27", BILATERAL, "flat", RATES, WorkCounter()))
     assert month == LEDGER
     assert strip == LEDGER
 
@@ -366,29 +372,37 @@ def test_a_fit_to_curve_quote_runs_the_flat_quotes_functions_but_the_factors(
         "DiscountCurve.start_date": 1,  # read for the start alone, not again for a factor
         "WorkCounter.hit": 11,  # one fewer, the factors uncounted
     }
-    month = call_profile(lambda: quote(MARKET, "M27", BILATERAL, "ftc", RATES, WorkCounter()))
-    strip = call_profile(lambda: quote(MARKET, "CAL27", BILATERAL, "ftc", RATES, WorkCounter()))
+    month = call_profile(lambda: quote((MARKET,), "M27", BILATERAL, "ftc", RATES, WorkCounter()))
+    strip = call_profile(lambda: quote((MARKET,), "CAL27", BILATERAL, "ftc", RATES, WorkCounter()))
     assert month == expected
     assert strip == expected
 
 
 def test_a_fit_to_curve_quote_allocates_within_the_flat_quotes_bound() -> None:
-    peak = least_peak(lambda: quote(MARKET, "CAL27", BILATERAL, "ftc", RATES, WorkCounter()))
-    assert peak <= 10_000 + 70 * 261 + SLACK
+    peak = least_peak(lambda: quote((MARKET,), "CAL27", BILATERAL, "ftc", RATES, WorkCounter()))
+    assert peak <= FLOOR + 70 * 261 + SLACK
 
 
 # The peak of a quote, measured on 2026-10-18: 11,134 bytes for June's 22 observations and 26,579
 # for the year's 261, about 65 bytes an observation, the arrays over the observations, their
 # dates, weights, references, rows, prices and masks, over a floor of about 9,700 for the terms,
 # the key bound and the arrays over the months: 70 an observation over 10,000 and the slack.
+# Since issue 294 a quote is made of its legs, one index's of one: the leg, its side and the
+# tuples that hold them stand beside the arrays whatever the observations. Measured on
+# 2026-12-06, a window's 143 observations peak at 20,331 bytes where they peaked at 20,131,
+# and June, the year and the balance of the year by about as much more: 200 bytes on the
+# floor, so that each bound keeps the room it had.
+FLOOR = 10_200
+
+
 @pytest.mark.parametrize(
     ("code", "observations"),
     [("M27", 22), ("CAL27", 261), ("BALCAL27", 143)],
     ids=["a month", "a year", "the balance of the year"],
 )
 def test_a_quote_allocates_within_its_observations(code: str, observations: int) -> None:
-    peak = least_peak(lambda: quote(MARKET, code, BILATERAL, "flat", RATES, WorkCounter()))
-    assert peak <= 10_000 + 70 * observations + SLACK
+    peak = least_peak(lambda: quote((MARKET,), code, BILATERAL, "flat", RATES, WorkCounter()))
+    assert peak <= FLOOR + 70 * observations + SLACK
 
 
 # --- the quote by dates, dated-quotes.md ----------------------------------------------------------
@@ -425,7 +439,7 @@ BY_MONTH = ("schedule_months", "month_and_year", "schedule_rows", "month_bounds"
 
 def test_a_window_reports_its_work_and_the_same_dates_under_monthly_the_balances() -> None:
     counter = WorkCounter()
-    quote_by_dates(MARKET, JUNE_16, DEC_31, ONETIME_BILATERAL, "flat", RATES, counter)
+    quote_by_dates((MARKET,), JUNE_16, DEC_31, ONETIME_BILATERAL, "flat", RATES, counter)
     assert counter.freeze().as_dict() == {
         "curves_selected": 1,
         "fixings_read": 0,
@@ -440,7 +454,7 @@ def test_a_window_reports_its_work_and_the_same_dates_under_monthly_the_balances
         "windows_resolved": 1,
     }
     counter = WorkCounter()
-    quote_by_dates(MARKET, JUNE_16, DEC_31, BILATERAL, "flat", RATES, counter)
+    quote_by_dates((MARKET,), JUNE_16, DEC_31, BILATERAL, "flat", RATES, counter)
     assert counter.freeze().as_dict() == counted("BALCAL27", BILATERAL, RATES)
 
 
@@ -452,7 +466,7 @@ def test_two_dates_run_the_quotes_functions_once_but_the_labels(call_profile: Ca
     shared = {name: count for name, count in LEDGER.items() if name not in BY_LABEL + BY_MONTH}
     window = call_profile(
         lambda: quote_by_dates(
-            MARKET, JUNE_16, DEC_31, ONETIME_BILATERAL, "flat", RATES, WorkCounter()
+            (MARKET,), JUNE_16, DEC_31, ONETIME_BILATERAL, "flat", RATES, WorkCounter()
         )
     )
     assert window == {
@@ -466,7 +480,7 @@ def test_two_dates_run_the_quotes_functions_once_but_the_labels(call_profile: Ca
         "WorkCounter.hit": 11,
     }
     strip = call_profile(
-        lambda: quote_by_dates(MARKET, JUNE_16, DEC_31, BILATERAL, "flat", RATES, WorkCounter())
+        lambda: quote_by_dates((MARKET,), JUNE_16, DEC_31, BILATERAL, "flat", RATES, WorkCounter())
     )
     assert strip == {
         **{name: count for name, count in LEDGER.items() if name not in BY_LABEL},
@@ -479,7 +493,116 @@ def test_two_dates_run_the_quotes_functions_once_but_the_labels(call_profile: Ca
 def test_a_window_allocates_within_its_observations() -> None:
     peak = least_peak(
         lambda: quote_by_dates(
-            MARKET, JUNE_16, DEC_31, ONETIME_BILATERAL, "flat", RATES, WorkCounter()
+            (MARKET,), JUNE_16, DEC_31, ONETIME_BILATERAL, "flat", RATES, WorkCounter()
         )
     )
-    assert peak <= 10_000 + 70 * 143 + SLACK
+    assert peak <= FLOOR + 70 * 143 + SLACK
+
+
+# --- a quote on two markets, issue 294 -----------------------------------------------------------
+# The year again on a pair: CAL and a second futures index of the same schedule, each with its
+# own market, both averaged. What is each leg's own is done once per leg, its schedule's codes
+# read, its months resolved, its observations made and its fixings and live prices read; what
+# the legs share is done once, the terms, the curve, the twelve payment days from the later
+# leg's last observation, their seven factors and the four reductions.
+
+BASIS = index_on(
+    "BASIS",
+    "BASIS index",
+    futures_schedule(
+        ("Z26", *(f"{LETTERS[i]}27" for i in range(12))),
+        np.concatenate([np.array(["2026-12-31"], dtype="datetime64[D]"), MONTH_ENDS]),
+        None,
+    ),
+    index_conventions("DOLLAR", "BBL", "DOLLAR", "VOLUME", "BBL", UNITS),
+    contract_specifications(("BBL",), np.array([1.0]), ("BBL",), np.zeros(1), np.zeros(1), UNITS),
+    closed_on(np.array([], dtype="datetime64[D]")),
+    "BBL",
+    UNITS,
+)
+PAIR = (MARKET, in_june(BASIS))
+PAIRED = QuoteTemplate(
+    FIXED_FLOAT,
+    (*BILATERAL.names, "second_schedule_method"),
+    MappingProxyType({**BILATERAL.values, "second_schedule_method": "asian"}),
+    BILATERAL.payment_calendar,
+)
+
+
+def test_a_pair_reports_each_legs_reads_and_one_payment_a_month() -> None:
+    counter = WorkCounter()
+    quote(PAIR, "CAL27", PAIRED, "flat", RATES, counter)
+    assert counter.freeze().as_dict() == {
+        "curves_selected": 1,
+        "fixings_read": 2 * 118,
+        "live_prices_read": 2 * 7,
+        "months_resolved": 2 * 12,
+        "observations_made": 2 * 261,
+        "payment_days_made": 12,
+        "payment_factors_read": 7,
+        "payment_rules_read": 1,
+        "payment_shifts": 1,
+        "price_reductions": 5,  # a leg's months' prices twice, the rest once
+        "schedule_codes_read": 2 * 13,
+        "template_fields_read": 10,  # the second method the tenth
+    }
+
+
+# The functions a pair runs: a quote's, the steps of a leg twice and the pair's rules once.
+PER_LEG = (
+    "trade_schedule_of",
+    "the_method",
+    "schedule_months",
+    "month_and_year",
+    "schedule_rows",
+    "observed",
+    "requires_whole_month",
+    "counts_back_from_expiry",
+    "with_holiday_calendar",
+    "_the_days",
+    "observations",
+    "observation_references",
+    "open_days",
+    "contract_on",
+    "requires_booked_reference",
+    "calendar_rows",
+    "_the_prices",
+    "MarketHistory.fixed_prices",
+    "Market.live_prices",
+    "last_days",  # each leg's last observation days, the later of the two the payment's anchor
+)
+PAIR_LEDGER = {
+    **{name: count * (2 if name in PER_LEG else 1) for name, count in LEDGER.items()},
+    "pair_rules": 1,  # the batch's rules over the two indexes, the kernel's one copy
+    "_text": 7,  # the second method's text the seventh
+    "schedule_method_of": 2,
+    "choice": 7,
+    "WorkCounter.hit": 17,  # five more, a leg's five counts
+}
+
+
+def test_a_pair_runs_a_legs_functions_twice_and_the_shared_ones_once(
+    call_profile: CallProfile,
+) -> None:
+    month = call_profile(lambda: quote(PAIR, "M27", PAIRED, "flat", RATES, WorkCounter()))
+    strip = call_profile(lambda: quote(PAIR, "CAL27", PAIRED, "flat", RATES, WorkCounter()))
+    assert month == PAIR_LEDGER
+    assert strip == PAIR_LEDGER
+
+
+# The peak of a pair's quote, measured on 2026-12-05: 13,522 bytes for June's 44 observations,
+# 22 a leg, 39,719 for the year's 522 and 27,741 for the balance's 286, about 55 bytes for each
+# observation of either leg over a floor of about 11,100. A leg's observations, references and
+# prices are its own; the days, the quantities, the payments and the factors are made once, so
+# a pair stays within the quote's own bound over the observations of both legs, well under two
+# quotes: the year alone on one market peaks at 27,655.
+@pytest.mark.parametrize(
+    ("code", "observations"),
+    [("M27", 2 * 22), ("CAL27", 2 * 261), ("BALCAL27", 2 * 143)],
+    ids=["a month", "a year", "the balance of the year"],
+)
+def test_a_pair_allocates_within_the_observations_of_both_legs(
+    code: str, observations: int
+) -> None:
+    peak = least_peak(lambda: quote(PAIR, code, PAIRED, "flat", RATES, WorkCounter()))
+    assert peak <= FLOOR + 70 * observations + SLACK

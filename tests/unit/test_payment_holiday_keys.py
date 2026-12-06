@@ -376,11 +376,11 @@ def test_a_quote_template_binds_its_key_once_and_every_quote_under_it_uses_the_c
     # A direct quote of the two months, one a month under `month`, weighed by each payment's
     # factor: (0.99 x 1.00 + 0.97 x 1.20) / 1.96 and (0.98 x 1.00 + 0.96 x 1.20) / 1.94.
     for template, hand in ((week, 2.154 / 1.96), (fifths, 2.132 / 1.94), (both, 2.132 / 1.94)):
-        direct = quote(MARKET, "F27-G27", template, "flat", RATES, WorkCounter())
+        direct = quote((MARKET,), "F27-G27", template, "flat", RATES, WorkCounter())
         assert direct == pytest.approx(hand, **CLOSE)
         # The same two months by their dates, 1 January to 28 February 2027.
         by_dates = quote_by_dates(
-            MARKET, day("2027-01-01"), day("2027-02-28"), template, "flat", RATES, WorkCounter()
+            (MARKET,), day("2027-01-01"), day("2027-02-28"), template, "flat", RATES, WorkCounter()
         )
         assert by_dates == pytest.approx(hand, **CLOSE)
 

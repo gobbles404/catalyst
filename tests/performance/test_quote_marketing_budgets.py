@@ -94,7 +94,7 @@ def test_the_value_allocates_by_its_components_and_never_its_observations(
     # component over a floor of 1,850, the factors' masks, distinct days and places; a cleared
     # year 768. The year's 261 observations add nothing, where its flat quote peaks at 15,578.
     saved = made(n)
-    assert saved.request.observations.date.size == observations
+    assert saved.request.legs[0].observations.date.size == observations
     assert least_peak(lambda: quote_marketing(saved, RATE, RATES, WorkCounter())) <= (
         2_000 + 210 * n + SLACK
     )

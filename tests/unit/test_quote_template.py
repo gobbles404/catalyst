@@ -157,7 +157,7 @@ BILATERAL: dict[str, object] = {
 }
 ALLOWED = (
     "schedule_method, route, settlement_method, discount_curve_key, quantity_per, "
-    "payment_day, payment_holiday_key, settlement_frequency, nearby"
+    "second_schedule_method, payment_day, payment_holiday_key, settlement_frequency, nearby"
 )
 
 

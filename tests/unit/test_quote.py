@@ -194,7 +194,7 @@ def quote_on(
     curves: DiscountCurveSet | None = None,
     counter: WorkCounter | None = None,
 ) -> float:
-    return quote(market, code, template, "flat", curves, counter or WorkCounter())
+    return quote((market,), code, template, "flat", curves, counter or WorkCounter())
 
 
 def refused(
@@ -1137,7 +1137,7 @@ def test_the_page_example_through_the_seam_and_the_seams_refusals() -> None:
     # left-out one.
     assert (
         ENTRY["_Quote"](cleared, None, "F27", "flat", bridge.MISSING)
-        == "#ERROR _Quote: market is blank, expected market handle"
+        == "#ERROR _Quote: markets is blank, expected market handles in a cell, a row or a column"
     )
     assert ENTRY["_Quote"](cleared, market, 1.0, "flat", bridge.MISSING) == (
         "#ERROR _Quote: contract_code is number 1.0, expected text"

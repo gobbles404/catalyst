@@ -69,12 +69,12 @@ def on_aug_18() -> Market:
 
 
 def by_code(code: str, template: QuoteTemplate | None = None) -> float:
-    return quote(on_aug_18(), code, template or financial(), "flat", None, WorkCounter())
+    return quote((on_aug_18(),), code, template or financial(), "flat", None, WorkCounter())
 
 
 def by_dates(start: str, end: str) -> float:
     return quote_by_dates(
-        on_aug_18(), day(start), day(end), financial(), "flat", None, WorkCounter()
+        (on_aug_18(),), day(start), day(end), financial(), "flat", None, WorkCounter()
     )
 
 
@@ -249,7 +249,7 @@ def test_a_requests_rows_select_their_prints_by_code_or_by_dates_row_by_row() ->
         starts=[None, "2026-09-01"],
         ends=[None, "2026-09-30"],
     )
-    made = asked.request.observations
+    made = asked.request.legs[0].observations
     assert [[str(d) for d in made.date[made.component == k]] for k in range(2)] == [
         list(PRINTS[:4]),
         list(PRINTS[1:5]),
