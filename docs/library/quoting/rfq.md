@@ -150,7 +150,15 @@ From [issue 280](https://github.com/gobbles404/catalyst/issues/280). Under a `fl
 
 The request is saved knowing which index is taken from which. When it is made it reads the unit tables once and keeps, on each leg, the one number that restates the leg's price in the answer's unit, negative on the second leg. So `_QuoteRFQ` and `_QuoteFTCPrices` take the two markets in either order and give the same spread, each market matched to its leg and priced by its leg's own method. A plain quote holds nothing to match its markets against, so it takes them by position: the first is the one subtracted from and takes `schedule_method`, the second takes `second_schedule_method`. Its markets turned round give the other sign only where both legs take one method, and another deal where they take two, [quote.md](quote.md#a-spread).
 
-Each row's spread is read to the digits its legs show, as the quote's is, so that two rows of one crack book at one price: G27 at `42 * 2.0475 - 77.87` and H27 at `42 * 1.9875 - 75.35` are both 8.125, and agreed at 8.125 with two decimals both book at 8.13, where the plain arithmetic, a hair under in one row and a hair over in the other, would book 8.12 and 8.13.
+Each row's spread is settled as the quote's is, [quote.md](quote.md), and its fit-to-curve price is rounded beside the request's largest leg, [quote-ftc-prices.md](quote-ftc-prices.md), so that two rows of one spread book at one price. Each of these is agreed at the rows' own price with two decimals, in equal volumes:
+
+| Rows | Each row's own spread | Agreed | Both book at |
+|---|---|---|---|
+| G27 at `42 * 2.0475 - 77.87` and H27 at `42 * 1.9875 - 75.35` | 8.125 a barrel | 8.125 | 8.13 |
+| RB flat at 2.0025 and WTI flat at 75.98, each leg averaged over February's twenty days and March's twenty-three | 8.125 a barrel | 8.125 | 8.13 |
+| two crudes a barrel answered a gallon, `42 - 41` and `40 - 39` | 0.0238095238095238 a gallon, a dollar a barrel | 0.025 | 0.03 |
+
+The plain arithmetic leaves the first two a hair under 8.125 in one row and at it or over it in the other, and they would book 8.12 and 8.13 with no difference shown.
 
 The issue's example, NTO less PAN in dollars an MMBTU, valued 15 December 2026, `lastday` on both legs and paying `+1bd`:
 

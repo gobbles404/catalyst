@@ -1363,7 +1363,7 @@ namespace Catalyst.Host.Tests
             // Two rows of one crack book at one price: G27 at 42 * 2.0475 less 77.87 and H27 at 42 * 1.9875 less
             // 75.35 are both 8.125, in equal volumes, and agreed at 8.125 with two decimals both show 8.13 and
             // the check half a cent, where the plain arithmetic, a hair under in one row and a hair over in the
-            // other, showed 8.12 and 8.13 and no difference. A row's spread is read to the digits its legs show.
+            // other, showed 8.12 and 8.13 and no difference. A row's spread a hair off a number of few digits is settled on it.
             var evenRb = (string)Seam.Call("_CreateMarket", historyRb, (string)Seam.Call("_CreatePriceVector", "RB", Column(2.0475, 1.9875)));
             var evenWti = (string)Seam.Call("_CreateMarket", historyWti, (string)Seam.Call("_CreatePriceVector", "WTI", Column(77.87, 75.35)));
             Assert.Equal(8.125, (double)Seam.Call("_Quote", monthly, Column(evenRb, evenWti), "G27", "flat", curves));
