@@ -9,11 +9,12 @@ factor read; the refusals; and the worksheet function through the seam.
 docs/library/quoting/quote-ftc-prices.md owns the calculation."""
 
 import re
+from decimal import Decimal
 
 import numpy as np
 import pytest
 from holiday_fixtures import a_name
-from hypothesis import given
+from hypothesis import assume, given
 from hypothesis import strategies as st
 from test_bilateral_kernel import CLOSE
 from test_create_trades import seam_key, with_calendars
@@ -31,6 +32,7 @@ from catalyst.excel import bridge
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market import Market
 from catalyst.quoting.ftc_prices import FtcPrices, as_shown, ftc_prices, rounded
+from catalyst.quoting.request import settled
 from catalyst.quoting.rfq import Rfq
 
 ENTRY = {
@@ -191,13 +193,29 @@ def test_every_component_is_moved_by_the_same_amount() -> None:
 def test_a_price_rounds_as_the_sheets_round_rounds(
     price: float, decimals: int, expected: float
 ) -> None:
-    assert rounded(np.array([price]), decimals).tolist() == [expected]
+    assert rounded(np.array([price]), decimals, 0.0).tolist() == [expected]
 
 
 def test_a_price_that_rounds_to_nothing_is_zero_and_never_minus_zero() -> None:
-    got = rounded(np.array([-0.001, -0.004, 0.004, -0.0]), 2)
+    got = rounded(np.array([-0.001, -0.004, 0.004, -0.0]), 2, 0.0)
     assert got.tolist() == [0.0, 0.0, 0.0, 0.0]
     assert not np.signbit(got).any()
+
+
+def test_a_pairs_price_a_hair_under_a_half_step_rounds_as_the_half_step() -> None:
+    # On a pair's grid beside a leg of 85.995, a billion: 8.125 less 1e-12, a hair under
+    # the half cent, books at 8.13 as 8.125 does, either side of nothing; further under
+    # than a hair, 1e-10, it is 8.12. With no grid, a request on one index, the fifteen
+    # digits a cell shows of it are under the half cent, and it books at 8.12 as the
+    # sheet's own ROUND has it.
+    under = 8.125 - 1e-12
+    on_a_grid = rounded(np.array([under, -under, 8.125 - 1e-10, 8.125]), 2, 1e9)
+    assert on_a_grid.tolist() == [8.13, -8.13, 8.12, 8.13]
+    assert rounded(np.array([under, 8.125]), 2, 0.0).tolist() == [8.12, 8.13]
+    # Down to the grid's own decimals, nine, and no finer: at ten a hair is a tenth of a
+    # step, no small part, and nothing is allowed for it.
+    assert rounded(np.array([8.1250000005 - 1e-12]), 9, 1e9).tolist() == [8.125000001]
+    assert rounded(np.array([8.12500000005 - 1e-12]), 10, 1e9).tolist() == [8.125]
 
 
 def test_a_number_is_read_to_the_fifteen_digits_a_cell_shows() -> None:
@@ -227,16 +245,41 @@ def test_every_rounded_price_is_at_the_decimals_and_within_half_a_step(
     prices: list[float], decimals: int
 ) -> None:
     price = np.array(prices)
-    got = rounded(price, decimals)
+    got = rounded(price, decimals, 0.0)
     step = 10.0**-decimals
     # Within half a step, and a hair for the fifteenth digit the reading may move.
     assert (np.abs(got - price) <= step / 2 + np.abs(price) * 1e-14 + 1e-300).all()
     # A whole number of steps: the same number typed at those decimals.
     assert got.tolist() == [float(f"{value:.{decimals}f}") for value in got.tolist()]
     # Rounded once is rounded.
-    assert rounded(got, decimals).tolist() == got.tolist()
+    assert rounded(got, decimals, 0.0).tolist() == got.tolist()
     # Away from zero or toward it alike either side of it.
-    assert rounded(-price, decimals).tolist() == (-got + 0.0).tolist()
+    assert rounded(-price, decimals, 0.0).tolist() == (-got + 0.0).tolist()
+
+
+@given(
+    power=st.integers(min_value=2, max_value=12),
+    digits=st.integers(min_value=-(10**7), max_value=10**7),
+    places=st.integers(min_value=0, max_value=6),
+    dust=st.floats(min_value=-0.9, max_value=0.9),
+    decimals=st.integers(min_value=0, max_value=6),
+)
+def test_a_typed_price_and_its_dust_settle_and_round_as_the_typed_price(
+    power: int, digits: int, places: int, dust: float, decimals: int
+) -> None:
+    # A pair's grid, the power of ten at its largest leg's eleventh digit; a price typed with
+    # a few decimals, no more than the grid holds and no larger than two such legs; and the
+    # same price a part of a hair off, as a pair's arithmetic leaves it. Settled, it is the
+    # typed price; and at any decimals the grid holds it rounds as the sheet's ROUND rounds
+    # the typed price, a half step with the rest.
+    grid = float(f"1e{power}")
+    typed = float(Decimal(digits).scaleb(-min(places, power)))
+    assume(abs(typed) < 2e11 / grid)
+    dusty = np.array([typed + dust * 0.01 / grid])
+    assert settled(dusty, grid).tolist() == [typed]
+    if decimals <= power:
+        as_typed = rounded(np.array([typed]), decimals, 0.0)
+        assert rounded(dusty, decimals, grid).tolist() == as_typed.tolist()
 
 
 @given(

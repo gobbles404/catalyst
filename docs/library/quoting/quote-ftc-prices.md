@@ -62,6 +62,8 @@ On the example each month takes 1.67 cents, 4.5167, 4.3167 and 3.0167, which rou
 
 Each fixed price is rounded alone, as the sheet's own `ROUND` rounds, so that a cell of `=ROUND(curve + price - quote, decimals)` beside the table agrees with it: the price is read to the fifteen significant digits a cell shows, and a half step goes away from zero. The reading is what makes 4.515 at two decimals 4.52. The number a cell holds for 4.515 is a hair under it, and by its bits alone its nearest hundredth is 4.51, which no one reading the sheet would call rounded; -4.515 is -4.52. A price too large to hold a digit at the allowed decimals, fifteen digits or more of steps, is left as it is, and a price that rounds to nothing is zero, never minus zero.
 
+On two indexes a price is rounded beside its request's largest leg, as its quote is settled, [quote.md](quote.md). The move a month's price makes, `price - quote`, leaves dust as large as the legs, and where the legs nearly cancel the price is small, so a cell's fifteen digits of it do not hide that dust. A price within a hair under a half step therefore rounds as the half step, a hair being one in the thirteenth digit of the request's largest leg: two months whose prices are 0.125 by exact arithmetic and a hair apart by the cell's both book at 0.13. Where the allowed decimals are finer than that leg's eleventh digit a hair is no small part of a step, and nothing is allowed for it. On one index nothing is, and the fifteen digits alone decide.
+
 ## The check
 
 The fixed prices are not fitted to the agreed price. Each is within half a step of its unrounded price, and the unrounded prices average to the agreed price, so the average is within half a step of it; where it matters that they tie, to the dollar or beyond the decimals, the desk sees the difference and moves a month by hand, in the customer's favor.
@@ -83,7 +85,7 @@ The collection's checks are not among them: no collection is taken, so a request
 
 ## Work
 
-The function reports what it did in the quote's counters: the fixings read, one per fixed observation, and the live prices read, one per distinct live contract, as a quote of the request reads them; five reductions, the components' prices, the largest weight's exponent, the weights, the quote and the average, and on a pair six, each leg's components' prices counted once per leg; and `prices_rounded`, one per component. No curve is selected and no factor read, and nothing of the request's periods, observations or payments is made again. The rounding is one pass over the components. The budgets under `tests/performance` pin the counts, the functions it runs once whatever the request and the peak, within the quote's own.
+The function reports what it did in the quote's counters: the fixings read, one per fixed observation, and the live prices read, one per distinct live contract, as a quote of the request reads them; five reductions, the components' prices, the largest weight's exponent, the weights, the quote and the average, and on a pair eight, each leg's components' prices and the largest of them counted once per leg; and `prices_rounded`, one per component. No curve is selected and no factor read, and nothing of the request's periods, observations or payments is made again. The rounding is one pass over the components. The budgets under `tests/performance` pin the counts, the functions it runs once whatever the request and the peak, within the quote's own.
 
 ## Not here
 

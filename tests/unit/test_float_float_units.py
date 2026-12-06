@@ -84,15 +84,19 @@ def an_index(
     settles: str = "DOLLAR",
     f27: str = "2026-12-29",
     holidays: tuple[str, ...] = ("2026-12-25", "2027-01-01"),
+    later: tuple[tuple[str, str], ...] = (),
 ) -> Index:
+    """A futures index over the contracts above, and any later ones given with their
+    expiries."""
+    codes = CODES + tuple(code for code, _ in later)
     expiries = tuple(
         f27 if code == "F27" else expiry for code, expiry in zip(CODES, EXPIRIES, strict=True)
-    )
+    ) + tuple(expiry for _, expiry in later)
     sizes = numbers(lot[0], 1.0)
     return index_on(
         name,
         f"Index {name}",
-        futures_schedule(CODES, dates(*expiries), None),
+        futures_schedule(codes, dates(*expiries), None),
         index_conventions(quote[0], quote[1], settles, measure, lot[1], UNITS),
         contract_specifications(
             ("LOT", word), sizes, (lot[1], word), sizes * 0.0, sizes * 0.0, UNITS

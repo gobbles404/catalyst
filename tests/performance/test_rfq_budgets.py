@@ -600,18 +600,18 @@ def test_a_pair_is_resolved_once_a_leg_and_quoted_off_each_legs_market() -> None
         "fixings_read": 2 * 118,
         "live_prices_read": 2 * 7,
         "payment_factors_read": 7,
-        "price_reductions": 5,  # a leg's months' prices twice, the rest once
+        "price_reductions": 7,  # a leg's months' and largest prices twice, the rest once
     }
     assert counted(lambda c: quote_rfq(PAIR, saved, "flat", RATES, c)) == quoted
     # The markets the other way round are matched to the same legs, for the same work.
     assert counted(lambda c: quote_rfq(PAIR[::-1], saved, "flat", RATES, c)) == quoted
     # The fit-to-curve prices read the same prices and no factor, and round a month's
-    # price once: six reductions where one index makes five, a leg's months' prices
-    # once per leg.
+    # price once: eight reductions where one index makes five, a leg's months' prices
+    # and its largest once per leg.
     assert counted(lambda c: ftc_prices(PAIR, saved, 40.0, 2, c)) == {
         "fixings_read": 2 * 118,
         "live_prices_read": 2 * 7,
-        "price_reductions": 6,
+        "price_reductions": 8,
         "prices_rounded": 12,
     }
 
@@ -627,8 +627,9 @@ PRICED_PER_LEG = (
 PAIR_QUOTE_LEDGER = {
     **{name: count * (2 if name in PRICED_PER_LEG else 1) for name, count in QUOTE_LEDGER.items()},
     "on_one_day": 1,
-    "as_legs_show": 1,  # a row's sum read to the digits its legs show
-    "WorkCounter.hit": 7,  # two more, the second leg's fixings and live prices
+    "settled": 2,  # the rows' sums and the price, each a hair off few digits or left
+    "WorkCounter.hit": 8,  # three more, the second leg's fixings and live prices and
+    # the legs' largest prices
 }
 
 
