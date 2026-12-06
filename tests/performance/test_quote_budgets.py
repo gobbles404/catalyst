@@ -387,11 +387,11 @@ def test_a_fit_to_curve_quote_allocates_within_the_flat_quotes_bound() -> None:
 # for the year's 261, about 65 bytes an observation, the arrays over the observations, their
 # dates, weights, references, rows, prices and masks, over a floor of about 9,700 for the terms,
 # the key bound and the arrays over the months: 70 an observation over 10,000 and the slack.
-# Since issue 294 a quote is made of its legs, one index's of one: the leg, its side, its
-# coefficient and the tuples that hold them stand beside the arrays whatever the observations.
-# Measured on 2026-12-06, a window's 143 observations peak at 20,331 bytes where they peaked at
-# 20,131, and June, the year and the balance of the year by about as much more: 200 bytes on
-# the floor, so that each bound keeps the room it had.
+# Since issue 294 a quote is made of its legs, one index's of one: the leg, its side and the
+# tuples that hold them stand beside the arrays whatever the observations. Measured on
+# 2026-12-06, a window's 143 observations peak at 20,331 bytes where they peaked at 20,131,
+# and June, the year and the balance of the year by about as much more: 200 bytes on the
+# floor, so that each bound keeps the room it had.
 FLOOR = 10_200
 
 
