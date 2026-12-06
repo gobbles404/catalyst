@@ -383,6 +383,8 @@ namespace Catalyst.Host.Tests
             yield return new object[] { "_Quote", new object[] { "y:quote_template:9", "x:market:gas:9", "F27", "flat", ExcelMissing.Value }, "#ERROR _Quote: template is text 'y:quote_template:9' naming no live object, expected quote template handle" };
             yield return new object[] { "_QuoteByDates", new object[] { ExcelMissing.Value, ExcelMissing.Value, 46168.0, 46198.0, "flat", ExcelMissing.Value }, "#ERROR _QuoteByDates: template is missing, expected quote template handle" };
             yield return new object[] { "_QuoteByDates", new object[] { "y:quote_template:9", "x:market:gas:9", "26-May-2026", 46198.0, "flat", ExcelMissing.Value }, "#ERROR _QuoteByDates: template is text 'y:quote_template:9' naming no live object, expected quote template handle" };
+            yield return new object[] { "_QuoteSpread", new object[] { ExcelMissing.Value, ExcelMissing.Value, "F27/G27", "flat", ExcelMissing.Value }, "#ERROR _QuoteSpread: template is missing, expected quote template handle" };
+            yield return new object[] { "_QuoteSpread", new object[] { "y:quote_template:9", "x:market:gas:9", "F27/G27", "flat", ExcelMissing.Value }, "#ERROR _QuoteSpread: template is text 'y:quote_template:9' naming no live object, expected quote template handle" };
             yield return new object[] { "_CreateRFQ", new object[] { ExcelMissing.Value, ExcelMissing.Value, Row("contract_code", "quantity"), Row("F27", 1.0) }, "#ERROR _CreateRFQ: template is missing, expected quote template handle" };
             yield return new object[] { "_CreateRFQ", new object[] { "y:quote_template:9", "x:index:gas:9", Row("contract_code", "quantity"), Row("F27", 1.0) }, "#ERROR _CreateRFQ: template is text 'y:quote_template:9' naming no live object, expected quote template handle" };
             yield return new object[] { "_QuoteRFQ", new object[] { ExcelMissing.Value, "x:market:gas:9", "flat", ExcelMissing.Value }, "#ERROR _QuoteRFQ: rfq is missing, expected rfq handle" };
@@ -2119,6 +2121,24 @@ namespace Catalyst.Host.Tests
             Assert.Equal(44.23728813559322, (double)Seam.Call("_Quote", cleared, market, "F27-G27", "ftc", ExcelMissing.Value), 12);
             Assert.Equal(44.23728813559322, (double)Seam.Call("_Quote", cleared, market, "BALF27-G27", "flat", ExcelMissing.Value), 12);
             Assert.Equal("#ERROR _Quote: ValueError: valuation_date is 2026-12-31, after 'BALX26' ended on 2026-11-30, expected a valuation day on or before the period's last day", Seam.Call("_Quote", cleared, market, "BALX26", "flat", ExcelMissing.Value));
+            // A spread of quotes by their codes, issue 281: each code between the slashes priced as _Quote
+            // prices it alone and the prices then added and taken away as a cell would, the plain
+            // arithmetic to the last digit: two codes the first less the second, three the first less
+            // twice the second and the third, four the first less the second less the third and the
+            // fourth; a code a month, a strip or a balance, in either case; one code or a hyphen's
+            // strip refused, and a code the schedule has no month for by its place.
+            var january = (double)Seam.Call("_Quote", otc, market, "F27", "flat", rates);
+            var february = (double)Seam.Call("_Quote", otc, market, "G27", "flat", rates);
+            var both = (double)Seam.Call("_Quote", otc, market, "F27-G27", "flat", rates);
+            Assert.Equal(january - february, (double)Seam.Call("_QuoteSpread", otc, market, "F27/G27", "flat", rates));
+            Assert.Equal(-30.0, (double)Seam.Call("_QuoteSpread", otc, market, "F27/G27", "flat", rates), 12);
+            Assert.Equal(january - 2 * both + february, (double)Seam.Call("_QuoteSpread", otc, market, "f27/f27-g27/g27", "flat", rates));
+            Assert.Equal(january - february - both + january, (double)Seam.Call("_QuoteSpread", otc, market, "F27/G27/F27-G27/F27", "flat", rates));
+            Assert.Equal(30.0, (double)Seam.Call("_QuoteSpread", cleared, market, "G27/BALF27", "ftc", ExcelMissing.Value), 12);
+            Assert.Equal("#ERROR _QuoteSpread: ValueError: contract_codes is 'F27-G27', expected two, three or four contract codes joined by slashes, such as X27/Z27, X27/Z27/F28 or X27/Z27/F28/H28: a spread, a butterfly or a condor", Seam.Call("_QuoteSpread", cleared, market, "F27-G27", "flat", ExcelMissing.Value));
+            Assert.Equal("#ERROR _QuoteSpread: ValueError: contract_codes code 2 is 'H27', expected months the index's schedule has a contract for; it has none for 2027-03", Seam.Call("_QuoteSpread", cleared, market, "F27/H27", "flat", ExcelMissing.Value));
+            Assert.Equal("#ERROR _QuoteSpread: contract_codes is blank, expected text", Seam.Call("_QuoteSpread", cleared, market, ExcelEmpty.Value, "flat", ExcelMissing.Value));
+            Assert.Equal("#ERROR _Quote: ValueError: contract_code is 'F27/G27', expected one contract or strip; a quote prices one period, and _QuoteSpread prices codes joined by slashes, one less another", Seam.Call("_Quote", cleared, market, "F27/G27", "flat", ExcelMissing.Value));
             var shown = (object[,])Seam.Call("util_ReadHandle", otc);
             Assert.Equal(3, shown.GetLength(0));
             Assert.Equal(10, shown.GetLength(1));  // settlement_frequency since onetime-averaging.md, nearby since nearby-selection.md

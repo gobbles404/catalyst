@@ -55,7 +55,7 @@ A trade's row, a cashflow's row or a quote's template names its curve by a key, 
 |---|---|
 | `_EvaluateTrades`, a bilateral batch, each distinct key in key order, [evaluate-trades.md](../trades/evaluate-trades.md) | `discount_curve_key 'Sonia' of trade 1003 at row 3 names no curve of the collection, which holds 'SOFR', 'FFOIS' and 'SONIA'; expected a curve of that name` |
 | `_EvaluateCashflows`, each distinct key of the batch in key order, the first row booking it named, since [cashflow-curve-keys.md](../../engineering-tickets/trade-valuation-pipeline/cashflow-curve-keys.md), [evaluate-cashflows.md](../cashflows/evaluate-cashflows.md) | `discount_curve_key 'FFOIS' of trade at row 2 names no curve of the collection, which holds 'SOFR'; expected a curve of that name` |
-| `_Quote`, `_QuoteByDates` and `_QuoteRFQ`, a bilateral template's one key, [quote.md](../quoting/quote.md) | `discount_curve_key 'SOFR' names no curve of the collection, which holds 'FFOIS'; expected a curve of that name` |
+| `_Quote`, `_QuoteByDates`, `_QuoteSpread` and `_QuoteRFQ`, a bilateral template's one key, [quote.md](../quoting/quote.md) | `discount_curve_key 'SOFR' names no curve of the collection, which holds 'FFOIS'; expected a curve of that name` |
 
 What each caller keeps is its own: whether a collection is required or refused, that a selected curve starts on the valuation day, `curve_starts_on` in `globals/payments.py`, and that it covers the caller's own unpaid payment days.
 

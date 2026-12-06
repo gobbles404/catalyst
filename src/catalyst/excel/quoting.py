@@ -8,8 +8,9 @@ schedule on one index under a template's terms, and its price on a market by the
 calculation; since fit-to-curve-price.md each of the three quotes takes the pricing, flat or
 ftc, the one fixed price or the fit-to-curve one; since ftc-monthly-prices.md the
 fit-to-curve prices of a request, the fixed price of each of its months from one agreed
-price; and the marketing value of a request, what a rate per unit of its quantity is worth on
-the day. docs/library/quoting/ holds a page per function.
+price; the marketing value of a request, what a rate per unit of its quantity is worth on
+the day; and since issue 281 a spread of quotes by their codes, a calendar spread, a butterfly
+or a condor in one number. docs/library/quoting/ holds a page per function.
 
 The docstring is what Excel shows about the function, and the words beside each parameter are
 what it shows about that argument as a person types the formula. How to write a line is
@@ -40,7 +41,7 @@ from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market import Market
 from catalyst.quoting.ftc_prices import FtcPrices, ftc_prices
 from catalyst.quoting.marketing import quote_marketing
-from catalyst.quoting.quote import quote, quote_by_dates
+from catalyst.quoting.quote import quote, quote_by_dates, quote_spread
 from catalyst.quoting.rfq import Rfq, quote_rfq, rfq
 from catalyst.quoting.template import QuoteTemplate, quote_template
 
@@ -54,6 +55,7 @@ __all__ = [
     "_QuoteFTCPrices",
     "_QuoteMarketing",
     "_QuoteRFQ",
+    "_QuoteSpread",
 ]
 
 
@@ -166,6 +168,46 @@ def _QuoteByDates(
         discount_curve_set,
         UNITS,
         WorkCounter(),
+    )
+
+
+@excel_function
+def _QuoteSpread(
+    template: Annotated[
+        Handle[QuoteTemplate],
+        "The quote-template handle: the cell showing _CreateQuoteTemplate's result, such as B3, "
+        "or a name for it, which supplies the terms of every quote in the spread.",
+    ],
+    markets: Annotated[
+        Handles[Market],
+        "The market handle, or a row or column of two for a pair of indexes, as _Quote takes "
+        "them: the cells showing _CreateMarket's results, such as I12 or I12:I13, or names for "
+        "them.",
+    ],
+    contract_codes: Annotated[
+        str,
+        "Two, three or four contract codes joined by slashes, each one _Quote would take: "
+        "X27/Z27 is X27 less Z27, three are the first less twice the second and the third, and "
+        "four the first less the second less the third and the fourth.",
+    ],
+    pricing: Annotated[
+        str,
+        "The price each code is quoted at, flat or ftc, as _Quote takes it: flat is one fixed "
+        "price for a code's months, each weighed by its quantity and its payment's discount "
+        "factor; ftc is their own prices averaged by quantity alone.",
+    ],
+    discount_curve_set: Annotated[
+        Handle[DiscountCurveSet] | None,
+        "The collection handle for a bilateral quote, under either pricing: the cell showing "
+        "_CollectDiscountCurves's result, such as I13, or a name for it, holding the curve the "
+        "template names; left out for a cleared quote.",
+    ] = None,
+) -> float:
+    """Quotes a calendar spread, a butterfly or a condor in one number: each contract code
+    between the slashes priced as _Quote prices it alone, and the prices then added and taken
+    away as a cell would, left to right, nothing rounded."""
+    return quote_spread(
+        markets, contract_codes, template, pricing, discount_curve_set, UNITS, WorkCounter()
     )
 
 
