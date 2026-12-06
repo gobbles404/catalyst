@@ -33,6 +33,7 @@ from catalyst.excel.bridge import (
     excel_function,
 )
 from catalyst.globals.discount_curve_set import DiscountCurveSet
+from catalyst.globals.unit_conversions import UNITS
 from catalyst.index_definitions.holiday_calendars import HolidayCalendars
 from catalyst.index_definitions.index import Index
 from catalyst.instrumentation.work_counts import WorkCounter
@@ -59,7 +60,9 @@ __all__ = [
 @excel_function
 def _CreateQuoteTemplate(
     instrument: Annotated[
-        str, "One instrument name from _ListInstruments; fixed_float, the one a quote prices."
+        str,
+        "One instrument name from _ListInstruments that a quote prices: fixed_float, or "
+        "float_float for the spread of two indexes.",
     ],
     fields: Annotated[
         TextRow,
@@ -88,9 +91,9 @@ def _Quote(
     ],
     markets: Annotated[
         Handles[Market],
-        "The market handle, or a row or column of two for a pair of indexes whose prices add: "
-        "the cells showing _CreateMarket's results, such as I12 or I12:I13, or names for them, "
-        "the first leg's market first.",
+        "The market handle, or a row or column of two for a pair of indexes: the cells showing "
+        "_CreateMarket's results, such as I12 or I12:I13, or names for them, the first leg's "
+        "market first; under a float_float the second's price is taken from the first's.",
     ],
     contract_code: Annotated[
         str,
@@ -111,10 +114,12 @@ def _Quote(
         "template names; left out for a cleared quote.",
     ] = None,
 ) -> float:
-    """Quotes one fixed price, flat or fit to curve, for a contract or strip on a market, or on
-    two for the sum of two indexes, from a quote template's terms: fixings for observations
+    """Quotes one price, flat or fit to curve, for a contract or strip on a market, or on two for
+    the sum or the spread of two indexes, under a quote template: fixings for observations
     passed, the day's quotes for the rest, a flat bilateral price discounted."""
-    return quote(markets, contract_code, template, pricing, discount_curve_set, WorkCounter())
+    return quote(
+        markets, contract_code, template, pricing, discount_curve_set, UNITS, WorkCounter()
+    )
 
 
 @excel_function
@@ -127,9 +132,9 @@ def _QuoteByDates(
     ],
     markets: Annotated[
         Handles[Market],
-        "The market handle, or a row or column of two for a pair of indexes whose prices add: "
-        "the cells showing _CreateMarket's results, such as I12 or I12:I13, or names for them, "
-        "the first leg's market first.",
+        "The market handle, or a row or column of two for a pair of indexes: the cells showing "
+        "_CreateMarket's results, such as I12 or I12:I13, or names for them, the first leg's "
+        "market first; under a float_float the second's price is taken from the first's.",
     ],
     start_date: Annotated[Date, "The first day the quote covers, such as A2 or DATE(2026,5,26)."],
     end_date: Annotated[
@@ -149,11 +154,18 @@ def _QuoteByDates(
         "template names; left out for a cleared quote.",
     ] = None,
 ) -> float:
-    """Quotes one fixed price, flat or fit to curve, from start_date to end_date on a market, or
-    on two for the sum of two indexes, under a quote template: one average over the window
-    under onetime, a strip by the month under monthly."""
+    """Quotes one price, flat or fit to curve, from start_date to end_date on a market, or on two
+    for the sum or the spread of two indexes, under a quote template: one average over the
+    window under onetime, a strip by the month under monthly."""
     return quote_by_dates(
-        markets, start_date, end_date, template, pricing, discount_curve_set, WorkCounter()
+        markets,
+        start_date,
+        end_date,
+        template,
+        pricing,
+        discount_curve_set,
+        UNITS,
+        WorkCounter(),
     )
 
 

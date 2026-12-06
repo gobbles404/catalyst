@@ -4,7 +4,7 @@ fields, and the catalog is the instruments in the order the library declares the
 are frozen library data, changed by a reviewed change to this file and by nothing a workbook
 does. docs/library/instruments/show-instrument.md shows them as the sheet sees them."""
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from enum import Enum
 
 # The metadata rows of a shown instrument, down its first column, in this order: the seven of
@@ -421,16 +421,18 @@ _BOOKED = {field.name: field for field in FIXED_FLOAT.fields}
 
 def _as_booked(name: str) -> Field:
     """A fixed_float's field as a float_float books it, since float-float-spread.md: the same
-    seven facts of booking, one definition of each, and no part in a quote, since no quote
-    prices a spread."""
-    return replace(
-        _BOOKED[name], quote_allowed=False, quote_required=False, quote_required_when=NONE
-    )
+    facts of booking, one definition of each, and since issue 280 the same part in a quote, a
+    quote pricing a spread as it prices a fixed_float: the curve key, the basis and the two
+    payment fields a quote template may hold, the period, the labels and the reserves not."""
+    return _BOOKED[name]
 
 
 # The fields of a fixed_float, with spread_price where fixed_price stood and the second index's
 # method always required; a field whose choices this instrument narrows says so in its own words,
 # and what it does not build is refused by name, float-float-spread.md.
+# Since issue 280 a quote prices a spread: the fields a quote reads are allowed in a quote
+# template, and the instrument's own, the two methods, the route, the settlement, the frequency,
+# the nearby and the two codes of the unit the answer is in, are always required of one.
 FLOAT_FLOAT = Instrument(
     "float_float",
     "A floating-for-floating position on two reference contracts, the first index's price less "
@@ -452,6 +454,8 @@ FLOAT_FLOAT = Instrument(
             "The first index's method, a library rule selected by the trade; all four are built "
             "on a futures index, asian averaging the month's pricing days; lastday alone on a "
             "published index, a month's one print",
+            quote_allowed=True,
+            quote_required=True,
         ),
         Field(
             "route",
@@ -462,6 +466,8 @@ FLOAT_FLOAT = Instrument(
             "bilateral",
             "bilateral exactly, the one route a spread is built on: valued on the curve "
             "_EvaluateTrades requires, with no clearing reserve; cleared is refused by name",
+            quote_allowed=True,
+            quote_required=True,
         ),
         Field(
             "settlement_method",
@@ -473,6 +479,8 @@ FLOAT_FLOAT = Instrument(
             "financial exactly: the batch requires payment_day and payment_holiday_key and "
             "each month pays one net amount on its payment day, the row's date or the day its "
             "rule finds; physical is refused by name",
+            quote_allowed=True,
+            quote_required=True,
         ),
         Field(
             "clearing_house",
@@ -542,6 +550,8 @@ FLOAT_FLOAT = Instrument(
             "A currency unit of the unit tables, exactly as coded, typed and never taken from an "
             "index: 15 with DOLLAR and BBL is fifteen dollars a barrel; one for the batch, the "
             "template's or a column every row agrees on",
+            quote_allowed=True,
+            quote_required=True,
         ),
         Field(
             "spread_price_quantity_unit",
@@ -553,6 +563,8 @@ FLOAT_FLOAT = Instrument(
             "A unit of the two indexes' quantity type in the unit tables, exactly as coded, BBL "
             "or GAL for VOLUME, MMBTU for ENERGY, typed and never taken from an index, which may "
             "each quote per another; one for the batch",
+            quote_allowed=True,
+            quote_required=True,
         ),
         Field(
             "second_schedule_method",
@@ -563,6 +575,8 @@ FLOAT_FLOAT = Instrument(
             "asian, lastday, penultimate, last3day",
             "The second index's method, the same choices as schedule_method under the second "
             "index's kind, lastday alone on a published index",
+            quote_allowed=True,
+            quote_required=True,
         ),
         _as_booked("payment_day"),
         _as_booked("payment_holiday_key"),
@@ -583,6 +597,8 @@ FLOAT_FLOAT = Instrument(
             "spread price in one net payment, booked with both methods asian on two futures "
             "indexes and quantity_per = period or calday; a published index or another method "
             "refuses onetime by name",
+            quote_allowed=True,
+            quote_required=True,
         ),
         Field(
             "nearby",
@@ -593,6 +609,8 @@ FLOAT_FLOAT = Instrument(
             "1",
             "1 exactly, the prompt contract on each observation day; a later nearby is refused "
             "by name",
+            quote_allowed=True,
+            quote_required=True,
         ),
     ),
 )

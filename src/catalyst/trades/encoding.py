@@ -50,6 +50,7 @@ from catalyst.trades.terms import (
     onetime_components,
     payments_after_observations,
     price_words,
+    spread_unit_rules,
 )
 
 ENCODED_COMPONENTS = "encoded_components"  # components turned into quantities and offsets
@@ -701,35 +702,19 @@ def _the_spread_coefficient(
     where the spread price's unit is the first index's.
 
     The unit's two codes are read for their meaning here, once, against the unit tables, the
-    first failure being the message: the currency unit a unit of the tables' currency
-    category; the quantity unit a unit of the indexes' quantity type, the one both share by
-    the kernel's rule; and of heat or of electricity as the two indexes quote in, the kernel's
-    rule over the legs carried to the third unit. Then the pair's quantity rule, each
+    first failure being the message, by the kernel's one copy, spread_unit_rules, which a
+    quote of a spread calls too since issue 280: the currency unit a unit of the tables'
+    currency category; the quantity unit a unit of the indexes' quantity type, the one both
+    share by the kernel's rule; and of heat or of electricity as the two indexes quote in, the
+    kernel's rule over the legs carried to the third unit. Then the pair's quantity rule, each
     occurrence's quantity unit one amount on both indexes, the two sizes compared in the
     spread price's quantity unit, _the_same_quantity, each leg's sizes made over selected,
     the distinct specifications its amounts found, in leg order. Each coefficient finite, or
     the first that is not refused by its trade and its operation."""
     first = terms.legs[0]
     conventions = first.index.conventions
-    money = units.categories[CURRENCY].sizes
-    if price_unit.currency_unit not in money:
-        raise ValueError(
-            f"spread_price_currency_unit is {price_unit.currency_unit!r}, expected {listed(money)}"
-        )
-    measure = units.categories[conventions.quantity_type].sizes
+    spread_unit_rules(price_unit, conventions, units)
     unit = price_unit.quantity_unit
-    if unit not in measure:
-        raise ValueError(
-            f"spread_price_quantity_unit is {unit!r}, expected "
-            f"{a_unit_of(conventions.quantity_type, measure)}"
-        )
-    electric = conventions.quote_quantity_unit in ELECTRICITY
-    if (unit in ELECTRICITY) != electric:
-        side = [each for each in measure if (each in ELECTRICITY) == electric]
-        raise ValueError(
-            f"spread_price_quantity_unit is {unit!r}, expected a unit of "
-            f"{'electricity' if electric else 'heat'} as the two indexes quote in, {listed(side)}"
-        )
     sizes = _the_sizes(first, selected[0], unit, units)
     for leg, rows in zip(terms.legs[1:], selected[1:], strict=True):
         _the_same_quantity(terms, first, sizes, leg, _the_sizes(leg, rows, unit, units), unit)

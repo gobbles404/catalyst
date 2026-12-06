@@ -34,6 +34,7 @@ from test_trades import day, numbers, quoted
 from catalyst.calendar.calendar import calendar
 from catalyst.excel import bridge
 from catalyst.globals.discount_curve_set import DiscountCurveSet
+from catalyst.globals.unit_conversions import UNITS
 from catalyst.globals.valuation_date import valuation_date
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market import Market
@@ -102,7 +103,9 @@ def dated(
     end: np.datetime64 = END,
     counter: WorkCounter | None = None,
 ) -> float:
-    return quote_by_dates((market,), start, end, template, "flat", curves, counter or WorkCounter())
+    return quote_by_dates(
+        (market,), start, end, template, "flat", curves, UNITS, counter or WorkCounter()
+    )
 
 
 def counts_of(
@@ -373,7 +376,7 @@ def test_the_dates_and_the_terms_are_refused_by_name() -> None:
     # A label names months: _Quote refuses the onetime template and names the function that
     # prices a window.
     with pytest.raises(ValueError) as by_label:
-        quote((MARKET,), "K26-M26", terms(), "flat", None, WorkCounter())
+        quote((MARKET,), "K26-M26", terms(), "flat", None, UNITS, WorkCounter())
     assert str(by_label.value) == (
         "settlement_frequency is 'onetime', expected 'monthly'; a quote by contract code prices "
         "by the month, and _QuoteByDates prices a onetime period across two dates"

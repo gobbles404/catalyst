@@ -20,6 +20,7 @@ from test_trades import day, quoted
 
 from catalyst.calendar.calendar import contract_on
 from catalyst.excel.utilities import shown
+from catalyst.globals.unit_conversions import UNITS
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
 from catalyst.index_definitions.kind import Kind
 from catalyst.instrumentation.work_counts import WorkCounter
@@ -451,8 +452,8 @@ def test_a_quote_template_is_required_to_hold_the_field() -> None:
     start, end = day("2026-06-15"), day("2026-06-16")
     with pytest.raises(ValueError) as refusal:
         quote_by_dates(
-            (market,), start, end, a_quote_template(**terms), "flat", None, WorkCounter()
+            (market,), start, end, a_quote_template(**terms), "flat", None, UNITS, WorkCounter()
         )
     assert str(refusal.value) == "nearby is missing, expected it in the quote template"
     first = a_quote_template(**terms, nearby=1)
-    assert quote_by_dates((market,), start, end, first, "flat", None, WorkCounter()) == 80.5
+    assert quote_by_dates((market,), start, end, first, "flat", None, UNITS, WorkCounter()) == 80.5
