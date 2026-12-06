@@ -21,7 +21,6 @@ from collections.abc import Callable
 import numpy as np
 
 from catalyst.globals.discount_curve_set import DiscountCurveSet
-from catalyst.index_definitions.index import Index
 from catalyst.index_definitions.periods import balance_of, end_date, start_date
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market import Market
@@ -29,19 +28,19 @@ from catalyst.quoting.request import (
     Pricing,
     Terms,
     by_the_month,
+    on_one_day,
     priced,
     pricing_of,
     the_curve,
     the_frequency,
     the_nearby,
+    the_pair,
     the_period,
     the_request,
-    the_second_method,
     the_sides,
     the_terms,
 )
 from catalyst.quoting.template import QuoteTemplate
-from catalyst.trades.terms import pair_rules
 
 Span = tuple[np.datetime64, np.datetime64]
 
@@ -61,7 +60,7 @@ def quote(
     it refuses, and the terms agree; the template's frequency is monthly, since a label names
     months and _QuoteByDates prices a window, and its basis month or calday, the kernel's rule;
     one market or two, the template's second method with two and none with one, and two
-    markets a pair by the batch's rules, valued on one day, _the_second_index;
+    markets a pair by the batch's rules, the_pair, valued on one day;
     the collection is supplied for a bilateral quote and left out for a cleared one, under
     either pricing, the key bound to the curve of that exact name and the curve starting on the
     valuation day; the market's index takes the terms, a futures index the four methods and a
@@ -141,49 +140,29 @@ def _priced(
     dated: bool,
 ) -> float:
     """The steps a label and two dates share once the pricing and the terms are read: the
-    count of markets and the pair's rules, the frequency's rules, the curve, each index's kind,
+    count of markets and the pair's rules, the_pair, the first market the first leg's and the
+    second the second's in the order given, a quote holding nothing to match them against, as
+    a batch's indexes are read in the order given; two markets valued on one day; the
+    frequency's rules, the curve, each index's kind,
     the span read with the valuation day, resolved under the frequency against each index's
     schedule and priced under the pricing on the markets. `dated` says the span is a window of
     dates, two dates or the balance of a label, which runs from the valuation day, and not the
     months a label names: on a published index a window takes the prints dated in it and a
     label the prints whose rows name its months."""
-    calendar = markets[0].market_history.calendar
-    index = calendar.index
-    as_of = calendar.valuation_date.as_of
-    second = _the_second_index(markets, terms)
-    paired = second is not None
-    the_frequency(terms, index.kind, "the quote", None if second is None else second.kind)
+    indexes = tuple([market.market_history.calendar.index for market in markets])
+    paired = the_pair(indexes, terms, "markets")
+    if paired:
+        on_one_day(markets)
+    index = indexes[0]
+    as_of = markets[0].market_history.calendar.valuation_date.as_of
+    the_frequency(terms, index.kind, "the quote", indexes[1].kind if paired else None)
     the_nearby(terms, index.kind, "the quote", paired)
     curve = the_curve(terms, curve_set, as_of, counter)
-    sides = the_sides((index,) if second is None else (index, second), terms)
+    sides = the_sides(indexes, terms)
     first_day, last_day = span(as_of)
     period, contracts = the_period(first_day, last_day, terms.frequency, sides, period_of, counter)
     request = the_request(sides, contracts, terms, period, counter, dated)
     return priced(request, markets, curve, pricing, counter)
-
-
-def _the_second_index(markets: tuple[Market, ...], terms: Terms) -> Index | None:
-    """The second index of a quote on two markets, None on one, since issue 294, the rules in
-    this order: one market or two, and the template's second method with two and none with
-    one, the_second_method; then with two the pair's rules, the batch's own, pair_rules, two
-    distinct indexes by object and by name, quoted and settled in one unit so that their prices
-    add, and a financial settlement; and the two markets valued on one day, the second's
-    valuation day held to the first's, since a quote is priced on one day. The first market is
-    the first leg's and the second the second's, in the order given: a quote holds nothing to
-    match them against, as a batch's indexes are read in the order given."""
-    the_second_method(terms, len(markets), "markets")
-    if len(markets) == 1:
-        return None
-    first, second = markets[0].market_history.calendar, markets[1].market_history.calendar
-    pair_rules(first.index, second.index, terms.settlement, False)
-    as_of, day = first.valuation_date.as_of, second.valuation_date.as_of
-    if day != as_of:
-        raise ValueError(
-            f"the market of index {second.index.name!r} is valued on {day}, expected {as_of}, the "
-            f"valuation day of the market of index {first.index.name!r}; a quote is priced on "
-            "one day"
-        )
-    return second.index
 
 
 # --- the span ------------------------------------------------------------------------------------

@@ -1,5 +1,6 @@
 """A request for quote, rfq-quoting.md and since dated-quotes.md: a saved quantity and payment
-schedule for quoting, one index and one quote template's terms over a ticket's rows, each row a
+schedule for quoting, one index, or since issue 294 a pair whose prices add, and one quote
+template's terms over a ticket's rows, each row a
 contract month or a strip by its code or the days between two dates, with its quantity, and
 either the template's payment days or a column of the request's own dates, which takes
 precedence over the template's day for this request alone. Created once: each row's period
@@ -8,7 +9,8 @@ the row's whole period as one window under onetime, the quantities read and form
 template's basis, the observations made by the template's method with their pricing references,
 the payment days made from the template or taken from the request, exactly and never shifted,
 and the request's pricing form retained, request.py's, with no history, price, factor or
-valuation day. Priced on any market over the request's exact index by the quote's own
+valuation day. Priced on any market over the request's exact index, a pair on two, one over
+each of its indexes in either order, by the quote's own
 calculation, each component at its quantity, the market supplying the day, the history and the
 quotes on each call, and since fit-to-curve-price.md the caller the pricing, flat or ftc, one
 saved request serving both. Read back with its entered and resolved facts and the source of its
@@ -36,14 +38,16 @@ from catalyst.quoting.request import (
     Period,
     Request,
     component_words,
+    on_one_day,
     priced,
     pricing_of,
+    the_anchors,
     the_curve,
     the_frequency,
-    the_method,
     the_nearby,
+    the_pair,
     the_payments,
-    the_second_method,
+    the_sides,
     the_terms,
 )
 from catalyst.quoting.template import QuoteTemplate
@@ -54,7 +58,7 @@ from catalyst.trades.resolution import (
     PAYMENT_SHIFTS,
     SCHEDULE_CODES_READ,
     TICKET_CODES_READ,
-    last_days,
+    LegSchedule,
     resolve_periods,
 )
 from catalyst.trades.schedule_methods import METHODS
@@ -63,7 +67,6 @@ from catalyst.trades.terms import (
     Settlement,
     SettlementFrequency,
     payments_after_observations,
-    trade_schedule_of,
 )
 
 # The fields a request's rows hold, of the fixed_float's definition and bound by its headers as a
@@ -89,7 +92,8 @@ class Rfq:
     template's basis gives the component, the row's per month or per period and the row's times
     the component's calendar days per calendar day, formed once; the payment source, the
     template's or the request's, None for a physical request, which pays on no day; and the
-    pricing form, the index, the terms, the period, the observations and their references, the
+    pricing form, its legs, one per index, each its index, its rows of that index's schedule,
+    its observations and their references, with the terms, the period, the
     quantities and the payment days, which every quote of the request reads and nothing
     rebuilds."""
 
@@ -102,35 +106,39 @@ class Rfq:
     request: Request
 
 
-def rfq(index: Index, ticket: FieldValues, template: QuoteTemplate, counter: WorkCounter) -> Rfq:
+def rfq(
+    indexes: tuple[Index, ...], ticket: FieldValues, template: QuoteTemplate, counter: WorkCounter
+) -> Rfq:
     """The one way to make an Rfq, the rules in this order, the first failure being the message:
     the ticket's headers among the five fields a request's rows hold, a quantity on every row and
     one row at least; the template holds every term a completed quote requires, a missing
     payment_day stood in for by the request's dates and otherwise refused naming both sources;
+    one index or two, the template's second method with two and none with one, and two indexes a
+    pair by the batch's rules, the_pair, since issue 294, the first index the first leg's;
     the frequency with the terms it stands under, the kernel's rule, since dated-quotes.md a
-    onetime request as a onetime booking; the index takes the terms as a quote's market would; a
+    onetime request as a onetime booking; each index takes the terms as a quote's market would,
+    the second its own method; a
     physical request takes no dates; each row's period by the booking's rule, both dates the
     days between them, neither the code, a code read once per distinct text through the period
-    grammar, every month a contract of the index's schedule and a window the contract pricing
+    grammar, every month a contract of each index's schedule and a window the contract pricing
     its first day; each quantity finite and zero or more, one at least positive, and under
-    calday its product with each component's days finite; the observations by the template's
+    calday its product with each component's days finite; each leg's observations by its own
     method and their pricing references by the pipeline's rules; the payment days, the
     template's date or rule on each component, or the request's dates exactly, a date on every
     row and never shifted, a row's date on each of its components, each after its component's
-    last observation. Work: the template's values read, the schedule's codes read, the ticket's
-    distinct codes read, the months or the windows resolved, the observations made, the payment
-    rule read and applied or none for the request's dates, and the payment days made; no market,
-    fixing or factor is read."""
+    last observation, on a pair the later of the two legs'. Work: the template's values read,
+    each schedule's codes read, the ticket's distinct codes read, the months or the windows
+    resolved and the observations made, once per leg, the payment
+    rule read and applied or none for the request's dates, and the payment days made, once
+    whatever the legs; no market, fixing or factor is read."""
     _the_fields(ticket)
     dated = ticket.has("payment_day")
     terms = the_terms(template, counter, dated)
-    the_second_method(
-        terms, 1, "indexes"
-    )  # a request is on one index: a pair's template is not its
-    the_frequency(terms, index.kind, "the request")
-    the_nearby(terms, index.kind, "the request")
-    schedule = trade_schedule_of(index)
-    the_method(terms, schedule)
+    paired = the_pair(indexes, terms, "indexes")
+    index = indexes[0]
+    the_frequency(terms, index.kind, "the request", indexes[1].kind if paired else None)
+    the_nearby(terms, index.kind, "the request", paired)
+    sides = the_sides(indexes, terms)
     if dated and terms.settlement is Settlement.PHYSICAL:
         raise ValueError(
             "payment_day is supplied, expected none with settlement_method = physical; a "
@@ -138,8 +146,11 @@ def rfq(index: Index, ticket: FieldValues, template: QuoteTemplate, counter: Wor
         )
     n = ticket.rows
     onetime = terms.frequency is SettlementFrequency.ONETIME
-    codes = schedule.codes
-    counter.hit(SCHEDULE_CODES_READ, len(codes))
+    schedules: tuple[LegSchedule, ...] = tuple(
+        [(schedule_months(schedule), words, schedule) for _, schedule, words, _, _ in sides]
+    )
+    for _, schedule, _, _, _ in sides:
+        counter.hit(SCHEDULE_CODES_READ, len(schedule.codes))
     code_on, code_texts = _texts_of(ticket, "contract_code")
     start_on, starts = _dates_of(ticket, "start_date")
     end_on, ends = _dates_of(ticket, "end_date")
@@ -152,93 +163,146 @@ def rfq(index: Index, ticket: FieldValues, template: QuoteTemplate, counter: Wor
         ends,
         _where,
         np.full(n, onetime, dtype=np.bool_),
-        ((schedule_months(schedule), "the index's schedule", schedule),),
+        schedules,
     )
     counter.hit(TICKET_CODES_READ, periods.codes_read)
-    occurrence, contract = periods.occurrence, periods.contracts[0]
+    occurrence = periods.occurrence
     start, end, window = periods.start, periods.end, periods.window
     components = occurrence.size
-    counter.hit(WINDOWS_RESOLVED if onetime else MONTHS_RESOLVED, components)
-    for column in (occurrence, contract, start, end, window):
+    for column in (occurrence, start, end, window):
         column.setflags(write=False)
     period = Period(start, end, window)
     quantity = _the_quantities(ticket.numbers("quantity"))
     component_quantity = _the_component_quantities(
         terms.quantity_per, quantity, occurrence, start, end
     )
+    # A component is named by the first leg's schedule's spelling of its code, or its two dates.
+    naming, first_contract = sides[0][1].codes, periods.contracts[0]
 
     def named(k: int) -> str:
         return f"row {int(occurrence[k]) + 1}"
 
-    def booked(k: int) -> str:
-        return "the window" if window[k] else codes[int(contract[k])]
-
     def component(k: int) -> str:
-        return f"{component_words(codes, contract, period, k)} of row {int(occurrence[k]) + 1}"
+        words = component_words(naming, first_contract, period, k)
+        return f"{words} of row {int(occurrence[k]) + 1}"
 
-    method = np.full(components, METHODS.index(terms.method), dtype=np.intp)
-    observations = observed(
-        method, index, contract, start, end, named, booked=booked, dated=periods.dated
-    )
-    counter.hit(OBSERVATIONS_MADE, observations.component.size)
-    references = observation_references(
-        schedule,
-        index.holiday_calendar,
-        observations,
-        contract,
-        method,
-        np.full(components, terms.nearby, dtype=np.intp),
-        component,
-    )
-    references.setflags(write=False)
+    legs: list[Leg] = []
+    for k in range(len(sides)):
+        leg_index, schedule, _, chosen, field = sides[k]
+        contract = periods.contracts[k]
+        contract.setflags(write=False)
+        counter.hit(WINDOWS_RESOLVED if onetime else MONTHS_RESOLVED, components)
+        codes = schedule.codes
+
+        def booked(
+            j: int, codes: tuple[str, ...] = codes, rows: NDArray[np.intp] = contract
+        ) -> str:
+            return "the window" if window[j] else codes[int(rows[j])]
+
+        method = np.full(components, METHODS.index(chosen), dtype=np.intp)
+        observations = observed(
+            method,
+            leg_index,
+            contract,
+            start,
+            end,
+            named,
+            field,
+            booked=booked,
+            dated=periods.dated,
+        )
+        counter.hit(OBSERVATIONS_MADE, observations.component.size)
+        references = observation_references(
+            schedule,
+            leg_index.holiday_calendar,
+            observations,
+            contract,
+            method,
+            np.full(components, terms.nearby, dtype=np.intp),
+            component,
+        )
+        references.setflags(write=False)
+        legs.append(Leg(leg_index, schedule, contract, observations, references))
+    seen = tuple([leg.observations for leg in legs])
     if not dated:
-        pays = the_payments(terms, (observations,), components, component, counter)
+        pays = the_payments(terms, seen, components, component, counter)
         source = None if pays is None else PaymentSource.TEMPLATE
     else:
         pays = _the_dates(ticket)[occurrence]
         counter.hit(PAYMENT_RULES_READ, 0)
         counter.hit(PAYMENT_SHIFTS, 0)
         counter.hit(PAYMENT_DAYS_MADE, components)
-        payments_after_observations(pays, last_days(observations, components), component)
+        payments_after_observations(pays, the_anchors(seen, components), component)
         pays.setflags(write=False)
         source = PaymentSource.REQUEST
-    leg = Leg(index, schedule, contract, observations, references)
-    request = Request((leg,), terms, period, component_quantity, pays)
+    request = Request(tuple(legs), terms, period, component_quantity, pays)
     return Rfq(template, n, occurrence, quantity, component_quantity, source, request)
 
 
 def quote_rfq(
-    market: Market,
+    markets: tuple[Market, ...],
     request: Rfq,
     pricing: str,
     curve_set: DiscountCurveSet | None,
     counter: WorkCounter,
 ) -> float:
-    """The price of a saved request on a market: since fit-to-curve-price.md the pricing is flat
-    or ftc, read once, the request the same under either and saved knowing neither; the market's
-    index is the request's, the one object, before any data is gathered; the collection is
-    supplied for a bilateral request and left out for a cleared one, under either pricing, the
-    key bound to the curve of that exact name and the curve starting on the valuation day; then
-    the retained form priced on the market by the quote's calculation, nothing of the period,
-    the observations or the payments made again. Work: the curve selected, the fixings and live
-    prices read and, under flat, the factors read, as a quote's."""
+    """The price of a saved request on its markets: since fit-to-curve-price.md the pricing is
+    flat or ftc, read once, the request the same under either and saved knowing neither; one
+    market per index of the request, each over that index, the one object, a pair's two in
+    either order and valued on one day, its_markets, before any data is gathered; the
+    collection is supplied for a bilateral request and left out for a cleared one, under
+    either pricing, the key bound to the curve of that exact name and the curve starting on
+    the valuation day; then the retained form priced on the markets by the quote's
+    calculation, nothing of the period, the observations or the payments made again. Work: the
+    curve selected, the fixings and live prices read and, under flat, the factors read, as a
+    quote's."""
     chosen = pricing_of(pricing)
-    on_its_index(market, request)
-    as_of = market.market_history.calendar.valuation_date.as_of
+    ordered = its_markets(markets, request)
+    as_of = ordered[0].market_history.calendar.valuation_date.as_of
     curve = the_curve(request.request.terms, curve_set, as_of, counter)
-    return priced(request.request, (market,), curve, chosen, counter)
+    return priced(request.request, ordered, curve, chosen, counter)
 
 
-def on_its_index(market: Market, request: Rfq) -> None:
-    """The market is over the request's index, the one object and no other of the same name,
-    the check every reading of a saved request on a market makes before any data is gathered:
-    its quote, and since ftc-monthly-prices.md its fit-to-curve prices."""
-    index = market.market_history.calendar.index
-    mine = request.request.legs[0].index
-    if index is not mine:
+def its_markets(markets: tuple[Market, ...], request: Rfq) -> tuple[Market, ...]:
+    """Each leg's market among those given, in leg order, the check every reading of a saved
+    request on its markets makes before any data is gathered, its quote and since
+    ftc-monthly-prices.md its fit-to-curve prices: one market per index of the request; on one
+    index the market over it, the one object and no other of the same name; on a pair, since
+    issue 294, each market matched to the leg whose index it is over whatever the order given,
+    as a batch's markets are matched to its legs, a market over neither index or a second over
+    one of them refused by its place, and the two valued on one day."""
+    legs = request.request.legs
+    if len(markets) != len(legs):
         raise ValueError(
-            f"market is over another index, {index.name!r}, expected the request's, {mine.name!r}"
+            f"markets are {len(markets)}, expected {len(legs)}, one per index of the request"
         )
+    if len(legs) == 1:
+        index = markets[0].market_history.calendar.index
+        mine = legs[0].index
+        if index is not mine:
+            raise ValueError(
+                f"market is over another index, {index.name!r}, expected the request's, "
+                f"{mine.name!r}"
+            )
+        return markets
+    names = " and ".join([repr(leg.index.name) for leg in legs])
+    place: dict[int, int] = {}
+    for k in range(len(markets)):
+        index = markets[k].market_history.calendar.index
+        if index is not legs[0].index and index is not legs[1].index:
+            raise ValueError(
+                f"market {k + 1} is over another index, {index.name!r}, expected the "
+                f"request's, {names}"
+            )
+        if id(index) in place:
+            raise ValueError(
+                f"market {k + 1} is over index {index.name!r} as market {place[id(index)] + 1} "
+                "is, expected one market per index of the request"
+            )
+        place[id(index)] = k
+    ordered = (markets[place[id(legs[0].index)]], markets[place[id(legs[1].index)]])
+    on_one_day(ordered)
+    return ordered
 
 
 # --- the ticket --------------------------------------------------------------------------------

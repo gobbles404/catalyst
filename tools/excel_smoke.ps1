@@ -3064,6 +3064,39 @@ $formulas = [ordered]@{
     '=_Quote(ADB1,,"G27","flat",ADB4)' = "#ERROR _Quote: markets is missing, expected market handles in a cell, a row or a column"
     "=INDEX(util_ReadHandle(ADB1),1,5)" = "second_schedule_method"
     "=INDEX(util_ReadHandle(ADB1),3,5)" = "lastday"
+    # The pair's request, issue 294: one of G27 and three of H27, ADC9:ADD11, saved once on the
+    # two indexes, ADB5, its handle naming both, and priced on the two markets in a column, in
+    # a row and B's first, each matched to its leg: (0.99 * 3.10 + 3 * 0.98 * 3.18) / 3.93 flat
+    # and 3.16 fit to curve. Its readback is four columns wider than a request on one index,
+    # ADB6: the second leg's index and method and each leg's last observation day. Its
+    # fit-to-curve prices at 3.20 are one outright price a month; its marketing charges the
+    # quantity once. Then the counts of markets and indexes, and the ranges, refused.
+    '=MID(ADB5,FIND(":",ADB5)+1,8)' = "rfq:A+B:"
+    '=TEXT(_QuoteRFQ(ADB5,WJ17:WJ18,"flat",ADB4),"0.000000000000")' = "3.159847328244"
+    '=TEXT(_QuoteRFQ(ADB5,WJ17:WK17,"flat",ADB4),"0.000000000000")' = "3.159847328244"
+    '=TEXT(_QuoteRFQ(ADB5,WK18:WK19,"flat",ADB4),"0.000000000000")' = "3.159847328244"
+    '=TEXT(_QuoteRFQ(ADB5,WJ17:WJ18,"ftc",ADB4),"0.000000000000")' = "3.160000000000"
+    '=COLUMNS(util_ReadHandle(ADB5))&"x"&COLUMNS(util_ReadHandle(ADB6))' = "19x15"
+    '=INDEX(util_ReadHandle(ADB5),1,16)&" "&INDEX(util_ReadHandle(ADB5),1,17)' = "second_index second_schedule_method"
+    '=INDEX(util_ReadHandle(ADB5),1,18)&" "&INDEX(util_ReadHandle(ADB5),1,19)' = "last_observation second_last_observation"
+    '=INDEX(util_ReadHandle(ADB5),3,8)&" "&INDEX(util_ReadHandle(ADB5),3,16)&" "&INDEX(util_ReadHandle(ADB5),3,17)' = "A B lastday"
+    '=INDEX(util_ReadHandle(ADB5),3,18)&" "&INDEX(util_ReadHandle(ADB5),3,19)&" "&INDEX(util_ReadHandle(ADB5),3,7)' = "46414 46419 46420"
+    '=TEXT(INDEX(_QuoteFTCPrices(ADB5,WK18:WK19,3.2,2),6,4),"0.00")&" "&TEXT(INDEX(_QuoteFTCPrices(ADB5,WK18:WK19,3.2,2),7,4),"0.00")' = "3.14 3.22"
+    '=INDEX(_QuoteFTCPrices(ADB5,WJ17:WJ18,3.2,2),3,2)' = "0"
+    '=TEXT(_QuoteMarketing(ADB5,0.02,ADB4),"0.000000000000")' = "0.078600000000"
+    '=MID(ADB6,FIND(":",ADB6)+1,6)' = "rfq:A:"
+    '=_QuoteRFQ(ADB6,WJ17,"ftc",ADB4)' = "3.575"
+    '=_QuoteRFQ(ADB5,WJ17,"flat",ADB4)' = "#ERROR _QuoteRFQ: ValueError: markets are 1, expected 2, one per index of the request"
+    '=_QuoteRFQ(ADB6,WJ17:WJ18,"flat",ADB4)' = "#ERROR _QuoteRFQ: ValueError: markets are 2, expected 1, one per index of the request"
+    '=_QuoteRFQ(ADB5,VSTACK(WJ17,WJ17),"flat",ADB4)' = "#ERROR _QuoteRFQ: ValueError: market 2 is over index 'A' as market 1 is, expected one market per index of the request"
+    '=_QuoteRFQ(ADB5,VSTACK(WJ17,VA7),"flat",ADB4)' = "#ERROR _QuoteRFQ: ValueError: market 2 is over another index, 'STRIP', expected the request's, 'A' and 'B'"
+    '=_QuoteFTCPrices(ADB5,WJ18,3.2,2)' = "#ERROR _QuoteFTCPrices: ValueError: markets are 1, expected 2, one per index of the request"
+    '=_CreateRFQ(ADB1,WJ5,ADC9:ADD9,ADC10:ADD11)' = "#ERROR _CreateRFQ: ValueError: second_schedule_method is 'lastday', expected none in the quote template unless two indexes"
+    '=_CreateRFQ(ADB2,WJ5:WJ6,ADC9:ADD9,ADC10:ADD11)' = "#ERROR _CreateRFQ: ValueError: second_schedule_method is missing, expected it in the quote template with two indexes"
+    '=_CreateRFQ(ADB1,VSTACK(WJ5,WJ5),ADC9:ADD9,ADC10:ADD11)' = "#ERROR _CreateRFQ: ValueError: index 2 is index 1, 'A', again, expected two distinct indexes; a pair of one index is outside this version"
+    '=_CreateRFQ(ADB1,WJ5:WK6,ADC9:ADD9,ADC10:ADD11)' = "#ERROR _CreateRFQ: indexes is 2x2 array, expected one cell, one row or one column of index handles"
+    '=_CreateRFQ(ADB1,C2,ADC9:ADD9,ADC10:ADD11)' = "#ERROR _CreateRFQ: indexes is blank, expected index handles in a cell, a row or a column"
+    '=_QuoteRFQ(ADB5,C2,"flat",ADB4)' = "#ERROR _QuoteRFQ: markets is blank, expected market handles in a cell, a row or a column"
 }
 
 # What the cells hold before the formulas run, typed the way a person would type them.
@@ -4872,6 +4905,14 @@ $cells = [ordered]@{
     "ADB2" = '=_CreateQuoteTemplate("fixed_float",HSTACK(ADC1:ADE1,ADG1:ADL1),HSTACK(ADC2:ADE2,ADG2:ADL2),ZU1)'
     "ADB3" = '=_CreateDiscountCurve("SOFR",ADC4:ADD4,ADC5:ADD7)'
     "ADB4" = "=_CollectDiscountCurves(ADB3)"
+    # The pair's request, issue 294: one of G27 and three of H27 in ADC9:ADD11, saved on the
+    # two indexes under the pair's template in ADB5 and on A alone under the outright one in
+    # ADB6.
+    "ADC9" = "contract_code"; "ADD9" = "quantity"
+    "ADC10" = "G27"; "ADD10" = "1"
+    "ADC11" = "H27"; "ADD11" = "3"
+    "ADB5" = "=_CreateRFQ(ADB1,WJ5:WJ6,ADC9:ADD9,ADC10:ADD11)"
+    "ADB6" = "=_CreateRFQ(ADB2,WJ5,ADC9:ADD9,ADC10:ADD11)"
     # The fixings of more than one nearby, nearby-selection.md: the ROLL index's schedule in XQ1:XR5,
     # its one holiday and the valuation day in XS1:XS2, its barrel specification in XQ7:XU7 under
     # the headers in EI1:EM1, and its objects down XV: the schedule, the holiday calendar, the

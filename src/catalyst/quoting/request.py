@@ -81,6 +81,7 @@ from catalyst.trades.terms import (
     frequency_rules,
     month_bounds,
     nearby_rules,
+    pair_rules,
     payments_after_observations,
     period_words,
     trade_schedule_of,
@@ -354,6 +355,20 @@ def the_second_method(terms: Terms, indexes: int, what: str) -> None:
             f"second_schedule_method is {terms.second_method.value!r}, expected none in the quote "
             "template unless two indexes"
         )
+
+
+def the_pair(indexes: tuple[Index, ...], terms: Terms, what: str) -> bool:
+    """Whether a quote or a request is on a pair of indexes, the rules in this order, the first
+    failure being the message: one index or two, and the template's second method with two and
+    none with one, the_second_method, `what` naming the argument that held them, a quote's
+    markets or a request's indexes; then with two the pair's rules, the batch's own,
+    pair_rules, two distinct indexes by object and by name, quoted and settled in one unit so
+    that their prices add, and a financial settlement."""
+    the_second_method(terms, len(indexes), what)
+    if len(indexes) == 1:
+        return False
+    pair_rules(indexes[0], indexes[1], terms.settlement, False)
+    return True
 
 
 def _the_conditions(
@@ -704,9 +719,7 @@ def the_payments(
     days made."""
     if terms.settlement is Settlement.PHYSICAL:
         return None
-    anchors = last_days(legs[0], components)
-    for observations in legs[1:]:
-        anchors = np.maximum(anchors, last_days(observations, components))
+    anchors = the_anchors(legs, components)
     if terms.payment_day is not None:
         pays = np.full(components, terms.payment_day, dtype="datetime64[D]")
         counter.hit(PAYMENT_RULES_READ, 0)
@@ -734,7 +747,31 @@ def the_payments(
     return pays
 
 
+def the_anchors(legs: tuple[Observations, ...], components: int) -> NDArray[np.datetime64]:
+    """Each component's payment anchor, the day its final price exists: its last observation
+    day, and with two legs the later of the two legs' last observation days, as a booked
+    pair's is, one day both legs pay from. A template's rule counts from it, and a date, the
+    template's or a request's own, stands after it."""
+    anchors = last_days(legs[0], components)
+    for observations in legs[1:]:
+        anchors = np.maximum(anchors, last_days(observations, components))
+    return anchors
+
+
 # --- the price ---------------------------------------------------------------------------------
+
+
+def on_one_day(markets: tuple[Market, ...]) -> None:
+    """Two markets, in leg order, are valued on one day, the second's valuation day held to the
+    first's, since a quote is priced on one day."""
+    first, second = markets[0].market_history.calendar, markets[1].market_history.calendar
+    as_of, day = first.valuation_date.as_of, second.valuation_date.as_of
+    if day != as_of:
+        raise ValueError(
+            f"the market of index {second.index.name!r} is valued on {day}, expected {as_of}, the "
+            f"valuation day of the market of index {first.index.name!r}; a quote is priced on "
+            "one day"
+        )
 
 
 def priced(

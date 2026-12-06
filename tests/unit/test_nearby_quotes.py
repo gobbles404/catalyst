@@ -147,7 +147,7 @@ def test_once_a_month_has_paid_the_mark_and_the_cash_are_equal_and_opposite() ->
 def test_a_requests_row_is_told_to_supply_nearby_on_the_quote_template() -> None:
     with pytest.raises(ValueError) as refusal:
         rfq(
-            ROLL,
+            (ROLL,),
             a_ticket({"contract_code": ["N26"], "quantity": [1_000.0], "nearby": [2.0]}),
             monthly_quote(2),
             WorkCounter(),
@@ -172,12 +172,12 @@ def test_a_label_and_a_request_read_the_next_contract_on_every_day_of_the_month(
     # The same month as a request's row, the request saved once and priced on the market, and its
     # readback showing the nearby last.
     saved = rfq(
-        ROLL,
+        (ROLL,),
         a_ticket({"contract_code": ["N26"], "quantity": [1_000.0]}),
         monthly_quote(2),
         WorkCounter(),
     )
-    assert quote_rfq(market, saved, "flat", None, WorkCounter()) == pytest.approx(JULY_SECOND)
+    assert quote_rfq((market,), saved, "flat", None, WorkCounter()) == pytest.approx(JULY_SECOND)
     table = shown(saved)
     width = table.kinds.shape[1]
     assert list(table.texts)[width - 2 : width] == ["settlement_frequency", "nearby"]
@@ -191,7 +191,7 @@ def test_a_later_nearby_is_refused_by_name_where_a_quote_does_not_price_it() -> 
     assert str(refusal.value) == f"nearby of the quote is 2, {NOT_ASIAN}"
     with pytest.raises(ValueError) as refusal:
         rfq(
-            ROLL,
+            (ROLL,),
             a_ticket({"contract_code": ["N26"], "quantity": [1_000.0]}),
             monthly_quote(2, "lastday"),
             WorkCounter(),

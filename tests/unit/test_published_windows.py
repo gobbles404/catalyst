@@ -255,6 +255,6 @@ def test_a_requests_rows_select_their_prints_by_code_or_by_dates_row_by_row() ->
         list(PRINTS[1:5]),
     ]
     # One unit of each: (4 + 4.25) / 2, each row its own average.
-    assert quote_rfq(on_aug_18(), asked, "flat", None, WorkCounter()) == pytest.approx(
+    assert quote_rfq((on_aug_18(),), asked, "flat", None, WorkCounter()) == pytest.approx(
         (4.0 + 4.25) / 2, rel=1e-12
     )
