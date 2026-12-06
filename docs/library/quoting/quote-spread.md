@@ -32,7 +32,7 @@ The arguments are `_Quote`'s, in `_Quote`'s order, and four of the five are read
 | Function | Quotes a calendar spread, a butterfly or a condor in one number: each contract code between the slashes priced as _Quote prices it alone, and the prices then added and taken away as a cell would, left to right, nothing rounded. |
 | template | The quote-template handle: the cell showing _CreateQuoteTemplate's result, such as B3, or a name for it, which supplies the terms of every quote in the spread. |
 | markets | The market handle, or a row or column of two for a pair of indexes, as _Quote takes them: the cells showing _CreateMarket's results, such as I12 or I12:I13, or names for them. |
-| contract_codes | Two, three or four contract codes joined by slashes, each one _Quote would take: X27/Z27 is X27 less Z27, three are the first less twice the second and the third, and four the first less the second less the third and the fourth. |
+| contract_codes | Enter two, three, or four contract codes separated by /. In the order entered, the prices are combined as A-B for a calendar spread, A-2*B+C for a butterfly, or A-B-C+D for a condor. |
 | pricing | The price each code is quoted at, flat or ftc, as _Quote takes it: flat is one fixed price for a code's months, each weighed by its quantity and its payment's discount factor; ftc is their own prices averaged by quantity alone. |
 | [discount_curve_set] | The collection handle for a bilateral quote, under either pricing: the cell showing _CollectDiscountCurves's result, such as I13, or a name for it, holding the curve the template names; left out for a cleared quote. |
 

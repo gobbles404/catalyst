@@ -186,9 +186,9 @@ def _QuoteSpread(
     ],
     contract_codes: Annotated[
         str,
-        "Two, three or four contract codes joined by slashes, each one _Quote would take: "
-        "X27/Z27 is X27 less Z27, three are the first less twice the second and the third, and "
-        "four the first less the second less the third and the fourth.",
+        "Enter two, three, or four contract codes separated by /. In the order entered, the "
+        "prices are combined as A-B for a calendar spread, A-2*B+C for a butterfly, or A-B-C+D "
+        "for a condor.",
     ],
     pricing: Annotated[
         str,
