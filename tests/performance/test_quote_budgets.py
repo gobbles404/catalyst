@@ -550,7 +550,7 @@ def test_a_pair_reports_each_legs_reads_and_one_payment_a_month() -> None:
         "payment_factors_read": 7,
         "payment_rules_read": 1,
         "payment_shifts": 1,
-        "price_reductions": 5,  # a leg's months' prices twice, the rest once
+        "price_reductions": 7,  # a leg's months' and largest prices twice, the rest once
         "schedule_codes_read": 2 * 13,
         "template_fields_read": 10,  # the second method the tenth
     }
@@ -583,11 +583,11 @@ PAIR_LEDGER = {
     **{name: count * (2 if name in PER_LEG else 1) for name, count in LEDGER.items()},
     "pair_rules": 1,  # the batch's rules over the two indexes, the kernel's one copy
     "on_one_day": 1,  # the two markets valued on one day
-    "as_legs_show": 1,  # a month's sum read to the digits its legs show
+    "settled": 2,  # the months' sums and the price, each a hair off few digits or left
     "_text": 7,  # the second method's text the seventh
     "schedule_method_of": 2,
     "choice": 7,
-    "WorkCounter.hit": 17,  # five more, a leg's five counts
+    "WorkCounter.hit": 18,  # six more, a leg's five counts and the legs' largest prices
 }
 
 

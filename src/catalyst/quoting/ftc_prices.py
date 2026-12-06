@@ -27,6 +27,7 @@ from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market import Market
 from catalyst.quoting.request import (
     FIFTEEN_DIGITS,
+    HAIR,
     PRICE_REDUCTIONS,
     TENS,
     component_prices,
@@ -75,15 +76,19 @@ def ftc_prices(
     fit-to-curve quote, the shares of the quantities alone, to the last digit the number
     `_QuoteRFQ` gives under ftc; the same amount on every component, the agreed price less that
     quote, a shifted price past the largest number refused; each shifted price rounded alone to
-    the allowed decimals, rounded; then the average of the fixed prices by the same shares and
+    the allowed decimals, rounded, a pair's on the request's grid, so that a price a hair
+    under a half step rounds as the half step: two months of one spread, a dollar a barrel
+    as 42 less 41 and as 40 less 39, agreed at 0.025 a gallon, both round to 0.03; then the
+    average of the fixed prices by the same shares and
     its difference from the agreed price, each read to the fifteen significant digits a cell
     shows before the one is taken from the other: a component's own price is a sum of weighted
     observations and carries the sixteenth digit's dust, so that prices which tie to the cent
     would otherwise differ by 4e-16, and a check that says so is no check. No curve is taken
     and no factor read. Work: the fixings and the live prices read, as a quote's; the
     reductions as made, each leg's components' prices once per leg, and the largest weight's
-    exponent, the weights, the quote and the average once, five on one index and six on a
-    pair; and the prices rounded, one per component."""
+    exponent, the weights, the quote and the average once, five on one index; on a pair
+    each leg's largest price too, own_prices's, eight; and the prices rounded, one per
+    component."""
     if not 0 <= decimals <= MOST_DECIMALS:
         raise ValueError(
             f"decimals is {decimals}, expected a whole number from 0 to {MOST_DECIMALS}, the "
@@ -94,9 +99,9 @@ def ftc_prices(
     prices = component_prices(saved, ordered, counter)
     # A component's own price is its leg's, and on a pair its two legs' added: past the largest
     # number only where that component's own price is, which the rule below then refuses.
-    curve = own_prices(saved.legs, prices)
+    curve, grid = own_prices(saved.legs, prices, counter)
     share = shares(saved.quantity, np.ones(curve.size))
-    quote = weighed_price(share, saved.legs, prices, curve, counter)
+    quote = weighed_price(share, saved.legs, prices, curve, grid, counter)
     with np.errstate(over="ignore", invalid="ignore"):  # the rule below is the judge
         shifted = curve + (price - quote)
     outrun = ~np.isfinite(shifted)
@@ -107,7 +112,7 @@ def ftc_prices(
             f"{saved.component(k)} at {float(curve[k])!r}, moved by the price less the "
             f"fit-to-curve quote of {quote!r}, outruns the largest number"
         )
-    fixed = rounded(shifted, decimals)
+    fixed = rounded(shifted, decimals, grid)
     counter.hit(PRICES_ROUNDED, fixed.size)
     average, agreed = as_shown(np.array([float((share * fixed).sum()), price])).tolist()
     counter.hit(PRICE_REDUCTIONS, 4 + len(prices))
@@ -122,7 +127,7 @@ def ftc_prices(
     )
 
 
-def rounded(price: NDArray[np.float64], decimals: int) -> NDArray[np.float64]:
+def rounded(price: NDArray[np.float64], decimals: int, grid: float) -> NDArray[np.float64]:
     """Each price at the allowed decimals as the sheet's own ROUND gives it, so that a cell of
     `=ROUND(curve + shift, decimals)` beside the result agrees with it: the price in steps of
     the allowed decimals, read to the fifteen significant digits a cell shows, as_shown, and a
@@ -130,13 +135,22 @@ def rounded(price: NDArray[np.float64], decimals: int) -> NDArray[np.float64]:
     the number a cell holds for 4.515 is a hair under it, and its nearest hundredth by the bits
     alone is 4.51, which no one reading the sheet would call rounded. A price already too large
     to hold a digit at the allowed decimals, fifteen digits or more of steps, is left as it is,
-    and a result of zero is zero and never minus zero. One pass over the array, no step per
-    price."""
+    and a result of zero is zero and never minus zero.
+
+    A pair's and a spread's price is rounded on its request's `grid`, own_prices's, nothing on
+    one index: the move a price has made leaves dust as large as the request's legs, more
+    than a cell's fifteen digits of the price can hide, so a price within a hair under a
+    half step, one in the largest leg's thirteenth digit, rounds as the half step. Two
+    months of 8.125 that the arithmetic leaves a hair apart then round to the same cent.
+    Where the allowed decimals are finer than the grid, past the leg's eleventh digit, a
+    hair is no small part of a step and nothing is allowed for it. One pass over the array,
+    no step per price."""
     step = TENS[decimals]
+    hair = HAIR * step / grid if step <= grid else 0.0
     with np.errstate(over="ignore"):  # a product past the largest number holds no such digit
         steps = price * step
     held = np.abs(steps) < FIFTEEN_DIGITS  # false for a product past the largest number too
-    whole = np.floor(np.abs(as_shown(np.where(held, steps, 0.0))) + 0.5)
+    whole = np.floor(np.abs(as_shown(np.where(held, steps, 0.0))) + (0.5 + hair))
     return np.where(held, np.copysign(whole, steps) / step + 0.0, price)
 
 
