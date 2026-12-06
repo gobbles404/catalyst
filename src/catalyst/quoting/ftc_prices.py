@@ -26,7 +26,9 @@ from numpy.typing import NDArray
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market import Market
 from catalyst.quoting.request import (
+    FIFTEEN_DIGITS,
     PRICE_REDUCTIONS,
+    TENS,
     component_prices,
     own_prices,
     shares,
@@ -37,12 +39,6 @@ from catalyst.trades.terms import period_words
 
 PRICES_ROUNDED: Final = "prices_rounded"  # the fixed prices rounded, one per component
 MOST_DECIMALS: Final = 15  # the digits a cell shows of a number, so the most a price can be held to
-# A price in steps of the allowed decimals holds a digit at that place while it is below this,
-# fifteen digits, the digits a cell shows.
-_FIFTEEN_DIGITS: Final = 1e15
-# The powers of ten a reading to fifteen digits scales by, each read from its own decimal text
-# and so exact, where a power computed at run time need not be.
-_TENS: Final = np.array([float(f"1e{k}") for k in range(23)])
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,9 +98,9 @@ def ftc_prices(
     prices = component_prices(saved, ordered, counter)
     # A component's own price is its leg's, and on a pair its two legs' added: past the largest
     # number only where that component's own price is, which the rule below then refuses.
-    curve = own_prices(prices)
+    curve = own_prices(saved.legs, prices)
     share = shares(saved.quantity, np.ones(curve.size))
-    quote = weighed_price(share, prices, curve, counter)
+    quote = weighed_price(share, saved.legs, prices, curve, counter)
     with np.errstate(over="ignore", invalid="ignore"):  # the rule below is the judge
         shifted = curve + (price - quote)
     outrun = ~np.isfinite(shifted)
@@ -147,10 +143,10 @@ def rounded(price: NDArray[np.float64], decimals: int) -> NDArray[np.float64]:
     to hold a digit at the allowed decimals, fifteen digits or more of steps, is left as it is,
     and a result of zero is zero and never minus zero. One pass over the array, no step per
     price."""
-    step = _TENS[decimals]
+    step = TENS[decimals]
     with np.errstate(over="ignore"):  # a product past the largest number holds no such digit
         steps = price * step
-    held = np.abs(steps) < _FIFTEEN_DIGITS  # false for a product past the largest number too
+    held = np.abs(steps) < FIFTEEN_DIGITS  # false for a product past the largest number too
     whole = np.floor(np.abs(as_shown(np.where(held, steps, 0.0))) + 0.5)
     return np.where(held, np.copysign(whole, steps) / step + 0.0, price)
 
@@ -165,8 +161,8 @@ def as_shown(number: NDArray[np.float64]) -> NDArray[np.float64]:
     beside an exact power of ten reads fourteen or sixteen digits, the same number. A number of
     fifteen digits or more before the point is left as it is, and zero is zero."""
     size = np.abs(number)
-    held = size < _FIFTEEN_DIGITS
+    held = size < FIFTEEN_DIGITS
     inside = np.where(held, size, 0.0)
     magnitude = np.floor(np.log10(np.where(inside > 0, inside, 1.0)))
-    scale = _TENS[np.clip(14 - magnitude, 0, _TENS.size - 1).astype(np.intp)]
+    scale = TENS[np.clip(14 - magnitude, 0, TENS.size - 1).astype(np.intp)]
     return np.where(held, np.copysign(np.rint(inside * scale) / scale, number), number)

@@ -102,6 +102,15 @@ WINDOWS_RESOLVED: Final = "windows_resolved"  # the windows resolved to the cont
 # first day, since dated-quotes.md
 OBSERVATIONS_MADE: Final = "observations_made"  # observations made over the components
 PAYMENT_DAYS_MADE: Final = "payment_days_made"  # one per month of a financial quote or request
+# The digits a cell shows of a number, as a size: a number of fifteen digits or more before the
+# point holds no decimal a reading could keep.
+FIFTEEN_DIGITS: Final = 1e15
+# The powers of ten a reading to fifteen digits scales by, each read from its own decimal text
+# and so exact, where a power computed at run time need not be.
+TENS: Final = np.array([float(f"1e{k}") for k in range(23)])
+# The smallest leg a price is read beside: fifteen digits of anything smaller ask a power past
+# the last exact one.
+_SMALLEST_READ: Final = 1e-8
 PRICE_REDUCTIONS: Final = "price_reductions"  # the reductions formed: each leg's months'
 # prices, the largest weight's exponent, the weights and the price, four on one index and
 # five on a pair
@@ -875,7 +884,7 @@ def priced(
     exponent, the weights and the price, once: four on one index, five on a pair, and two
     more on a pair whose month's own price is past the largest number, weighed_price's."""
     prices = component_prices(request, markets, counter)
-    own = own_prices(prices)
+    own = own_prices(request.legs, prices)
     components = request.quantity.size
     pays = request.payment_date
     if pays is None:
@@ -892,26 +901,67 @@ def priced(
             case _:
                 assert_never(pricing)
     counter.hit(PRICE_REDUCTIONS, 3 + len(prices))
-    return weighed_price(shares(request.quantity, factor), prices, own, counter)
+    return weighed_price(shares(request.quantity, factor), request.legs, prices, own, counter)
 
 
-def own_prices(prices: tuple[NDArray[np.float64], ...]) -> NDArray[np.float64]:
+def own_prices(
+    legs: tuple[Leg, ...], prices: tuple[NDArray[np.float64], ...]
+) -> NDArray[np.float64]:
     """Each component's own price from its legs' prices: the leg's itself on one index, the
-    same array, and on a pair the two legs' added, formed before any share weighs it, so that
-    two large prices which nearly cancel leave their small sum whole: 5.125 and -5.000 are
-    0.125 to the last digit, which each leg weighed apart and then added is not. A sum past
-    the largest number is left as it comes, no number, for the step that weighs it or shows
-    it to meet."""
-    own = prices[0]
-    if len(prices) > 1:
-        with np.errstate(over="ignore"):  # the callers' rules are the judge
-            for leg in prices[1:]:
-                own = own + leg
-    return own
+    same array, and on two each leg's price times its leg's coefficient, one on a pair and a
+    spread's unit factor, signed, the two then added, formed before any share weighs it, so
+    that two large prices which nearly cancel leave their small sum whole: 5.125 and -5.000
+    are 0.125 to the last digit, which each leg weighed apart and then added is not.
+
+    A leg whose restating alone is past the largest number does not lose a price that fits:
+    where the sum is no number it is formed again at half scale, each coefficient halved and
+    the sum doubled, a power of two moving the exponent alone, so that RB at 4.3e306 a gallon,
+    1.8e308 a barrel, less WTI at 9.5e307 is 8.56e307. A price that is itself past the
+    largest number is left no number, for the step that weighs it or shows it to meet.
+
+    The sum is then read to the digits its legs show, as_legs_show: a difference is no finer
+    than its terms, and two months of one crack, 42 * 2.0475 less 77.87 and 42 * 1.9875 less
+    75.35, come out of the arithmetic a hair under 8.125 and a hair over it, which the same
+    rounding then books a cent apart."""
+    if len(prices) == 1:
+        return prices[0]
+    with np.errstate(over="ignore", invalid="ignore"):  # the callers' rules are the judge
+        terms = [
+            price if leg.coefficient == 1.0 else price * leg.coefficient
+            for leg, price in zip(legs, prices, strict=True)
+        ]
+        own, largest = terms[0], np.abs(terms[0])
+        for term in terms[1:]:
+            own, largest = own + term, np.maximum(largest, np.abs(term))
+        outrun = ~np.isfinite(own)
+        if outrun.any():
+            halved = prices[0] * (legs[0].coefficient / 2)
+            for leg, price in zip(legs[1:], prices[1:], strict=True):
+                halved = halved + price * (leg.coefficient / 2)
+            own = np.where(outrun, 2 * halved, own)
+    return as_legs_show(own, largest)
+
+
+def as_legs_show(own: NDArray[np.float64], largest: NDArray[np.float64]) -> NDArray[np.float64]:
+    """A component's own price read to the digits its legs show: to the decimal place the
+    fifteenth significant digit of its largest leg stands at, fifteen being the digits a cell
+    shows of a number. A leg of 85.995 shows thirteen decimals, so a spread of
+    8.124999999999986 reads 8.125, the number a cell holds for that typed. The price is
+    scaled by an exact power of ten, rounded to a whole number and scaled back, as the
+    fit-to-curve prices read a price they round. A price that is no number, one whose largest
+    leg holds fifteen digits or more before the point, and one whose largest leg is under
+    1e-8, where the powers that are exact run out, is left as it comes; zero is zero and
+    never minus zero. One pass over the array, no step per price."""
+    with np.errstate(invalid="ignore"):  # a leg past the largest number is not read
+        held = (largest >= _SMALLEST_READ) & (largest < FIFTEEN_DIGITS) & np.isfinite(own)
+    magnitude = np.floor(np.log10(np.where(held, largest, 1.0)))
+    scale = TENS[(14 - magnitude).astype(np.intp)]
+    return np.where(held, np.rint(np.where(held, own, 0.0) * scale) / scale + 0.0, own)
 
 
 def weighed_price(
     share: NDArray[np.float64],
+    legs: tuple[Leg, ...],
     prices: tuple[NDArray[np.float64], ...],
     own: NDArray[np.float64],
     counter: WorkCounter,
@@ -925,11 +975,13 @@ def weighed_price(
     Only where that sum is no number, a component's two legs summing past the largest number,
     two legs at 9.5e307 in one of two equal months and nothing in the other, is the price
     formed the other way: each leg's own shares' sum of its prices, a convex combination no
-    finite prices outrun, and the legs' sums then added, 9.5e307 there, which outruns the
-    largest number only where the price itself does. That way loses the last digits where the
-    legs cancel, which at such sizes nothing reads. Work: the two reductions more that way
-    makes, one per leg, counted here where it is taken; the caller counts the first sum with
-    its own."""
+    finite prices outrun, then times its leg's coefficient, and the legs' sums added, 9.5e307
+    there, which outruns the largest number only where the price itself does. The legs' sums
+    are restated and added at half scale and the total doubled, so that a leg restated past
+    the largest number does not lose a total that fits. That way loses the last digits where
+    the legs cancel, which at such sizes nothing reads. Work: the two reductions more that
+    way makes, one per leg, counted here where it is taken; the caller counts the first sum
+    with its own."""
     if len(prices) == 1:
         return float((share * own).sum())
     with np.errstate(invalid="ignore"):  # nothing times no number, and no number less another
@@ -937,10 +989,10 @@ def weighed_price(
     if math.isfinite(total):
         return total
     counter.hit(PRICE_REDUCTIONS, len(prices))
-    total = 0.0
-    for leg in prices:
-        total += float((share * leg).sum())
-    return total
+    halved = 0.0
+    for leg, price in zip(legs, prices, strict=True):
+        halved += float((share * price).sum()) * (leg.coefficient / 2)
+    return 2 * halved
 
 
 def component_prices(
@@ -956,8 +1008,9 @@ def component_prices(
     weighted prices, the weights summing to one; and a physical request's contracts not yet
     expired, the check its prices' reading makes possible. A component's price is the sum of
     its legs', since issue 294: two indexes of one unit add, and one index is its leg's alone.
-    The legs are handed back apart: own_prices adds them, and weighed_price weighs each
-    apart where their sum is past the largest number.
+    The legs are handed back apart and as their markets price them: own_prices restates
+    and adds them, and weighed_price weighs each apart where their sum is past the largest
+    number.
     Work: the fixings and the live prices read; the reductions, one per leg here, are the
     caller's to count with its own."""
     components = request.period.first.size
@@ -981,9 +1034,6 @@ def component_prices(
             weights=observations.weight * observed_prices,
             minlength=components,
         )
-        if leg.coefficient != 1.0:  # a spread's leg, restated in the answer's unit and signed
-            with np.errstate(over="ignore"):  # the callers' rules are the judge
-                own = own * leg.coefficient
         if request.payment_date is None:
             _not_expired(observations, is_fixed, calendar.valuation_date.as_of, request.component)
         prices += (own,)

@@ -627,6 +627,7 @@ PRICED_PER_LEG = (
 PAIR_QUOTE_LEDGER = {
     **{name: count * (2 if name in PRICED_PER_LEG else 1) for name, count in QUOTE_LEDGER.items()},
     "on_one_day": 1,
+    "as_legs_show": 1,  # a row's sum read to the digits its legs show
     "WorkCounter.hit": 7,  # two more, the second leg's fixings and live prices
 }
 

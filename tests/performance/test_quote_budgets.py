@@ -583,6 +583,7 @@ PAIR_LEDGER = {
     **{name: count * (2 if name in PER_LEG else 1) for name, count in LEDGER.items()},
     "pair_rules": 1,  # the batch's rules over the two indexes, the kernel's one copy
     "on_one_day": 1,  # the two markets valued on one day
+    "as_legs_show": 1,  # a month's sum read to the digits its legs show
     "_text": 7,  # the second method's text the seventh
     "schedule_method_of": 2,
     "choice": 7,

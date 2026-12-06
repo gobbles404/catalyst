@@ -225,6 +225,13 @@ def test_two_large_legs_that_nearly_cancel_leave_their_small_sum_exact() -> None
     assert price(pair, "F27-G27", terms("cleared", per="calday"), None) == 0.125
     assert price(pair, "F27-G27", terms(per="calday"), pricing="ftc") == 0.125
     assert dated(pair, "2027-01-01", "2027-02-28", terms(per="calday")) == 0.125
+    # Prices a cell cannot hold exactly add with the dust of both: 4.02 and -3.895 to a hair
+    # under 0.125, and 4.03 and -3.905 to a hair over it. A month's sum is read to the digits
+    # its legs show, fifteen as a cell shows a number, and both months are 0.125.
+    assert 4.02 - 3.895 < 0.125 < 4.03 - 3.905
+    uneven = markets(quotes_a=(4.02, 4.03), quotes_b=(-3.895, -3.905))
+    for code in ("F27", "G27", "F27-G27"):
+        assert price(uneven, code, terms("cleared"), None) == 0.125
 
 
 # --- each leg's own method and days --------------------------------------------------------------
