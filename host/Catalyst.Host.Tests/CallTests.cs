@@ -2119,6 +2119,21 @@ namespace Catalyst.Host.Tests
             Assert.Equal(44.23728813559322, (double)Seam.Call("_Quote", cleared, market, "F27-G27", "ftc", ExcelMissing.Value), 12);
             Assert.Equal(44.23728813559322, (double)Seam.Call("_Quote", cleared, market, "BALF27-G27", "flat", ExcelMissing.Value), 12);
             Assert.Equal("#ERROR _Quote: ValueError: valuation_date is 2026-12-31, after 'BALX26' ended on 2026-11-30, expected a valuation day on or before the period's last day", Seam.Call("_Quote", cleared, market, "BALX26", "flat", ExcelMissing.Value));
+            // Codes joined by slashes, issue 281, a spread of quotes: each code priced as _Quote prices
+            // it alone and the prices then added and taken away in the order typed, the plain arithmetic
+            // left to right: two codes A-B, three A-2*B+C, four A-B-C+D; a code a month, a strip
+            // or a balance, in either case; the hyphen still the strip; five codes refused, and a
+            // code the schedule has no month for by its place.
+            var january = (double)Seam.Call("_Quote", otc, market, "F27", "flat", rates);
+            var february = (double)Seam.Call("_Quote", otc, market, "G27", "flat", rates);
+            var both = (double)Seam.Call("_Quote", otc, market, "F27-G27", "flat", rates);
+            Assert.Equal(january - february, (double)Seam.Call("_Quote", otc, market, "F27/G27", "flat", rates));
+            Assert.Equal(-30.0, (double)Seam.Call("_Quote", otc, market, "F27/G27", "flat", rates), 12);
+            Assert.Equal(january - 2 * both + february, (double)Seam.Call("_Quote", otc, market, "f27/f27-g27/g27", "flat", rates));
+            Assert.Equal(january - february - both + january, (double)Seam.Call("_Quote", otc, market, "F27/G27/F27-G27/F27", "flat", rates));
+            Assert.Equal(30.0, (double)Seam.Call("_Quote", cleared, market, "G27/BALF27", "ftc", ExcelMissing.Value), 12);
+            Assert.Equal("#ERROR _Quote: ValueError: contract_code is 'F27/G27/F27/G27/F27', expected one contract or strip, or two, three or four joined by slashes, such as X27/Z27, X27/Z27/F28 or X27/Z27/F28/H28: a spread, a butterfly or a condor", Seam.Call("_Quote", cleared, market, "F27/G27/F27/G27/F27", "flat", ExcelMissing.Value));
+            Assert.Equal("#ERROR _Quote: ValueError: contract_code code 2 is 'H27', expected months the index's schedule has a contract for; it has none for 2027-03", Seam.Call("_Quote", cleared, market, "F27/H27", "flat", ExcelMissing.Value));
             var shown = (object[,])Seam.Call("util_ReadHandle", otc);
             Assert.Equal(3, shown.GetLength(0));
             Assert.Equal(10, shown.GetLength(1));  // settlement_frequency since onetime-averaging.md, nearby since nearby-selection.md

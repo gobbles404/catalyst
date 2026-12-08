@@ -8,8 +8,10 @@ schedule on one index under a template's terms, and its price on a market by the
 calculation; since fit-to-curve-price.md each of the three quotes takes the pricing, flat or
 ftc, the one fixed price or the fit-to-curve one; since ftc-monthly-prices.md the
 fit-to-curve prices of a request, the fixed price of each of its months from one agreed
-price; and the marketing value of a request, what a rate per unit of its quantity is worth on
-the day. docs/library/quoting/ holds a page per function.
+price; the marketing value of a request, what a rate per unit of its quantity is worth on
+the day; and since issue 281 the quote of contract codes joined by slashes, each quoted alone
+and the prices combined, a calendar spread, a butterfly or a condor in one number.
+docs/library/quoting/ holds a page per function.
 
 The docstring is what Excel shows about the function, and the words beside each parameter are
 what it shows about that argument as a person types the formula. How to write a line is
@@ -97,9 +99,9 @@ def _Quote(
     ],
     contract_code: Annotated[
         str,
-        "The contract, strip or balance to quote, such as Z26, F27-G27, CAL27 or BALZ26, the "
-        "balance from the market's valuation day, every month of it a contract of the market's "
-        "schedule.",
+        "The contract, strip or balance to quote, such as Z26, F27-G27, CAL27 or BALZ26, or two "
+        "to four of them separated by /, whose prices are combined in the order entered as A-B "
+        "for a calendar spread, A-2*B+C for a butterfly, or A-B-C+D for a condor.",
     ],
     pricing: Annotated[
         str,
@@ -115,8 +117,8 @@ def _Quote(
     ] = None,
 ) -> float:
     """Quotes one price, flat or fit to curve, for a contract or strip on a market, or on two for
-    the sum or the spread of two indexes, under a quote template: fixings for observations
-    passed, the day's quotes for the rest, a flat bilateral price discounted."""
+    the sum or the spread of two indexes, under a quote template; codes joined by / are each
+    quoted alone and combined as a calendar spread, a butterfly or a condor."""
     return quote(
         markets, contract_code, template, pricing, discount_curve_set, UNITS, WorkCounter()
     )

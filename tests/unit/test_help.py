@@ -819,8 +819,8 @@ def test_the_quote_explains_itself() -> None:
     assert not hidden
     assert description == (
         "Quotes one price, flat or fit to curve, for a contract or strip on a market, or on two "
-        "for the sum or the spread of two indexes, under a quote template: fixings for "
-        "observations passed, the day's quotes for the rest, a flat bilateral price discounted."
+        "for the sum or the spread of two indexes, under a quote template; codes joined by / "
+        "are each quoted alone and combined as a calendar spread, a butterfly or a condor."
     )
     assert arguments == [
         (
@@ -837,9 +837,9 @@ def test_the_quote_explains_itself() -> None:
         ),
         (
             "contract_code",
-            "The contract, strip or balance to quote, such as Z26, F27-G27, CAL27 or BALZ26, the "
-            "balance from the market's valuation day, every month of it a contract of the "
-            "market's schedule.",
+            "The contract, strip or balance to quote, such as Z26, F27-G27, CAL27 or BALZ26, or "
+            "two to four of them separated by /, whose prices are combined in the order entered "
+            "as A-B for a calendar spread, A-2*B+C for a butterfly, or A-B-C+D for a condor.",
         ),
         (
             "pricing",

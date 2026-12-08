@@ -15,13 +15,18 @@ whether its payment has passed or not, the agreed full-period convention: a paid
 realized price and factor one, never dropped, renormalized or turned into a balance. Since
 fit-to-curve-price.md every quote says which price it asks for, flat or ftc, the one fixed price
 or the fit-to-curve one, the months' own prices averaged by quantity alone. Nothing is
-booked, retained or reported. docs/library/quoting/quote.md and
+booked, retained or reported. Since issue 281 a quote's contract code may be two, three or
+four codes joined by slashes, a spread of quotes, _spread_priced: each priced as a quote of
+its own and the prices then added and taken away in the order typed, a calendar spread, a
+butterfly or a condor. docs/library/quoting/quote.md and
 docs/library/quoting/quote-by-dates.md are the pages."""
 
 from collections.abc import Callable
+from typing import Final
 
 import numpy as np
 
+from catalyst.globals.discount_curve import DiscountCurve
 from catalyst.globals.discount_curve_set import DiscountCurveSet
 from catalyst.globals.unit_conversions import UnitConversions
 from catalyst.index_definitions.periods import balance_of, end_date, start_date
@@ -29,6 +34,7 @@ from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market import Market
 from catalyst.quoting.request import (
     Pricing,
+    Side,
     Terms,
     by_the_month,
     on_one_day,
@@ -47,6 +53,14 @@ from catalyst.quoting.request import (
 from catalyst.quoting.template import QuoteTemplate
 
 Span = tuple[np.datetime64, np.datetime64]
+# What a call settles once, whatever periods it then prices, _readied: the valuation day, the
+# curve a bilateral quote discounts on, each index's side and what each leg's price is
+# multiplied by.
+Readied = tuple[np.datetime64, DiscountCurve | None, tuple[Side, ...], tuple[float, ...]]
+# What each code of a spread is multiplied by, by how many codes there are, in the order typed,
+# issue 281: a spread is the first less the second, a butterfly the two wings less twice the
+# body, and a condor the outer two less the inner two.
+WEIGHTS: Final = {2: (1.0, -1.0), 3: (1.0, -2.0, 1.0), 4: (1.0, -1.0, -1.0, 1.0)}
 
 
 def quote(
@@ -78,10 +92,18 @@ def quote(
     observation, within the sheet's calendar; then the request priced on the market, its
     calendar rows, a fixed day's price off the history and a live day's off the market's quotes,
     a physical quote's contracts not yet expired, and under flat the selected curve covering
-    every payment after the valuation day, which ftc, reading no factor, asks of no curve."""
+    every payment after the valuation day, which ftc, reading no factor, asks of no curve.
+
+    Since issue 281 a contract code holding a slash is codes joined by them, a spread of
+    quotes, _spread_priced: the pricing, the terms and the month rule are read here once, as
+    for one period, and the text is parted at its slashes there, before the period grammar
+    reads any of it, so the grammar the date utilities and a trade's code share knows no
+    slash."""
     chosen = pricing_of(pricing)
     terms = the_terms(template, counter)
     by_the_month(terms, "a quote by contract code")
+    if "/" in contract_code:
+        return _spread_priced(markets, terms, chosen, curve_set, units, contract_code, counter)
     return _priced(
         markets,
         terms,
@@ -137,6 +159,97 @@ def quote_by_dates(
     )
 
 
+def _spread_priced(
+    markets: tuple[Market, ...],
+    terms: Terms,
+    pricing: Pricing,
+    curve_set: DiscountCurveSet | None,
+    units: UnitConversions,
+    contract_code: str,
+    counter: WorkCounter,
+) -> float:
+    """A spread of quotes by their codes, since issue 281, the quote of a contract code that
+    holds a slash: two, three or four contract codes joined by slashes, each one anything a
+    quote takes alone, a month, a strip or the balance of one, and each is priced as a quote
+    of its own on the markets under the terms and the pricing, by a quote's own steps. The
+    answer is those prices added and taken away in the order typed, WEIGHTS: two are `A-B`, a
+    calendar spread; three `A-2*B+C`, a butterfly; four `A-B-C+D`, a condor. The arithmetic is
+    the plain one, left to right: nothing is settled or rounded, the owner's decision on the
+    issue, so a spread of two is to the last digit one quote less the other, and quotes that
+    cancel leave their dust where Excel's own formula over them shows 0.
+
+    The rules are a quote's in a quote's order, the first failure being the message, and what
+    does not depend on a code is done once whatever the codes: the pricing, the terms and the
+    month rule, which the quote has read, then the markets and the pair's rules, the
+    frequency, the nearby, the curve and each index's side, _readied. Then the codes, two,
+    three or four of them; and each in the order typed through the period, the observations,
+    the payments and the price, a refusal of a code's own text naming its place. Nothing is
+    asked of the codes together: no order, no spacing, and one code twice is nothing less
+    itself.
+
+    A difference of two quotes is not a fixed price: no one deal booked at it marks zero, and
+    the months of one code pay on their own days and are weighed by their own factors, so a
+    spread is never one request of signed quantities. Work: a quote's, the terms and the curve
+    once and the rest once a code."""
+    as_of, curve, sides, coefficients = _readied(markets, terms, curve_set, units, counter)
+    codes = _the_codes(contract_code)
+    weights = WEIGHTS[len(codes)]
+    total = 0.0
+    for place in range(len(codes)):
+        price = _code_priced(
+            markets, terms, pricing, curve, sides, coefficients, as_of, codes[place], place, counter
+        )
+        total = price if place == 0 else total + weights[place] * price
+    return total
+
+
+def _the_codes(contract_code: str) -> tuple[str, ...]:
+    """The codes of a spread, its text parted at the slashes: two, three or four, the counts
+    WEIGHTS holds, and five or more refused naming the whole text; one code holds no slash and
+    is a quote's own period. Each code is read later, by the reader a quote's own code is read
+    by, which refuses an empty one or one holding a space."""
+    codes = tuple(contract_code.split("/"))
+    if len(codes) not in WEIGHTS:
+        raise ValueError(
+            f"contract_code is {contract_code!r}, expected one contract or strip, or two, three "
+            "or four joined by slashes, such as X27/Z27, X27/Z27/F28 or X27/Z27/F28/H28: a "
+            "spread, a butterfly or a condor"
+        )
+    return codes
+
+
+def _code_priced(
+    markets: tuple[Market, ...],
+    terms: Terms,
+    pricing: Pricing,
+    curve: DiscountCurve | None,
+    sides: tuple[Side, ...],
+    coefficients: tuple[float, ...],
+    as_of: np.datetime64,
+    code: str,
+    place: int,
+    counter: WorkCounter,
+) -> float:
+    """One code of a spread priced as a quote's own code is, on what the call readied: its span
+    read with the valuation day and its period priced, a refusal of the code's text naming
+    which of the codes it is, counted from one."""
+    name = f"contract_code code {place + 1}"
+    first_day, last_day = _the_span(code, as_of, name)
+    return _period_priced(
+        markets,
+        terms,
+        pricing,
+        curve,
+        sides,
+        coefficients,
+        first_day,
+        last_day,
+        lambda: f"{name} is {code!r}",
+        counter,
+        balance_of(code) is not None,
+    )
+
+
 def _priced(
     markets: tuple[Market, ...],
     terms: Terms,
@@ -148,16 +261,44 @@ def _priced(
     counter: WorkCounter,
     dated: bool,
 ) -> float:
-    """The steps a label and two dates share once the pricing and the terms are read: the
-    count of markets and the pair's rules, the_pair, the first market the first leg's and the
-    second the second's in the order given, a quote holding nothing to match them against, as
-    a batch's indexes are read in the order given; two markets valued on one day; the
-    frequency's rules, the curve, each index's kind,
-    the span read with the valuation day, resolved under the frequency against each index's
-    schedule and priced under the pricing on the markets. `dated` says the span is a window of
+    """The steps a label and two dates share once the pricing and the terms are read: what the
+    call settles once, _readied, then the span read with the valuation day and that one period
+    priced, _period_priced. `dated` says the span is a window of
     dates, two dates or the balance of a label, which runs from the valuation day, and not the
     months a label names: on a published index a window takes the prints dated in it and a
     label the prints whose rows name its months."""
+    as_of, curve, sides, coefficients = _readied(markets, terms, curve_set, units, counter)
+    first_day, last_day = span(as_of)
+    return _period_priced(
+        markets,
+        terms,
+        pricing,
+        curve,
+        sides,
+        coefficients,
+        first_day,
+        last_day,
+        period_of,
+        counter,
+        dated,
+    )
+
+
+def _readied(
+    markets: tuple[Market, ...],
+    terms: Terms,
+    curve_set: DiscountCurveSet | None,
+    units: UnitConversions,
+    counter: WorkCounter,
+) -> Readied:
+    """What a call settles once, whatever periods it then prices, a quote's one or, since
+    issue 281, the two to four of a spread of quotes: the
+    count of markets and the pair's rules, the_pair, the first market the first leg's and the
+    second the second's in the order given, a quote holding nothing to match them against, as
+    a batch's indexes are read in the order given; two markets valued on one day; the
+    frequency's rules, the nearby's, the curve, each index's side by its kind and what each
+    leg's price is multiplied by. Handed back apart, the valuation day first, and held by
+    nothing but the caller's own names."""
     indexes = tuple([market.market_history.calendar.index for market in markets])
     paired = the_pair(indexes, terms, "markets")
     if paired:
@@ -167,9 +308,25 @@ def _priced(
     the_frequency(terms, index.kind, "the quote", indexes[1].kind if paired else None)
     the_nearby(terms, index.kind, "the quote", paired)
     curve = the_curve(terms, curve_set, as_of, counter)
-    sides = the_sides(indexes, terms)
-    coefficients = the_coefficients(indexes, terms, units)
-    first_day, last_day = span(as_of)
+    return as_of, curve, the_sides(indexes, terms), the_coefficients(indexes, terms, units)
+
+
+def _period_priced(
+    markets: tuple[Market, ...],
+    terms: Terms,
+    pricing: Pricing,
+    curve: DiscountCurve | None,
+    sides: tuple[Side, ...],
+    coefficients: tuple[float, ...],
+    first_day: np.datetime64,
+    last_day: np.datetime64,
+    period_of: Callable[[], str],
+    counter: WorkCounter,
+    dated: bool,
+) -> float:
+    """One period priced on what the call readied: the days from first_day to last_day
+    resolved under the frequency against each index's
+    schedule, the request made from them and priced under the pricing on the markets."""
     period, contracts = the_period(first_day, last_day, terms.frequency, sides, period_of, counter)
     request = the_request(sides, contracts, coefficients, terms, period, counter, dated)
     return priced(request, markets, curve, pricing, counter)
@@ -178,17 +335,19 @@ def _priced(
 # --- the span ------------------------------------------------------------------------------------
 
 
-def _the_span(contract_code: str, as_of: np.datetime64) -> Span:
+def _the_span(contract_code: str, as_of: np.datetime64, name: str = "contract_code") -> Span:
     """The first and the last day the request covers, as util_StartDate and util_EndDate read a
     label with the valuation day: the grammar's refusal given again naming the argument as the
-    sheet has it, and the balance's, which names the valuation day, in its own words."""
+    sheet has it, `name`, a quote's contract_code or one code of a spread by its place, and the
+    balance's, which names the valuation day, in its own words. No text here holds a slash:
+    since issue 281 a quote's code that holds one is parted at them before any of it is read."""
     try:
         return start_date(contract_code, as_of), end_date(contract_code, as_of)
     except ValueError as refusal:
         words = str(refusal)
         if not words.startswith("period is "):
             raise
-        raise ValueError(f"contract_code{words[len('period') :]}") from None
+        raise ValueError(f"{name}{words[len('period') :]}") from None
 
 
 def _the_dates(start: np.datetime64, end: np.datetime64) -> Span:
