@@ -28,16 +28,16 @@ def test_the_prices_read_what_the_quote_reads_and_no_curve() -> None:
     # five reductions and twelve prices rounded; no curve selected and no factor read, on the
     # bilateral request as on the cleared one. A month the same but for its counts.
     saved = made()
-    assert counted(lambda c: ftc_prices(MARKET, saved, AGREED, 2, c)) == {
+    assert counted(lambda c: ftc_prices((MARKET,), saved, AGREED, 2, c)) == {
         "fixings_read": 118,
         "live_prices_read": 7,
         "price_reductions": 5,
         "prices_rounded": 12,
     }
-    assert counted(lambda c: ftc_prices(MARKET, made(12, CLEARED), AGREED, 2, c)) == counted(
-        lambda c: ftc_prices(MARKET, saved, AGREED, 2, c)
+    assert counted(lambda c: ftc_prices((MARKET,), made(12, CLEARED), AGREED, 2, c)) == counted(
+        lambda c: ftc_prices((MARKET,), saved, AGREED, 2, c)
     )
-    quote = counted(lambda c: quote_rfq(MARKET, saved, "ftc", RATES, c))
+    quote = counted(lambda c: quote_rfq((MARKET,), saved, "ftc", RATES, c))
     assert quote == {
         "curves_selected": 1,
         "fixings_read": 118,
@@ -52,7 +52,7 @@ def test_the_prices_read_what_the_quote_reads_and_no_curve() -> None:
 # the curve, the factors or the request's making.
 LEDGER = {
     "ftc_prices": 1,
-    "on_its_index": 1,
+    "its_markets": 1,
     "component_prices": 1,
     "calendar_rows": 1,
     "_the_prices": 1,
@@ -73,15 +73,15 @@ def test_a_month_and_a_year_are_priced_through_the_same_functions_once(
     call_profile: CallProfile,
 ) -> None:
     month, year = made(1), made(12)
-    assert call_profile(lambda: ftc_prices(MARKET, month, AGREED, 2, WorkCounter())) == LEDGER
-    assert call_profile(lambda: ftc_prices(MARKET, year, AGREED, 2, WorkCounter())) == LEDGER
+    assert call_profile(lambda: ftc_prices((MARKET,), month, AGREED, 2, WorkCounter())) == LEDGER
+    assert call_profile(lambda: ftc_prices((MARKET,), year, AGREED, 2, WorkCounter())) == LEDGER
     assert not {"the_curve", "the_factors", "factors_on", "priced", "rfq"} & set(LEDGER)
 
 
 @pytest.mark.parametrize(("n", "observations"), [(1, 21), (12, 261)], ids=["a month", "a year"])
 def test_the_prices_allocate_within_the_quotes_own_bound(n: int, observations: int) -> None:
     saved = made(n)
-    assert least_peak(lambda: ftc_prices(MARKET, saved, AGREED, 2, WorkCounter())) <= (
+    assert least_peak(lambda: ftc_prices((MARKET,), saved, AGREED, 2, WorkCounter())) <= (
         2_000 + 55 * observations + SLACK
     )
 
@@ -102,6 +102,7 @@ def test_the_seam_spills_the_prices_resolving_two_handles_and_publishing_nothing
         "_validate": 4,  # the two handles, the price and the decimals
         "_text": 2,  # each handle cell's text
         "_resolve": 2,
+        "_resolve_each": 1,  # the markets, a cell, a row or a column of them, issue 294
         "_number": 2,  # the price, and the decimals read as a number before they are held whole
         "_whole": 1,
         "_QuoteFTCPrices": 1,

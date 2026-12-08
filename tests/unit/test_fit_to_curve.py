@@ -142,7 +142,7 @@ def by_dates(
 def by_request(
     market: Market, saved: Rfq, pricing: str, curves: DiscountCurveSet | None = None
 ) -> float:
-    return quote_rfq(market, saved, pricing, curves, WorkCounter())
+    return quote_rfq((market,), saved, pricing, curves, WorkCounter())
 
 
 def the_example(template: QuoteTemplate, quantities: tuple[float, ...] = QUANTITY) -> Rfq:

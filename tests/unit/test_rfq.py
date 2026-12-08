@@ -150,7 +150,10 @@ def request(
     if pays is not None:
         columns["payment_day"] = [day(text) for text in pays]
     return rfq(
-        ix, a_ticket(columns), cleared() if template is None else template, counter or WorkCounter()
+        (ix,),
+        a_ticket(columns),
+        cleared() if template is None else template,
+        counter or WorkCounter(),
     )
 
 
@@ -160,7 +163,7 @@ def price(
     curves: DiscountCurveSet | None = None,
     counter: WorkCounter | None = None,
 ) -> float:
-    return quote_rfq(market, saved, "flat", curves, counter or WorkCounter())
+    return quote_rfq((market,), saved, "flat", curves, counter or WorkCounter())
 
 
 def refused(message: str, **made: Any) -> None:
@@ -515,7 +518,7 @@ def test_the_requests_dates_take_precedence_and_stand_in_for_a_missing_day() -> 
     # A rule in the column is refused by its row: a request's rows pay on dates.
     with pytest.raises(ValueError) as ruled:
         rfq(
-            STRIP,
+            (STRIP,),
             a_ticket(
                 {
                     "contract_code": ["F27", "G27"],
@@ -770,7 +773,7 @@ def test_each_row_takes_its_period_by_the_bookings_rule() -> None:
         ends=[WINDOW[1]],
     )
     with pytest.raises(ValueError) as booking_field:
-        rfq(STRIP, a_ticket({"trade_id": [1.0], "quantity": [1.0]}), cleared(), WorkCounter())
+        rfq((STRIP,), a_ticket({"trade_id": [1.0], "quantity": [1.0]}), cleared(), WorkCounter())
     assert str(booking_field.value) == (
         "trade_id is a field of booking alone, expected one a request's rows hold: contract_code, "
         "start_date, end_date, quantity, payment_day"
@@ -784,14 +787,14 @@ def test_each_row_takes_its_period_by_the_bookings_rule() -> None:
             name: [value],
         }
         with pytest.raises(ValueError) as template_field:
-            rfq(STRIP, a_ticket(columns), cleared(), WorkCounter())
+            rfq((STRIP,), a_ticket(columns), cleared(), WorkCounter())
         assert str(template_field.value) == (
             f"{name} is a field of the quote template, expected one a request's rows hold: "
             "contract_code, start_date, end_date, quantity, payment_day; "
             f"supply {name} on the quote template"
         )
     with pytest.raises(ValueError) as unweighted:
-        rfq(STRIP, a_ticket({"contract_code": ["F27"]}), cleared(), WorkCounter())
+        rfq((STRIP,), a_ticket({"contract_code": ["F27"]}), cleared(), WorkCounter())
     assert str(unweighted.value) == (
         "quantity is missing, expected a column of the request, one per row"
     )
@@ -1067,7 +1070,7 @@ def test_the_page_example_through_the_seam_and_the_seams_refusals() -> None:
     assert spilled(ENTRY["util_ReadHandle"](windowed))[2][1] == WINDOW_WORDS
     # The seam's refusals in signature order, then the library's with its prefix.
     assert ENTRY["_CreateRFQ"](otc_template, None, by_code, ticket) == (
-        "#ERROR _CreateRFQ: index is blank, expected index handle"
+        "#ERROR _CreateRFQ: indexes is blank, expected index handles in a cell, a row or a column"
     )
     assert str(
         ENTRY["_CreateRFQ"](otc_template, ix, row("contract_codes", "quantity"), ticket)
@@ -1110,7 +1113,7 @@ def test_the_page_example_through_the_seam_and_the_seams_refusals() -> None:
         f"#ERROR _QuoteRFQ: rfq is quote template handle {otc_template!r}, expected rfq handle"
     )
     assert ENTRY["_QuoteRFQ"](saved, history, "flat", rates) == (
-        f"#ERROR _QuoteRFQ: market is market history handle {history!r}, expected market handle"
+        f"#ERROR _QuoteRFQ: markets is market history handle {history!r}, expected market handle"
     )
     # The request leads since issue 289: named before a bad market, and the order before it,
     # the market first, refused at once.

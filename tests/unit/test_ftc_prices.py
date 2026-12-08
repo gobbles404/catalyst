@@ -58,7 +58,7 @@ AGREED = 3.95
 def fitted(
     market: Market, saved: Rfq, price: float, decimals: int, counter: WorkCounter | None = None
 ) -> FtcPrices:
-    return ftc_prices(market, saved, price, decimals, counter or WorkCounter())
+    return ftc_prices((market,), saved, price, decimals, counter or WorkCounter())
 
 
 def the_months(quantities: tuple[float, ...] = EQUAL, per: str = "month") -> Rfq:
@@ -424,8 +424,8 @@ def test_the_worksheet_function_spills_the_check_over_the_months_through_the_sea
         "#ERROR _QuoteFTCPrices: ValueError: decimals is 16, expected a whole number from 0 to "
         "15, the decimals a fixed price may hold"
     )
-    assert str(ENTRY["_QuoteFTCPrices"](saved, saved, AGREED, 2.0)).startswith(
-        "#ERROR _QuoteFTCPrices: market is "
+    assert ENTRY["_QuoteFTCPrices"](saved, saved, AGREED, 2.0) == (
+        f"#ERROR _QuoteFTCPrices: markets is rfq handle {saved!r}, expected market handle"
     )
     assert str(ENTRY["_QuoteFTCPrices"](market, market, AGREED, 2.0)).startswith(
         "#ERROR _QuoteFTCPrices: rfq is "

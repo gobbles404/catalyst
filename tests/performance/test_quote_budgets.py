@@ -279,7 +279,7 @@ LEDGER = {
     "payment_rule_of": 1,
     "read_offset": 1,
     "by_the_month": 1,  # a label names months, since dated-quotes.md
-    "_the_second_index": 1,  # one market or two, and a pair by the batch's rules, issue 294
+    "the_pair": 1,  # one market or two, and a pair by the batch's rules, issue 294
     "the_second_method": 1,  # the count of indexes and the template's second method with it
     "the_frequency": 1,  # the kernel's rule over the template's one set of terms
     "the_nearby": 1,  # the nearby.s, nearby-selection.md, over the same terms
@@ -325,6 +325,7 @@ LEDGER = {
     "Market.live_prices": 1,
     "_the_quantities": 1,
     "the_payments": 1,
+    "the_anchors": 1,  # the day each payment counts from, the later leg's with two
     "last_days": 1,
     "shift_days": 1,
     "payments_after_observations": 1,  # the kernel's rule, one owner since
@@ -574,6 +575,7 @@ PER_LEG = (
 PAIR_LEDGER = {
     **{name: count * (2 if name in PER_LEG else 1) for name, count in LEDGER.items()},
     "pair_rules": 1,  # the batch's rules over the two indexes, the kernel's one copy
+    "on_one_day": 1,  # the two markets valued on one day
     "_text": 7,  # the second method's text the seventh
     "schedule_method_of": 2,
     "choice": 7,

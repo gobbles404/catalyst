@@ -32,7 +32,7 @@ from catalyst.quoting.request import (
     shares,
     weighed_price,
 )
-from catalyst.quoting.rfq import Rfq, on_its_index
+from catalyst.quoting.rfq import Rfq, its_markets
 from catalyst.trades.terms import period_words
 
 PRICES_ROUNDED: Final = "prices_rounded"  # the fixed prices rounded, one per component
@@ -64,12 +64,18 @@ class FtcPrices:
 
 
 def ftc_prices(
-    market: Market, request: Rfq, price: float, decimals: int, counter: WorkCounter
+    markets: tuple[Market, ...],
+    request: Rfq,
+    price: float,
+    decimals: int,
+    counter: WorkCounter,
 ) -> FtcPrices:
-    """A saved request's fit-to-curve prices on a market at an agreed price, the rules in this
-    order, the first failure being the message: the decimals from 0 to 15; the market's index
-    the request's, the one object, before any data is gathered; each component's own price as
-    the quote forms it, a physical request's contracts not yet expired; the request's
+    """A saved request's fit-to-curve prices on its markets at an agreed price, the rules in
+    this order, the first failure being the message: the decimals from 0 to 15; one market per
+    index of the request, each over that index, the one object, a pair's two in either order,
+    its_markets, before any data is gathered; each component's own price as
+    the quote forms it, on a pair its two legs' prices added and never a price per leg, a
+    physical request's contracts not yet expired; the request's
     fit-to-curve quote, the shares of the quantities alone, to the last digit the number
     `_QuoteRFQ` gives under ftc; the same amount on every component, the agreed price less that
     quote, a shifted price past the largest number refused; each shifted price rounded alone to
@@ -78,17 +84,20 @@ def ftc_prices(
     shows before the one is taken from the other: a component's own price is a sum of weighted
     observations and carries the sixteenth digit's dust, so that prices which tie to the cent
     would otherwise differ by 4e-16, and a check that says so is no check. No curve is taken
-    and no factor read. Work: the fixings and the live prices read, as a quote's; five
-    reductions, the components' prices, the largest weight's exponent, the weights, the quote
-    and the average; and the prices rounded, one per component."""
+    and no factor read. Work: the fixings and the live prices read, as a quote's; the
+    reductions as made, each leg's components' prices once per leg, and the largest weight's
+    exponent, the weights, the quote and the average once, five on one index and six on a
+    pair; and the prices rounded, one per component."""
     if not 0 <= decimals <= MOST_DECIMALS:
         raise ValueError(
             f"decimals is {decimals}, expected a whole number from 0 to {MOST_DECIMALS}, the "
             "decimals a fixed price may hold"
         )
-    on_its_index(market, request)
+    ordered = its_markets(markets, request)
     saved = request.request
-    prices = component_prices(saved, (market,), counter)
+    prices = component_prices(saved, ordered, counter)
+    # A component's own price is its leg's, and on a pair its two legs' added: past the largest
+    # number only where that component's own price is, which the rule below then refuses.
     curve = own_prices(prices)
     share = shares(saved.quantity, np.ones(curve.size))
     quote = weighed_price(share, prices, curve, counter)
