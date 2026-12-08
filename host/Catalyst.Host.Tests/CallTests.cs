@@ -377,7 +377,7 @@ namespace Catalyst.Host.Tests
             // The quote template, template-based-quoting.md: a booking field and a blank period header refused by name, the cashflow refused as no instrument a quote prices, a value by the trade template's rule; and the quote's arguments in the seam's words, the template or the request, the first argument since issue 289, left out or naming nothing.
             yield return new object[] { "_CreateQuoteTemplate", new object[] { "fixed_float", Row("route", "quantity"), Row("cleared", 10.0), ExcelMissing.Value }, "#ERROR _CreateQuoteTemplate: ValueError: quantity is a field of booking alone, expected one a quote template holds: schedule_method, route, settlement_method, discount_curve_key, quantity_per, second_schedule_method, payment_day, payment_holiday_key, settlement_frequency, nearby" };
             yield return new object[] { "_CreateQuoteTemplate", new object[] { "fixed_float", Row("contract_code", "route"), Row(ExcelEmpty.Value, "cleared"), ExcelMissing.Value }, "#ERROR _CreateQuoteTemplate: ValueError: contract_code is a field of booking alone, expected one a quote template holds: schedule_method, route, settlement_method, discount_curve_key, quantity_per, second_schedule_method, payment_day, payment_holiday_key, settlement_frequency, nearby" };
-            yield return new object[] { "_CreateQuoteTemplate", new object[] { "cashflow", Row("currency"), "USD", ExcelMissing.Value }, "#ERROR _CreateQuoteTemplate: ValueError: instrument is 'cashflow', expected one a quote prices: 'fixed_float'" };
+            yield return new object[] { "_CreateQuoteTemplate", new object[] { "cashflow", Row("currency"), "USD", ExcelMissing.Value }, "#ERROR _CreateQuoteTemplate: ValueError: instrument is 'cashflow', expected one a quote prices: 'fixed_float', 'float_float'" };
             yield return new object[] { "_CreateQuoteTemplate", new object[] { "fixed_float", Row("route"), "Cleared", ExcelMissing.Value }, "#ERROR _CreateQuoteTemplate: ValueError: route is 'Cleared', expected cleared or bilateral" };
             yield return new object[] { "_Quote", new object[] { ExcelMissing.Value, ExcelMissing.Value, "F27", "flat", ExcelMissing.Value }, "#ERROR _Quote: template is missing, expected quote template handle" };
             yield return new object[] { "_Quote", new object[] { "y:quote_template:9", "x:market:gas:9", "F27", "flat", ExcelMissing.Value }, "#ERROR _Quote: template is text 'y:quote_template:9' naming no live object, expected quote template handle" };
@@ -1107,7 +1107,9 @@ namespace Catalyst.Host.Tests
             var cleared = (string)Template("_CreateTradeTemplate", "float_float", clearedFields, Row("DOLLAR", "MMBTU", "NYMEX NG", "month", "monthly", 1.0, "lastday", "lastday", "cleared", "financial", "ICE Clear Europe", 46756.0, holidays));
             Assert.Equal("#ERROR _CreateTrades: ValueError: route is 'cleared', expected 'bilateral' on a float_float; a cleared spread is not built", Trades(Column(a, b), headers, row, cleared));
             Assert.Equal("#ERROR _CreateTrades: ValueError: broker of trade 7 at row 1 is 'ICAP', expected none on a float_float; a brokered spread is not built", Trades(Column(a, b), Row("trade_id", "trade_date", "contract_code", "quantity", "spread_price", "broker"), Row(7.0, 46371.0, "G27", 1.0, 3.80, "ICAP"), template));
-            Assert.Equal("#ERROR _CreateQuoteTemplate: ValueError: instrument is 'float_float', expected one a quote prices: 'fixed_float'", Template("_CreateQuoteTemplate", "float_float", Row("route"), Row("bilateral")));
+            // Since issue 280 a quote prices a spread, so its quote template is made, and a booking field in one is refused.
+            Assert.StartsWith(Pid + ":quote_template:", (string)Template("_CreateQuoteTemplate", "float_float", Row("route"), Row("bilateral")));
+            Assert.StartsWith("#ERROR _CreateQuoteTemplate: ValueError: spread_price is a field of booking alone, expected one a quote template holds: ", (string)Template("_CreateQuoteTemplate", "float_float", Row("spread_price"), Row(3.80)));
         }
 
         // A futures index of VOLUME over F27, G27 and H27, quoted in DOLLAR per that unit with a LOT of that
@@ -1288,6 +1290,54 @@ namespace Catalyst.Host.Tests
             Assert.Equal("#ERROR _CreateTrades: ValueError: settlement_frequency of trade 1 at row 1 is 'onetime', expected 'monthly' with two indexes on a fixed_float; a onetime period on two indexes is built for a float_float alone", Trades(Column(rb, wti), Row("trade_id", "trade_date", "start_date", "end_date", "quantity", "fixed_price"), row, pair));
         }
 
+        // Issue 280: the crack quoted. Under a float_float's quote template two markets are a spread, the
+        // first index's price less the second's in the unit the template types. G27 is RB at 2.10 a gallon,
+        // 88.20 a barrel, less WTI at 70.00: 18.20 dollars a barrel and 43.33 cents a gallon, and the markets
+        // the other way round the spread the other way. G27 and H27, 18.20 and 18.88 on one payment day, are
+        // 18.54 under either pricing. The window of 20 January to 10 February is one spread of two averages,
+        // 42 * 2.125 less 70.60. Then one market, a cleared route, a unit of another measure and a window
+        // asked by a label, by name; and a request on a spread, which is not built.
+        [Fact]
+        public void a_spread_is_quoted_from_two_markets_in_the_unit_its_template_types()
+        {
+            var holidays = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), 46388.0);
+            var shut = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), Column(46388.0, 46428.0));
+            var rb = VolumeIndex("RB", "GAL", 42000.0, holidays);
+            var wti = VolumeIndex("WTI", "BBL", 1000.0, shut);
+            var date = (string)Seam.Call("_CreateValuationDate", 46391.0, 0.5);
+            var historyRb = (string)Seam.Call("_CreateMarketHistory", (string)Seam.Call("_CreateCalendar", date, rb), (string)Seam.Call("_CreateFuturesFixings", Column(46387.0, 46386.0), Column(2.05, 2.04), rb));
+            var historyWti = (string)Seam.Call("_CreateMarketHistory", (string)Seam.Call("_CreateCalendar", date, wti), (string)Seam.Call("_CreateFuturesFixings", Column(46387.0, 46386.0), Column(70.50, 70.40), wti));
+            var marketRb = (string)Seam.Call("_CreateMarket", historyRb, (string)Seam.Call("_CreatePriceVector", "RB", Column(2.10, 2.14)));
+            var marketWti = (string)Seam.Call("_CreateMarket", historyWti, (string)Seam.Call("_CreatePriceVector", "WTI", Column(70.00, 71.00)));
+            var curves = (string)Seam.Call("_CollectDiscountCurves", (string)Seam.Call("_CreateDiscountCurve", "SOFR", Row("date", "discount_factor"), new object[,] { { 46391.0, 1.0 }, { 46756.0, 0.95 } }));
+            var fields = Row("route", "discount_curve_key", "settlement_method", "schedule_method", "second_schedule_method", "quantity_per", "settlement_frequency", "nearby", "payment_day", "payment_holiday_key", "spread_price_currency_unit", "spread_price_quantity_unit");
+            string Spread(string route, string method, string per, string frequency, string currency, string unit)
+            {
+                return (string)Template("_CreateQuoteTemplate", "float_float", fields, Row(route, "SOFR", "financial", method, method, per, frequency, 1.0, 46756.0, holidays, currency, unit));
+            }
+            var monthly = Spread("bilateral", "lastday", "month", "monthly", "DOLLAR", "BBL");
+            Assert.StartsWith(Pid + ":quote_template:", monthly);
+            var cents = Spread("bilateral", "lastday", "month", "monthly", "CENT", "GAL");
+            var window = Spread("bilateral", "asian", "period", "onetime", "DOLLAR", "BBL");
+            Assert.Equal(18.20, (double)Seam.Call("_Quote", monthly, Column(marketRb, marketWti), "G27", "flat", curves), 12);
+            Assert.Equal(18.20, (double)Seam.Call("_Quote", monthly, Row(marketRb, marketWti), "G27", "flat", curves), 12);
+            Assert.Equal(100 * (2.10 - 70.00 / 42), (double)Seam.Call("_Quote", cents, Column(marketRb, marketWti), "G27", "flat", curves), 12);
+            Assert.Equal(-18.20, (double)Seam.Call("_Quote", monthly, Column(marketWti, marketRb), "G27", "flat", curves), 12);
+            Assert.Equal(18.54, (double)Seam.Call("_Quote", monthly, Column(marketRb, marketWti), "G27-H27", "flat", curves), 12);
+            Assert.Equal(18.54, (double)Seam.Call("_Quote", monthly, Column(marketRb, marketWti), "G27-H27", "ftc", curves), 12);
+            Assert.Equal(18.54, (double)Seam.Call("_QuoteByDates", monthly, Column(marketRb, marketWti), 46419.0, 46477.0, "flat", curves), 12);
+            Assert.Equal(18.65, (double)Seam.Call("_QuoteByDates", window, Column(marketRb, marketWti), 46407.0, 46428.0, "flat", curves), 12);
+            var shown = (object[,])Seam.Call("util_ReadHandle", cents);
+            Assert.Equal("CENT", shown[2, Heading(shown, "spread_price_currency_unit")]);
+            Assert.Equal("GAL", shown[2, Heading(shown, "spread_price_quantity_unit")]);
+            Assert.Equal("#ERROR _Quote: ValueError: markets are 1, expected two with a float_float; a spread is the first index's price less the second's", Seam.Call("_Quote", monthly, marketRb, "G27", "flat", curves));
+            Assert.Equal("#ERROR _QuoteByDates: ValueError: markets are 3, expected two with a float_float; a spread is the first index's price less the second's", Seam.Call("_QuoteByDates", monthly, Column(marketRb, marketWti, marketRb), 46419.0, 46446.0, "flat", curves));
+            Assert.Equal("#ERROR _Quote: ValueError: route is 'cleared', expected 'bilateral' on a float_float; a cleared spread is not built", Seam.Call("_Quote", Spread("cleared", "lastday", "month", "monthly", "DOLLAR", "BBL"), Column(marketRb, marketWti), "G27", "flat", curves));
+            Assert.Equal("#ERROR _Quote: ValueError: spread_price_quantity_unit is 'MMBTU', expected a VOLUME unit, GAL, BBL, L or M3", Seam.Call("_Quote", Spread("bilateral", "lastday", "month", "monthly", "DOLLAR", "MMBTU"), Column(marketRb, marketWti), "G27", "flat", curves));
+            Assert.Equal("#ERROR _Quote: ValueError: settlement_frequency is 'onetime', expected 'monthly'; a quote by contract code prices by the month, and _QuoteByDates prices a onetime period across two dates", Seam.Call("_Quote", window, Column(marketRb, marketWti), "G27", "flat", curves));
+            Assert.Equal("#ERROR _CreateRFQ: ValueError: instrument is 'float_float', expected 'fixed_float' with a request for quote; a spread is quoted by _Quote and _QuoteByDates, and a request on one is not built", Seam.Call("_CreateRFQ", monthly, Column(rb, wti), Row("contract_code", "quantity"), new object[,] { { "G27", 1.0 }, { "H27", 3.0 } }));
+        }
+
         // Since expired-physical-cash.md a physical contract past its expiry is cash where the batch holds no
         // position on it. GAS in DOLLAR per MMBTU, LOT 10,000 MMBTU at 10 of brokerage and 4 of clearing a lot;
         // X26 expires 46342, Z26 on 46344, 18 November 2026, and F27 on 46385. One lot bought at 3.00 and sold
@@ -1382,8 +1432,9 @@ namespace Catalyst.Host.Tests
             Assert.Equal("cashflow", listed[3, 0]);
             Assert.Equal(9, ((object[,])Seam.Call("_ShowInstrument", "cashflow")).GetLength(1));  // the key the eighth field
             // The float_float: a fixed_float's columns, spread_price where fixed_price stands and since
-            // float-float-units.md its two units after it, the second index's method always required, and no
-            // field a quote may hold.
+            // float-float-units.md its two units after it, the second index's method always required, and since
+            // issue 280 the fields a quote of a spread holds, the answer's two unit codes and the second method
+            // required of one; the spread price is the answer and no field of a quote template.
             var spread = (object[,])Seam.Call("_ShowInstrument", "float_float");
             Assert.Equal(10, spread.GetLength(0));
             Assert.Equal(26, spread.GetLength(1));
@@ -1398,8 +1449,12 @@ namespace Catalyst.Host.Tests
             Assert.Equal(true, spread[2, 19]);
             Assert.Equal("none", spread[3, 19]);
             Assert.Equal("bilateral", spread[5, 7]);
-            Assert.Equal(false, spread[7, 6]);
-            Assert.Equal(false, spread[8, 6]);
+            Assert.Equal(true, spread[7, 6]);
+            Assert.Equal(true, spread[8, 6]);
+            Assert.Equal(false, spread[7, 16]);
+            Assert.Equal(true, spread[8, 17]);
+            Assert.Equal(true, spread[8, 18]);
+            Assert.Equal(true, spread[8, 19]);
             var shown = (object[,])Seam.Call("_ShowInstrument", "fixed_float");
             Assert.Equal(10, shown.GetLength(0));
             Assert.Equal(26, shown.GetLength(1));  // twenty-five fields, the fixed price's two unit fields last since #273

@@ -120,7 +120,7 @@ def price(
     pricing: str = "flat",
     counter: WorkCounter | None = None,
 ) -> float:
-    return quote(on, code, template, pricing, curves, counter or WorkCounter())
+    return quote(on, code, template, pricing, curves, UNITS, counter or WorkCounter())
 
 
 def refused(
@@ -205,11 +205,11 @@ def test_a_month_whose_two_legs_sum_past_the_largest_number_still_prices() -> No
     )
     # A price that is itself past the largest number is still no number: January alone.
     assert price(pair, "F27", cleared, None) == math.inf
-    # That way is two reductions more, a leg's weighed sum each, and is counted: seven
-    # where a pair makes five.
+    # That way is two reductions more, a leg's weighed sum each, and is counted: nine
+    # where a pair makes seven.
     counter = WorkCounter()
     price(pair, "F27-G27", cleared, None, counter=counter)
-    assert counter.freeze().as_dict()["price_reductions"] == 7
+    assert counter.freeze().as_dict()["price_reductions"] == 9
 
 
 def test_two_large_legs_that_nearly_cancel_leave_their_small_sum_exact() -> None:
@@ -225,6 +225,13 @@ def test_two_large_legs_that_nearly_cancel_leave_their_small_sum_exact() -> None
     assert price(pair, "F27-G27", terms("cleared", per="calday"), None) == 0.125
     assert price(pair, "F27-G27", terms(per="calday"), pricing="ftc") == 0.125
     assert dated(pair, "2027-01-01", "2027-02-28", terms(per="calday")) == 0.125
+    # Prices a cell cannot hold exactly add with the dust of both: 4.02 and -3.895 to a hair
+    # under 0.125, and 4.03 and -3.905 to a hair over it. A month's sum a hair off a number
+    # of few digits is settled on it, and both months are 0.125.
+    assert 4.02 - 3.895 < 0.125 < 4.03 - 3.905
+    uneven = markets(quotes_a=(4.02, 4.03), quotes_b=(-3.895, -3.905))
+    for code in ("F27", "G27", "F27-G27"):
+        assert price(uneven, code, terms("cleared"), None) == 0.125
 
 
 # --- each leg's own method and days --------------------------------------------------------------
@@ -387,7 +394,7 @@ def dated(
     template: QuoteTemplate,
     curves: DiscountCurveSet | None = RATES,
 ) -> float:
-    return quote_by_dates(on, day(start), day(end), template, "flat", curves, WorkCounter())
+    return quote_by_dates(on, day(start), day(end), template, "flat", curves, UNITS, WorkCounter())
 
 
 def test_two_dates_quote_the_pair_by_the_month_and_a_part_of_a_printed_month_is_refused() -> None:
@@ -619,10 +626,11 @@ def test_a_pair_reads_each_legs_schedule_and_prices_and_makes_one_payment_a_mont
         "months_resolved": 2 + 2,
         "observations_made": 2 + 2,
         "live_prices_read": 2 + 2,
-        "price_reductions": 5,
+        "price_reductions": 7,
     }
     # The reductions are counted as made: a leg's months' prices once per leg, and the
-    # largest weight's exponent, the weights and the price once, four on one index.
+    # largest weight's exponent, the weights and the price once, four on one index; a
+    # pair's prices are settled beside its largest leg, each leg's largest price one more.
     assert one["price_reductions"] == 4
     # What the legs share is made once: the rule read, the two payment days, their two
     # factors and the curve.

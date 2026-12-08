@@ -796,7 +796,8 @@ def test_the_quote_template_creator_explains_itself() -> None:
     assert arguments == [
         (
             "instrument",
-            "One instrument name from _ListInstruments; fixed_float, the one a quote prices.",
+            "One instrument name from _ListInstruments that a quote prices: fixed_float, or "
+            "float_float for the spread of two indexes.",
         ),
         (
             "fields",
@@ -817,8 +818,8 @@ def test_the_quote_explains_itself() -> None:
     description, arguments, hidden = SPECS["_Quote"]
     assert not hidden
     assert description == (
-        "Quotes one fixed price, flat or fit to curve, for a contract or strip on a market, or "
-        "on two for the sum of two indexes, from a quote template's terms: fixings for "
+        "Quotes one price, flat or fit to curve, for a contract or strip on a market, or on two "
+        "for the sum or the spread of two indexes, under a quote template: fixings for "
         "observations passed, the day's quotes for the rest, a flat bilateral price discounted."
     )
     assert arguments == [
@@ -829,9 +830,10 @@ def test_the_quote_explains_itself() -> None:
         ),
         (
             "markets",
-            "The market handle, or a row or column of two for a pair of indexes whose prices "
-            "add: the cells showing _CreateMarket's results, such as I12 or I12:I13, or names "
-            "for them, the first leg's market first.",
+            "The market handle, or a row or column of two for a pair of indexes: the cells "
+            "showing _CreateMarket's results, such as I12 or I12:I13, or names for them, the "
+            "first leg's market first; under a float_float the second's price is taken from the "
+            "first's.",
         ),
         (
             "contract_code",
@@ -858,9 +860,9 @@ def test_the_quote_by_dates_explains_itself() -> None:
     description, arguments, hidden = SPECS["_QuoteByDates"]
     assert not hidden
     assert description == (
-        "Quotes one fixed price, flat or fit to curve, from start_date to end_date on a market, "
-        "or on two for the sum of two indexes, under a quote template: one average over the "
-        "window under onetime, a strip by the month under monthly."
+        "Quotes one price, flat or fit to curve, from start_date to end_date on a market, or on "
+        "two for the sum or the spread of two indexes, under a quote template: one average over "
+        "the window under onetime, a strip by the month under monthly."
     )
     assert arguments == [
         (
@@ -871,9 +873,10 @@ def test_the_quote_by_dates_explains_itself() -> None:
         ),
         (
             "markets",
-            "The market handle, or a row or column of two for a pair of indexes whose prices "
-            "add: the cells showing _CreateMarket's results, such as I12 or I12:I13, or names "
-            "for them, the first leg's market first.",
+            "The market handle, or a row or column of two for a pair of indexes: the cells "
+            "showing _CreateMarket's results, such as I12 or I12:I13, or names for them, the "
+            "first leg's market first; under a float_float the second's price is taken from the "
+            "first's.",
         ),
         ("start_date", "The first day the quote covers, such as A2 or DATE(2026,5,26)."),
         (

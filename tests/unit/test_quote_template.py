@@ -348,7 +348,7 @@ def test_the_first_refused_header_in_the_sheets_order_is_named_before_any_value_
 def test_an_instrument_no_quote_prices_is_refused_by_name() -> None:
     assert create("cashflow", row("currency"), row("USD")) == (
         "#ERROR _CreateQuoteTemplate: ValueError: instrument is 'cashflow', expected one a "
-        "quote prices: 'fixed_float'"
+        "quote prices: 'fixed_float', 'float_float'"
     )
 
 

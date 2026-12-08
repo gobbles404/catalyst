@@ -16,6 +16,7 @@ from test_utilities import rows
 
 from catalyst.calendar.calendar import calendar
 from catalyst.excel.utilities import shown
+from catalyst.globals.unit_conversions import UNITS
 from catalyst.globals.valuation_date import valuation_date
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market_history import MarketHistory, market_history, nth
@@ -194,7 +195,7 @@ def test_a_first_nearby_average_reads_the_prompts_column_whatever_the_width(near
         payment_holiday_key=key_of(ROLL.holiday_calendar),
     )
     price = quote_by_dates(
-        (market,), day("2026-06-15"), day("2026-06-16"), quote, "flat", None, WorkCounter()
+        (market,), day("2026-06-15"), day("2026-06-16"), quote, "flat", None, UNITS, WorkCounter()
     )
     assert price == 80.5
 

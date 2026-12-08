@@ -34,16 +34,18 @@ from numpy.typing import NDArray
 from catalyst.globals.discount_curve import DiscountCurve
 from catalyst.globals.discount_curve_set import DiscountCurveSet, curve_named, no_curve_named
 from catalyst.globals.payments import curve_starts_on, factors_on
+from catalyst.globals.unit_conversions import UnitConversions
 from catalyst.index_definitions.contract_codes import schedule_months
 from catalyst.index_definitions.date_offsets import Instruction, shift_days
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
 from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index_conventions import CURRENCY
 from catalyst.index_definitions.kind import Kind, named
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.index_definitions.sheet_days import SHEET_FIRST_DAY, SHEET_LAST_DAY
 from catalyst.instrumentation.work_counts import WorkCounter
-from catalyst.instruments.definitions import NONE, TWO_INDEXES
+from catalyst.instruments.definitions import FLOAT_FLOAT, NONE, TWO_INDEXES
 from catalyst.market.market import Market
 from catalyst.quoting.template import QuoteTemplate
 from catalyst.trades.encoding import observation_references
@@ -73,6 +75,7 @@ from catalyst.trades.template import (
 from catalyst.trades.terms import (
     BASES,
     FREQUENCIES,
+    PriceUnit,
     QuantityPer,
     Route,
     Settlement,
@@ -84,6 +87,9 @@ from catalyst.trades.terms import (
     pair_rules,
     payments_after_observations,
     period_words,
+    second_frequency_rules,
+    spread_rules,
+    spread_unit_rules,
     trade_schedule_of,
 )
 
@@ -96,9 +102,23 @@ WINDOWS_RESOLVED: Final = "windows_resolved"  # the windows resolved to the cont
 # first day, since dated-quotes.md
 OBSERVATIONS_MADE: Final = "observations_made"  # observations made over the components
 PAYMENT_DAYS_MADE: Final = "payment_days_made"  # one per month of a financial quote or request
+# The digits a cell shows of a number, as a size: a number of fifteen digits or more before the
+# point holds no decimal a reading could keep.
+FIFTEEN_DIGITS: Final = 1e15
+# The powers of ten a reading to fifteen digits scales by, each read from its own decimal text
+# and so exact, where a power computed at run time need not be.
+TENS: Final = np.array([float(f"1e{k}") for k in range(23)])
+# A pair's and a spread's prices are settled on their request's grid, settled: the eleventh
+# digit of the request's largest leg, and only where a price stands within a hair of a
+# number on it, a hundredth of that digit, one in the leg's thirteenth. A leg under the
+# smallest or of eleven digits or more before the point asks a power of ten outside the
+# exact ones, and has no grid.
+_SMALLEST_SETTLED: Final = 1e-12
+_ELEVEN_DIGITS: Final = 1e11
+HAIR: Final = 0.01
 PRICE_REDUCTIONS: Final = "price_reductions"  # the reductions formed: each leg's months'
-# prices, the largest weight's exponent, the weights and the price, four on one index and
-# five on a pair
+# prices, the largest weight's exponent, the weights and the price, four on one index; and on
+# a pair each leg's largest price, seven
 
 
 class Pricing(Enum):
@@ -129,7 +149,11 @@ class Terms:
     None, and both None for a request paying on its own dates under a template without one,
     rfq-quoting.md, and the calendar; and the curve key on the bilateral route. Since issue 294
     the second index's method, read where the template holds one and None where it holds none;
-    whether it must be there is the count of indexes', the_second_method."""
+    whether it must be there is the count of indexes', the_second_method. Since issue 280
+    whether the template is a float_float's, a spread, the first index's price less the
+    second's, and then the unit its answer is in, the template's two codes, as a booked
+    spread price's unit is typed; None for a fixed_float, whose quote answers in its
+    index's."""
 
     route: Route
     settlement: Settlement
@@ -143,6 +167,8 @@ class Terms:
     payment_rule_text: str | None
     payment_calendar: HolidayCalendar | None
     key: str | None
+    spread: bool
+    price_unit: PriceUnit | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,13 +192,18 @@ class Leg:
     window's first day, read for nothing that prices; the observations the leg's method gives
     the components over the request's days, on this index's own pricing days; and each
     observation's pricing reference. A request on one index holds one leg; the days, the
-    quantities and the payment days are the request's, shared by its legs."""
+    quantities and the payment days are the request's, shared by its legs. And since issue
+    280 the coefficient, what the leg's price is multiplied by in the request's price: one
+    on a fixed_float's legs, whose prices add as they are; on a spread the factor that
+    restates the leg's price in the unit the answer is in, and its negative on the second
+    leg, the one taken away, the_coefficients."""
 
     index: Index
     schedule: TradeSchedule
     contract: NDArray[np.intp]
     observations: Observations
     references: NDArray[np.intp]
+    coefficient: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -200,9 +231,10 @@ class Request:
     @property
     def descriptor(self) -> str:
         """The words a handle of a saved request carries where a single index's name stands: the
-        legs' index names in leg order, one index's name alone and a pair's joined by `+`, the
-        sum it prices, as a batch of trades names its own; read by nothing that decides."""
-        return "+".join([leg.index.name for leg in self.legs])
+        legs' index names in leg order, one index's name alone, a pair's joined by `+`, the
+        sum it prices, and a spread's by `-`, the difference, as a batch of trades names its
+        own; read by nothing that decides."""
+        return ("-" if self.terms.spread else "+").join([leg.index.name for leg in self.legs])
 
 
 def component_words(
@@ -240,6 +272,9 @@ def the_terms(
         if field.quote_required and field.name not in values:
             raise ValueError(f"{field.name} is missing, expected it in the quote template")
     route = route_of("route", _text(values, "route"))
+    spread = template.instrument is FLOAT_FLOAT
+    if spread:  # before any conditional field, so a cleared spread is refused as one
+        spread_rules(route, None, lambda _: "the quote")
     settlement = settlement_of("settlement_method", _text(values, "settlement_method"))
     method = schedule_method_of("schedule_method", _text(values, "schedule_method"))
     second_method = (
@@ -284,6 +319,13 @@ def the_terms(
         rule_text,
         payment_calendar,
         key,
+        spread,
+        PriceUnit(
+            _text(values, "spread_price_currency_unit"),
+            _text(values, "spread_price_quantity_unit"),
+        )
+        if spread
+        else None,
     )
 
 
@@ -306,16 +348,25 @@ def the_frequency(terms: Terms, kind: Kind, who: str, second: Kind | None = None
     settled, under the asian method and in a quantity of period or calday; under monthly a
     quantity of month or calday, period being a window's total. `second` is the second index's
     kind, None on one index: with two, since issue 294, the frequency is monthly, a onetime
-    period on a fixed_float's pair not being built, the batch's rule."""
+    period on a fixed_float's pair not being built, the batch's rule. A spread, since issue
+    280, takes a onetime period as a booked one does: two futures indexes and both
+    methods asian, the second's by second_frequency_rules."""
+    frequency = np.array([FREQUENCIES.index(terms.frequency)], dtype=np.intp)
     frequency_rules(
-        np.array([FREQUENCIES.index(terms.frequency)], dtype=np.intp),
+        frequency,
         np.array([BASES.index(terms.quantity_per)], dtype=np.intp),
         np.array([METHODS.index(terms.method)], dtype=np.intp),
         terms.settlement,
         kind,
         second,
         lambda _: who,
+        terms.spread,
     )
+    if terms.spread:
+        chosen = cast(ScheduleMethod, terms.second_method)  # a spread: the terms' rule
+        second_frequency_rules(
+            frequency, np.array([METHODS.index(chosen)], dtype=np.intp), lambda _: who
+        )
 
 
 def the_nearby(terms: Terms, kind: Kind, who: str, paired: bool = False) -> None:
@@ -363,7 +414,19 @@ def the_pair(indexes: tuple[Index, ...], terms: Terms, what: str) -> bool:
     none with one, the_second_method, `what` naming the argument that held them, a quote's
     markets or a request's indexes; then with two the pair's rules, the batch's own,
     pair_rules, two distinct indexes by object and by name, quoted and settled in one unit so
-    that their prices add, and a financial settlement."""
+    that their prices add, and a financial settlement. A float_float's template, a spread,
+    since issue 280, is on exactly two, the first index's price less the second's, held to
+    the spread's pair rules, pair_rules again: one quantity type, one settlement currency
+    unit, heat against heat or electricity against electricity, each index otherwise
+    quoting in its own unit."""
+    if terms.spread:
+        if len(indexes) != 2:
+            raise ValueError(
+                f"{what} are {len(indexes)}, expected two with a float_float; a spread is the "
+                "first index's price less the second's"
+            )
+        pair_rules(indexes[0], indexes[1], terms.settlement, True)
+        return True
     the_second_method(terms, len(indexes), what)
     if len(indexes) == 1:
         return False
@@ -615,9 +678,37 @@ def the_period(
             assert_never(frequency)
 
 
+def the_coefficients(
+    indexes: tuple[Index, ...], terms: Terms, units: UnitConversions
+) -> tuple[float, ...]:
+    """What each leg's price is multiplied by in the price of a quote or a request, in leg
+    order: one on a fixed_float's legs, whose prices are in one unit and add as they are,
+    the tables unread. On a spread, since issue 280, the template's unit is first read for
+    its meaning against the tables, spread_unit_rules, the booked spread's own rules; then
+    each leg's coefficient restates its price in that unit, the quantity factor from the
+    answer's quantity unit to the unit the index quotes per, 42 for a price a gallon
+    answered a barrel, times the currency factor from the unit the index quotes in to the
+    answer's, and the second leg's is negated, the one taken away. So a component's own
+    price, its legs' scaled prices added, is the fair spread in the answer's unit: RB at
+    2.10 a gallon less WTI at 70.00 a barrel is 18.20 dollars a barrel."""
+    if not terms.spread:
+        return (1.0,) * len(indexes)
+    unit = cast(PriceUnit, terms.price_unit)  # a spread: the terms' rule
+    spread_unit_rules(unit, indexes[0].conventions, units)
+    coefficients: list[float] = []
+    for k in range(len(indexes)):
+        conventions = indexes[k].conventions
+        restated = units.factor(
+            conventions.quantity_type, unit.quantity_unit, conventions.quote_quantity_unit
+        ) * units.factor(CURRENCY, conventions.quote_currency_unit, unit.currency_unit)
+        coefficients.append(restated if k == 0 else -restated)
+    return tuple(coefficients)
+
+
 def the_request(
     sides: tuple[Side, ...],
     contracts: tuple[NDArray[np.intp], ...],
+    coefficients: tuple[float, ...],
     terms: Terms,
     period: Period,
     counter: WorkCounter,
@@ -640,7 +731,9 @@ def the_request(
         return component_words(naming, first_contract, period, k)
 
     legs: list[Leg] = []
-    for (index, schedule, _, chosen, field), contract in zip(sides, contracts, strict=True):
+    for (index, schedule, _, chosen, field), contract, coefficient in zip(
+        sides, contracts, coefficients, strict=True
+    ):
         codes = schedule.codes
 
         def booked(
@@ -670,7 +763,7 @@ def the_request(
             np.full(n, terms.nearby, dtype=np.intp),
             component,
         )
-        legs.append(Leg(index, schedule, contract, observations, references))
+        legs.append(Leg(index, schedule, contract, observations, references, coefficient))
     return Request(
         tuple(legs),
         terms,
@@ -793,10 +886,11 @@ def priced(
     combination at each step, the observations' weights summing to one and the shares to one.
     Work: the fixings and the live prices read, the factors read under flat, and the
     reductions as made: each leg's months' prices, once per leg, and the largest weight's
-    exponent, the weights and the price, once: four on one index, five on a pair, and two
-    more on a pair whose month's own price is past the largest number, weighed_price's."""
+    exponent, the weights and the price, once: four on one index; on a pair each leg's
+    largest price too, own_prices's, seven, and two more on a pair whose month's own price is
+    past the largest number, weighed_price's."""
     prices = component_prices(request, markets, counter)
-    own = own_prices(prices)
+    own, grid = own_prices(request.legs, prices, counter)
     components = request.quantity.size
     pays = request.payment_date
     if pays is None:
@@ -813,55 +907,139 @@ def priced(
             case _:
                 assert_never(pricing)
     counter.hit(PRICE_REDUCTIONS, 3 + len(prices))
-    return weighed_price(shares(request.quantity, factor), prices, own, counter)
+    share = shares(request.quantity, factor)
+    return weighed_price(share, request.legs, prices, own, grid, counter)
 
 
-def own_prices(prices: tuple[NDArray[np.float64], ...]) -> NDArray[np.float64]:
-    """Each component's own price from its legs' prices: the leg's itself on one index, the
-    same array, and on a pair the two legs' added, formed before any share weighs it, so that
-    two large prices which nearly cancel leave their small sum whole: 5.125 and -5.000 are
-    0.125 to the last digit, which each leg weighed apart and then added is not. A sum past
-    the largest number is left as it comes, no number, for the step that weighs it or shows
-    it to meet."""
-    own = prices[0]
-    if len(prices) > 1:
-        with np.errstate(over="ignore"):  # the callers' rules are the judge
-            for leg in prices[1:]:
-                own = own + leg
-    return own
+def own_prices(
+    legs: tuple[Leg, ...], prices: tuple[NDArray[np.float64], ...], counter: WorkCounter
+) -> tuple[NDArray[np.float64], float]:
+    """Each component's own price from its legs' prices, and the grid the request's prices
+    are settled on. On one index the price is the leg's itself, the same array, and the grid
+    nothing: no leg stands beside another, and nothing is settled.
+    On two each leg's price is taken times its leg's coefficient, one on a pair and a spread's
+    unit factor, signed, and the two added, formed before any share weighs it, so that two
+    large prices which nearly cancel leave their small sum whole: 5.125 and -5.000 are 0.125
+    to the last digit, which each leg weighed apart and then added is not.
+
+    A leg whose restating alone is past the largest number does not lose a price that fits:
+    where the sum is no number it is formed again under a power of two, a_power_of_two, every
+    coefficient divided by it and the sum multiplied back, so that RB at 4.3e306 a gallon,
+    1.8e308 a barrel, less WTI at 9.5e307 is 8.56e307, and two legs at 4e306 a gallon are
+    nothing apart in cents. A price that is itself past the largest number is left no number,
+    for the step that weighs it or shows it to meet.
+
+    The sums are then settled, settled: a difference carries the dust of both its terms,
+    which is as large as the terms and not as the difference, so two months of one crack,
+    42 * 2.0475 less 77.87 and 42 * 1.9875 less 75.35, come out a hair under 8.125 and a
+    hair over it, and the same rounding would book them a cent apart. The dust is measured
+    beside the request's largest leg as restated, one size for every component so that two
+    months are settled alike: the grid is the power of ten that brings that leg's eleventh
+    digit to the units, a billion beside 85.995, and nothing where the leg is under 1e-12,
+    of eleven digits or more before the point or past the largest number, where the exact
+    powers run out. Work: each leg's largest price, a reduction a leg, counted here where
+    it is taken; nothing on one index."""
+    if len(prices) == 1:
+        return prices[0], 0.0
+    with np.errstate(over="ignore", invalid="ignore"):  # the callers' rules are the judge
+        first = legs[0].coefficient
+        own = prices[0] if first == 1.0 else prices[0] * first
+        for leg, price in zip(legs[1:], prices[1:], strict=True):
+            own = own + (price if leg.coefficient == 1.0 else price * leg.coefficient)
+        outrun = ~np.isfinite(own)
+        if outrun.any():
+            power = a_power_of_two(legs)
+            under = prices[0] * (first / power)
+            for leg, price in zip(legs[1:], prices[1:], strict=True):
+                under = under + price * (leg.coefficient / power)
+            own = np.where(outrun, under * power, own)
+    largest = 0.0
+    for leg, price in zip(legs, prices, strict=True):
+        largest = max(largest, float(np.abs(price).max()) * abs(leg.coefficient))
+    counter.hit(PRICE_REDUCTIONS, len(prices))
+    grid = 0.0
+    if _SMALLEST_SETTLED <= largest < _ELEVEN_DIGITS:
+        grid = float(TENS[min(max(10 - math.floor(math.log10(largest)), 0), TENS.size - 1)])
+    return settled(own, grid), grid
+
+
+def a_power_of_two(legs: tuple[Leg, ...]) -> float:
+    """The power of two next above the sum of the legs' coefficients' sizes, 64 for a crack's
+    42 and -1: with every coefficient divided by it the sizes sum to under one, so the legs'
+    restated prices summed are within the largest of the prices themselves and never past the
+    largest number, and the sum multiplied back is past it only where the price itself is. A
+    power of two moves the exponent alone, so the sum is the plain one to the last digit."""
+    sizes = 0.0
+    for leg in legs:
+        sizes += abs(leg.coefficient)
+    return math.ldexp(1.0, math.frexp(sizes)[1])
+
+
+def settled(number: NDArray[np.float64], grid: float) -> NDArray[np.float64]:
+    """Each number of a pair's or a spread's arithmetic without that arithmetic's dust: where
+    it stands a hair off a number of few digits it is that number, and anywhere else it is
+    left as it comes. The dust is as large as the largest number that went in and not as the
+    result, so both are measured on the request's `grid`, own_prices's: few digits is down to
+    the largest leg's eleventh, nine decimals beside a leg of 85.995, and a hair is a
+    hundredth of that digit, one in the leg's thirteenth. A double holds nearly sixteen, so
+    the hair is some hundreds of times the last digit's dust, room for a month's average of
+    its days, and a number of few digits is a hundred hairs from the next.
+
+    So 8.124999999999986 beside 85.995 is 8.125, the number a cell holds for that typed, and
+    the same rounding books two such months alike; and a seventh of a dollar or one part in
+    42, which is no number of few digits, keeps every digit it has, where a reading of every
+    price to a place would cut it, and at a different place beside a leg of 1.0 than beside
+    one of 0.95. The number is scaled by the grid, an exact power of ten, rounded to a whole
+    number and scaled back. Nothing is settled where there is no grid; a number that is no
+    number is left so, and zero is zero and never minus zero. One pass over the array, no
+    step per number."""
+    if grid == 0.0:
+        return number
+    with np.errstate(over="ignore", invalid="ignore"):  # no number is near no whole number
+        steps = number * grid
+        whole = np.rint(steps)
+        near = np.abs(whole - steps) <= HAIR
+    return np.where(near, whole / grid + 0.0, number)
 
 
 def weighed_price(
     share: NDArray[np.float64],
+    legs: tuple[Leg, ...],
     prices: tuple[NDArray[np.float64], ...],
     own: NDArray[np.float64],
+    grid: float,
     counter: WorkCounter,
 ) -> float:
     """The one price the shares give: the shares' sum of each component's own price, `own`,
     own_prices of the legs' `prices`. That is the sum a request on one index always made, and
     on a pair the one that is exact where the legs nearly cancel, the usual case of a price
     and a basis: a request at 5.125 and -5.000 in every month prices at 0.125 whatever its
-    shares, and its fit-to-curve prices then round as the sheet rounds 0.125.
+    shares, and its fit-to-curve prices then round as the sheet rounds 0.125. A pair's sum is
+    settled on the request's `grid`, as its components' prices are: months of 8.125 and
+    -8.115 in equal shares are 0.005 and not a hair off it.
 
     Only where that sum is no number, a component's two legs summing past the largest number,
     two legs at 9.5e307 in one of two equal months and nothing in the other, is the price
     formed the other way: each leg's own shares' sum of its prices, a convex combination no
-    finite prices outrun, and the legs' sums then added, 9.5e307 there, which outruns the
-    largest number only where the price itself does. That way loses the last digits where the
-    legs cancel, which at such sizes nothing reads. Work: the two reductions more that way
-    makes, one per leg, counted here where it is taken; the caller counts the first sum with
-    its own."""
+    finite prices outrun, then times its leg's coefficient, and the legs' sums added, 9.5e307
+    there, which outruns the largest number only where the price itself does. The legs' sums
+    are restated and added under a power of two, a_power_of_two, and the total multiplied
+    back, so that a leg restated past the largest number does not lose a total that fits.
+    That way loses the last digits where the legs cancel, which at such sizes nothing reads.
+    Work: the two reductions more that way makes, one per leg, counted here where it is taken;
+    the caller counts the first sum with its own."""
     if len(prices) == 1:
         return float((share * own).sum())
     with np.errstate(invalid="ignore"):  # nothing times no number, and no number less another
         total = float((share * own).sum())
     if math.isfinite(total):
-        return total
+        return float(settled(np.array([total]), grid)[0])
     counter.hit(PRICE_REDUCTIONS, len(prices))
-    total = 0.0
-    for leg in prices:
-        total += float((share * leg).sum())
-    return total
+    power = a_power_of_two(legs)
+    under = 0.0
+    for leg, price in zip(legs, prices, strict=True):
+        under += float((share * price).sum()) * (leg.coefficient / power)
+    return under * power
 
 
 def component_prices(
@@ -877,8 +1055,9 @@ def component_prices(
     weighted prices, the weights summing to one; and a physical request's contracts not yet
     expired, the check its prices' reading makes possible. A component's price is the sum of
     its legs', since issue 294: two indexes of one unit add, and one index is its leg's alone.
-    The legs are handed back apart: own_prices adds them, and weighed_price weighs each
-    apart where their sum is past the largest number.
+    The legs are handed back apart and as their markets price them: own_prices restates
+    and adds them, and weighed_price weighs each apart where their sum is past the largest
+    number.
     Work: the fixings and the live prices read; the reductions, one per leg here, are the
     caller's to count with its own."""
     components = request.period.first.size
