@@ -2556,7 +2556,7 @@ $formulas = [ordered]@{
     '=LEFT(_Quote(VF3,VA7,"F27-G27",VN6),39)' = "#ERROR _Quote: ValueError: pricing is '"
     '=RIGHT(_Quote(VF3,VA7,"F27-G27",VN6),23)' = "', expected flat or ftc"
     # Codes joined by slashes, issue 281, a spread of quotes: each code priced as _Quote prices it
-    # alone and the prices then added and taken away as the cell's own formula would be. January
+    # alone and the prices then added and taken away in the order typed, left to right. January
     # 30 less February 60, and the other way round in lower case, where the hyphen in VP2 is the
     # strip of the two; the strip less January, a butterfly and a condor, each held to the same
     # arithmetic typed over the codes' own cells: the difference times 1E+17 shows a last digit
@@ -2578,6 +2578,14 @@ $formulas = [ordered]@{
     '=ROUND(VP8,2)' = "0.15"
     '=ROUND(_Quote(VP5,VP9,"F27/G27","flat"),2)' = "0.16"
     '=ROUND(_Quote(VP5,VP10,"F27/G27","flat"),2)' = "0.16"
+    # Quotes that cancel keep their dust, where Excel's own formula shows 0. January less twice
+    # the strip of VP4's two months and February is nothing by the numbers: the function returns
+    # -8.88e-16, and the same arithmetic typed over the three quotes shows 0, since Excel sets a
+    # formula's last sum or difference to 0 when it all but cancels. In parentheses and
+    # multiplied the cells show the dust too.
+    '=TEXT(_Quote(VP5,VP4,"F27/F27-G27/G27","flat")*1E+17,"0")' = "-89"
+    '=VP6-2*_Quote(VP5,VP4,"F27-G27","flat")+VP7' = "0"
+    '=TEXT((VP6-2*_Quote(VP5,VP4,"F27-G27","flat")+VP7)*1E+17,"0")' = "-89"
     # On two markets each code is the pair's or the spread's own quote: the crack of AEB1, 18.20
     # in February and 21.40 in March.
     '=TEXT(_Quote(AEB1,YJ18:YK18,"G27/H27","flat",WJ20),"0.000000000000")' = "-3.200000000000"

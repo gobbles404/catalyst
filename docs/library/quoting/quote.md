@@ -185,9 +185,9 @@ On the strip of the tests, valued Monday 11 January 2027 with the 4th to the 8th
 
 From [issue 281](https://github.com/gobbles404/catalyst/issues/281). A contract code that holds a slash is two, three or four codes, each priced as the quote of that code alone, and the prices then added and taken away in the order typed. `CAL30/CAL31` is the quote of 2030 less the quote of 2031, where `CAL30-CAL31` is the strip of both years. The template, the markets, the pricing and the collection are the ones any quote takes, read once whatever the codes.
 
-How many codes there are says what is done with their quotes. With each code's own `_Quote` in cells A to D, the number is the number the formula beside it gives:
+How many codes there are says what is done with their quotes. With each code's own `_Quote` in cells A to D, the quotes are combined as the formula beside it reads:
 
-| Codes | The same in a cell | The desk's name |
+| Codes | Combined as | The desk's name |
 |---|---|---|
 | two, `X27/Z27` | `=A-B` | a calendar spread |
 | three, `X27/Z27/F28` | `=A-2*B+C` | a butterfly |
@@ -203,13 +203,16 @@ The tests' index valued on 31 December 2026, January to April 2027 quoted at 4.1
 | `F27/G27/H27` | `4.10 - 2 * 3.95 + 3.90` | 0.0999999999999992 |
 | `F27/G27/H27/J27` | `4.10 - 3.95 - 3.90 + 3.88` | 0.12999999999999945 |
 
-**The arithmetic is the plain one, and nothing is settled or rounded**, the owner's decision on the issue. A cell cannot hold 4.10 or 3.95 exactly, and a difference keeps the dust of both its terms, so the first row holds a hair under 0.15 and not 0.15. That is the number Excel itself holds for one quote's cell less the other's, to the last digit, and the function is held to it: for two, three and four codes the smoke test types the formula above over the codes' own cells and shows the two do not differ in a digit. The terms are added left to right as typed, which is how a cell works the formula; the wings of a butterfly added first, `(A+C)-2*B`, would give 0.09999999999999964 where the table has 0.0999999999999992.
+**The arithmetic is the plain one, and nothing is settled or rounded**, the owner's decision on the issue. A cell cannot hold 4.10 or 3.95 exactly, and a difference keeps the dust of both its terms, so the first row holds a hair under 0.15 and not 0.15. Each code is quoted alone, and the quotes are then combined in the order entered, left to right; the wings of a butterfly added first, `(A+C)-2*B`, would give 0.09999999999999964 where the table has 0.0999999999999992.
+
+The result is unrounded and can differ from Excel in the last digits. For two, three and four codes whose quotes do not cancel, the smoke test types the formula above over the codes' own cells and finds no digit apart. Where the quotes cancel the two part, the last line below.
 
 What that means on the sheet, each line read off Excel by the smoke test:
 
 - A cell shows fifteen digits and no more. The first row formatted to six decimals shows 0.150000, and to seventeen 0.14999999999999900.
 - `ROUND` to two decimals gives 0.15 for the first row. A spread of 0.155 a hair under, `4.125 - 3.97`, and one a hair over, `4.105 - 3.95`, both round to 0.16.
 - A test for equality sees the hair: `=_Quote(...)=0.15` shows FALSE on the first row, as `=(A-B)=0.15` over the two quotes' cells does.
+- Quotes that cancel keep their dust, where Excel's own formula shows 0. January less twice the strip of January and February, and February, `F27/F27-G27/G27`, is nothing by the numbers. The function returns -8.88E-16, and `=A-2*B+C` over the three quotes' cells shows 0: Excel sets a formula's last sum or difference to 0 when it all but cancels. In parentheses and multiplied up, `=(A-2*B+C)*1E+17`, the same cells show the dust, -89.
 
 The spread of two indexes inside one quote is treated the other way, [a spread](#a-spread) above: there each month's difference is settled where it stands a hair off a short number, so that two months of one crack come out one price when the library goes on to round a request's monthly prices, [quote-ftc-prices.md](quote-ftc-prices.md). Here the number goes straight to a cell, and nothing in the library rounds it.
 

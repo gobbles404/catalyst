@@ -1,7 +1,7 @@
 """A spread of quotes by their codes, issue 281: a quote's contract code holding two, three or
 four codes joined by slashes, each priced as a quote of its own and the prices then added and
-taken away in the order typed, a calendar spread, a butterfly or a condor. The arithmetic is a
-cell's own, left to right and nothing settled, so the numbers here are pinned to the last
+taken away in the order typed, a calendar spread, a butterfly or a condor. The arithmetic is the
+plain one, left to right and nothing settled, so the numbers here are pinned to the last
 digit: by hand where a month is one print at one price, and against the quotes of the codes
 alone everywhere else, which is what the spread is defined to be.
 docs/library/quoting/quote.md is the page."""
@@ -127,7 +127,7 @@ def refused(
 # --- the arithmetic, by hand ----------------------------------------------------------------------
 
 
-def test_a_spread_is_the_first_quote_less_the_second_as_a_cell_subtracts() -> None:
+def test_a_spread_is_the_first_quote_less_the_second_by_the_plain_subtraction() -> None:
     # January at 4.10 and February at 3.95, each one print: the plain subtraction, which holds
     # 0.14999999999999947 and not 0.15. Nothing is settled or rounded on the way.
     m = BY_MONTH_PRICES
@@ -158,6 +158,20 @@ def test_a_butterfly_and_a_condor_are_added_left_to_right() -> None:
     assert spread_of(m, "F27/G27/J27", PRINT) == A - 2 * B + D
     assert spread_of(m, "H27/G27/F27", PRINT) == C - 2 * B + A
     assert WEIGHTS == {2: (1.0, -1.0), 3: (1.0, -2.0, 1.0), 4: (1.0, -1.0, -1.0, 1.0)}
+
+
+def test_quotes_that_cancel_keep_their_dust() -> None:
+    # January less twice the strip of January and February, and February, is nothing by the
+    # numbers, and the plain arithmetic leaves -8.88e-16. That is what is returned, and no zero,
+    # where Excel's own `=A-2*B+C` over the three quotes shows 0: it sets a formula's last sum
+    # or difference to 0 when it all but cancels, and here nothing is settled.
+    m = BY_MONTH_PRICES
+    assert alone(m, "F27-G27", PRINT) == 4.025
+    assert spread_of(m, "F27/F27-G27/G27", PRINT) == A - 2 * 4.025 + B
+    assert spread_of(m, "F27/F27-G27/G27", PRINT) == -8.881784197001252e-16
+    # Three months evenly apart, 4.10, 4.00 and 3.90, the same.
+    even = priced(YEARS, DEC_31, 3.0, 4.10, 4.00, 3.90, *[3.50] * 45)
+    assert spread_of(even, "F27/G27/H27", PRINT) == -4.440892098500626e-16
 
 
 # --- each code is anything a quote takes ----------------------------------------------------------
@@ -529,7 +543,7 @@ def test_the_page_example_through_the_seam_and_the_codes_refusals() -> None:
         assert isinstance(shown, float)
         return shown
 
-    # The number a cell holds for the two quotes subtracted, to the last digit.
+    # One quote less the other by the plain subtraction, to the last digit.
     assert ENTRY["_Quote"](cleared, market, "F27/G27", "flat", missing) == 4.10 - 3.95
     assert ENTRY["_Quote"](cleared, market, "F27/G27", "flat", missing) == (
         cell("F27", cleared, missing) - cell("G27", cleared, missing)

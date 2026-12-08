@@ -2120,8 +2120,8 @@ namespace Catalyst.Host.Tests
             Assert.Equal(44.23728813559322, (double)Seam.Call("_Quote", cleared, market, "BALF27-G27", "flat", ExcelMissing.Value), 12);
             Assert.Equal("#ERROR _Quote: ValueError: valuation_date is 2026-12-31, after 'BALX26' ended on 2026-11-30, expected a valuation day on or before the period's last day", Seam.Call("_Quote", cleared, market, "BALX26", "flat", ExcelMissing.Value));
             // Codes joined by slashes, issue 281, a spread of quotes: each code priced as _Quote prices
-            // it alone and the prices then added and taken away as a cell would, the plain arithmetic
-            // to the last digit: two codes A-B, three A-2*B+C, four A-B-C+D; a code a month, a strip
+            // it alone and the prices then added and taken away in the order typed, the plain arithmetic
+            // left to right: two codes A-B, three A-2*B+C, four A-B-C+D; a code a month, a strip
             // or a balance, in either case; the hyphen still the strip; five codes refused, and a
             // code the schedule has no month for by its place.
             var january = (double)Seam.Call("_Quote", otc, market, "F27", "flat", rates);

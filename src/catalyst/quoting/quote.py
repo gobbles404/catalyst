@@ -17,7 +17,7 @@ fit-to-curve-price.md every quote says which price it asks for, flat or ftc, the
 or the fit-to-curve one, the months' own prices averaged by quantity alone. Nothing is
 booked, retained or reported. Since issue 281 a quote's contract code may be two, three or
 four codes joined by slashes, a spread of quotes, _spread_priced: each priced as a quote of
-its own and the prices then added and taken away as a cell would, a calendar spread, a
+its own and the prices then added and taken away in the order typed, a calendar spread, a
 butterfly or a condor. docs/library/quoting/quote.md and
 docs/library/quoting/quote-by-dates.md are the pages."""
 
@@ -174,9 +174,9 @@ def _spread_priced(
     of its own on the markets under the terms and the pricing, by a quote's own steps. The
     answer is those prices added and taken away in the order typed, WEIGHTS: two are `A-B`, a
     calendar spread; three `A-2*B+C`, a butterfly; four `A-B-C+D`, a condor. The arithmetic is
-    the plain one, left to right, the number a cell holds for those formulas over the quotes:
-    nothing is settled or rounded, the owner's decision on the issue, so a spread of two is to
-    the last digit one quote less the other.
+    the plain one, left to right: nothing is settled or rounded, the owner's decision on the
+    issue, so a spread of two is to the last digit one quote less the other, and quotes that
+    cancel leave their dust where Excel's own formula over them shows 0.
 
     The rules are a quote's in a quote's order, the first failure being the message, and what
     does not depend on a code is done once whatever the codes: the pricing, the terms and the
