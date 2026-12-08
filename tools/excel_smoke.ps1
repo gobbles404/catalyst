@@ -2992,6 +2992,49 @@ $formulas = [ordered]@{
     "=_CreateRFQ(UX5,XE3:XF3,XE4:XF5,XH8)" = "#ERROR _CreateRFQ: ValueError: quantity is missing, expected a column of the request, one per row"
     "=_CreateRFQ(UX5,XE3:XG3,{46444,46398,1},XH8)" = "#ERROR _CreateRFQ: ValueError: end_date row 1 is 2027-01-11, expected a day on or after start_date row 1, 2027-02-26"
     "=LEFT(_CreateRFQ(UX5,XE1:XF1,XA1:XB2,GP3),52)" = "#ERROR _CreateRFQ: template is trade template handle"
+    # The word for nothing, issue 295: util_None shows #NONE, text in its own cell ADA1 and text
+    # where it is typed by hand, ADA2. One _CreateIndex formula with every argument in its place
+    # makes the futures index of ADA3 from a key, a lot and the collection, and the Gas Daily
+    # index of ADA4 from the word in all three, which reads back as ADA5's, the three left out,
+    # and as ADA6's, the word typed by hand. A futures index handed the word for its key is
+    # refused in the library's words for a key left out; a required argument handed the word is
+    # refused by name, a text, a handle of any kind and a date alike. The word in a holiday key
+    # and its collection, in a valuation date and in a curve set reads as left out; another
+    # spelling is ordinary text; a blank cell in the same slot still fails.
+    "=util_None()"                        = "#NONE"
+    "=ISTEXT(ADA1)"                       = "TRUE"
+    "=ISTEXT(ADA2)"                       = "TRUE"
+    "=ADA1=ADA2"                          = "TRUE"
+    "=INDEX(util_ReadHandle(ADA3),3,3)"   = "futures"
+    "=INDEX(util_ReadHandle(ADA3),3,7)"   = "lots"
+    "=INDEX(util_ReadHandle(ADA4),3,3)"   = "Gas Daily"
+    "=INDEX(util_ReadHandle(ADA4),3,6)"   = "FALSE"
+    "=INDEX(util_ReadHandle(ADA4),3,7)"   = "unset"
+    "=AND(util_ReadHandle(ADA4)=util_ReadHandle(ADA5))" = "TRUE"
+    "=AND(util_ReadHandle(ADA6)=util_ReadHandle(ADA5))" = "TRUE"
+    '=_CreateIndex(EC2,"Henry Hub natural gas - NYMEX",AI1,AP1,BY1,ADA1,ADA1,ADA1)' = "#ERROR _CreateIndex: ValueError: holiday_key is missing, expected a holiday calendar's key with a futures schedule"
+    '=_CreateIndex(ADA1,"Henry Hub natural gas - NYMEX",AI1,AP1,BY1,"AM1",ADA1,ZU1)' = "#ERROR _CreateIndex: name is #NONE, expected text"
+    '=_CreateIndex(EC2,"Henry Hub natural gas - NYMEX",ADA1,AP1,BY1,"AM1",ADA1,ZU1)' = "#ERROR _CreateIndex: schedule is #NONE, expected a handle"
+    '=_CreateIndex(EC2,"Henry Hub natural gas - NYMEX",AI1,AP1,ADA1,"AM1",ADA1,ZU1)' = "#ERROR _CreateIndex: contract_specifications is #NONE, expected contract specifications handle"
+    '=_CreateIndex(EC4,"Henry Hub natural gas - Platts Gas Daily",DK1,AP1,BY1,C2,ADA1,ADA1)' = "#ERROR _CreateIndex: holiday_key is blank, expected text"
+    '=util_ShiftDate(DATE(2026,10,9),"+1bd",ADA1,ADA1)' = "46307"
+    '=util_ShiftDate(DATE(2026,10,9),"+1bd",util_None(),util_None())' = "46307"
+    '=util_ShiftDate(DATE(2026,10,9),"+1bd","#NONE","#NONE")' = "46307"
+    '=util_ShiftDate(ADA1,"+1bd")'        = "#ERROR util_ShiftDate: date is #NONE, expected date"
+    '=util_ShiftDate(DATE(2026,10,9),"+1bd","#none")' = "#ERROR util_ShiftDate: ValueError: holiday_calendars is missing, expected a _CollectHolidayCalendars collection, which holiday_key selects a calendar from"
+    '=util_StartDate("F26",ADA1)'         = "46023"
+    '=util_StartDate("BALZ26",ADA1)'      = "#ERROR util_StartDate: ValueError: valuation_date is missing, expected a valuation-date handle with 'BALZ26', whose day starts the balance of a period"
+    "=util_ReadHandle(ADA1)"              = "#ERROR util_ReadHandle: handle is #NONE, expected a handle"
+    "=_QuoteMarketing(XD3,0.02,ADA1)"     = "230000"
+    "=_QuoteMarketing(ADA1,0.02)"         = "#ERROR _QuoteMarketing: rfq is #NONE, expected rfq handle"
+    "=_QuoteMarketing(XD3,ADA1)"          = "#ERROR _QuoteMarketing: marketing_rate is #NONE, expected number"
+    # One cell is the whole argument however it is referred to, ADA1:ADA1 as ADA1, since Excel
+    # sends a reference to one cell as a scalar. An array is not, at any size: the constant
+    # {"#NONE"} is a 1x1 array holding the text, refused in a text's place as any array is and
+    # read as text, no date, in a column's.
+    '=util_ShiftDate(DATE(2026,10,9),"+1bd",ADA1:ADA1,ADA1:ADA1)' = "46307"
+    '=util_ShiftDate(DATE(2026,10,9),"+1bd",{"#NONE"})' = "#ERROR util_ShiftDate: holiday_key is 1x1 array, expected text"
+    '=_CreateFuturesSchedule(AE2:AE7,AF2:AF7,{"#NONE"})' = "#ERROR _CreateFuturesSchedule: option_expiry cell (1, 1) is text '#NONE', expected date"
 }
 
 # What the cells hold before the formulas run, typed the way a person would type them.
@@ -4777,6 +4820,15 @@ $cells = [ordered]@{
     "XH7" = "bilateral"; "XI7" = "financial"; "XJ7" = "asian"; "XK7" = "period"; "XL7" = "+1bd"; "XM7" = "VE1"; "XN7" = "SOFR"; "XO7" = "onetime"
     "XH8" = '=_CreateQuoteTemplate("fixed_float",HSTACK(VF1:VM1,"nearby"),HSTACK(XH7:XO7,1),ZU1)'
     "XD5" = "=_CreateRFQ(UX5,XE3:XH3,XE4:XH5,XH8)"
+    # The word for nothing, issue 295: util_None's cell in ADA1 and the same word typed by hand
+    # in ADA2; one _CreateIndex formula with every argument in its place, a futures index with
+    # its key, its lot and its collection in ADA3, a Gas Daily index with the word in all three
+    # in ADA4, by the typed word in ADA6, and the index the three left out make in ADA5.
+    "ADA1" = "=util_None()"; "ADA2" = "#NONE"
+    "ADA3" = '=_CreateIndex(EC2,"Henry Hub natural gas - NYMEX",AI1,AP1,BY1,"AM1","lots",ZU1)'
+    "ADA4" = '=_CreateIndex(EC4,"Henry Hub natural gas - Platts Gas Daily",DK1,AP1,BY1,ADA1,ADA1,ADA1)'
+    "ADA5" = '=_CreateIndex(EC4,"Henry Hub natural gas - Platts Gas Daily",DK1,AP1,BY1)'
+    "ADA6" = '=_CreateIndex(EC4,"Henry Hub natural gas - Platts Gas Daily",DK1,AP1,BY1,ADA2,ADA2,ADA2)'
     # The fixings of more than one nearby, nearby-selection.md: the ROLL index's schedule in XQ1:XR5,
     # its one holiday and the valuation day in XS1:XS2, its barrel specification in XQ7:XU7 under
     # the headers in EI1:EM1, and its objects down XV: the schedule, the holiday calendar, the

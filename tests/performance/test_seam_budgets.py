@@ -186,6 +186,36 @@ def test_a_missing_argument_takes_its_default_without_a_look(call_profile: CallP
     }
 
 
+# The word for nothing, #NONE, is read inside the one check every argument already has: no rule
+# of a type runs for it, nothing is looked at and nothing is looked up. So it costs what an
+# argument left out costs, a text and a handle argument alike, and refusing it costs less than
+# refusing anything else, since nothing has to be described. The function that shows it is the
+# floor of a call with text out.
+def test_the_word_for_nothing_costs_what_an_argument_left_out_costs(
+    call_profile: CallProfile,
+) -> None:
+    def shift(key: object, held: object) -> dict[str, int]:
+        return call_profile(lambda: PATH["util_ShiftDate"](46304.0, "+1bd", key, held))
+
+    shift(MISSING, MISSING)
+    left_out = shift(MISSING, MISSING)
+    assert shift(bridge.NONE, bridge.NONE) == left_out
+    assert (left_out["_validate"], left_out["_text"]) == (4, 1)  # the offset is the one text
+    assert "_resolve" not in left_out
+    assert call_profile(lambda: PATH["Add"](bridge.NONE, 2.0)) == {
+        "Registered.run": 1,
+        "_arguments": 1,
+        "_validate": 1,
+    }
+    assert call_profile(lambda: PATH["util_None"]()) == {
+        "Registered.run": 1,
+        "_arguments": 1,
+        "util_None": 1,
+        "_text_out": 1,
+        "_scalar": 1,
+    }
+
+
 def test_text_in_and_out_itemized(call_profile: CallProfile) -> None:
     PATH["EchoText"]("WTI")
     assert call_profile(lambda: PATH["EchoText"]("WTI")) == {
