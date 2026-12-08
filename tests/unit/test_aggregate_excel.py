@@ -169,10 +169,10 @@ def valued(
     """One F27 trade of the index, booked on the valuation day, prepared against the index's
     history and valued against its market, or the market given."""
     trades = ENTRY["_CreateTrades"](
+        state[template],
         state[which],
         state["headers"],
         rows([float(trade_id), serial(AS_OF), "F27", lots, fixed, lag]),
-        state[template],
     )
     prepared = ENTRY["_PrepareTrades"](trades, history or state[f"{which}_history"])
     return str(
@@ -485,10 +485,10 @@ def test_a_failed_source_shows_the_creators_failure_once_through_the_collection(
         ENTRY["_EvaluateTrades"](
             ENTRY["_PrepareTrades"](
                 ENTRY["_CreateTrades"](
+                    sheet["bilateral"],
                     sheet["hng"],
                     sheet["headers"],
                     rows([1010.0, serial(AS_OF), "F27", 1.0, 70.0, "+261bd"]),
-                    sheet["bilateral"],
                 ),
                 sheet["hng_history"],
             ),
@@ -532,10 +532,10 @@ def test_the_collector_refuses_its_inputs_at_their_cells_and_publishes_nothing(
         ENTRY["_EvaluateTrades"](
             ENTRY["_PrepareTrades"](
                 ENTRY["_CreateTrades"](
+                    sheet["bilateral"],
                     sheet["hng"],
                     sheet["headers"],
                     rows([1009.0, serial(AS_OF), "F27", 1.0, 70.0, "+261bd"]),
-                    sheet["bilateral"],
                 ),
                 sheet["hng_history"],
             ),
@@ -576,10 +576,10 @@ def test_the_collector_refuses_its_inputs_at_their_cells_and_publishes_nothing(
         ENTRY["_EvaluateTrades"](
             ENTRY["_PrepareTrades"](
                 ENTRY["_CreateTrades"](
+                    sheet["cleared"],
                     twin,
                     sheet["headers"],
                     rows([1001.0, serial(AS_OF), "F27", 10.0, 70.0, "+261bd"]),
-                    sheet["cleared"],
                 ),
                 twin_history,
             ),
@@ -692,13 +692,13 @@ def cashflow_batch(key: str) -> str:
     )
     return str(
         ENTRY["_CreateCashflows"](
+            template,
             row("trade_id", "trade_date", "amount", "payment_day"),
             rows(
                 [1.0, serial(AS_OF), 10_000.0, serial(A_YEAR_OUT)],
                 [2.0, serial(AS_OF), -10_000.0, serial(TWO_YEARS_OUT)],
                 [3.0, serial(AS_OF), 250.0, serial(AS_OF) - 1],
             ),
-            template,
         )
     )
 

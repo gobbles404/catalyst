@@ -25,6 +25,11 @@ __all__ = ["_CreateCashflows", "_EvaluateCashflows"]
 
 @excel_function
 def _CreateCashflows(
+    template: Annotated[
+        Handle[TradeTemplate],
+        "The trade-template handle: the cell showing _CreateTradeTemplate's result for the "
+        "cashflow instrument, such as B3, or a name for it, which supplies the shared fields.",
+    ],
     fields: Annotated[
         TextRow,
         "The ticket's header cells in one row, such as A4:E4, using names shown by "
@@ -34,11 +39,6 @@ def _CreateCashflows(
         FieldRows[TradeTemplate],
         "The rows under the headers, such as A5:E9, one payment per row, a repeated row a second "
         "payment.",
-    ],
-    template: Annotated[
-        Handle[TradeTemplate],
-        "The trade-template handle: the cell showing _CreateTradeTemplate's result for the "
-        "cashflow instrument, such as B3, or a name for it, which supplies the shared fields.",
     ],
 ) -> Handle[Cashflows]:
     """Creates a batch of cashflows, known signed amounts in one currency each on its own payment

@@ -595,7 +595,7 @@ def sheet() -> dict[str, Any]:
 
 def booked(sheet: dict[str, Any], *lines: list[object], template: object = None) -> object:
     return ENTRY["_CreateTrades"](
-        sheet["index"], row(*HEADERS), rows(*lines), template or sheet["template"]
+        template or sheet["template"], sheet["index"], row(*HEADERS), rows(*lines)
     )
 
 
@@ -678,7 +678,7 @@ def test_the_sheet_refuses_an_open_contract_and_a_second_clearing_house(
         [*PAIR[1], "ICE Clear Europe"],
     ]
     assert ENTRY["_CreateTrades"](
-        sheet["index"], row(*HEADERS, "clearing_house"), rows(*ticket), template
+        template, sheet["index"], row(*HEADERS, "clearing_house"), rows(*ticket)
     ) == (
         "#ERROR _CreateTrades: ValueError: clearing_house of trade 1002 at row 2 is "
         "'ICE Clear Europe', expected 'CME Clearing' as at row 1; a physical batch clears through "
@@ -695,6 +695,6 @@ def test_the_sheet_refuses_an_open_contract_and_a_second_clearing_house(
         "fixed_float", row(*financial), row(*financial.values())
     )
     made = ENTRY["_CreateTrades"](
-        sheet["index"], row(*HEADERS, "clearing_house"), rows(*ticket), template
+        template, sheet["index"], row(*HEADERS, "clearing_house"), rows(*ticket)
     )
     assert re.fullmatch(r"\d+:trades:GAS:\d+", str(made))

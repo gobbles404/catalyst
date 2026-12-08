@@ -459,7 +459,7 @@ def test_the_sheet_books_each_row_on_the_calendar_its_key_selects(sheet: dict[st
             [3.0, serial("2026-12-15"), "G27", 1.0, 3.0, "JAN_28+OPEN"],
         ]
     )
-    batch = create(sheet["a"], sheet["key_headers"], rows, sheet["keyless"], sheet["calendars"])
+    batch = create(sheet["keyless"], sheet["a"], sheet["key_headers"], rows, sheet["calendars"])
     assert re.fullmatch(rf"{PID}:trades:A:\d+", str(batch))
     table = spilled(batch)
     # Friday 29 January on the open calendar; Monday 1 February where Thursday the 28th is closed.
@@ -487,32 +487,32 @@ def test_the_sheet_refuses_a_key_in_the_librarys_words_and_a_collection_in_the_s
         return across(1.0, serial("2026-12-15"), "G27", 1.0, 3.0, key)
 
     made = (sheet["a"], sheet["key_headers"])
-    assert create(*made, one("TOK"), sheet["keyless"], sheet["calendars"]) == (
+    assert create(sheet["keyless"], *made, one("TOK"), sheet["calendars"]) == (
         library + "payment_holiday_key row 1 is 'TOK', expected names of the collection's "
         "calendars, 'OPEN' and 'JAN_28'; it holds no 'TOK'"
     )
-    assert create(*made, one("OPEN+"), sheet["keyless"], sheet["calendars"]) == (
+    assert create(sheet["keyless"], *made, one("OPEN+"), sheet["calendars"]) == (
         library + "payment_holiday_key row 1 is 'OPEN+', expected a calendar's name, or several "
         "joined by '+'; a name is missing"
     )
-    assert create(*made, one("OPEN"), sheet["keyless"], bridge.MISSING) == (
+    assert create(sheet["keyless"], *made, one("OPEN"), bridge.MISSING) == (
         library + "holiday_calendars is missing, expected a _CollectHolidayCalendars collection, "
         "which a financially settled batch selects a calendar from"
     )
     # A blank key and a number where the key goes are the seam's to refuse, by the cell.
-    assert create(*made, one(None), sheet["keyless"], sheet["calendars"]) == (
+    assert create(sheet["keyless"], *made, one(None), sheet["calendars"]) == (
         "#ERROR _CreateTrades: trade_rows cell (1, 6) is blank, expected text"
     )
-    assert create(*made, one(46023.0), sheet["keyless"], sheet["calendars"]) == (
+    assert create(sheet["keyless"], *made, one(46023.0), sheet["calendars"]) == (
         "#ERROR _CreateTrades: trade_rows cell (1, 6) is number 46023.0, expected text"
     )
     # A calendar where the collection goes, and a collection that failed, by the argument.
-    assert create(*made, one("OPEN"), sheet["keyless"], sheet["open"]) == (
+    assert create(sheet["keyless"], *made, one("OPEN"), sheet["open"]) == (
         f"#ERROR _CreateTrades: holiday_calendars is holiday calendar handle {sheet['open']!r}, "
         "expected holiday calendars handle"
     )
     failed = bridge.entry("_CollectHolidayCalendars")(down(sheet["open"], sheet["open"]))
-    assert create(*made, one("OPEN"), sheet["keyless"], failed) == (
+    assert create(sheet["keyless"], *made, one("OPEN"), failed) == (
         "#ERROR _CreateTrades: holiday_calendars is the creator's failure, expected holiday "
         f"calendars handle: {failed}"
     )

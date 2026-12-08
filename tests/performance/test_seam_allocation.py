@@ -1297,7 +1297,7 @@ def test_the_trade_creators_keep_the_batchs_columns_and_the_templates_scalars() 
     def created() -> str:
         # Asserted inside the measured call, so each of the calls measured, the warm-ups as much
         # as the traced ones, is a batch published and never a refusal.
-        batch = ENTRY["_CreateTrades"](ix, headers, body, template, calendars)
+        batch = ENTRY["_CreateTrades"](template, ix, headers, body, calendars)
         assert isinstance(batch, str) and re.fullmatch(r"\d+:trades:gas:\d+", batch), batch
         return batch
 

@@ -810,7 +810,7 @@ def sheet() -> dict[str, Any]:
 
 def test_the_sheet_books_prepares_and_values_a_crack(sheet: dict[str, Any]) -> None:
     both = down(sheet["rb"], sheet["wti"])
-    booked_ = SEAM["_CreateTrades"](both, sheet["headers"], sheet["row"], sheet["template"])
+    booked_ = SEAM["_CreateTrades"](sheet["template"], both, sheet["headers"], sheet["row"])
     assert re.fullmatch(rf"{PID}:trades:RB-WTI:\d+", str(booked_))
     table = read(booked_)
     assert under(table, "spread_price") == [15.0]
@@ -860,21 +860,21 @@ def test_the_sheet_refuses_a_spread_price_with_no_unit_or_a_wrong_one(
         values = [*units, *sheet["values"][2:]] if units else sheet["values"][1:]
         return SEAM["_CreateTradeTemplate"]("float_float", across(*fields), across(*values))
 
-    assert create(both, sheet["headers"], sheet["row"], with_units()) == (
+    assert create(with_units(), both, sheet["headers"], sheet["row"]) == (
         "#ERROR _CreateTrades: ValueError: spread_price_currency_unit is missing, expected a "
         "value in the template or a column in the ticket"
     )
-    assert create(both, sheet["headers"], sheet["row"], with_units("EUR", "BBL")) == (
+    assert create(with_units("EUR", "BBL"), both, sheet["headers"], sheet["row"]) == (
         "#ERROR _CreateTrades: ValueError: spread_price_currency_unit is 'EUR', expected "
         "DOLLAR or CENT"
     )
     # The currency's own name is no unit of it, since currency-and-currency-unit.md: the
     # code the dollar had, refused by the same sentence.
-    assert create(both, sheet["headers"], sheet["row"], with_units("USD", "BBL")) == (
+    assert create(with_units("USD", "BBL"), both, sheet["headers"], sheet["row"]) == (
         "#ERROR _CreateTrades: ValueError: spread_price_currency_unit is 'USD', expected "
         "DOLLAR or CENT"
     )
-    assert create(both, sheet["headers"], sheet["row"], with_units("DOLLAR", "MMBTU")) == (
+    assert create(with_units("DOLLAR", "MMBTU"), both, sheet["headers"], sheet["row"]) == (
         "#ERROR _CreateTrades: ValueError: spread_price_quantity_unit is 'MMBTU', expected a "
         "VOLUME unit, GAL, BBL, L or M3"
     )

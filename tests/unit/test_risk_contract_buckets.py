@@ -98,7 +98,7 @@ def a_template(
 def booked(
     index: str, template: str, lines: list[list[object]], headers: tuple[str, ...] = HEADERS
 ) -> str:
-    made = ENTRY["_CreateTrades"](index, row(*headers), rows(*lines), template)
+    made = ENTRY["_CreateTrades"](template, index, row(*headers), rows(*lines))
     assert not str(made).startswith("#ERROR"), made
     return str(made)
 

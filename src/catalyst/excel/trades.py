@@ -74,6 +74,11 @@ def _CreateTradeTemplate(
 
 @excel_function
 def _CreateTrades(
+    template: Annotated[
+        Handle[TradeTemplate],
+        "The trade-template handle: the cell showing _CreateTradeTemplate's result, such as B3, "
+        "or a name for it, which selects the instrument and supplies the shared fields.",
+    ],
     indexes: Annotated[
         Handles[Index],
         "The index handle, or a row or column of two for a pair: the cells showing _CreateIndex's "
@@ -88,11 +93,6 @@ def _CreateTrades(
         FieldRows[TradeTemplate],
         "The rows under the headers, such as A5:E9, one trade per row, a repeated row a second "
         "trade.",
-    ],
-    template: Annotated[
-        Handle[TradeTemplate],
-        "The trade-template handle: the cell showing _CreateTradeTemplate's result, such as B3, "
-        "or a name for it, which selects the instrument and supplies the shared fields.",
     ],
     holiday_calendars: Annotated[
         Handle[HolidayCalendars] | None,

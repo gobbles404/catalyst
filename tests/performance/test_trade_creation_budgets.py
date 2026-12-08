@@ -759,7 +759,7 @@ def test_the_creator_binds_once_per_column_resolves_once_and_publishes_once(
 
     def call() -> object:
         return PATH["_CreateTrades"](
-            sheet["index"], sheet["headers"], body, sheet["template"], sheet["calendars"]
+            sheet["template"], sheet["index"], sheet["headers"], body, sheet["calendars"]
         )
 
     assert str(call()).split(":")[1:3] == ["trades", "gas"]

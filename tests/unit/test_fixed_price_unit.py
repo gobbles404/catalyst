@@ -1082,7 +1082,7 @@ def test_the_sheet_books_mixed_units_values_them_and_reads_them_back(
     sheet: dict[str, Any],
 ) -> None:
     batch = SEAM["_CreateTrades"](
-        sheet["index"], sheet["unit_headers"], sheet_rows(*ON_SHEET), sheet["template"]
+        sheet["template"], sheet["index"], sheet["unit_headers"], sheet_rows(*ON_SHEET)
     )
     assert re.fullmatch(rf"{PID}:trades:AUP:\d+", str(batch))
     table = read(batch)
@@ -1107,7 +1107,7 @@ def test_the_sheet_books_mixed_units_values_them_and_reads_them_back(
 def test_the_sheet_reads_the_default_and_a_templates_unit(sheet: dict[str, Any]) -> None:
     # No column and no template value: every price in the index's unit, and the readback says so.
     rows = sheet_rows((275_578.0, "lb", 0.91))
-    plain = read(SEAM["_CreateTrades"](sheet["index"], sheet["headers"], rows, sheet["template"]))
+    plain = read(SEAM["_CreateTrades"](sheet["template"], sheet["index"], sheet["headers"], rows))
     assert units_of(plain) == [("DOLLAR", "LB")]
     assert under(plain, "offset") == [-250_775.98]
     # The template's unit, every row's.
@@ -1117,15 +1117,15 @@ def test_the_sheet_reads_the_default_and_a_templates_unit(sheet: dict[str, Any])
         across(*sheet["values"], "DOLLAR", "MT"),
     )
     rows = sheet_rows((50.0, "mt", 1870.0))
-    priced = read(SEAM["_CreateTrades"](sheet["index"], sheet["headers"], rows, tonne_template))
+    priced = read(SEAM["_CreateTrades"](tonne_template, sheet["index"], sheet["headers"], rows))
     assert units_of(priced) == [("DOLLAR", "MT")]
     assert under(priced, "offset") == [-93_500.0]
     # And never both, each field refused by its own name.
     assert SEAM["_CreateTrades"](
+        tonne_template,
         sheet["index"],
         sheet["unit_headers"],
         sheet_rows((50.0, "mt", 1870.0, "DOLLAR", "MT")),
-        tonne_template,
     ) == (
         "#ERROR _CreateTrades: ValueError: fixed_price_currency_unit is supplied by the template "
         "and by the ticket, expected by one of them"
@@ -1142,13 +1142,13 @@ def test_the_sheet_takes_the_money_from_the_template_and_the_rest_from_the_ticke
     )
     assert spilled(SEAM["util_ReadHandle"](dollars))[0][-1] == MONEY  # the half it holds
     rows = sheet_rows((50.0, "mt", 1870.0, "MT"), (275_578.0, "lb", 0.91, "LB"))
-    split = read(SEAM["_CreateTrades"](sheet["index"], across(*sheet["names"], PER), rows, dollars))
+    split = read(SEAM["_CreateTrades"](dollars, sheet["index"], across(*sheet["names"], PER), rows))
     assert units_of(split) == SHEET_UNITS[:2]
     assert [-float(str(each)) for each in under(split, "offset")] == SHEET_FIXED[:2]
     # The template's half with no other half on the ticket is refused by the field to supply.
     rows = sheet_rows((50.0, "mt", 1870.0))
     assert (
-        SEAM["_CreateTrades"](sheet["index"], sheet["headers"], rows, dollars)
+        SEAM["_CreateTrades"](dollars, sheet["index"], sheet["headers"], rows)
         == f"#ERROR _CreateTrades: ValueError: {PARTIAL}"
     )
 
@@ -1187,7 +1187,7 @@ def test_the_sheet_refuses_a_unit_by_its_field_and_row_in_the_librarys_words_or_
 ) -> None:
     rows = sheet_rows((50.0, "mt", 1870.0, "DOLLAR", "MT"), (2.0, "lots", 1870.0, money, per))
     assert (
-        SEAM["_CreateTrades"](sheet["index"], sheet["unit_headers"], rows, sheet["template"])
+        SEAM["_CreateTrades"](sheet["template"], sheet["index"], sheet["unit_headers"], rows)
         == f"#ERROR _CreateTrades: {words}"
     )
 
@@ -1208,10 +1208,10 @@ def test_the_sheet_refuses_the_one_cell_field_and_a_spread_the_two(sheet: dict[s
         )
     refusal = str(
         SEAM["_CreateTrades"](
+            sheet["template"],
             sheet["index"],
             across(*sheet["names"], "fixed_price_unit"),
             sheet_rows((50.0, "mt", 1870.0, "DOLLAR/MT")),
-            sheet["template"],
         )
     )
     assert refusal.startswith(

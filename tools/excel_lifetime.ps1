@@ -663,7 +663,7 @@ $bumps = {
     Put $state $sheet "W3" "23-Jul-2026"; Put $state $sheet "X3" "0.99"
     Put $state $sheet "W4" "31-Dec-2027"; Put $state $sheet "X4" "0.9"
     Put $state $sheet "D26" '=_CreateTradeTemplate("fixed_float",HSTACK(K26:T26,"nearby"),HSTACK(K27:T27,1))'
-    Put $state $sheet "D27" "=_CreateTrades(D5,K4:N4,K6:N6,D26,E13)"
+    Put $state $sheet "D27" "=_CreateTrades(D26,D5,K4:N4,K6:N6,E13)"
     Put $state $sheet "D28" "=_PrepareTrades(D27,D9)"
     Put $state $sheet "D29" '=_CreateDiscountCurve("SOFR",W1:X1,W2:X4)'
     Put $state $sheet "E29" "=_CollectDiscountCurves(D29)"
@@ -775,7 +775,7 @@ $curves = {
     Put $state $sheet "W8" "23-Jul-2026"; Put $state $sheet "X8" "0.98"
     Put $state $sheet "W9" "31-Dec-2027"; Put $state $sheet "X9" "0.9"
     Put $state $sheet "D26" '=_CreateTradeTemplate("fixed_float",HSTACK(K26:S26,"nearby"),HSTACK(K27:S27,1))'
-    Put $state $sheet "D27" "=_CreateTrades(D5,K4:O4,K6:O7,D26,E13)"
+    Put $state $sheet "D27" "=_CreateTrades(D26,D5,K4:O4,K6:O7,E13)"
     Put $state $sheet "D28" "=_PrepareTrades(D27,D9)"
     Put $state $sheet "D29" '=_CreateDiscountCurve("SOFR",W1:X1,W2:X4)'
     Put $state $sheet "D30" '=_CreateDiscountCurve("FFOIS",W6:X6,W7:X9)'
@@ -866,7 +866,7 @@ $cashflows = {
     Put $state $sheet "H16" "4-Jan-2028"; Put $state $sheet "I16" "0.95"
     Put $state $sheet "H17" "3-Jan-2029"; Put $state $sheet "I17" "0.9"
     Put $state $sheet "D22" '=_CreateTradeTemplate("cashflow",A14:C14,A15:C15)'
-    Put $state $sheet "D23" "=_CreateCashflows(A17:E17,A18:E20,D22)"
+    Put $state $sheet "D23" "=_CreateCashflows(D22,A17:E17,A18:E20)"
     Put $state $sheet "D24" "=_CreateValuationDate(G14,0.5)"
     Put $state $sheet "D25" '=_CreateDiscountCurve("SOFR",H14:I14,H15:I17)'
     Put $state $sheet "D33" "=_CollectDiscountCurves(D25)"
@@ -980,7 +980,7 @@ $trades = {
     Put $state $sheet "D13" '=_CreateHolidayCalendar("PAYS",C13)'
     Put $state $sheet "E13" "=_CollectHolidayCalendars(D13)"
     Put $state $sheet "D14" '=_CreateTradeTemplate("fixed_float",HSTACK(K1:S1,"nearby"),HSTACK(K2:S2,1))'
-    Put $state $sheet "D15" "=_CreateTrades(D5,K4:N4,K5:N5,D14,E13)"
+    Put $state $sheet "D15" "=_CreateTrades(D14,D5,K4:N4,K5:N5,E13)"
     Put $state $sheet "D16" "=INDEX(util_ReadHandle(D15),3,13)"
     $id = Id $state
     $template = Text $state $sheet "D14"
@@ -1113,7 +1113,7 @@ $trades = {
     $trades = Text $state $sheet "D15"
     Put $state $sheet "O4" "fixed_price_currency_unit"; Put $state $sheet "O5" "DOLLAR"
     Put $state $sheet "P4" "fixed_price_quantity_unit"; Put $state $sheet "P5" "BBL"
-    Put $state $sheet "D15" "=_CreateTrades(D5,K4:P4,K5:P5,D14,E13)"
+    Put $state $sheet "D15" "=_CreateTrades(D14,D5,K4:P4,K5:P5,E13)"
     Check "the unit typed as the index's own gives the batch a new handle" ((Text $state $sheet "D15") -ne $trades -and (Text $state $sheet "D15").StartsWith("${id}:trades:WTI NYMEX:")) (Text $state $sheet "D15")
     Check "and the same mark, 7" ((Text $state $sheet "D19") -eq "7") (Text $state $sheet "D19")
     $c = Settle $state $sheet { param($c) $c.Live -eq ($ChainCreators + 6) -and $c.Released -ge 26 }
@@ -1209,7 +1209,7 @@ $valuation = {
     Put $state $sheet "D13" '=_CreateHolidayCalendar("PAYS",C13)'
     Put $state $sheet "E13" "=_CollectHolidayCalendars(D13)"
     Put $state $sheet "D14" '=_CreateTradeTemplate("fixed_float",HSTACK(K1:S1,"nearby"),HSTACK(K2:S2,1))'
-    Put $state $sheet "D15" "=_CreateTrades(D5,K4:N4,K5:N5,D14,E13)"
+    Put $state $sheet "D15" "=_CreateTrades(D14,D5,K4:N4,K5:N5,E13)"
     Put $state $sheet "D17" "=_PrepareTrades(D15,D9)"
     Put $state $sheet "D18" "=_EvaluateTrades(D17,D11)"
     Put $state $sheet "D19" "=INDEX(_ReportValues(D18),3,1)"
@@ -1328,7 +1328,7 @@ $valuation = {
     Put $state $sheet "W3" "23-Jul-2026"; Put $state $sheet "X3" "0.99"
     Put $state $sheet "W4" "31-Dec-2027"; Put $state $sheet "X4" "0.9"
     Put $state $sheet "D26" '=_CreateTradeTemplate("fixed_float",HSTACK(K26:T26,"nearby"),HSTACK(K27:T27,1))'
-    Put $state $sheet "D27" "=_CreateTrades(D5,K4:N4,K6:N6,D26,E13)"
+    Put $state $sheet "D27" "=_CreateTrades(D26,D5,K4:N4,K6:N6,E13)"
     Put $state $sheet "D28" "=_PrepareTrades(D27,D9)"
     Put $state $sheet "D29" '=_CreateDiscountCurve("SOFR",W1:X1,W2:X4)'
     Put $state $sheet "E29" "=_CollectDiscountCurves(D29)"
@@ -1589,9 +1589,9 @@ $quotes = {
     Put $state $sheet "W3" "23-Jun-2026"; Put $state $sheet "X3" "0.98"
     Put $state $sheet "W4" "22-Jul-2026"; Put $state $sheet "X4" "0.98"
     Put $state $sheet "D26" '=_CreateQuoteTemplate("fixed_float",HSTACK(K26:P26,R26,"nearby"),HSTACK(K27:P27,R27,1),E13)'
-    Put $state $sheet "D27" '=_Quote(D11,"n26-q26",D26,"flat")'
+    Put $state $sheet "D27" '=_Quote(D26,D11,"n26-q26","flat")'
     Put $state $sheet "D28" '=TEXT(D27,"0.0000")'
-    Put $state $sheet "D34" '=_QuoteByDates(D11,DATE(2026,7,1),DATE(2026,8,31),D26,"flat")'
+    Put $state $sheet "D34" '=_QuoteByDates(D26,D11,DATE(2026,7,1),DATE(2026,8,31),"flat")'
     $id = Id $state
     $template = Text $state $sheet "D26"
     Check "the template's cell shows its handle, the kind and the count alone" ($template.StartsWith("${id}:quote_template:")) $template
@@ -1626,7 +1626,7 @@ $quotes = {
     Put $state $sheet "D29" '=_CreateQuoteTemplate("fixed_float",HSTACK(K26:R26,"nearby"),HSTACK(K28:R28,1),E13)'
     Put $state $sheet "D30" '=_CreateDiscountCurve("SOFR",W1:X1,W2:X4)'
     Put $state $sheet "E30" "=_CollectDiscountCurves(D30)"
-    Put $state $sheet "D31" '=_Quote(D11,"n26-q26",D29,"flat",E30)'
+    Put $state $sheet "D31" '=_Quote(D29,D11,"n26-q26","flat",E30)'
     Put $state $sheet "D32" '=TEXT(D31,"0.0000")'
     Check "the bilateral template, the curve and the collection show their kinds" ((Text $state $sheet "D29").StartsWith("${id}:quote_template:") -and (Text $state $sheet "D30").StartsWith("${id}:discount_curve:SOFR:") -and (Text $state $sheet "E30").StartsWith("${id}:discount_curve_set:")) ((Text $state $sheet "D29") + " " + (Text $state $sheet "E30"))
     Check "one factor on both payments cancels: the bilateral strip quotes the cleared 72.45" ((Text $state $sheet "D31") -eq "72.45") (Text $state $sheet "D31")
@@ -1746,7 +1746,7 @@ $pairs = {
     Put $state $sheet "J19" '=_CreateDiscountCurve("SOFR",D4:E4,D5:E6)'
     Put $state $sheet "J20" "=_CollectDiscountCurves(J19)"
     Put $state $sheet "J21" '=_CreateTradeTemplate("fixed_float",HSTACK(L1:V1,"nearby"),HSTACK(L2:V2,1))'
-    Put $state $sheet "J22" "=_CreateTrades(J5:J6,L4:P4,L5:P5,J21,K2)"
+    Put $state $sheet "J22" "=_CreateTrades(J21,J5:J6,L4:P4,L5:P5,K2)"
     Put $state $sheet "J23" "=_PrepareTrades(J22,J13:J14)"
     Put $state $sheet "J24" "=_EvaluateTrades(J23,J17:K17,J20)"
     Put $state $sheet "J25" "=INDEX(_ReportValues(J24),3,1)"
@@ -1827,7 +1827,7 @@ $pairs = {
     Put $state $sheet "L7" "trade_id"; Put $state $sheet "M7" "trade_date"; Put $state $sheet "N7" "contract_code"; Put $state $sheet "O7" "quantity"; Put $state $sheet "P7" "spread_price"
     Put $state $sheet "L8" "1"; Put $state $sheet "M8" "15-Dec-2026"; Put $state $sheet "N8" "G27"; Put $state $sheet "O8" "1"; Put $state $sheet "P8" "3.8"
     Put $state $sheet "J30" '=_CreateTradeTemplate("float_float",HSTACK(L1:V1,"nearby","spread_price_currency_unit","spread_price_quantity_unit"),HSTACK(L2:V2,1,"DOLLAR","MMBTU"))'
-    Put $state $sheet "J31" "=_CreateTrades(J5:J6,L7:P7,L8:P8,J30,K2)"
+    Put $state $sheet "J31" "=_CreateTrades(J30,J5:J6,L7:P7,L8:P8,K2)"
     Put $state $sheet "J32" "=_PrepareTrades(J31,J13:J14)"
     Put $state $sheet "J33" "=_EvaluateTrades(J32,J17:K17,J20)"
     Put $state $sheet "J34" "=INDEX(_ReportValues(J33),3,1)"
@@ -1888,7 +1888,7 @@ $pairs = {
     Put $state $sheet "J44" '=_CreatePriceVector("C",A20:A21)'
     Put $state $sheet "J45" "=_CreateMarket(J43,J44)"
     Put $state $sheet "J46" '=_CreateTradeTemplate("float_float",HSTACK(L1:V1,"nearby","spread_price_currency_unit","spread_price_quantity_unit"),HSTACK(L2,"period","asian",L15,P2:U2,"onetime",1,"DOLLAR","MMBTU"))'
-    Put $state $sheet "J47" "=_CreateTrades(VSTACK(J5,J40),L12:Q12,L13:Q13,J46,K2)"
+    Put $state $sheet "J47" "=_CreateTrades(J46,VSTACK(J5,J40),L12:Q12,L13:Q13,K2)"
     Put $state $sheet "J48" "=_PrepareTrades(J47,VSTACK(J13,J43))"
     Put $state $sheet "J49" "=_EvaluateTrades(J48,HSTACK(J17,J45),J20)"
     Put $state $sheet "J50" "=ROUND(INDEX(_ReportValues(J49),3,1),6)"
@@ -1935,7 +1935,7 @@ $pairs = {
 
     # The same window on A less B, a published index: refused by name, and a failed creator
     # owns nothing.
-    Put $state $sheet "J52" "=_CreateTrades(J5:J6,L12:Q12,L13:Q13,J46,K2)"
+    Put $state $sheet "J52" "=_CreateTrades(J46,J5:J6,L12:Q12,L13:Q13,K2)"
     Check "the same window on a published second index is refused by name" ((Text $state $sheet "J52") -eq "#ERROR _CreateTrades: ValueError: settlement_frequency of trade 1 at row 1 is 'onetime', expected 'monthly' with a published second index; one average across months would weight each month by its number of prints, and a strip settles month by month") (Text $state $sheet "J52")
     $c = Settle $state $sheet { param($c) $c.Live -eq 39 }
     Check "and owns nothing: thirty-nine live, nothing published, no misses, no disposal errors" ($c.Live -eq 39 -and $c.Published -eq 72 -and $c.Released -eq 33 -and $c.Misses -eq 0 -and $c.DisposalErrors -eq 0) $c.Text
@@ -1966,11 +1966,11 @@ $rfq = {
     Put $state $sheet "K31" "q26"; Put $state $sheet "L31" "3"; Put $state $sheet "M31" "1-Aug-2026"
     Put $state $sheet "D26" '=_CreateQuoteTemplate("fixed_float",HSTACK(K26:Q26,"nearby"),HSTACK(K27:Q27,1),E13)'
     Put $state $sheet "K29" "contract_code"; Put $state $sheet "L29" "quantity"; Put $state $sheet "M29" "payment_day"
-    Put $state $sheet "D33" "=_CreateRFQ(D5,K29:L29,K30:L31,D26)"
-    Put $state $sheet "D34" '=_QuoteRFQ(D11,D33,"flat")'
+    Put $state $sheet "D33" "=_CreateRFQ(D26,D5,K29:L29,K30:L31)"
+    Put $state $sheet "D34" '=_QuoteRFQ(D33,D11,"flat")'
     Put $state $sheet "D35" "=INDEX(util_ReadHandle(D33),4,5)"
-    Put $state $sheet "D36" "=_CreateRFQ(D5,K29:M29,K30:M31,D26)"
-    Put $state $sheet "D37" '=_QuoteRFQ(D11,D36,"flat")'
+    Put $state $sheet "D36" "=_CreateRFQ(D26,D5,K29:M29,K30:M31)"
+    Put $state $sheet "D37" '=_QuoteRFQ(D36,D11,"flat")'
     Put $state $sheet "D38" "=INDEX(util_ReadHandle(D36),3,6)"
     $id = Id $state
     $saved = Text $state $sheet "D33"
@@ -2052,7 +2052,7 @@ $physical = {
     Put $state $sheet "K5" "11-May-2026"; Put $state $sheet "L5" "N26"; Put $state $sheet "M5" "2"; Put $state $sheet "N5" "70"
     Put $state $sheet "K6" "12-May-2026"; Put $state $sheet "L6" "N26"; Put $state $sheet "M6" "-2"; Put $state $sheet "N6" "72"
     Put $state $sheet "D14" '=_CreateTradeTemplate("fixed_float",K1:R1,K2:R2)'
-    Put $state $sheet "D15" "=_CreateTrades(D5,K4:N4,K5:N6,D14)"
+    Put $state $sheet "D15" "=_CreateTrades(D14,D5,K4:N4,K5:N6)"
     Put $state $sheet "D17" "=_PrepareTrades(D15,D9)"
     Put $state $sheet "D18" "=_EvaluateTrades(D17,D11)"
     Put $state $sheet "D19" "=INDEX(_ReportValues(D18),3,1)"

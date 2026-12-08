@@ -439,7 +439,7 @@ def sheet_template(
 
 def test_the_sheet_books_prepares_and_values_a_window(sheet: dict[str, Any]) -> None:
     trades_ = SEAM["_CreateTrades"](
-        sheet["both"], sheet["headers"], sheet["row"], sheet_template(sheet)
+        sheet_template(sheet), sheet["both"], sheet["headers"], sheet["row"]
     )
     assert re.fullmatch(rf"{PID}:trades:RB-WTI:\d+", str(trades_)), trades_
     table = read(trades_)
@@ -492,7 +492,7 @@ def test_the_sheet_books_a_quantity_a_calendar_day(sheet: dict[str, Any]) -> Non
     )
     table = read(
         SEAM["_CreateTrades"](
-            sheet["both"], sheet["headers"], row, sheet_template(sheet, quantity_per="calday")
+            sheet_template(sheet, quantity_per="calday"), sheet["both"], sheet["headers"], row
         )
     )
     assert under(table, "quantity") == [100.0] and under(table, "quantity_per") == ["calday"]
@@ -503,7 +503,7 @@ def test_the_sheet_books_a_quantity_a_calendar_day(sheet: dict[str, Any]) -> Non
 def test_the_sheet_refuses_a_window_by_its_rule(sheet: dict[str, Any]) -> None:
     def create(template: object, headers: object = None) -> object:
         return SEAM["_CreateTrades"](
-            sheet["both"], sheet["headers"] if headers is None else headers, sheet["row"], template
+            template, sheet["both"], sheet["headers"] if headers is None else headers, sheet["row"]
         )
 
     start = "#ERROR _CreateTrades: ValueError: "

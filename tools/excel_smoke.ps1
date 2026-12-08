@@ -295,7 +295,7 @@ $formulas = [ordered]@{
     '=_CreateIndex(EC2,C2,AI1,AP1,BY1,"AM1",,ZU1)' = "#ERROR _CreateIndex: display_name is blank, expected text"
     '=_CreateIndex(EC2,A1,AI1,AP1,BY1,"AM1",,ZU1)' = "#ERROR _CreateIndex: display_name is number 1.0, expected text"
     '=_CreateIndex(EC2,I2,AI1,AP1,BY1,"AM1",,ZU1)' = "#ERROR _CreateIndex: display_name is empty text, expected text"
-    "=_CreateTrades(ED2,FG1:FK1,FG2:FK2,EW3,ZU1)" = "#ERROR _CreateTrades: ValueError: index 'Henry Hub NYMEX' has no reporting_lot, expected one of its specifications named when the index was made; a batch's delta is reported in lots of it"
+    "=_CreateTrades(EW3,ED2,FG1:FK1,FG2:FK2,ZU1)" = "#ERROR _CreateTrades: ValueError: index 'Henry Hub NYMEX' has no reporting_lot, expected one of its specifications named when the index was made; a batch's delta is reported in lots of it"
     # The futures fixings: a creator over a column of four days, newest first, and a column of
     # their settles and the futures index in EB1, and over the first row alone, read back through
     # util_ReadHandle in the order given, each settle beside its own day; the creator again over
@@ -407,14 +407,14 @@ $formulas = [ordered]@{
     "=INDEX(_ReportValues(XV25),3,2)"   = "0"
     "=INDEX(_ReportValues(XV28),3,1)"   = "5000"
     "=_PrepareTrades(XV23,XV11)"        = "#ERROR _PrepareTrades: ValueError: requested fixing of 'N26' on 2026-06-15 is the 2nd nearby's, 'M26' being prompt that day, beyond the 1 settle a day the history holds; expected fixings with a settle column for it"
-    "=_CreateTrades(XV5,XQ39:XW39,XQ43:XW43,XV22,ZU1)" = "#ERROR _CreateTrades: ValueError: trade 3 at row 1 observes 2026-06-16 at nearby 4, expected at most 3 that day, 'N26' being prompt and 'U26' the schedule's last contract; the schedule lists no contract for a later nearby"
-    "=_CreateTrades(XV5,XQ39:XW39,XQ44:XW44,XV22,ZU1)" = "#ERROR _CreateTrades: ValueError: nearby row 1 is 0, expected a whole number of 1 or more, of at most 15 digits: 1 the prompt contract, 2 the next the schedule lists"
-    "=_CreateTrades(XV5,XQ39:XW39,XQ45:XW45,XV22,ZU1)" = "#ERROR _CreateTrades: trade_rows cell (1, 7) is text 'second', expected number"
-    "=_CreateTrades(XV5,XQ39:XV39,XQ40:XV41,XV22,ZU1)" = "#ERROR _CreateTrades: ValueError: nearby is missing, expected a value in the template or a column in the ticket"
-    "=_CreateTrades(XV5,XQ39:XW39,XQ40:XW41,XV13,ZU1)" = "#ERROR _CreateTrades: ValueError: nearby is supplied by the template and by the ticket, expected by one of them"
-    '=_QuoteByDates(XV17,XS34,XT34,XV51,"flat")' = "82.5"
-    '=_Quote(XV17,"N26",XV53,"flat")'          = "#ERROR _Quote: ValueError: nearby of the quote is 2, expected 1 under schedule_method = lastday; the expiry-based methods take their own contract's days, and a later nearby is priced under asian"
-    '=_QuoteByDates(XV17,XS34,XT34,XV52,"flat")' = "80.5"
+    "=_CreateTrades(XV22,XV5,XQ39:XW39,XQ43:XW43,ZU1)" = "#ERROR _CreateTrades: ValueError: trade 3 at row 1 observes 2026-06-16 at nearby 4, expected at most 3 that day, 'N26' being prompt and 'U26' the schedule's last contract; the schedule lists no contract for a later nearby"
+    "=_CreateTrades(XV22,XV5,XQ39:XW39,XQ44:XW44,ZU1)" = "#ERROR _CreateTrades: ValueError: nearby row 1 is 0, expected a whole number of 1 or more, of at most 15 digits: 1 the prompt contract, 2 the next the schedule lists"
+    "=_CreateTrades(XV22,XV5,XQ39:XW39,XQ45:XW45,ZU1)" = "#ERROR _CreateTrades: trade_rows cell (1, 7) is text 'second', expected number"
+    "=_CreateTrades(XV22,XV5,XQ39:XV39,XQ40:XV41,ZU1)" = "#ERROR _CreateTrades: ValueError: nearby is missing, expected a value in the template or a column in the ticket"
+    "=_CreateTrades(XV13,XV5,XQ39:XW39,XQ40:XW41,ZU1)" = "#ERROR _CreateTrades: ValueError: nearby is supplied by the template and by the ticket, expected by one of them"
+    '=_QuoteByDates(XV51,XV17,XS34,XT34,"flat")' = "82.5"
+    '=_Quote(XV53,XV17,"N26","flat")'          = "#ERROR _Quote: ValueError: nearby of the quote is 2, expected 1 under schedule_method = lastday; the expiry-based methods take their own contract's days, and a later nearby is priced under asian"
+    '=_QuoteByDates(XV52,XV17,XS34,XT34,"flat")' = "80.5"
     # The calendar: a creator over the valuation date in AA2, the futures schedule in AI1 and the
     # holiday calendar in AM1, read back through util_ReadHandle, every day from 20 May to 20
     # October 2026 with the contract on it, whether it prices and whether it has fixed; one over
@@ -835,12 +835,12 @@ $formulas = [ordered]@{
     '=_CreateTradeTemplate("fixed_float",{"payment_day"},{"2bd"})' = "#ERROR _CreateTradeTemplate: ValueError: payment_day is '2bd', expected one or more of a sign, a whole count and bd, cd or em, such as +1bd, -1bd, +7cd, +0em or +3em+25cd-1bd+1bd"
     '=_CreateTradeTemplate("fixed_float",EW1:FC1,EW2:FA2)' = "#ERROR _CreateTradeTemplate: fields has 7 headers, expected 5, one per column of values"
     '=_CreateTradeTemplate("fixed_float",EY1,EY2:EY3)'     = "#ERROR _CreateTradeTemplate: values is 2x1 array, expected one row of field values"
-    "=_CreateTrades(EB1,EW1:FC1,EW2:FC2,EW3,ZU1)"    = "#ERROR _CreateTrades: ValueError: quantity_unit is supplied by the template and by the ticket, expected by one of them"
-    "=_CreateTrades(EB1,EW4:FA4,EW5:FA7,GP11,ZU1)"   = "#ERROR _CreateTrades: ValueError: quantity_unit is 'LOT', expected one of the index's specifications: 'lots', 'gal'"
-    "=_CreateTrades(EB1,EW4:FA4,EW14:FA14,EW3,ZU1)"  = "#ERROR _CreateTrades: ValueError: contract_code row 1 is 'F27', expected months the index's schedule has a contract for; it has none for 2027-01"
-    "=_CreateTrades(EB1,EW4:FA4,EW15:FA15,EW3,ZU1)"  = "#ERROR _CreateTrades: ValueError: quantity of trade 8 at row 1 is 2.5, expected a whole number"
-    "=_CreateTrades(EB2,EW4:FA4,EW5:FA7,EW3,ZU1)"    = "#ERROR _CreateTrades: ValueError: index 'Henry Hub IFERC' has no reporting_lot, expected one of its specifications named when the index was made; a batch's delta is reported in lots of it"
-    '=_CreateTrades(EB1,EW4:FA4,EW5:FA7,"x:trade_template:9",ZU1)' = "#ERROR _CreateTrades: template is text 'x:trade_template:9' naming no live object, expected trade template handle"
+    "=_CreateTrades(EW3,EB1,EW1:FC1,EW2:FC2,ZU1)"    = "#ERROR _CreateTrades: ValueError: quantity_unit is supplied by the template and by the ticket, expected by one of them"
+    "=_CreateTrades(GP11,EB1,EW4:FA4,EW5:FA7,ZU1)"   = "#ERROR _CreateTrades: ValueError: quantity_unit is 'LOT', expected one of the index's specifications: 'lots', 'gal'"
+    "=_CreateTrades(EW3,EB1,EW4:FA4,EW14:FA14,ZU1)"  = "#ERROR _CreateTrades: ValueError: contract_code row 1 is 'F27', expected months the index's schedule has a contract for; it has none for 2027-01"
+    "=_CreateTrades(EW3,EB1,EW4:FA4,EW15:FA15,ZU1)"  = "#ERROR _CreateTrades: ValueError: quantity of trade 8 at row 1 is 2.5, expected a whole number"
+    "=_CreateTrades(EW3,EB2,EW4:FA4,EW5:FA7,ZU1)"    = "#ERROR _CreateTrades: ValueError: index 'Henry Hub IFERC' has no reporting_lot, expected one of its specifications named when the index was made; a batch's delta is reported in lots of it"
+    '=_CreateTrades("x:trade_template:9",EB1,EW4:FA4,EW5:FA7,ZU1)' = "#ERROR _CreateTrades: template is text 'x:trade_template:9' naming no live object, expected trade template handle"
     # The valuation path: the batch in FG5, one trade of two lots of n26 at 70 on the index in ED1,
     # prepared in FG6 against the history in CT7, valued on 26-May-2026, and evaluated in FG7
     # against the market in CW1, n26 quoted at 74.25: the handles named for the index; the values
@@ -986,7 +986,7 @@ $formulas = [ordered]@{
     "=INDEX(_ReportValues(GP6),3,1)"     = "8500"
     "=INDEX(_ReportValues(GP6),3,2)"     = "0"
     '=INDEX(_ReportRisk(GP6,"nominal_delta","year"),4,2)'       = "2"
-    "=_CreateTrades(ED1,FG1:FK1,FG2:FK2,GP9,ZU1)" = "#ERROR _CreateTrades: ValueError: settlement_method is 'physical', expected 'financial' with the penultimate method of trade 1 at row 1; a penultimate future is cash settled on the business day before its contract's expiry"
+    "=_CreateTrades(GP9,ED1,FG1:FK1,FG2:FK2,ZU1)" = "#ERROR _CreateTrades: ValueError: settlement_method is 'physical', expected 'financial' with the penultimate method of trade 1 at row 1; a penultimate future is cash settled on the business day before its contract's expiry"
     # The last three pricing days: the batch in HS5 under the last3day template in HJ3, two trades
     # of Z26 on the synthetic index, observing 2, 3 and 7 December and paying the 9th, 46365;
     # prepared on 3 December in HY14, the 2nd fixed at 71 and the two later days live at 74, the
@@ -1009,7 +1009,7 @@ $formulas = [ordered]@{
     '=INDEX(_ReportRisk(HY15,"nominal_delta","year"),4,2)'      = "20"
     "=INDEX(util_ReadHandle(HY15),4,8)"  = "740"
     "=INDEX(util_ReadHandle(HY15),4,11)"  = "20"
-    "=_CreateTrades(HA5,HS1:HW1,HS2:HW3,HJ6,ZU1)" = "#ERROR _CreateTrades: ValueError: settlement_method is 'physical', expected 'financial' with the last3day method of trade 1 at row 1; a last3day future is cash settled on the average of its last three pricing days"
+    "=_CreateTrades(HJ6,HA5,HS1:HW1,HS2:HW3,ZU1)" = "#ERROR _CreateTrades: ValueError: settlement_method is 'physical', expected 'financial' with the last3day method of trade 1 at row 1; a last3day future is cash settled on the average of its last three pricing days"
     # Calendar month Asian trades: the batch in IS5 under the asian template in IJ3, two trades of
     # Z26 on the synthetic ethane index, observing every pricing day of December, 22 of them, and
     # paying 5 January, 46392; prepared on 2 December in IY15, the 1st fixed at 0.24 and the other
@@ -1237,12 +1237,12 @@ $formulas = [ordered]@{
     '=TEXT(MS11,"0.000000")' = "74.666667"
     # Since fit-to-curve-price.md the pricing: one window, and a cleared strip, are each the same
     # price under ftc as under flat.
-    '=_QuoteByDates(MY9,MU6,MV6,MJ9,"ftc")-MS10' = "0"
-    '=_QuoteByDates(MY9,MU6,MV6,MJ11,"ftc")-MS11' = "0"
-    '=_QuoteByDates(MY9,MU6,MV6,MJ11,"Flat")' = "#ERROR _QuoteByDates: ValueError: pricing is 'Flat', expected flat or ftc"
-    '=_QuoteByDates(MY9,MV6,MU6,MJ9,"flat")' = "#ERROR _QuoteByDates: ValueError: end_date is 2026-12-18, expected a day on or after start_date, 2027-01-15"
-    '=_QuoteByDates(MY9,"18-Dec-2026",MV6,MJ9,"flat")' = "#ERROR _QuoteByDates: start_date is text '18-Dec-2026', expected date"
-    '=_Quote(MY9,"F27-G27",MJ9,"flat")' = "#ERROR _Quote: ValueError: settlement_frequency is 'onetime', expected 'monthly'; a quote by contract code prices by the month, and _QuoteByDates prices a onetime period across two dates"
+    '=_QuoteByDates(MJ9,MY9,MU6,MV6,"ftc")-MS10' = "0"
+    '=_QuoteByDates(MJ11,MY9,MU6,MV6,"ftc")-MS11' = "0"
+    '=_QuoteByDates(MJ11,MY9,MU6,MV6,"Flat")' = "#ERROR _QuoteByDates: ValueError: pricing is 'Flat', expected flat or ftc"
+    '=_QuoteByDates(MJ9,MY9,MV6,MU6,"flat")' = "#ERROR _QuoteByDates: ValueError: end_date is 2026-12-18, expected a day on or after start_date, 2027-01-15"
+    '=_QuoteByDates(MJ9,MY9,"18-Dec-2026",MV6,"flat")' = "#ERROR _QuoteByDates: start_date is text '18-Dec-2026', expected date"
+    '=_Quote(MJ9,MY9,"F27-G27","flat")' = "#ERROR _Quote: ValueError: settlement_frequency is 'onetime', expected 'monthly'; a quote by contract code prices by the month, and _QuoteByDates prices a onetime period across two dates"
     # The risk by day, month and year, unified-risk-reporting.md: _ReportRisk on the WTI block's
     # results, the nominal delta by day six rows under the Total, 0.2 a day from 46374, by month one
     # row from 46357 and by year one from 46023, each 1.2; all three on one axis with the DV01
@@ -1350,8 +1350,8 @@ $formulas = [ordered]@{
     '=INDEX(_ReportRisk(OC8,"nominal_delta","day"),5,2)'  = "1"
     '=INDEX(_ReportRisk(OE8,"nominal_delta","day"),5,2)'  = "0"
     '=INDEX(_ReportRisk(OE8,"nominal_delta","month"),5,1)' = "46357"
-    "=_CreateTrades(NH5,IS1:IW1,NR5:NV5,NR9,ZU1)"      = "#ERROR _CreateTrades: ValueError: settlement_method is 'physical', expected 'financial' on a published index; nothing is delivered against a published price"
-    "=_CreateTrades(NH5,NR11:NW11,NR12:NW12,NR16,ZU1)" = "#ERROR _CreateTrades: ValueError: schedule_method of trade 1001 at row 1 is 'penultimate', expected 'asian' or 'lastday' on a published index; a published month is the average of its prints, or its one print"
+    "=_CreateTrades(NR9,NH5,IS1:IW1,NR5:NV5,ZU1)"      = "#ERROR _CreateTrades: ValueError: settlement_method is 'physical', expected 'financial' on a published index; nothing is delivered against a published price"
+    "=_CreateTrades(NR16,NH5,NR11:NW11,NR12:NW12,ZU1)" = "#ERROR _CreateTrades: ValueError: schedule_method of trade 1001 at row 1 is 'penultimate', expected 'asian' or 'lastday' on a published index; a published month is the average of its prints, or its one print"
     # Numeric trade IDs, numeric-trade-ids.md: trade_id is a number, a whole one of at most 15
     # digits, the source system's deal number typed as Excel keeps it; the instrument shows the
     # type and the rule; a ticket in OJ2:ON3 books 999999999999999 and a formula cell =123456 on
@@ -1370,10 +1370,10 @@ $formulas = [ordered]@{
     "=INDEX(util_ReadHandle(OJ12),3,2)"     = "77"
     "=INDEX(util_ReadHandle(OJ13),3,2)"     = "77"
     "=INDEX(util_ReadHandle(OJ13),5,2)"     = "77"
-    "=_CreateTrades(EB1,EW4:FA4,OJ4:ON4,EW3,ZU1)" = "#ERROR _CreateTrades: ValueError: trade_id row 1 is 123456.5, expected a whole number of at most 15 digits"
-    "=_CreateTrades(EB1,EW4:FA4,OJ5:ON5,EW3,ZU1)" = "#ERROR _CreateTrades: ValueError: trade_id row 1 is 1000000000000000, expected a whole number of at most 15 digits"
-    "=_CreateTrades(EB1,EW4:FA4,OJ6:ON6,EW3,ZU1)" = "#ERROR _CreateTrades: trade_rows cell (1, 1) is text 'NG-001', expected number"
-    "=_CreateTrades(EB1,EW4:FA4,OJ3:ON4,EW3,ZU1)" = "#ERROR _CreateTrades: ValueError: trade_id row 2 is 123456.5, expected a whole number of at most 15 digits"
+    "=_CreateTrades(EW3,EB1,EW4:FA4,OJ4:ON4,ZU1)" = "#ERROR _CreateTrades: ValueError: trade_id row 1 is 123456.5, expected a whole number of at most 15 digits"
+    "=_CreateTrades(EW3,EB1,EW4:FA4,OJ5:ON5,ZU1)" = "#ERROR _CreateTrades: ValueError: trade_id row 1 is 1000000000000000, expected a whole number of at most 15 digits"
+    "=_CreateTrades(EW3,EB1,EW4:FA4,OJ6:ON6,ZU1)" = "#ERROR _CreateTrades: trade_rows cell (1, 1) is text 'NG-001', expected number"
+    "=_CreateTrades(EW3,EB1,EW4:FA4,OJ3:ON4,ZU1)" = "#ERROR _CreateTrades: ValueError: trade_id row 2 is 123456.5, expected a whole number of at most 15 digits"
     '=_CreateTradeTemplate("fixed_float",OJ10:OQ10,OJ14:OQ14)' = "#ERROR _CreateTradeTemplate: ValueError: trade_id is 12.5, expected a whole number of at most 15 digits"
     # Reserve totals, reserve-totals.md: the worked example in OR1:OW30, four Z26 rows on the
     # ethane schedule with the ticket's rates, 2 LOT, -2 LOT, 1,000 BBL and 0 LOT, under a cleared
@@ -1425,12 +1425,12 @@ $formulas = [ordered]@{
     "=INDEX(util_ReadHandle(IY16),24,23)"  = "-"
     "=_ReportReserves(C2)"                 = "#ERROR _ReportReserves: results is blank, expected trade results handle"
     '=_ReportReserves("x:trade_results:9")' = "#ERROR _ReportReserves: results is text 'x:trade_results:9' naming no live object, expected trade results handle"
-    "=_CreateTrades(OR27,OR10:OW10,OR28:OW28,OR9,ZU1)" = "#ERROR _CreateTrades: ValueError: brokerage reserve of trade 101 at row 1 is inf, expected a finite amount of DOLLAR; 2.0 of 'LOT' at 9e+307 a lot"
-    "=_CreateTrades(OR27,OR10:OW10,OR29:OW30,OR9,ZU1)" = "#ERROR _CreateTrades: ValueError: the batch has inf of brokerage reserve in all, expected a finite amount of DOLLAR; the components' reserves, each finite, sum past the largest number"
+    "=_CreateTrades(OR9,OR27,OR10:OW10,OR28:OW28,ZU1)" = "#ERROR _CreateTrades: ValueError: brokerage reserve of trade 101 at row 1 is inf, expected a finite amount of DOLLAR; 2.0 of 'LOT' at 9e+307 a lot"
+    "=_CreateTrades(OR9,OR27,OR10:OW10,OR29:OW30,ZU1)" = "#ERROR _CreateTrades: ValueError: the batch has inf of brokerage reserve in all, expected a finite amount of DOLLAR; the components' reserves, each finite, sum past the largest number"
     # Since #190, reject-nonfinite-trade-arithmetic.md: 9E+307 LOT of Z26 is a quote quantity past
     # the largest number, refused when the batch is made, by the trade and the operation, before
     # any handle is published.
-    "=_CreateTrades(OR27,OR10:OW10,OR78:OW78,OR64,ZU1)" = "#ERROR _CreateTrades: ValueError: trade 101 at row 1 has inf of quote quantity, expected a finite number of GAL; its count times its specification's size in the quote unit outruns the largest number"
+    "=_CreateTrades(OR64,OR27,OR10:OW10,OR78:OW78,ZU1)" = "#ERROR _CreateTrades: ValueError: trade 101 at row 1 has inf of quote quantity, expected a finite number of GAL; its count times its specification's size in the quote unit outruns the largest number"
     # Counterparty and the marketing reserve, booking-fields-and-marketing-reserve.md: the ticket's
     # rows in OR32:OX36 on the RESERVES index, 2 and -2 LOT of Z26, 1 LOT of the strip Z26-F27 and
     # 0 LOT of Z26, booking 15, 20, 25 and 5 of marketing, 65 USD once per row over the five
@@ -1473,13 +1473,13 @@ $formulas = [ordered]@{
     "=INDEX(util_ReadHandle(OR74),3,9)"    = "ION"
     "=INDEX(util_ReadHandle(OR74),4,9)"    = "None"
     "=INDEX(util_ReadHandle(OR74),6,9)"    = "NONE"
-    "=_CreateTrades(OR5,OR69:OX69,OR70:OX73,OR9,ZU1)" = "#ERROR _CreateTrades: ValueError: broker is supplied by the template and by the ticket, expected by one of them"
+    "=_CreateTrades(OR9,OR5,OR69:OX69,OR70:OX73,ZU1)" = "#ERROR _CreateTrades: ValueError: broker is supplied by the template and by the ticket, expected by one of them"
     "=INDEX(util_ReadHandle(OR44),1,9)"    = "marketing_reserve"
     "=INDEX(util_ReadHandle(OR44),3,9)"    = "7"
     "=INDEX(util_ReadHandle(OR45),3,16)"   = "7"
-    "=_CreateTrades(OR5,OR32:OX32,OR40:OX40,OR9,ZU1)" = "#ERROR _CreateTrades: ValueError: marketing_reserve row 1 is -5.0, expected a finite amount of zero or more"
+    "=_CreateTrades(OR9,OR5,OR32:OX32,OR40:OX40,ZU1)" = "#ERROR _CreateTrades: ValueError: marketing_reserve row 1 is -5.0, expected a finite amount of zero or more"
     '=_CreateTradeTemplate("fixed_float",{"marketing_reserve"},{-5})' = "#ERROR _CreateTradeTemplate: ValueError: marketing_reserve is -5.0, expected a finite amount of zero or more"
-    "=_CreateTrades(OR5,OR32:OX32,OR33:OX36,OR44,ZU1)" = "#ERROR _CreateTrades: ValueError: marketing_reserve is supplied by the template and by the ticket, expected by one of them"
+    "=_CreateTrades(OR44,OR5,OR32:OX32,OR33:OX36,ZU1)" = "#ERROR _CreateTrades: ValueError: marketing_reserve is supplied by the template and by the ticket, expected by one of them"
     # A signed CVA reserve, cva-reserve.md: the ticket's rows in OR80:OX83 on the RESERVES index book
     # -15 once per row, the strip's -40 once over its two components, over 60 of brokerage and 24 of
     # clearing and no marketing, the fourth column of _ReportReserves and the results readback's
@@ -1519,10 +1519,10 @@ $formulas = [ordered]@{
     "=INDEX(_ReportValues(OR101),3,1)"     = "1260"
     "=INDEX(util_ReadHandle(OR98),1,9)"    = "cva_reserve"
     "=INDEX(util_ReadHandle(OR98),3,9)"    = "-40"
-    "=_CreateTrades(OR5,OR80:OX80,OR103:OX104,OR9,ZU1)" = "#ERROR _CreateTrades: ValueError: the batch has inf of cva reserve in all, expected a finite amount of DOLLAR; the rows' amounts, each finite, sum past the largest number"
-    "=_CreateTrades(OR5,OR80:OX80,OR105:OX106,OR9,ZU1)" = "#ERROR _CreateTrades: ValueError: the batch has -inf of cva reserve in all, expected a finite amount of DOLLAR; the rows' amounts, each finite, sum past the largest number"
-    "=_CreateTrades(OR5,OR80:OX80,OR108:OX108,OR9,ZU1)" = "#ERROR _CreateTrades: trade_rows cell (1, 7) is blank, expected number"
-    "=_CreateTrades(OR5,OR80:OX80,OR81:OX83,OR98,ZU1)" = "#ERROR _CreateTrades: ValueError: cva_reserve is supplied by the template and by the ticket, expected by one of them"
+    "=_CreateTrades(OR9,OR5,OR80:OX80,OR103:OX104,ZU1)" = "#ERROR _CreateTrades: ValueError: the batch has inf of cva reserve in all, expected a finite amount of DOLLAR; the rows' amounts, each finite, sum past the largest number"
+    "=_CreateTrades(OR9,OR5,OR80:OX80,OR105:OX106,ZU1)" = "#ERROR _CreateTrades: ValueError: the batch has -inf of cva reserve in all, expected a finite amount of DOLLAR; the rows' amounts, each finite, sum past the largest number"
+    "=_CreateTrades(OR9,OR5,OR80:OX80,OR108:OX108,ZU1)" = "#ERROR _CreateTrades: trade_rows cell (1, 7) is blank, expected number"
+    "=_CreateTrades(OR98,OR5,OR80:OX80,OR81:OX83,ZU1)" = "#ERROR _CreateTrades: ValueError: cva_reserve is supplied by the template and by the ticket, expected by one of them"
     # cva-reserve.md's review: the exact total whatever the rows' order, a dollar beside ten thousand
     # trillion and its negative in OR119 and OR122, and two pairs cancelling past the largest
     # number netting to nothing in OR130, not refused.
@@ -1545,16 +1545,16 @@ $formulas = [ordered]@{
     "=_EvaluateTrades(OR53,OR21)" = "#ERROR _EvaluateTrades: ValueError: discount_curve_set is missing, expected a collection of discount curves with a bilateral batch, whose payments it discounts"
     "=INDEX(util_ReadHandle(OR58),3,8)"    = "ACME Trading"
     "=INDEX(util_ReadHandle(OR58),4,8)"    = "Beta Energy"
-    "=_CreateTrades(OR5,OR55:OX55,OR56:OX57,OR9,ZU1)" = "#ERROR _CreateTrades: ValueError: counterparty is 'ACME Trading', expected none unless route = bilateral"
-    "=_CreateTrades(OR5,OR10:OW10,OR11:OW14,OR60,ZU1)" = "#ERROR _CreateTrades: ValueError: counterparty is missing, expected it when route = bilateral"
-    "=_CreateTrades(EB1,EW4:FA4,OJ2:ON3,OJ12,ZU1)" = "#ERROR _CreateTrades: ValueError: trade_id is supplied by the template and by the ticket, expected by one of them"
-    "=_CreateTrades(KD6,KU1:LA1,KU2:LA5,KN6,ZU1)" = "#ERROR _CreateTrades: ValueError: schedule_method is supplied by the template and by the ticket, expected by one of them"
-    '=_CreateTrades(KD6,KU1:LA1,{5,"Z26",1,"ICE","month","lastday","Clearer A"},KN3,ZU1)' = "#ERROR _CreateTrades: ValueError: quantity_unit row 1 is 'ICE', expected one of the index's specifications: 'GAL', 'BBL'"
-    "=_CreateTrades(IA6,IS17:IX17,IS18:IX18,IJ12,ZU1)" = "#ERROR _CreateTrades: ValueError: Z26 of trade 16 at row 1 is covered from 2026-12-15 to 2026-12-31, part of its month, expected the whole month under lastday; the expiry-based methods take the contract's month entire, and a part of it prices under asian"
-    '=_CreateTrades(IA6,{"trade_date","contract_code","start_date","quantity","fixed_price"},{46345,"Z26",46371,2000,0.25},IJ3,ZU1)' = "#ERROR _CreateTrades: ValueError: start_date row 1 is 2026-12-15 without end_date row 1, expected both dates, the period's first and last day, or neither and a contract_code"
-    '=_CreateTrades(IA6,{"trade_date","start_date","quantity","fixed_price"},{46345,46371,2000,0.25},IJ3,ZU1)' = "#ERROR _CreateTrades: ValueError: start_date row 1 is 2026-12-15 without end_date row 1, expected both dates, the period's first and last day, or neither and a contract_code"
+    "=_CreateTrades(OR9,OR5,OR55:OX55,OR56:OX57,ZU1)" = "#ERROR _CreateTrades: ValueError: counterparty is 'ACME Trading', expected none unless route = bilateral"
+    "=_CreateTrades(OR60,OR5,OR10:OW10,OR11:OW14,ZU1)" = "#ERROR _CreateTrades: ValueError: counterparty is missing, expected it when route = bilateral"
+    "=_CreateTrades(OJ12,EB1,EW4:FA4,OJ2:ON3,ZU1)" = "#ERROR _CreateTrades: ValueError: trade_id is supplied by the template and by the ticket, expected by one of them"
+    "=_CreateTrades(KN6,KD6,KU1:LA1,KU2:LA5,ZU1)" = "#ERROR _CreateTrades: ValueError: schedule_method is supplied by the template and by the ticket, expected by one of them"
+    '=_CreateTrades(KN3,KD6,KU1:LA1,{5,"Z26",1,"ICE","month","lastday","Clearer A"},ZU1)' = "#ERROR _CreateTrades: ValueError: quantity_unit row 1 is 'ICE', expected one of the index's specifications: 'GAL', 'BBL'"
+    "=_CreateTrades(IJ12,IA6,IS17:IX17,IS18:IX18,ZU1)" = "#ERROR _CreateTrades: ValueError: Z26 of trade 16 at row 1 is covered from 2026-12-15 to 2026-12-31, part of its month, expected the whole month under lastday; the expiry-based methods take the contract's month entire, and a part of it prices under asian"
+    '=_CreateTrades(IJ3,IA6,{"trade_date","contract_code","start_date","quantity","fixed_price"},{46345,"Z26",46371,2000,0.25},ZU1)' = "#ERROR _CreateTrades: ValueError: start_date row 1 is 2026-12-15 without end_date row 1, expected both dates, the period's first and last day, or neither and a contract_code"
+    '=_CreateTrades(IJ3,IA6,{"trade_date","start_date","quantity","fixed_price"},{46345,46371,2000,0.25},ZU1)' = "#ERROR _CreateTrades: ValueError: start_date row 1 is 2026-12-15 without end_date row 1, expected both dates, the period's first and last day, or neither and a contract_code"
     '=_CreateTradeTemplate("fixed_float",IK1,IL2)' = "#ERROR _CreateTradeTemplate: ValueError: quantity_per is 'asian', expected month, calday or period"
-    "=_CreateTrades(IA6,IS1:IW1,IS2:IW3,IJ6,ZU1)" = "#ERROR _CreateTrades: ValueError: settlement_method is 'physical', expected 'financial' with the asian method of trade 1 at row 1; an asian future is cash settled on the average of its month's pricing days"
+    "=_CreateTrades(IJ6,IA6,IS1:IW1,IS2:IW3,ZU1)" = "#ERROR _CreateTrades: ValueError: settlement_method is 'physical', expected 'financial' with the asian method of trade 1 at row 1; an asian future is cash settled on the average of its month's pricing days"
     # The market history: a creator over the calendar in CT5 and the fixings in CT6, both over
     # the index in ED1, read back through util_ReadHandle, the calendar's four columns and the
     # fixing price, a number on a fixed business day, closed on a weekend and unfixed on the
@@ -1802,7 +1802,7 @@ $formulas = [ordered]@{
     '=INDEX(_ReportRisk(AAP20,"nominal_delta","year"),4,2)' = "20000"
     "=INDEX(_ReportValues(AAP27),3,1)"   = "11000"
     '=INDEX(_ReportRisk(AAP27,"nominal_delta","year"),4,2)' = "30000"
-    "=_CreateTrades(AAP3,IS1:IW1,AAR5:AAV5,AAP29,ZU1)" = "#ERROR _CreateTrades: ValueError: schedule_method of trade 1001 at row 1 is 'lastday' on U26, a month of 4 prints, expected a month of one print; lastday is a month's one print, and asian averages several"
+    "=_CreateTrades(AAP29,AAP3,IS1:IW1,AAR5:AAV5,ZU1)" = "#ERROR _CreateTrades: ValueError: schedule_method of trade 1001 at row 1 is 'lastday' on U26, a month of 4 prints, expected a month of one print; lastday is a month's one print, and asian averages several"
     # A part of a month on a published index is a window of dates, holding the prints dated in
     # it. The balance of September from the 16th, booked by two dates in AAP32 and valued on the
     # 16th in AAP34: the prints dated the 21st and the 28th, 20,000 gallons on each, worth 16,000.
@@ -1812,11 +1812,11 @@ $formulas = [ordered]@{
     '=ROWS(_ReportRisk(AAP34,"nominal_delta","day"))' = "6"
     '=INDEX(_ReportRisk(AAP34,"nominal_delta","day"),5,2)' = "20000"
     '=INDEX(_ReportRisk(AAP34,"nominal_delta","day"),6,2)' = "20000"
-    "=_CreateTrades(AAP3,AAR31:AAW31,AAR36:AAW36,AAP5,ZU1)" = "#ERROR _CreateTrades: ValueError: U26 of trade 1001 at row 1 has no print from 2026-09-01 to 2026-09-06, expected a print dated in the days it covers; a published index prices on its prints alone"
-    '=_Quote(AAP11,"U26",AAP39,"flat")'    = "3.3"
-    '=_Quote(AAP11,"BALU26",AAP39,"flat")' = "3.5"
-    '=_QuoteByDates(AAP11,DATE(2026,9,16),DATE(2026,9,30),AAP39,"ftc")' = "3.5"
-    '=_Quote(AAP11,"U26",AAP41,"flat")'    = "#ERROR _Quote: ValueError: schedule_method of the quote is 'lastday' on U26, a month of 4 prints, expected a month of one print; lastday is a month's one print, and asian averages several"
+    "=_CreateTrades(AAP5,AAP3,AAR31:AAW31,AAR36:AAW36,ZU1)" = "#ERROR _CreateTrades: ValueError: U26 of trade 1001 at row 1 has no print from 2026-09-01 to 2026-09-06, expected a print dated in the days it covers; a published index prices on its prints alone"
+    '=_Quote(AAP39,AAP11,"U26","flat")'    = "3.3"
+    '=_Quote(AAP39,AAP11,"BALU26","flat")' = "3.5"
+    '=_QuoteByDates(AAP39,AAP11,DATE(2026,9,16),DATE(2026,9,30),"ftc")' = "3.5"
+    '=_Quote(AAP41,AAP11,"U26","flat")'    = "#ERROR _Quote: ValueError: schedule_method of the quote is 'lastday' on U26, a month of 4 prints, expected a month of one print; lastday is a month's one print, and asian averages several"
     # A fixed price in a unit of its own, issue #273, on a premium index quoted in dollars a
     # pound, ABB3: the ROLL index's schedule and days under a lot of 55,116 pounds, a pound and a
     # tonne, its delta in lots. The ticket of ABD12:ABK16 books four rows of N26 in ABB10, each
@@ -1855,16 +1855,16 @@ $formulas = [ordered]@{
     '=TEXTJOIN(" ",TRUE,TAKE(CHOOSEROWS(_ShowInstrument("fixed_float"),3),,-2))' = "FALSE FALSE"
     '=TEXTJOIN(" ",TRUE,TAKE(CHOOSEROWS(_ShowInstrument("fixed_float"),5),,-2))' = "code code"
     '=TEXTJOIN(" ",TRUE,TAKE(CHOOSEROWS(_ShowInstrument("fixed_float"),8),,-2))' = "FALSE FALSE"
-    "=_CreateTrades(ABB3,ABD12:ABK12,ABD18:ABK18,ABB9,ZU1)" = "#ERROR _CreateTrades: ValueError: fixed_price_currency_unit of trade 5 at row 1 is 'USD', expected DOLLAR or CENT"
-    "=_CreateTrades(ABB3,ABD12:ABK12,ABD19:ABK19,ABB9,ZU1)" = "#ERROR _CreateTrades: ValueError: fixed_price_currency_unit of trade 6 at row 1 is 'DOLLAR/MT', expected DOLLAR or CENT"
-    "=_CreateTrades(ABB3,ABD12:ABK12,ABD20:ABK20,ABB9,ZU1)" = "#ERROR _CreateTrades: ValueError: fixed_price_quantity_unit of trade 7 at row 1 is 'BBL', expected a MASS unit, KG, LB, MT, ST, LT, G, OZT or CWT_US"
-    "=_CreateTrades(ABB3,ABD12:ABK12,ABD21:ABK21,ABB9,ZU1)" = "#ERROR _CreateTrades: ValueError: fixed_price_quantity_unit of trade 8 at row 1 is 'lots', expected a MASS unit, KG, LB, MT, ST, LT, G, OZT or CWT_US"
-    "=_CreateTrades(ABB3,ABD12:ABK12,ABD22:ABK22,ABB9,ZU1)" = "#ERROR _CreateTrades: trade_rows cell (1, 8) is blank, expected text"
-    "=_CreateTrades(ABB3,ABD12:ABK12,ABD13:ABK13,ABB14,ZU1)" = "#ERROR _CreateTrades: ValueError: fixed_price_currency_unit is supplied by the template and by the ticket, expected by one of them"
-    "=_CreateTrades(ABB3,ABD12:ABI12,ABD13:ABI13,ABB16,ZU1)" = "#ERROR _CreateTrades: ValueError: fixed_price_quantity_unit is missing, expected a value in the template or a column in the ticket beside fixed_price_currency_unit; a fixed price's unit is both fields, or neither for the index's quote units"
-    "=_CreateTrades(ABB3,HSTACK(ABD12:ABI12,ABK12),HSTACK(ABD13:ABI13,ABK13),ABB9,ZU1)" = "#ERROR _CreateTrades: ValueError: fixed_price_currency_unit is missing, expected a value in the template or a column in the ticket beside fixed_price_quantity_unit; a fixed price's unit is both fields, or neither for the index's quote units"
+    "=_CreateTrades(ABB9,ABB3,ABD12:ABK12,ABD18:ABK18,ZU1)" = "#ERROR _CreateTrades: ValueError: fixed_price_currency_unit of trade 5 at row 1 is 'USD', expected DOLLAR or CENT"
+    "=_CreateTrades(ABB9,ABB3,ABD12:ABK12,ABD19:ABK19,ZU1)" = "#ERROR _CreateTrades: ValueError: fixed_price_currency_unit of trade 6 at row 1 is 'DOLLAR/MT', expected DOLLAR or CENT"
+    "=_CreateTrades(ABB9,ABB3,ABD12:ABK12,ABD20:ABK20,ZU1)" = "#ERROR _CreateTrades: ValueError: fixed_price_quantity_unit of trade 7 at row 1 is 'BBL', expected a MASS unit, KG, LB, MT, ST, LT, G, OZT or CWT_US"
+    "=_CreateTrades(ABB9,ABB3,ABD12:ABK12,ABD21:ABK21,ZU1)" = "#ERROR _CreateTrades: ValueError: fixed_price_quantity_unit of trade 8 at row 1 is 'lots', expected a MASS unit, KG, LB, MT, ST, LT, G, OZT or CWT_US"
+    "=_CreateTrades(ABB9,ABB3,ABD12:ABK12,ABD22:ABK22,ZU1)" = "#ERROR _CreateTrades: trade_rows cell (1, 8) is blank, expected text"
+    "=_CreateTrades(ABB14,ABB3,ABD12:ABK12,ABD13:ABK13,ZU1)" = "#ERROR _CreateTrades: ValueError: fixed_price_currency_unit is supplied by the template and by the ticket, expected by one of them"
+    "=_CreateTrades(ABB16,ABB3,ABD12:ABI12,ABD13:ABI13,ZU1)" = "#ERROR _CreateTrades: ValueError: fixed_price_quantity_unit is missing, expected a value in the template or a column in the ticket beside fixed_price_currency_unit; a fixed price's unit is both fields, or neither for the index's quote units"
+    "=_CreateTrades(ABB9,ABB3,HSTACK(ABD12:ABI12,ABK12),HSTACK(ABD13:ABI13,ABK13),ZU1)" = "#ERROR _CreateTrades: ValueError: fixed_price_currency_unit is missing, expected a value in the template or a column in the ticket beside fixed_price_quantity_unit; a fixed price's unit is both fields, or neither for the index's quote units"
     '=_CreateTradeTemplate("fixed_float",HSTACK(ABD9:ABL9,"fixed_price_unit"),HSTACK(ABD10:ABL10,"DOLLAR/MT"))' = "#ERROR _CreateTradeTemplate: fields cell (1, 10) is text 'fixed_price_unit', expected a field of fixed_float: trade_id, trade_date, contract_code, start_date, end_date, schedule_method, route, settlement_method, clearing_house, counterparty, discount_curve_key, broker, quantity, quantity_unit, quantity_per, fixed_price, second_schedule_method, payment_day, payment_holiday_key, marketing_reserve, cva_reserve, settlement_frequency, nearby, fixed_price_currency_unit, fixed_price_quantity_unit"
-    '=_CreateTrades(ABB3,HSTACK(ABD12:ABI12,"fixed_price_unit"),HSTACK(ABD13:ABI13,"DOLLAR/MT"),ABB9,ZU1)' = "#ERROR _CreateTrades: fields cell (1, 7) is text 'fixed_price_unit', expected a field of fixed_float: trade_id, trade_date, contract_code, start_date, end_date, schedule_method, route, settlement_method, clearing_house, counterparty, discount_curve_key, broker, quantity, quantity_unit, quantity_per, fixed_price, second_schedule_method, payment_day, payment_holiday_key, marketing_reserve, cva_reserve, settlement_frequency, nearby, fixed_price_currency_unit, fixed_price_quantity_unit"
+    '=_CreateTrades(ABB9,ABB3,HSTACK(ABD12:ABI12,"fixed_price_unit"),HSTACK(ABD13:ABI13,"DOLLAR/MT"),ZU1)' = "#ERROR _CreateTrades: fields cell (1, 7) is text 'fixed_price_unit', expected a field of fixed_float: trade_id, trade_date, contract_code, start_date, end_date, schedule_method, route, settlement_method, clearing_house, counterparty, discount_curve_key, broker, quantity, quantity_unit, quantity_per, fixed_price, second_schedule_method, payment_day, payment_holiday_key, marketing_reserve, cva_reserve, settlement_frequency, nearby, fixed_price_currency_unit, fixed_price_quantity_unit"
     '=_CreateQuoteTemplate("fixed_float",HSTACK(XQ47:XX47,"fixed_price_quantity_unit"),HSTACK(XQ50:XX50,"MT"),ZU1)' = "#ERROR _CreateQuoteTemplate: ValueError: fixed_price_quantity_unit is a field of booking alone, expected one a quote template holds: schedule_method, route, settlement_method, discount_curve_key, quantity_per, payment_day, payment_holiday_key, settlement_frequency, nearby"
     # The Gas Daily schedule: a creator over three contract months, their codes and the first and
     # last day of gas of each, in DG to DI, and over the first row alone, read back through
@@ -1951,9 +1951,9 @@ $formulas = [ordered]@{
     '=ROUND(INDEX(_ReportRisk(QE15,"nominal_delta","month"),5,2),6)' = "0.29"
     "=INDEX(util_ReadHandle(PN7),1,2)"  = "contract_code"
     "=INDEX(util_ReadHandle(PN7),3,2)"  = "(not supplied)"
-    "=_CreateTrades(PD6,PV1:QC1,PV8:QC8,PN3,ZU1)" = "#ERROR _CreateTrades: ValueError: start_date row 1 is 2026-10-12 without end_date row 1, expected both dates, the period's first and last day, or neither and a contract_code"
-    '=_CreateTrades(PD6,PV1:QC1,{6,46280,"","","",100,"month",70},PN3,ZU1)' = "#ERROR _CreateTrades: ValueError: row 1 has no period, expected a contract_code or start_date with end_date on each row; contract_code, start_date and end_date are not supplied"
-    '=_CreateTrades(PD6,PV1:QC1,{7,46280,26,"","",100,"month",70},PN3,ZU1)' = "#ERROR _CreateTrades: trade_rows cell (1, 3) is number 26.0, expected text"
+    "=_CreateTrades(PN3,PD6,PV1:QC1,PV8:QC8,ZU1)" = "#ERROR _CreateTrades: ValueError: start_date row 1 is 2026-10-12 without end_date row 1, expected both dates, the period's first and last day, or neither and a contract_code"
+    '=_CreateTrades(PN3,PD6,PV1:QC1,{6,46280,"","","",100,"month",70},ZU1)' = "#ERROR _CreateTrades: ValueError: row 1 has no period, expected a contract_code or start_date with end_date on each row; contract_code, start_date and end_date are not supplied"
+    '=_CreateTrades(PN3,PD6,PV1:QC1,{7,46280,26,"","",100,"month",70},ZU1)' = "#ERROR _CreateTrades: trade_rows cell (1, 3) is number 26.0, expected text"
     # The bilateral path, bilateral-excel-integration.md: the kernel's one-unit index UNIT in QJ8, a
     # barrel in dollars a barrel, F27 expiring on the valuation day, 4 January 2027, and F29 keeping a
     # quote; +10 and -10 of F27 at 70 paying +261bd and +522bd, quoted 80 on a curve of 1, 0.95 and
@@ -2140,7 +2140,7 @@ $formulas = [ordered]@{
     "=INDEX(util_ReadHandle(QJ15),1,13)"  = "payment_day"
     "=INDEX(util_ReadHandle(QJ15),3,13)"  = "+3em+25cd-1bd+1bd"
     "=INDEX(util_ReadHandle(QJ15),3,14)"  = "46532"
-    '=_CreateTrades(QJ8,QM9:QR9,{1003,46391,"F27",10,70,"+1bd-1bd"},QJ11,ZU1)' = "#ERROR _CreateTrades: ValueError: F27 pays on 2027-01-04, expected a day after its last observation, 2027-01-04, when its final price exists"
+    '=_CreateTrades(QJ11,QJ8,QM9:QR9,{1003,46391,"F27",10,70,"+1bd-1bd"},ZU1)' = "#ERROR _CreateTrades: ValueError: F27 pays on 2027-01-04, expected a day after its last observation, 2027-01-04, when its final price exists"
     # Since payment-day-date-or-rule.md: one header for a date or a rule, typed `date or text`,
     # the rule's row reading back its text and the dated row its date beside the day each
     # resolved to; a date on the expiry refused by its trade, and a boolean by the seam.
@@ -2148,8 +2148,8 @@ $formulas = [ordered]@{
     "=INDEX(util_ReadHandle(QJ16),3,13)"  = "+3em+25cd-1bd+1bd"
     "=INDEX(util_ReadHandle(QJ16),4,13)"  = "46443"
     "=INDEX(util_ReadHandle(QJ16),4,14)"  = "46443"
-    '=_CreateTrades(QJ8,QM9:QR9,{1005,46391,"F27",10,70,46391},QJ11,ZU1)' = "#ERROR _CreateTrades: ValueError: trade 1005 at row 1 pays on 2027-01-04, expected a day after its last observation, 2027-01-04, when its final price exists"
-    '=_CreateTrades(QJ8,QM9:QR9,{1006,46391,"F27",10,70,TRUE},QJ11,ZU1)' = "#ERROR _CreateTrades: trade_rows cell (1, 6) is boolean TRUE, expected date or text"
+    '=_CreateTrades(QJ11,QJ8,QM9:QR9,{1005,46391,"F27",10,70,46391},ZU1)' = "#ERROR _CreateTrades: ValueError: trade 1005 at row 1 pays on 2027-01-04, expected a day after its last observation, 2027-01-04, when its final price exists"
+    '=_CreateTrades(QJ11,QJ8,QM9:QR9,{1006,46391,"F27",10,70,TRUE},ZU1)' = "#ERROR _CreateTrades: trade_rows cell (1, 6) is boolean TRUE, expected date or text"
     "=INDEX(_ReportReserves(QV24),3,3)"   = "5"
     "=INDEX(_ReportValues(RF8),3,1)"      = "120"
     "=INDEX(_ReportValues(RF8),3,2)"      = "0"
@@ -2372,8 +2372,8 @@ $formulas = [ordered]@{
     '=INDEX(_ReportRisk(SA28,"all","day"),5,1)' = "46414"
     '=INDEX(_ReportRisk(SA28,"all","day"),10,1)' = "46566"
     '=INDEX(_ReportRisk(SA28,"all","day"),10,2)' = "1"
-    '=_CreateTrades(SA15,SD7:SH7,{3003,46357,"0H27",1,3},SA16,ZU1)' = "#ERROR _CreateTrades: ValueError: contract_code row 1 is '0H27', expected a contract or strip with two-digit years, such as F26, 1Q27, 1H27, CAL28, W29, S28 or F26-Z28"
-    '=_CreateTrades(SA15,SD7:SH7,{3003,46357,"2H27",1,3},SA16,ZU1)' = "#ERROR _CreateTrades: ValueError: contract_code row 1 is '2H27', expected months the index's schedule has a contract for; it has none for 2027-08"
+    '=_CreateTrades(SA16,SA15,SD7:SH7,{3003,46357,"0H27",1,3},ZU1)' = "#ERROR _CreateTrades: ValueError: contract_code row 1 is '0H27', expected a contract or strip with two-digit years, such as F26, 1Q27, 1H27, CAL28, W29, S28 or F26-Z28"
+    '=_CreateTrades(SA16,SA15,SD7:SH7,{3003,46357,"2H27",1,3},ZU1)' = "#ERROR _CreateTrades: ValueError: contract_code row 1 is '2H27', expected months the index's schedule has a contract for; it has none for 2027-08"
     "=RY4"                                = "#ERROR _AggregateResults: result_handles cell (2, 1) is the creator's failure, expected trade results or cashflow results handle: #ERROR _EvaluateTrades: ValueError: discount_curve_set is missing, expected a collection of discount curves with a bilateral batch, whose payments it discounts"
     '=_ReportRisk(RY4,"all","day")'       = "#ERROR _ReportRisk: results is the creator's failure, expected trade results or aggregate results or cashflow results handle: #ERROR _EvaluateTrades: ValueError: discount_curve_set is missing, expected a collection of discount curves with a bilateral batch, whose payments it discounts"
     "=util_ReadHandle(RY4)"               = "#ERROR util_ReadHandle: handle is the creator's failure, expected a handle: #ERROR _EvaluateTrades: ValueError: discount_curve_set is missing, expected a collection of discount curves with a bilateral batch, whose payments it discounts"
@@ -2457,13 +2457,13 @@ $formulas = [ordered]@{
     "=INDEX(util_ReadHandle(UF8),1,13)" = "discount_curve_key"
     "=INDEX(util_ReadHandle(UF8),5,13)" = "SOFR"
     '=_ReportRisk(UF8,"delta","day")' = "#ERROR _ReportRisk: ValueError: risk is 'delta', expected dv01 or all for a batch of cashflows, which has no commodity risk"
-    "=_CreateCashflows(UH1:UL1,UH2:UL4,SA16)" = "#ERROR _CreateCashflows: fields cell (1, 3) is text 'amount', expected a field of fixed_float: trade_id, trade_date, contract_code, start_date, end_date, schedule_method, route, settlement_method, clearing_house, counterparty, discount_curve_key, broker, quantity, quantity_unit, quantity_per, fixed_price, second_schedule_method, payment_day, payment_holiday_key, marketing_reserve, cva_reserve, settlement_frequency, nearby, fixed_price_currency_unit, fixed_price_quantity_unit"
+    "=_CreateCashflows(SA16,UH1:UL1,UH2:UL4)" = "#ERROR _CreateCashflows: fields cell (1, 3) is text 'amount', expected a field of fixed_float: trade_id, trade_date, contract_code, start_date, end_date, schedule_method, route, settlement_method, clearing_house, counterparty, discount_curve_key, broker, quantity, quantity_unit, quantity_per, fixed_price, second_schedule_method, payment_day, payment_holiday_key, marketing_reserve, cva_reserve, settlement_frequency, nearby, fixed_price_currency_unit, fixed_price_quantity_unit"
     "=_EvaluateCashflows(UF5,UF6,UQ5)" = "#ERROR _EvaluateCashflows: ValueError: discount curve 'SOFR' starts on 2026-09-11, expected 2027-01-04, the valuation date; a curve is never rebased"
     "=_EvaluateCashflows(UF5)" = "#ERROR _EvaluateCashflows: valuation_date is missing, expected valuation date handle"
     "=_EvaluateCashflows(UF5,UF6)" = "#ERROR _EvaluateCashflows: discount_curve_set is missing, expected discount curve set handle"
     '=LEFT(_EvaluateCashflows(UF5,UF6,UF7),70)' = "#ERROR _EvaluateCashflows: discount_curve_set is discount curve handle"
     '=RIGHT(_EvaluateCashflows(UF5,UF6,UF7),36)' = ", expected discount curve set handle"
-    "=_CreateCashflows(UH1:UL1,UH2:UL4,UF4)" = "#ERROR _CreateCashflows: ValueError: discount_curve_key is missing, expected a value in the template or a column in the ticket"
+    "=_CreateCashflows(UF4,UH1:UL1,UH2:UL4)" = "#ERROR _CreateCashflows: ValueError: discount_curve_key is missing, expected a value in the template or a column in the ticket"
     # A cashflow is booked under payment_day, cashflow-payment-day.md, the trades' header, where
     # it was payment_date: the instrument's table and the booked readback under the new name in
     # the place the old one had, the results' first column still payment_date, the resolved
@@ -2473,8 +2473,8 @@ $formulas = [ordered]@{
     '=INDEX(_ShowInstrument("cashflow"),5,6)' = "date"
     "=INDEX(util_ReadHandle(UF5),1,5)" = "payment_day"
     "=INDEX(util_ReadHandle(UF8),1,1)" = "payment_date"
-    "=_CreateCashflows(ZV18:ZX18,ZV7:ZX7,ZV3)" = "#ERROR _CreateCashflows: fields cell (1, 3) is text 'payment_date', expected a field of cashflow: trade_id, trade_date, amount, currency, payment_day, counterparty, description, discount_curve_key"
-    "=_CreateCashflows(ZV6:ZX6,ZV19:ZX19,ZV3)" = "#ERROR _CreateCashflows: cashflow_rows cell (1, 3) is text '+5bd', expected date"
+    "=_CreateCashflows(ZV3,ZV18:ZX18,ZV7:ZX7)" = "#ERROR _CreateCashflows: fields cell (1, 3) is text 'payment_date', expected a field of cashflow: trade_id, trade_date, amount, currency, payment_day, counterparty, description, discount_curve_key"
+    "=_CreateCashflows(ZV3,ZV6:ZX6,ZV19:ZX19)" = "#ERROR _CreateCashflows: cashflow_rows cell (1, 3) is text '+5bd', expected date"
     # A named curve for each cashflow, cashflow-curve-keys.md: 10,000 received on SOFR and 10,000
     # paid on FFOIS on one day, valued over the two curves collected, 0.95 and 0.90: two groups
     # worth 500, never one of nothing, a DV01 column a curve, -0.95 and 0.90, on the one payment
@@ -2514,8 +2514,8 @@ $formulas = [ordered]@{
     '=TEXT(VP1,"0.000000000000")' = "44.923857868020"
     '=TEXT(VP2,"0.000000000000")' = "44.237288135593"
     "=VP3" = "30"
-    '=_Quote(VA7,"f27-g27",VF3,"flat",VN6)-VP1' = "0"
-    '=_Quote(VA7,"F27-G27",VF7,"flat")-VP2' = "0"
+    '=_Quote(VF3,VA7,"f27-g27","flat",VN6)-VP1' = "0"
+    '=_Quote(VF7,VA7,"F27-G27","flat")-VP2' = "0"
     '=MID(VF3,FIND(":",VF3)+1,15)' = "quote_template:"
     "=ROWS(util_ReadHandle(VF3))" = "3"
     "=COLUMNS(util_ReadHandle(VF3))" = "10"
@@ -2523,36 +2523,36 @@ $formulas = [ordered]@{
     "=INDEX(util_ReadHandle(VF3),3,1)" = "fixed_float"
     "=INDEX(util_ReadHandle(VF3),3,7)" = "VE1"
     "=INDEX(util_ReadHandle(VF3),3,8)" = "SOFR"
-    '=LEFT(_Quote(VA7,"F27",GP3,"flat",VN6),41)' = "#ERROR _Quote: template is trade template"
-    '=_Quote(VA7,"F27",VF3,"flat",C2)' = "#ERROR _Quote: discount_curve_set is blank, expected discount curve set handle"
-    '=_Quote(VA7,"F27",VF3,"flat")' = "#ERROR _Quote: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral, under flat and ftc alike"
-    '=_Quote(VA7,"F27",VF7,"flat",VN6)' = "#ERROR _Quote: ValueError: discount_curve_set is a collection of 1 curve, expected none with route = cleared; a cleared quote discounts nothing"
-    '=_Quote(VA7,"F27",VF3,"flat",UQ5)' = "#ERROR _Quote: ValueError: discount curve 'SOFR' starts on 2026-09-11, expected 2026-12-31, the valuation date; a curve is never rebased"
-    '=_Quote(VA7,"CAL28",VF7,"flat")' = "#ERROR _Quote: ValueError: contract_code is 'CAL28', expected months the index's schedule has a contract for; it has none for 2028-01"
+    '=LEFT(_Quote(GP3,VA7,"F27","flat",VN6),41)' = "#ERROR _Quote: template is trade template"
+    '=_Quote(VF3,VA7,"F27","flat",C2)' = "#ERROR _Quote: discount_curve_set is blank, expected discount curve set handle"
+    '=_Quote(VF3,VA7,"F27","flat")' = "#ERROR _Quote: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral, under flat and ftc alike"
+    '=_Quote(VF7,VA7,"F27","flat",VN6)' = "#ERROR _Quote: ValueError: discount_curve_set is a collection of 1 curve, expected none with route = cleared; a cleared quote discounts nothing"
+    '=_Quote(VF3,VA7,"F27","flat",UQ5)' = "#ERROR _Quote: ValueError: discount curve 'SOFR' starts on 2026-09-11, expected 2026-12-31, the valuation date; a curve is never rebased"
+    '=_Quote(VF7,VA7,"CAL28","flat")' = "#ERROR _Quote: ValueError: contract_code is 'CAL28', expected months the index's schedule has a contract for; it has none for 2028-01"
     '=_CreateQuoteTemplate("fixed_float",FG1:FK1,FG2:FK2,ZU1)' = "#ERROR _CreateQuoteTemplate: ValueError: trade_id is a field of booking alone, expected one a quote template holds: schedule_method, route, settlement_method, discount_curve_key, quantity_per, payment_day, payment_holiday_key, settlement_frequency, nearby"
     '=_CreateQuoteTemplate("cashflow",UH1:UL1,UH2:UL2,ZU1)' = "#ERROR _CreateQuoteTemplate: ValueError: instrument is 'cashflow', expected one a quote prices: 'fixed_float'"
     '=_CreateQuoteTemplate("fixed_float",VF1:VM1,VF6:VM6,ZU1)' = "#ERROR _CreateQuoteTemplate: values cell (1, 8) is blank, expected text"
-    "=LEFT(_CreateTrades(UX5,FG1:FK1,FG2:FK2,VF7,ZU1),55)" = "#ERROR _CreateTrades: template is quote template handle"
+    "=LEFT(_CreateTrades(VF7,UX5,FG1:FK1,FG2:FK2,ZU1),55)" = "#ERROR _CreateTrades: template is quote template handle"
     # The balance of a period, balance-of-period-quotes.md: with both months ahead BALF27-G27 is the
     # strip; December's balance on its last day is that day alone, priced by F27 as the calendar says;
     # November's has ended.
-    '=_Quote(VA7,"BALF27-G27",VF7,"flat")-VP2' = "0"
-    '=_Quote(VA7,"BALZ26",VF7,"flat")' = "30"
-    '=_Quote(VA7,"BALX26",VF7,"flat")' = "#ERROR _Quote: ValueError: valuation_date is 2026-12-31, after 'BALX26' ended on 2026-11-30, expected a valuation day on or before the period's last day"
+    '=_Quote(VF7,VA7,"BALF27-G27","flat")-VP2' = "0"
+    '=_Quote(VF7,VA7,"BALZ26","flat")' = "30"
+    '=_Quote(VF7,VA7,"BALX26","flat")' = "#ERROR _Quote: ValueError: valuation_date is 2026-12-31, after 'BALX26' ended on 2026-11-30, expected a valuation day on or before the period's last day"
     # The pricing, fit-to-curve-price.md: ftc weighs the months by quantity alone, 45 where the flat
     # bilateral price of VP1 is 44.92; one month, and the cleared quote, are the same under either;
     # the collection is asked for alike, and a word that is neither is refused by name, a blank
     # cell and a left-out argument by the seam. A formula written before the argument existed has
     # its curve where the pricing now goes, or is a cell short, and is told so.
-    '=TEXT(_Quote(VA7,"F27-G27",VF3,"ftc",VN6),"0.000000000000")' = "45.000000000000"
-    '=_Quote(VA7,"F27",VF3,"ftc",VN6)-VP3' = "0"
-    '=_Quote(VA7,"F27-G27",VF7,"ftc")-VP2' = "0"
-    '=_Quote(VA7,"F27-G27",VF3,"ftc")' = "#ERROR _Quote: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral, under flat and ftc alike"
-    '=_Quote(VA7,"F27-G27",VF3,"FTC",VN6)' = "#ERROR _Quote: ValueError: pricing is 'FTC', expected flat or ftc"
-    '=_Quote(VA7,"F27-G27",VF3,C2,VN6)' = "#ERROR _Quote: pricing is blank, expected text"
-    '=_Quote(VA7,"F27-G27",VF7)' = "#ERROR _Quote: pricing is missing, expected text"
-    '=LEFT(_Quote(VA7,"F27-G27",VF3,VN6),39)' = "#ERROR _Quote: ValueError: pricing is '"
-    '=RIGHT(_Quote(VA7,"F27-G27",VF3,VN6),23)' = "', expected flat or ftc"
+    '=TEXT(_Quote(VF3,VA7,"F27-G27","ftc",VN6),"0.000000000000")' = "45.000000000000"
+    '=_Quote(VF3,VA7,"F27","ftc",VN6)-VP3' = "0"
+    '=_Quote(VF7,VA7,"F27-G27","ftc")-VP2' = "0"
+    '=_Quote(VF3,VA7,"F27-G27","ftc")' = "#ERROR _Quote: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral, under flat and ftc alike"
+    '=_Quote(VF3,VA7,"F27-G27","FTC",VN6)' = "#ERROR _Quote: ValueError: pricing is 'FTC', expected flat or ftc"
+    '=_Quote(VF3,VA7,"F27-G27",C2,VN6)' = "#ERROR _Quote: pricing is blank, expected text"
+    '=_Quote(VF7,VA7,"F27-G27")' = "#ERROR _Quote: pricing is missing, expected text"
+    '=LEFT(_Quote(VF3,VA7,"F27-G27",VN6),39)' = "#ERROR _Quote: ValueError: pricing is '"
+    '=RIGHT(_Quote(VF3,VA7,"F27-G27",VN6),23)' = "', expected flat or ftc"
     # A pair of indexes, two-index-fixed-float.md and two-index-one-price.md: A a futures index and
     # B a monthly published index over one NYMEX NG specification, booked as one row of G27 for one lot at the
     # outright 3.00 in WJ22 over the column WJ5:WJ6, prepared in WJ23 over the histories WJ13:WJ14
@@ -2654,9 +2654,9 @@ $formulas = [ordered]@{
     "=INDEX(util_ReadHandle(WJ26),5,2)"  = "B"
     "=INDEX(util_ReadHandle(WJ26),5,9)"  = "-"
     '=INDEX(_ReportRisk(WJ26,"dv01","year"),4,2)' = "-0.095"
-    "=_CreateTrades(WJ5:WK6,WL4:WP4,WL5:WP5,WJ21,ZU1)" = "#ERROR _CreateTrades: indexes is 2x2 array, expected one cell, one row or one column of index handles"
-    "=_CreateTrades(WJ5,WL4:WP4,WL5:WP5,WJ21,ZU1)"     = "#ERROR _CreateTrades: ValueError: second_schedule_method is 'lastday', expected none unless two indexes"
-    "=_CreateTrades(WJ5:WJ6,WL4:WQ4,WL5:WQ5,WJ21,ZU1)" = "#ERROR _CreateTrades: fields cell (1, 6) is text 'second_fixed_price', expected a field of fixed_float: trade_id, trade_date, contract_code, start_date, end_date, schedule_method, route, settlement_method, clearing_house, counterparty, discount_curve_key, broker, quantity, quantity_unit, quantity_per, fixed_price, second_schedule_method, payment_day, payment_holiday_key, marketing_reserve, cva_reserve, settlement_frequency, nearby, fixed_price_currency_unit, fixed_price_quantity_unit"
+    "=_CreateTrades(WJ21,WJ5:WK6,WL4:WP4,WL5:WP5,ZU1)" = "#ERROR _CreateTrades: indexes is 2x2 array, expected one cell, one row or one column of index handles"
+    "=_CreateTrades(WJ21,WJ5,WL4:WP4,WL5:WP5,ZU1)"     = "#ERROR _CreateTrades: ValueError: second_schedule_method is 'lastday', expected none unless two indexes"
+    "=_CreateTrades(WJ21,WJ5:WJ6,WL4:WQ4,WL5:WQ5,ZU1)" = "#ERROR _CreateTrades: fields cell (1, 6) is text 'second_fixed_price', expected a field of fixed_float: trade_id, trade_date, contract_code, start_date, end_date, schedule_method, route, settlement_method, clearing_house, counterparty, discount_curve_key, broker, quantity, quantity_unit, quantity_per, fixed_price, second_schedule_method, payment_day, payment_holiday_key, marketing_reserve, cva_reserve, settlement_frequency, nearby, fixed_price_currency_unit, fixed_price_quantity_unit"
     "=_PrepareTrades(WJ22,WJ13)"      = "#ERROR _PrepareTrades: ValueError: histories are 1, expected 2, one per leg of the trades"
     "=_PrepareTrades(WJ22,WK15:WK16)" = "#ERROR _PrepareTrades: ValueError: history 2 is over index 'A' as history 1 is, expected one history per index of the trades"
     "=_EvaluateTrades(WJ23,WJ17,WJ20)" = "#ERROR _EvaluateTrades: ValueError: markets are 1, expected 2, one per leg of the trades"
@@ -2710,11 +2710,11 @@ $formulas = [ordered]@{
     "=INDEX(util_ReadHandle(WJ38),4,7)"  = "1"
     "=INDEX(util_ReadHandle(WJ38),5,2)"  = "B"
     "=INDEX(util_ReadHandle(WJ38),5,7)"  = "-1"
-    "=_CreateTrades(WJ5,WL10:WP10,WL11:WP11,WJ33,ZU1)" = "#ERROR _CreateTrades: ValueError: indexes are 1, expected two with a float_float; a spread is the first index's price less the second's"
-    "=_CreateTrades(WJ5:WJ6,WL4:WP4,WL5:WP5,WJ33,ZU1)" = "#ERROR _CreateTrades: fields cell (1, 5) is text 'fixed_price', expected a field of float_float: trade_id, trade_date, contract_code, start_date, end_date, schedule_method, route, settlement_method, clearing_house, counterparty, discount_curve_key, broker, quantity, quantity_unit, quantity_per, spread_price, spread_price_currency_unit, spread_price_quantity_unit, second_schedule_method, payment_day, payment_holiday_key, marketing_reserve, cva_reserve, settlement_frequency, nearby"
-    "=_CreateTrades(WJ5:WJ6,WL10:WP10,WL11:WP11,WJ21,ZU1)" = "#ERROR _CreateTrades: fields cell (1, 5) is text 'spread_price', expected a field of fixed_float: trade_id, trade_date, contract_code, start_date, end_date, schedule_method, route, settlement_method, clearing_house, counterparty, discount_curve_key, broker, quantity, quantity_unit, quantity_per, fixed_price, second_schedule_method, payment_day, payment_holiday_key, marketing_reserve, cva_reserve, settlement_frequency, nearby, fixed_price_currency_unit, fixed_price_quantity_unit"
-    "=_CreateTrades(WJ5:WJ6,WL10:WQ10,WL11:WQ11,WJ33,ZU1)" = "#ERROR _CreateTrades: ValueError: broker of trade 1 at row 1 is 'ICAP', expected none on a float_float; a brokered spread is not built"
-    "=_CreateTrades(WJ5:WJ6,WL10:WP10,WL11:WP11,WJ39,ZU1)" = "#ERROR _CreateTrades: ValueError: route is 'cleared', expected 'bilateral' on a float_float; a cleared spread is not built"
+    "=_CreateTrades(WJ33,WJ5,WL10:WP10,WL11:WP11,ZU1)" = "#ERROR _CreateTrades: ValueError: indexes are 1, expected two with a float_float; a spread is the first index's price less the second's"
+    "=_CreateTrades(WJ33,WJ5:WJ6,WL4:WP4,WL5:WP5,ZU1)" = "#ERROR _CreateTrades: fields cell (1, 5) is text 'fixed_price', expected a field of float_float: trade_id, trade_date, contract_code, start_date, end_date, schedule_method, route, settlement_method, clearing_house, counterparty, discount_curve_key, broker, quantity, quantity_unit, quantity_per, spread_price, spread_price_currency_unit, spread_price_quantity_unit, second_schedule_method, payment_day, payment_holiday_key, marketing_reserve, cva_reserve, settlement_frequency, nearby"
+    "=_CreateTrades(WJ21,WJ5:WJ6,WL10:WP10,WL11:WP11,ZU1)" = "#ERROR _CreateTrades: fields cell (1, 5) is text 'spread_price', expected a field of fixed_float: trade_id, trade_date, contract_code, start_date, end_date, schedule_method, route, settlement_method, clearing_house, counterparty, discount_curve_key, broker, quantity, quantity_unit, quantity_per, fixed_price, second_schedule_method, payment_day, payment_holiday_key, marketing_reserve, cva_reserve, settlement_frequency, nearby, fixed_price_currency_unit, fixed_price_quantity_unit"
+    "=_CreateTrades(WJ33,WJ5:WJ6,WL10:WQ10,WL11:WQ11,ZU1)" = "#ERROR _CreateTrades: ValueError: broker of trade 1 at row 1 is 'ICAP', expected none on a float_float; a brokered spread is not built"
+    "=_CreateTrades(WJ39,WJ5:WJ6,WL10:WP10,WL11:WP11,ZU1)" = "#ERROR _CreateTrades: ValueError: route is 'cleared', expected 'bilateral' on a float_float; a cleared spread is not built"
     '=_CreateQuoteTemplate("float_float",WP1,WP2,ZU1)' = "#ERROR _CreateQuoteTemplate: ValueError: instrument is 'float_float', expected one a quote prices: 'fixed_float'"
     # A crack, float-float-units.md: RB in DOLLAR per GAL with a LOT of 42,000 GAL less WTI in DOLLAR
     # per BBL with a LOT of 1,000 BBL, 1,000 BBL of G27 at a spread price of 15.00 typed in DOLLAR
@@ -2766,10 +2766,10 @@ $formulas = [ordered]@{
     "=ROUND(INDEX(util_ReadHandle(YJ22),4,33),6)" = "-70000"
     "=ROUND(INDEX(util_ReadHandle(YJ24),3,26),6)" = "-15000"
     "=INDEX(util_ReadHandle(YJ24),3,15)" = "CENT"
-    "=_CreateTrades(YJ7:YJ8,YL4:YP4,YL5:YP5,YJ25,ZU1)" = "#ERROR _CreateTrades: ValueError: spread_price_currency_unit is missing, expected a value in the template or a column in the ticket"
-    "=_CreateTrades(YJ7:YJ8,YL4:YP4,YL5:YP5,YJ26,ZU1)" = "#ERROR _CreateTrades: ValueError: spread_price_currency_unit is 'EUR', expected DOLLAR or CENT"
-    "=_CreateTrades(YJ7:YJ8,YL4:YP4,YL5:YP5,YJ27,ZU1)" = "#ERROR _CreateTrades: ValueError: spread_price_quantity_unit is 'MMBTU', expected a VOLUME unit, GAL, BBL, L or M3"
-    "=_CreateTrades(VSTACK(YJ7,WJ5),YL4:YP4,YL5:YP5,YJ19,ZU1)" = "#ERROR _CreateTrades: ValueError: index 2 'A' measures ENERGY, expected VOLUME as index 1 'RB'; a spread across two measures needs a density or a heat content, which the unit tables do not carry"
+    "=_CreateTrades(YJ25,YJ7:YJ8,YL4:YP4,YL5:YP5,ZU1)" = "#ERROR _CreateTrades: ValueError: spread_price_currency_unit is missing, expected a value in the template or a column in the ticket"
+    "=_CreateTrades(YJ26,YJ7:YJ8,YL4:YP4,YL5:YP5,ZU1)" = "#ERROR _CreateTrades: ValueError: spread_price_currency_unit is 'EUR', expected DOLLAR or CENT"
+    "=_CreateTrades(YJ27,YJ7:YJ8,YL4:YP4,YL5:YP5,ZU1)" = "#ERROR _CreateTrades: ValueError: spread_price_quantity_unit is 'MMBTU', expected a VOLUME unit, GAL, BBL, L or M3"
+    "=_CreateTrades(YJ19,VSTACK(YJ7,WJ5),YL4:YP4,YL5:YP5,ZU1)" = "#ERROR _CreateTrades: ValueError: index 2 'A' measures ENERGY, expected VOLUME as index 1 'RB'; a spread across two measures needs a density or a heat content, which the unit tables do not carry"
     # A window on a spread, issue #279: the crack as one onetime period, 1,000 BBL of RB less WTI
     # from 20 January to 10 February 2027 at 15.00, both methods asian, WTI closed besides on the
     # 10th, booked in ACB10 as one row read back by its two dates. Prepared in ACB11: RB counts
@@ -2821,10 +2821,10 @@ $formulas = [ordered]@{
     "=INDEX(util_ReadHandle(ACB14),3,13)" = "calday"
     "=INDEX(util_ReadHandle(ACB14),3,23)" = "2200"
     "=INDEX(util_ReadHandle(ACB14),3,26)" = "-33000"
-    "=_CreateTrades(VSTACK(YJ7,ACB2),ACD1:ACI1,ACD2:ACI2,ACB15,ZU1)" = "#ERROR _CreateTrades: ValueError: second_schedule_method of trade 1 at row 1 is 'lastday', expected 'asian' under settlement_frequency = onetime; a onetime period averages every pricing day it covers, and the expiry-based methods take their contract's month"
-    "=_CreateTrades(VSTACK(YJ7,ACB2),ACD1:ACI1,ACD2:ACI2,ACB16,ZU1)" = "#ERROR _CreateTrades: ValueError: schedule_method of trade 1 at row 1 is 'last3day', expected 'asian' under settlement_frequency = onetime; a onetime period averages every pricing day it covers, and the expiry-based methods take their contract's month"
-    "=_CreateTrades(VSTACK(YJ7,ACB2),ACD1:ACI1,ACD2:ACI2,ACB17,ZU1)" = "#ERROR _CreateTrades: ValueError: quantity_per of trade 1 at row 1 is 'month', expected 'period' or 'calday' under settlement_frequency = onetime; month says nothing of a window, period is its total and calday its days"
-    '=_CreateTrades(VSTACK(YJ7,ACB2),HSTACK(ACD1:ACH1,"fixed_price"),ACD2:ACI2,ACB18,ZU1)' = "#ERROR _CreateTrades: ValueError: settlement_frequency of trade 1 at row 1 is 'onetime', expected 'monthly' with two indexes on a fixed_float; a onetime period on two indexes is built for a float_float alone"
+    "=_CreateTrades(ACB15,VSTACK(YJ7,ACB2),ACD1:ACI1,ACD2:ACI2,ZU1)" = "#ERROR _CreateTrades: ValueError: second_schedule_method of trade 1 at row 1 is 'lastday', expected 'asian' under settlement_frequency = onetime; a onetime period averages every pricing day it covers, and the expiry-based methods take their contract's month"
+    "=_CreateTrades(ACB16,VSTACK(YJ7,ACB2),ACD1:ACI1,ACD2:ACI2,ZU1)" = "#ERROR _CreateTrades: ValueError: schedule_method of trade 1 at row 1 is 'last3day', expected 'asian' under settlement_frequency = onetime; a onetime period averages every pricing day it covers, and the expiry-based methods take their contract's month"
+    "=_CreateTrades(ACB17,VSTACK(YJ7,ACB2),ACD1:ACI1,ACD2:ACI2,ZU1)" = "#ERROR _CreateTrades: ValueError: quantity_per of trade 1 at row 1 is 'month', expected 'period' or 'calday' under settlement_frequency = onetime; month says nothing of a window, period is its total and calday its days"
+    '=_CreateTrades(ACB18,VSTACK(YJ7,ACB2),HSTACK(ACD1:ACH1,"fixed_price"),ACD2:ACI2,ZU1)' = "#ERROR _CreateTrades: ValueError: settlement_frequency of trade 1 at row 1 is 'onetime', expected 'monthly' with two indexes on a fixed_float; a onetime period on two indexes is built for a float_float alone"
     '=_CreateTradeTemplate("fixed_float",HSTACK("route","spread_price_currency_unit"),HSTACK("bilateral","DOLLAR"))' = "#ERROR _CreateTradeTemplate: fields cell (1, 2) is text 'spread_price_currency_unit', expected a field of fixed_float: trade_id, trade_date, contract_code, start_date, end_date, schedule_method, route, settlement_method, clearing_house, counterparty, discount_curve_key, broker, quantity, quantity_unit, quantity_per, fixed_price, second_schedule_method, payment_day, payment_holiday_key, marketing_reserve, cva_reserve, settlement_frequency, nearby, fixed_price_currency_unit, fixed_price_quantity_unit"
     # A closed physical contract past its expiry, expired-physical-cash.md: one LOT of Z26 bought
     # at 3.00 and sold at 3.10 through ION under one clearing house, in ZJ19. On the expiry day,
@@ -2856,7 +2856,7 @@ $formulas = [ordered]@{
     "=INDEX(util_ReadHandle(ZJ22),3,5)"  = "TRUE"
     "=INDEX(util_ReadHandle(ZJ22),3,7)"  = "0"
     "=_PrepareTrades(ZJ24,ZJ13)" = "#ERROR _PrepareTrades: ValueError: Z26 expired 2026-11-18, before valuation date 2026-11-19, with 1.0 of 'LOT' open, trade 1001 at row 1 among them; a physical position open past its expiry is a delivery, which is not modeled"
-    "=_CreateTrades(ZJ5,ZL4:ZQ4,ZL5:ZQ6,ZJ25,ZU1)" = "#ERROR _CreateTrades: ValueError: clearing_house of trade 1002 at row 2 is 'ICE Clear Europe', expected 'CME Clearing' as at row 1; a physical batch clears through one clearing house"
+    "=_CreateTrades(ZJ25,ZJ5,ZL4:ZQ4,ZL5:ZQ6,ZU1)" = "#ERROR _CreateTrades: ValueError: clearing_house of trade 1002 at row 2 is 'ICE Clear Europe', expected 'CME Clearing' as at row 1; a physical batch clears through one clearing house"
     # A request for quote, rfq-quoting.md, on the quoting block's strip in UX5 and its market VA7,
     # January at 30 and February at 60: F27 at 100,000 and G27 at 300,000 in XA1:XB2, the
     # bilateral +1bd template VF3 paying 1 February at 0.99 and 1 March at 0.98 in XD1, the
@@ -2866,9 +2866,9 @@ $formulas = [ordered]@{
     # quantities, the template's kind and the collection refused in the seam's words and the
     # library's.
     '=MID(XD1,FIND(":",XD1)+1,10)' = "rfq:STRIP:"
-    '=TEXT(_QuoteRFQ(VA7,XD1,"flat",VN6),"0.0000")' = "52.4427"
-    '=TEXT(_QuoteRFQ(VA7,XD2,"flat",VN6),"0.0000")' = "52.4570"
-    '=TEXT(_QuoteRFQ(VA7,XD3,"flat"),"0.0000")'     = "51.9130"
+    '=TEXT(_QuoteRFQ(XD1,VA7,"flat",VN6),"0.0000")' = "52.4427"
+    '=TEXT(_QuoteRFQ(XD2,VA7,"flat",VN6),"0.0000")' = "52.4570"
+    '=TEXT(_QuoteRFQ(XD3,VA7,"flat"),"0.0000")'     = "51.9130"
     "=ROWS(util_ReadHandle(XD1))"        = "4"
     "=COLUMNS(util_ReadHandle(XD1))"     = "15"
     "=INDEX(util_ReadHandle(XD1),1,1)"   = "row"
@@ -2888,11 +2888,11 @@ $formulas = [ordered]@{
     "=INDEX(util_ReadHandle(XD3),3,5)"   = "3100000"
     "=INDEX(util_ReadHandle(XD3),4,5)"   = "8400000"
     "=INDEX(util_ReadHandle(XD3),3,13)"  = "-"
-    '=_QuoteRFQ(VA7,XD4,"flat",VN6)' = "#ERROR _QuoteRFQ: ValueError: the payment of G27 on 2027-03-08 on SOFR is past the discount curve 'SOFR', which runs from 2026-12-31 to 2027-03-01; expected every payment day after the valuation date covered"
-    '=_QuoteRFQ(FM11,XD1,"flat",VN6)' = "#ERROR _QuoteRFQ: ValueError: market is over another index, 'TOY_GAS', expected the request's, 'STRIP'"
-    '=_QuoteRFQ(VA7,XD1,"flat")'     = "#ERROR _QuoteRFQ: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral, under flat and ftc alike"
-    '=_QuoteRFQ(VA7,XD3,"flat",VN6)' = "#ERROR _QuoteRFQ: ValueError: discount_curve_set is a collection of 1 curve, expected none with route = cleared; a cleared quote discounts nothing"
-    '=LEFT(_QuoteRFQ(VA7,VF3,"flat",VN6),46)' = "#ERROR _QuoteRFQ: rfq is quote template handle"
+    '=_QuoteRFQ(XD4,VA7,"flat",VN6)' = "#ERROR _QuoteRFQ: ValueError: the payment of G27 on 2027-03-08 on SOFR is past the discount curve 'SOFR', which runs from 2026-12-31 to 2027-03-01; expected every payment day after the valuation date covered"
+    '=_QuoteRFQ(XD1,FM11,"flat",VN6)' = "#ERROR _QuoteRFQ: ValueError: market is over another index, 'TOY_GAS', expected the request's, 'STRIP'"
+    '=_QuoteRFQ(XD1,VA7,"flat")'     = "#ERROR _QuoteRFQ: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral, under flat and ftc alike"
+    '=_QuoteRFQ(XD3,VA7,"flat",VN6)' = "#ERROR _QuoteRFQ: ValueError: discount_curve_set is a collection of 1 curve, expected none with route = cleared; a cleared quote discounts nothing"
+    '=LEFT(_QuoteRFQ(VF3,VA7,"flat",VN6),46)' = "#ERROR _QuoteRFQ: rfq is quote template handle"
     # The rows by dates, dated-quotes.md: the two windows in XD5, 11 January to 26 February at
     # 1650/35 paying 1 March at 0.98 and 1 to 12 February at 60 paying 15 February at 0.985,
     # 22,350,000 over 393,500, the readback naming each by its dates; a strip row its two months;
@@ -2900,18 +2900,18 @@ $formulas = [ordered]@{
     # quantities of nothing or below zero, a date on a month's last observation, a ticket without
     # a quantity, the dates reversed and a trade template refused in the seam's words and the
     # library's.
-    '=TEXT(_QuoteRFQ(VA7,XD5,"flat",VN6),"0.000000")' = "56.797967"
+    '=TEXT(_QuoteRFQ(XD5,VA7,"flat",VN6),"0.000000")' = "56.797967"
     # The same saved requests under ftc, fit-to-curve-price.md: the quantities alone, 21,000,000
     # over 400,000, whichever days they pay on, so the request paying past the curve in XD4, which
     # the flat price refuses, is priced too; the cleared one the same under either; the windows
     # by quantity alone, 100,000 at 1650/35 and 300,000 at 60 over 400,000.
-    '=TEXT(_QuoteRFQ(VA7,XD1,"ftc",VN6),"0.000000000000")' = "52.500000000000"
-    '=TEXT(_QuoteRFQ(VA7,XD2,"ftc",VN6),"0.000000000000")' = "52.500000000000"
-    '=TEXT(_QuoteRFQ(VA7,XD4,"ftc",VN6),"0.000000000000")' = "52.500000000000"
-    '=_QuoteRFQ(VA7,XD3,"ftc")-_QuoteRFQ(VA7,XD3,"flat")' = "0"
-    '=TEXT(_QuoteRFQ(VA7,XD5,"ftc",VN6),"0.000000")' = "56.785714"
-    '=_QuoteRFQ(VA7,XD1,"both",VN6)' = "#ERROR _QuoteRFQ: ValueError: pricing is 'both', expected flat or ftc"
-    '=_QuoteRFQ(VA7,XD1)' = "#ERROR _QuoteRFQ: pricing is missing, expected text"
+    '=TEXT(_QuoteRFQ(XD1,VA7,"ftc",VN6),"0.000000000000")' = "52.500000000000"
+    '=TEXT(_QuoteRFQ(XD2,VA7,"ftc",VN6),"0.000000000000")' = "52.500000000000"
+    '=TEXT(_QuoteRFQ(XD4,VA7,"ftc",VN6),"0.000000000000")' = "52.500000000000"
+    '=_QuoteRFQ(XD3,VA7,"ftc")-_QuoteRFQ(XD3,VA7,"flat")' = "0"
+    '=TEXT(_QuoteRFQ(XD5,VA7,"ftc",VN6),"0.000000")' = "56.785714"
+    '=_QuoteRFQ(XD1,VA7,"both",VN6)' = "#ERROR _QuoteRFQ: ValueError: pricing is 'both', expected flat or ftc"
+    '=_QuoteRFQ(XD1,VA7)' = "#ERROR _QuoteRFQ: pricing is missing, expected text"
     # The months' fixed prices from one agreed price, ftc-monthly-prices.md, on the same saved
     # requests: agreed at 52.63 against the quote of 52.5 each month takes 13 cents, 30.13 and
     # 60.13, at one decimal 30.1 and 60.1, back to 21,040,000 over 400,000, 52.6, three cents
@@ -2922,40 +2922,40 @@ $formulas = [ordered]@{
     # difference is zero exactly. No curve is taken, so the request paying past the curve is
     # priced as any; the calendar-day request shows the quantities its average weighs, and the
     # windows their dates.
-    '=ROWS(_QuoteFTCPrices(VA7,XD1,52.63,1))&"x"&COLUMNS(_QuoteFTCPrices(VA7,XD1,52.63,1))' = "7x4"
-    '=INDEX(_QuoteFTCPrices(VA7,XD1,52.63,1),1,1)' = "agreed_price"
-    '=INDEX(_QuoteFTCPrices(VA7,XD1,52.63,1),1,2)' = "52.63"
-    '=INDEX(_QuoteFTCPrices(VA7,XD1,52.63,1),1,3)&INDEX(_QuoteFTCPrices(VA7,XD1,52.63,1),3,4)' = "--"
-    '=INDEX(_QuoteFTCPrices(VA7,XD1,52.63,1),2,1)' = "average_fixed_price"
-    '=TEXT(INDEX(_QuoteFTCPrices(VA7,XD1,52.63,1),2,2),"0.000000000000")' = "52.600000000000"
-    '=INDEX(_QuoteFTCPrices(VA7,XD1,52.63,1),3,1)' = "difference"
-    '=TEXT(INDEX(_QuoteFTCPrices(VA7,XD1,52.63,1),3,2),"0.000000000000")' = "-0.030000000000"
-    '=INDEX(_QuoteFTCPrices(VA7,XD1,52.63,1),4,1)&" "&INDEX(_QuoteFTCPrices(VA7,XD1,52.63,1),4,2)&" "&INDEX(_QuoteFTCPrices(VA7,XD1,52.63,1),4,3)&" "&INDEX(_QuoteFTCPrices(VA7,XD1,52.63,1),4,4)' = "period quantity curve_price fixed_price"
-    '=INDEX(_QuoteFTCPrices(VA7,XD1,52.63,1),5,1)&" "&INDEX(_QuoteFTCPrices(VA7,XD1,52.63,1),5,4)' = "str float64"
-    '=INDEX(_QuoteFTCPrices(VA7,XD1,52.63,1),6,1)&" "&INDEX(_QuoteFTCPrices(VA7,XD1,52.63,1),7,1)' = "F27 G27"
-    '=INDEX(_QuoteFTCPrices(VA7,XD1,52.63,1),6,2)' = "100000"
-    '=TEXT(INDEX(_QuoteFTCPrices(VA7,XD1,52.63,1),7,3),"0.000000000000")' = "60.000000000000"
-    '=INDEX(_QuoteFTCPrices(VA7,XD1,52.63,1),6,4)' = "30.1"
-    '=INDEX(_QuoteFTCPrices(VA7,XD1,52.63,1),7,4)' = "60.1"
-    '=INDEX(_QuoteFTCPrices(VA7,XD1,52.505,2),6,4)' = "30.01"
-    '=INDEX(_QuoteFTCPrices(VA7,XD1,52.505,2),7,4)' = "60.01"
+    '=ROWS(_QuoteFTCPrices(XD1,VA7,52.63,1))&"x"&COLUMNS(_QuoteFTCPrices(XD1,VA7,52.63,1))' = "7x4"
+    '=INDEX(_QuoteFTCPrices(XD1,VA7,52.63,1),1,1)' = "agreed_price"
+    '=INDEX(_QuoteFTCPrices(XD1,VA7,52.63,1),1,2)' = "52.63"
+    '=INDEX(_QuoteFTCPrices(XD1,VA7,52.63,1),1,3)&INDEX(_QuoteFTCPrices(XD1,VA7,52.63,1),3,4)' = "--"
+    '=INDEX(_QuoteFTCPrices(XD1,VA7,52.63,1),2,1)' = "average_fixed_price"
+    '=TEXT(INDEX(_QuoteFTCPrices(XD1,VA7,52.63,1),2,2),"0.000000000000")' = "52.600000000000"
+    '=INDEX(_QuoteFTCPrices(XD1,VA7,52.63,1),3,1)' = "difference"
+    '=TEXT(INDEX(_QuoteFTCPrices(XD1,VA7,52.63,1),3,2),"0.000000000000")' = "-0.030000000000"
+    '=INDEX(_QuoteFTCPrices(XD1,VA7,52.63,1),4,1)&" "&INDEX(_QuoteFTCPrices(XD1,VA7,52.63,1),4,2)&" "&INDEX(_QuoteFTCPrices(XD1,VA7,52.63,1),4,3)&" "&INDEX(_QuoteFTCPrices(XD1,VA7,52.63,1),4,4)' = "period quantity curve_price fixed_price"
+    '=INDEX(_QuoteFTCPrices(XD1,VA7,52.63,1),5,1)&" "&INDEX(_QuoteFTCPrices(XD1,VA7,52.63,1),5,4)' = "str float64"
+    '=INDEX(_QuoteFTCPrices(XD1,VA7,52.63,1),6,1)&" "&INDEX(_QuoteFTCPrices(XD1,VA7,52.63,1),7,1)' = "F27 G27"
+    '=INDEX(_QuoteFTCPrices(XD1,VA7,52.63,1),6,2)' = "100000"
+    '=TEXT(INDEX(_QuoteFTCPrices(XD1,VA7,52.63,1),7,3),"0.000000000000")' = "60.000000000000"
+    '=INDEX(_QuoteFTCPrices(XD1,VA7,52.63,1),6,4)' = "30.1"
+    '=INDEX(_QuoteFTCPrices(XD1,VA7,52.63,1),7,4)' = "60.1"
+    '=INDEX(_QuoteFTCPrices(XD1,VA7,52.505,2),6,4)' = "30.01"
+    '=INDEX(_QuoteFTCPrices(XD1,VA7,52.505,2),7,4)' = "60.01"
     '=ROUND(30+52.505-52.5,2)&" "&ROUND(60+52.505-52.5,2)' = "30.01 60.01"
-    '=INDEX(_QuoteFTCPrices(VA7,XD1,52.505,2),6,4)=ROUND(INDEX(_QuoteFTCPrices(VA7,XD1,52.505,2),6,3)+52.505-_QuoteRFQ(VA7,XD1,"ftc",VN6),2)' = "TRUE"
-    '=INDEX(_QuoteFTCPrices(VA7,XD1,52.635,2),7,4)=ROUND(INDEX(_QuoteFTCPrices(VA7,XD1,52.635,2),7,3)+52.635-_QuoteRFQ(VA7,XD1,"ftc",VN6),2)' = "TRUE"
-    '=INDEX(_QuoteFTCPrices(VA7,XD1,-52.505,2),6,4)' = "-75.01"
-    '=INDEX(_QuoteFTCPrices(VA7,XD1,-52.505,2),7,4)' = "-45.01"
+    '=INDEX(_QuoteFTCPrices(XD1,VA7,52.505,2),6,4)=ROUND(INDEX(_QuoteFTCPrices(XD1,VA7,52.505,2),6,3)+52.505-_QuoteRFQ(XD1,VA7,"ftc",VN6),2)' = "TRUE"
+    '=INDEX(_QuoteFTCPrices(XD1,VA7,52.635,2),7,4)=ROUND(INDEX(_QuoteFTCPrices(XD1,VA7,52.635,2),7,3)+52.635-_QuoteRFQ(XD1,VA7,"ftc",VN6),2)' = "TRUE"
+    '=INDEX(_QuoteFTCPrices(XD1,VA7,-52.505,2),6,4)' = "-75.01"
+    '=INDEX(_QuoteFTCPrices(XD1,VA7,-52.505,2),7,4)' = "-45.01"
     '=ROUND(30-52.505-52.5,2)&" "&ROUND(60-52.505-52.5,2)' = "-75.01 -45.01"
-    '=INDEX(_QuoteFTCPrices(VA7,XD1,_QuoteRFQ(VA7,XD1,"ftc",VN6),2),3,2)' = "0"
-    '=INDEX(_QuoteFTCPrices(VA7,XD1,_QuoteRFQ(VA7,XD1,"ftc",VN6),2),6,4)&" "&INDEX(_QuoteFTCPrices(VA7,XD1,_QuoteRFQ(VA7,XD1,"ftc",VN6),2),7,4)' = "30 60"
-    '=INDEX(_QuoteFTCPrices(VA7,XD4,52.63,1),7,4)' = "60.1"
-    '=INDEX(_QuoteFTCPrices(VA7,XD3,52,0),6,2)&" "&INDEX(_QuoteFTCPrices(VA7,XD3,52,0),7,2)' = "3100000 8400000"
-    '=INDEX(_QuoteFTCPrices(VA7,XD5,56.79,2),6,1)' = "2027-01-11 to 2027-02-26"
-    '=_QuoteFTCPrices(VA7,XD1,52.63)' = "#ERROR _QuoteFTCPrices: decimals is missing, expected whole number"
-    '=_QuoteFTCPrices(VA7,XD1,52.63,2.5)' = "#ERROR _QuoteFTCPrices: decimals is number 2.5, expected whole number"
-    '=_QuoteFTCPrices(VA7,XD1,52.63,16)' = "#ERROR _QuoteFTCPrices: ValueError: decimals is 16, expected a whole number from 0 to 15, the decimals a fixed price may hold"
-    '=_QuoteFTCPrices(VA7,XD1,"flat",2)' = "#ERROR _QuoteFTCPrices: price is text 'flat', expected number"
-    '=_QuoteFTCPrices(FM11,XD1,52.63,2)' = "#ERROR _QuoteFTCPrices: ValueError: market is over another index, 'TOY_GAS', expected the request's, 'STRIP'"
-    '=LEFT(_QuoteFTCPrices(VA7,VF3,52.63,2),52)' = "#ERROR _QuoteFTCPrices: rfq is quote template handle"
+    '=INDEX(_QuoteFTCPrices(XD1,VA7,_QuoteRFQ(XD1,VA7,"ftc",VN6),2),3,2)' = "0"
+    '=INDEX(_QuoteFTCPrices(XD1,VA7,_QuoteRFQ(XD1,VA7,"ftc",VN6),2),6,4)&" "&INDEX(_QuoteFTCPrices(XD1,VA7,_QuoteRFQ(XD1,VA7,"ftc",VN6),2),7,4)' = "30 60"
+    '=INDEX(_QuoteFTCPrices(XD4,VA7,52.63,1),7,4)' = "60.1"
+    '=INDEX(_QuoteFTCPrices(XD3,VA7,52,0),6,2)&" "&INDEX(_QuoteFTCPrices(XD3,VA7,52,0),7,2)' = "3100000 8400000"
+    '=INDEX(_QuoteFTCPrices(XD5,VA7,56.79,2),6,1)' = "2027-01-11 to 2027-02-26"
+    '=_QuoteFTCPrices(XD1,VA7,52.63)' = "#ERROR _QuoteFTCPrices: decimals is missing, expected whole number"
+    '=_QuoteFTCPrices(XD1,VA7,52.63,2.5)' = "#ERROR _QuoteFTCPrices: decimals is number 2.5, expected whole number"
+    '=_QuoteFTCPrices(XD1,VA7,52.63,16)' = "#ERROR _QuoteFTCPrices: ValueError: decimals is 16, expected a whole number from 0 to 15, the decimals a fixed price may hold"
+    '=_QuoteFTCPrices(XD1,VA7,"flat",2)' = "#ERROR _QuoteFTCPrices: price is text 'flat', expected number"
+    '=_QuoteFTCPrices(XD1,FM11,52.63,2)' = "#ERROR _QuoteFTCPrices: ValueError: market is over another index, 'TOY_GAS', expected the request's, 'STRIP'"
+    '=LEFT(_QuoteFTCPrices(VF3,VA7,52.63,2),52)' = "#ERROR _QuoteFTCPrices: rfq is quote template handle"
     # The marketing value of the same saved requests, issue 291, no market taken: two cents a
     # unit on the 393,000 the flat quote divides by, 99,000 and 294,000 at the template's days,
     # and at a rate of one that sum itself; on 392,750 at the request's own dates; on the cleared
@@ -2980,18 +2980,18 @@ $formulas = [ordered]@{
     "=INDEX(util_ReadHandle(XD5),3,2)"   = "2027-01-11 to 2027-02-26"
     "=INDEX(util_ReadHandle(XD5),4,2)"   = "2027-02-01 to 2027-02-12"
     "=INDEX(util_ReadHandle(XD5),4,14)"  = "onetime"
-    '=INDEX(util_ReadHandle(_CreateRFQ(UX5,XE1:XF1,{"F27-G27",7},VF3)),4,2)' = "G27"
-    '=_CreateRFQ(UX5,{"trade_id","quantity"},{1,100000},VF3)' = "#ERROR _CreateRFQ: ValueError: trade_id is a field of booking alone, expected one a request's rows hold: contract_code, start_date, end_date, quantity, payment_day"
-    '=_CreateRFQ(UX5,{"contract_code","quantity","nearby"},{"F27",100000,2},VF3)' = "#ERROR _CreateRFQ: ValueError: nearby is a field of the quote template, expected one a request's rows hold: contract_code, start_date, end_date, quantity, payment_day; supply nearby on the quote template"
-    '=_CreateRFQ(UX5,XE1:XF1,{"F27","ten"},VF3)' = "#ERROR _CreateRFQ: rows cell (1, 2) is text 'ten', expected number"
-    '=_CreateRFQ(UX5,XE1:XG1,{"F27",100000,"+2bd"},VF3)' = "#ERROR _CreateRFQ: ValueError: payment_day row 1 is '+2bd', expected a date; a request's rows pay on dates, and a rule is the template's to hold"
-    '=_CreateRFQ(UX5,XE1:XF1,{"H27",1},VF3)' = "#ERROR _CreateRFQ: ValueError: contract_code row 1 is 'H27', expected months the index's schedule has a contract for; it has none for 2027-03"
-    '=_CreateRFQ(UX5,XE1:XF1,{"F27",0;"G27",0},VF3)' = "#ERROR _CreateRFQ: ValueError: quantity is zero on every row, expected at least one positive; a request of nothing has no price"
-    '=_CreateRFQ(UX5,XE1:XF1,{"F27",1;"G27",-1},VF3)' = "#ERROR _CreateRFQ: ValueError: quantity row 2 is -1.0, expected a finite number of zero or more; a request is a weighted quote, not a spread or a net position"
-    '=_CreateRFQ(UX5,XE1:XG1,{"F27",100000,46416;"G27",300000,46447},VF3)' = "#ERROR _CreateRFQ: ValueError: F27 of row 1 pays on 2027-01-29, expected a day after its last observation, 2027-01-29, when its final price exists"
-    "=_CreateRFQ(UX5,XE3:XF3,XE4:XF5,XH8)" = "#ERROR _CreateRFQ: ValueError: quantity is missing, expected a column of the request, one per row"
-    "=_CreateRFQ(UX5,XE3:XG3,{46444,46398,1},XH8)" = "#ERROR _CreateRFQ: ValueError: end_date row 1 is 2027-01-11, expected a day on or after start_date row 1, 2027-02-26"
-    "=LEFT(_CreateRFQ(UX5,XE1:XF1,XA1:XB2,GP3),52)" = "#ERROR _CreateRFQ: template is trade template handle"
+    '=INDEX(util_ReadHandle(_CreateRFQ(VF3,UX5,XE1:XF1,{"F27-G27",7})),4,2)' = "G27"
+    '=_CreateRFQ(VF3,UX5,{"trade_id","quantity"},{1,100000})' = "#ERROR _CreateRFQ: ValueError: trade_id is a field of booking alone, expected one a request's rows hold: contract_code, start_date, end_date, quantity, payment_day"
+    '=_CreateRFQ(VF3,UX5,{"contract_code","quantity","nearby"},{"F27",100000,2})' = "#ERROR _CreateRFQ: ValueError: nearby is a field of the quote template, expected one a request's rows hold: contract_code, start_date, end_date, quantity, payment_day; supply nearby on the quote template"
+    '=_CreateRFQ(VF3,UX5,XE1:XF1,{"F27","ten"})' = "#ERROR _CreateRFQ: rows cell (1, 2) is text 'ten', expected number"
+    '=_CreateRFQ(VF3,UX5,XE1:XG1,{"F27",100000,"+2bd"})' = "#ERROR _CreateRFQ: ValueError: payment_day row 1 is '+2bd', expected a date; a request's rows pay on dates, and a rule is the template's to hold"
+    '=_CreateRFQ(VF3,UX5,XE1:XF1,{"H27",1})' = "#ERROR _CreateRFQ: ValueError: contract_code row 1 is 'H27', expected months the index's schedule has a contract for; it has none for 2027-03"
+    '=_CreateRFQ(VF3,UX5,XE1:XF1,{"F27",0;"G27",0})' = "#ERROR _CreateRFQ: ValueError: quantity is zero on every row, expected at least one positive; a request of nothing has no price"
+    '=_CreateRFQ(VF3,UX5,XE1:XF1,{"F27",1;"G27",-1})' = "#ERROR _CreateRFQ: ValueError: quantity row 2 is -1.0, expected a finite number of zero or more; a request is a weighted quote, not a spread or a net position"
+    '=_CreateRFQ(VF3,UX5,XE1:XG1,{"F27",100000,46416;"G27",300000,46447})' = "#ERROR _CreateRFQ: ValueError: F27 of row 1 pays on 2027-01-29, expected a day after its last observation, 2027-01-29, when its final price exists"
+    "=_CreateRFQ(XH8,UX5,XE3:XF3,XE4:XF5)" = "#ERROR _CreateRFQ: ValueError: quantity is missing, expected a column of the request, one per row"
+    "=_CreateRFQ(XH8,UX5,XE3:XG3,{46444,46398,1})" = "#ERROR _CreateRFQ: ValueError: end_date row 1 is 2027-01-11, expected a day on or after start_date row 1, 2027-02-26"
+    "=LEFT(_CreateRFQ(GP3,UX5,XE1:XF1,XA1:XB2),52)" = "#ERROR _CreateRFQ: template is trade template handle"
     # The word for nothing, issue 295: util_None shows #NONE, text in its own cell ADA1 and text
     # where it is typed by hand, ADA2. One _CreateIndex formula with every argument in its place
     # makes the futures index of ADA3 from a key, a lot and the collection, and the Gas Daily
@@ -3140,18 +3140,18 @@ $cells = [ordered]@{
     "EW5" = "1"; "EX5" = "24-Sep-2026"; "EY5" = "u26"; "EZ5" = "10"; "FA5" = "70"
     "EW6" = "2"; "EX6" = "24-Sep-2026"; "EY6" = "X26"; "EZ6" = "-4"; "FA6" = "71.5"
     "EW7" = "1"; "EX7" = "24-Sep-2026"; "EY7" = "U26"; "EZ7" = "10"; "FA7" = "70"
-    "EW8" = "=_CreateTrades(EB1,EW4:FA4,EW5:FA7,EW3,ZU1)"
+    "EW8" = "=_CreateTrades(EW3,EB1,EW4:FA4,EW5:FA7,ZU1)"
     "EW9" = "quantity_unit"; "EX9" = "quantity_per"; "EY9" = "schedule_method"; "EZ9" = "route"; "FA9" = "settlement_method"; "FB9" = "clearing_house"; "FC9" = "payment_day"; "FD9" = "payment_holiday_key"; "FE9" = "settlement_frequency"
     "EW10" = "lots"; "EX10" = "month"; "EY10" = "lastday"; "EZ10" = "cleared"; "FA10" = "financial"; "FB10" = "ICE Clear"; "FC10" = "+2bd"; "FD10" = "AM1"; "FE10" = "monthly"
     "EW11" = '=_CreateTradeTemplate("fixed_float",HSTACK(EW9:FE9,"nearby"),HSTACK(EW10:FE10,1))'
     "EX12" = "24-Sep-2026"; "EY12" = "q26-u26"; "EZ12" = "2"; "FA12" = "71"
-    "EW13" = "=_CreateTrades(EB1,EX4:FA4,EX12:FA12,EW11,ZU1)"
+    "EW13" = "=_CreateTrades(EW11,EB1,EX4:FA4,EX12:FA12,ZU1)"
     "EW14" = "9"; "EX14" = "24-Sep-2026"; "EY14" = "F27"; "EZ14" = "1"; "FA14" = "70"
     "EW15" = "8"; "EX15" = "24-Sep-2026"; "EY15" = "u26"; "EZ15" = "2.5"; "FA15" = "70"
     # fractional-quantities.md: the fraction held by a template that names no settlement method,
     # and the row of two and a half lots booked under the financial template in EW11.
     "EW16" = '=_CreateTradeTemplate("fixed_float",EZ4,EZ15)'
-    "EW17" = "=_CreateTrades(EB1,EW4:FA4,EW15:FA15,EW11,ZU1)"
+    "EW17" = "=_CreateTrades(EW11,EB1,EW4:FA4,EW15:FA15,ZU1)"
     # The valuation path's tickets: one row of two lots of n26 at 70 and one of a lot of m26, the
     # schedule's first contract; the batch on the index in ED1, whose schedule is CT4's m26 and
     # n26, under the physical template in EW3, prepared against the history in CT7 and evaluated
@@ -3159,15 +3159,15 @@ $cells = [ordered]@{
     "FG1" = "trade_id"; "FH1" = "trade_date"; "FI1" = "contract_code"; "FJ1" = "quantity"; "FK1" = "fixed_price"
     "FG2" = "1"; "FH2" = "11-May-2026"; "FI2" = "n26"; "FJ2" = "2"; "FK2" = "70"
     "FG3" = "3"; "FH3" = "11-May-2026"; "FI3" = "m26"; "FJ3" = "1"; "FK3" = "70"
-    "FG5" = "=_CreateTrades(ED1,FG1:FK1,FG2:FK2,EW3,ZU1)"
+    "FG5" = "=_CreateTrades(EW3,ED1,FG1:FK1,FG2:FK2,ZU1)"
     "FG6" = "=_PrepareTrades(FG5,CT7)"
     "FG7" = "=_EvaluateTrades(FG6,CW1)"
-    "FG8" = "=_CreateTrades(ED1,FG1:FK1,FG3:FK3,EW3,ZU1)"
+    "FG8" = "=_CreateTrades(EW3,ED1,FG1:FK1,FG3:FK3,ZU1)"
     # The two lots of n26 again beside a row kept ready at nothing, FG10:FK11, as one batch in
     # FG12, prepared in FG13 and evaluated in FG14 against the same history and market.
     "FG10" = "1"; "FH10" = "11-May-2026"; "FI10" = "n26"; "FJ10" = "2"; "FK10" = "70"
     "FG11" = "0"; "FH11" = "11-May-2026"; "FI11" = "n26"; "FJ11" = "0"; "FK11" = "72"
-    "FG12" = "=_CreateTrades(ED1,FG1:FK1,FG10:FK11,EW3,ZU1)"
+    "FG12" = "=_CreateTrades(EW3,ED1,FG1:FK1,FG10:FK11,ZU1)"
     "FG13" = "=_PrepareTrades(FG12,CT7)"
     "FG14" = "=_EvaluateTrades(FG13,CW1)"
     # The toy lifecycle's paid state, the example page's fifth: the index TOY_GAS over a schedule
@@ -3225,7 +3225,7 @@ $cells = [ordered]@{
     "FM10" = '=_CreatePriceVector("TOY_GAS",FY1:FY2)'
     "FM11" = "=_CreateMarket(FM9,FM10)"
     "FM12" = '=_CreateTradeTemplate("fixed_float",HSTACK(FZ1:GH1,"nearby"),HSTACK(FZ2:GH2,1))'
-    "FM13" = "=_CreateTrades(FM5,GJ1:GN1,GJ2:GN3,FM12,ZU1)"
+    "FM13" = "=_CreateTrades(FM12,FM5,GJ1:GN1,GJ2:GN3,ZU1)"
     "FM14" = "=_PrepareTrades(FM13,FM9)"
     "FM15" = "=_EvaluateTrades(FM14,FM11)"
     # The penultimate method: the ICE WTI T analogue on the smoke's index, eight fields in GP to
@@ -3236,7 +3236,7 @@ $cells = [ordered]@{
     "GP1" = "quantity_unit"; "GQ1" = "quantity_per"; "GR1" = "schedule_method"; "GS1" = "route"; "GT1" = "settlement_method"; "GU1" = "clearing_house"; "GV1" = "payment_day"; "GW1" = "payment_holiday_key"; "GX1" = "settlement_frequency"
     "GP2" = "lots"; "GQ2" = "month"; "GR2" = "penultimate"; "GS2" = "cleared"; "GT2" = "financial"; "GU2" = "ICE Clear Europe"; "GV2" = "+1bd"; "GW2" = "AM1"; "GX2" = "monthly"
     "GP3" = '=_CreateTradeTemplate("fixed_float",HSTACK(GP1:GX1,"nearby"),HSTACK(GP2:GX2,1))'
-    "GP4" = "=_CreateTrades(ED1,FG1:FK1,FG2:FK2,GP3,ZU1)"
+    "GP4" = "=_CreateTrades(GP3,ED1,FG1:FK1,FG2:FK2,ZU1)"
     "GP5" = "=_PrepareTrades(GP4,CT7)"
     "GP6" = "=_EvaluateTrades(GP5,CW1)"
     "GP8" = "lots"; "GQ8" = "month"; "GR8" = "penultimate"; "GS8" = "cleared"; "GT8" = "physical"; "GU8" = "CME Clearing"; "GX8" = "monthly"
@@ -3277,7 +3277,7 @@ $cells = [ordered]@{
     "HS1" = "trade_id"; "HT1" = "trade_date"; "HU1" = "contract_code"; "HV1" = "quantity"; "HW1" = "fixed_price"
     "HS2" = "1"; "HT2" = "20-Nov-2026"; "HU2" = "Z26"; "HV2" = "60"; "HW2" = "70"
     "HS3" = "2"; "HT3" = "20-Nov-2026"; "HU3" = "Z26"; "HV3" = "-30"; "HW3" = "72"
-    "HS5" = "=_CreateTrades(HA5,HS1:HW1,HS2:HW3,HJ3,ZU1)"
+    "HS5" = "=_CreateTrades(HJ3,HA5,HS1:HW1,HS2:HW3,ZU1)"
     "HY1" = "3-Dec-2026"
     "HY2" = "=_CreateValuationDate(HY1,0.5)"
     "HY3" = "2-Dec-2026"; "HZ3" = "71"
@@ -3325,7 +3325,7 @@ $cells = [ordered]@{
     "IS1" = "trade_id"; "IT1" = "trade_date"; "IU1" = "contract_code"; "IV1" = "quantity"; "IW1" = "fixed_price"
     "IS2" = "1"; "IT2" = "20-Nov-2026"; "IU2" = "Z26"; "IV2" = "4400"; "IW2" = "0.25"
     "IS3" = "2"; "IT3" = "20-Nov-2026"; "IU3" = "Z26"; "IV3" = "-2200"; "IW3" = "0.26"
-    "IS5" = "=_CreateTrades(IA6,IS1:IW1,IS2:IW3,IJ3,ZU1)"
+    "IS5" = "=_CreateTrades(IJ3,IA6,IS1:IW1,IS2:IW3,ZU1)"
     "IY1" = "2-Dec-2026"
     "IY2" = "=_CreateValuationDate(IY1,0.5)"
     "IY3" = "1-Dec-2026"; "IZ3" = "0.24"
@@ -3349,9 +3349,9 @@ $cells = [ordered]@{
     "IS8" = "3"; "IT8" = "20-Nov-2026"; "IU8" = "X26-Z26"; "IV8" = "100"; "IW8" = "0.25"
     "IS9" = "4"; "IT9" = "20-Nov-2026"; "IU9" = "Z26"; "IV9" = "110"; "IW9" = "0.25"
     "IS11" = "13"; "IT11" = "20-Nov-2026"; "IU11" = "Z26"; "IV11" = "3410"; "IW11" = "0.25"
-    "IS12" = "=_CreateTrades(IA6,IS1:IW1,IS8:IW9,IJ9,ZU1)"
-    "IS14" = "=_CreateTrades(IA6,IS1:IW1,IS9:IW9,IJ9,ZU1)"
-    "IS16" = "=_CreateTrades(IA6,IS1:IW1,IS11:IW11,IJ3,ZU1)"
+    "IS12" = "=_CreateTrades(IJ9,IA6,IS1:IW1,IS8:IW9,ZU1)"
+    "IS14" = "=_CreateTrades(IJ9,IA6,IS1:IW1,IS9:IW9,ZU1)"
+    "IS16" = "=_CreateTrades(IJ3,IA6,IS1:IW1,IS11:IW11,ZU1)"
     "IY17" = "=_PrepareTrades(IS14,IY8)"
     "IY18" = "=_EvaluateTrades(IY17,IY14)"
     "IY19" = "=_PrepareTrades(IS16,IY8)"
@@ -3370,7 +3370,7 @@ $cells = [ordered]@{
     "IU16" = "=_CreateValuationDate(DATE(2026,12,15),0.5)"
     "IS18" = "16"; "IT18" = "20-Nov-2026"; "IU18" = '=util_StartDate("BALZ26",IU16)'; "IV18" = '=util_EndDate("BALZ26",IU16)'; "IW18" = "2000"; "IX18" = "0.25"
     "IS19" = "17"; "IT19" = "20-Nov-2026"; "IU19" = '=util_StartDate("Z26",IU16)'; "IV19" = '=util_EndDate("Z26",IU16)'; "IW19" = "2200"; "IX19" = "0.25"
-    "IS21" = "=_CreateTrades(IA6,IS17:IX17,IS18:IX19,IJ3,ZU1)"
+    "IS21" = "=_CreateTrades(IJ3,IA6,IS17:IX17,IS18:IX19,ZU1)"
     "IY21" = "=_PrepareTrades(IS21,IY8)"
     "IY22" = "=_EvaluateTrades(IY21,IY14)"
     # Two payment days on one contract, multiple-payment-groups.md: the synthetic index PAYS of
@@ -3400,7 +3400,7 @@ $cells = [ordered]@{
     "JT1" = "trade_id"; "JU1" = "trade_date"; "JV1" = "contract_code"; "JW1" = "quantity"; "JX1" = "fixed_price"; "JY1" = "payment_day"
     "JT2" = "1"; "JU2" = "30-Nov-2026"; "JV2" = "Z26"; "JW2" = "60"; "JX2" = "70"; "JY2" = "+1bd"
     "JT3" = "2"; "JU3" = "30-Nov-2026"; "JV3" = "Z26"; "JW3" = "-30"; "JX3" = "72"; "JY3" = "+3bd"
-    "JT5" = "=_CreateTrades(JB5,JT1:JY1,JT2:JY3,JL3,ZU1)"
+    "JT5" = "=_CreateTrades(JL3,JB5,JT1:JY1,JT2:JY3,ZU1)"
     "KA1" = "7-Dec-2026"
     "KA2" = "=_CreateValuationDate(KA1,0.5)"
     "KA3" = "4-Dec-2026"; "KB3" = "73"
@@ -3455,7 +3455,7 @@ $cells = [ordered]@{
     "KU3" = "2"; "KV3" = "Z26"; "KW3" = "-2"; "KX3" = "GAL"; "KY3" = "calday"; "KZ3" = "penultimate"; "LA3" = "Clearer B"
     "KU4" = "3"; "KV4" = "Z26"; "KW4" = "3"; "KX4" = "BBL"; "KY4" = "month"; "KZ4" = "last3day"; "LA4" = "Clearer A"
     "KU5" = "4"; "KV5" = "Z26"; "KW5" = "22"; "KX5" = "GAL"; "KY5" = "month"; "KZ5" = "asian"; "LA5" = "Clearer B"
-    "KU7" = "=_CreateTrades(KD6,KU1:LA1,KU2:LA5,KN3,ZU1)"
+    "KU7" = "=_CreateTrades(KN3,KD6,KU1:LA1,KU2:LA5,ZU1)"
     "LC1" = "31-Dec-2026"
     "LC2" = "=_CreateValuationDate(LC1,0.5)"
     "LC3" = "30-Dec-2026"; "LD3" = "11"
@@ -3506,7 +3506,7 @@ $cells = [ordered]@{
     "MJ3" = '=_CreateTradeTemplate("fixed_float",HSTACK(IJ1:IR1,"nearby"),HSTACK(MJ2:MR2,1))'
     "MS1" = "trade_id"; "MT1" = "trade_date"; "MU1" = "start_date"; "MV1" = "end_date"; "MW1" = "quantity"; "MX1" = "fixed_price"
     "MS2" = "23"; "MT2" = "20-Nov-2026"; "MU2" = "18-Dec-2026"; "MV2" = "28-Dec-2026"; "MW2" = "1200"; "MX2" = "70"
-    "MS4" = "=_CreateTrades(MA6,MS1:MX1,MS2:MX2,MJ3,ZU1)"
+    "MS4" = "=_CreateTrades(MJ3,MA6,MS1:MX1,MS2:MX2,ZU1)"
     "MZ1" = "29-Dec-2026"; "NA1" = "78"
     "MZ2" = "28-Dec-2026"; "NA2" = "77"
     "MZ3" = "24-Dec-2026"; "NA3" = "75"
@@ -3566,15 +3566,15 @@ $cells = [ordered]@{
     "MJ5" = "BBL"; "MK5" = "period"; "ML5" = "asian"; "MM5" = "cleared"; "MN5" = "financial"; "MO5" = "Prototype Clearing"; "MP5" = "+2bd"; "MQ5" = "MC3"; "MR5" = "onetime"
     "MJ6" = '=_CreateTradeTemplate("fixed_float",HSTACK(IJ1:IR1,"nearby"),HSTACK(MJ5:MR5,1))'
     "MS6" = "24"; "MT6" = "20-Nov-2026"; "MU6" = "18-Dec-2026"; "MV6" = "15-Jan-2027"; "MW6" = "1900"; "MX6" = "70"
-    "MS7" = "=_CreateTrades(MA6,MS1:MX1,MS6:MX6,MJ6,ZU1)"
+    "MS7" = "=_CreateTrades(MJ6,MA6,MS1:MX1,MS6:MX6,ZU1)"
     "MS8" = "=_PrepareTrades(MS7,MY5)"
     "MS9" = "=_EvaluateTrades(MS8,MY9)"
     "MJ8" = "cleared"; "MK8" = "financial"; "ML8" = "asian"; "MM8" = "period"; "MN8" = "+2bd"; "MO8" = "MC3"; "MP8" = "onetime"
     "MJ9" = '=_CreateQuoteTemplate("fixed_float",HSTACK(VF5:VL5,"nearby"),HSTACK(MJ8:MP8,1),ZU1)'
     "MJ10" = "cleared"; "MK10" = "financial"; "ML10" = "asian"; "MM10" = "month"; "MN10" = "+2bd"; "MO10" = "MC3"; "MP10" = "monthly"
     "MJ11" = '=_CreateQuoteTemplate("fixed_float",HSTACK(VF5:VL5,"nearby"),HSTACK(MJ10:MP10,1),ZU1)'
-    "MS10" = '=_QuoteByDates(MY9,MU6,MV6,MJ9,"flat")'
-    "MS11" = '=_QuoteByDates(MY9,MU6,MV6,MJ11,"flat")'
+    "MS10" = '=_QuoteByDates(MJ9,MY9,MU6,MV6,"flat")'
+    "MS11" = '=_QuoteByDates(MJ11,MY9,MU6,MV6,"flat")'
     "NH1" = "X26"; "NJ1" = "2-Nov-2026"
     "NH2" = "Z26"; "NJ2" = "1-Dec-2026"
     "NH3" = "F27"; "NJ3" = "4-Jan-2027"
@@ -3589,7 +3589,7 @@ $cells = [ordered]@{
     "NR2" = "LOT"; "NS2" = "month"; "NT2" = "lastday"; "NU2" = "cleared"; "NV2" = "financial"; "NW2" = "ICE Clear Europe"; "NX2" = "+2bd"; "NY2" = "NK2"; "NZ2" = "monthly"
     "NR3" = '=_CreateTradeTemplate("fixed_float",HSTACK(IJ1:IR1,"nearby"),HSTACK(NR2:NZ2,1))'
     "NR5" = "1001"; "NS5" = "30-Nov-2026"; "NT5" = "Z26"; "NU5" = "1"; "NV5" = "-0.5"
-    "NR6" = "=_CreateTrades(NH5,IS1:IW1,NR5:NV5,NR3,ZU1)"
+    "NR6" = "=_CreateTrades(NR3,NH5,IS1:IW1,NR5:NV5,ZU1)"
     "NR8" = "LOT"; "NS8" = "month"; "NT8" = "lastday"; "NU8" = "cleared"; "NV8" = "physical"; "NW8" = "ICE Clear Europe"; "NZ8" = "monthly"
     "NR9" = '=_CreateTradeTemplate("fixed_float",HSTACK(IJ1:IO1,IR1,"nearby"),HSTACK(NR8:NW8,NZ8,1))'
     "NR11" = "trade_id"; "NS11" = "trade_date"; "NT11" = "contract_code"; "NU11" = "quantity"; "NV11" = "fixed_price"; "NW11" = "schedule_method"
@@ -3638,11 +3638,11 @@ $cells = [ordered]@{
     "OJ4" = "123456.5"; "OK4" = "24-Sep-2026"; "OL4" = "u26"; "OM4" = "10"; "ON4" = "70"
     "OJ5" = "1000000000000000"; "OK5" = "24-Sep-2026"; "OL5" = "u26"; "OM5" = "10"; "ON5" = "70"
     "OJ6" = "NG-001"; "OK6" = "24-Sep-2026"; "OL6" = "u26"; "OM6" = "10"; "ON6" = "70"
-    "OJ8" = "=_CreateTrades(EB1,EW4:FA4,OJ2:ON3,EW3,ZU1)"
+    "OJ8" = "=_CreateTrades(EW3,EB1,EW4:FA4,OJ2:ON3,ZU1)"
     "OJ10" = "trade_id"; "OK10" = "quantity_unit"; "OL10" = "quantity_per"; "OM10" = "schedule_method"; "ON10" = "route"; "OO10" = "settlement_method"; "OP10" = "clearing_house"; "OQ10" = "settlement_frequency"
     "OJ11" = "77"; "OK11" = "lots"; "OL11" = "month"; "OM11" = "lastday"; "ON11" = "cleared"; "OO11" = "physical"; "OP11" = "CME Clearing"; "OQ11" = "monthly"
     "OJ12" = '=_CreateTradeTemplate("fixed_float",HSTACK(OJ10:OQ10,"nearby"),HSTACK(OJ11:OQ11,1))'
-    "OJ13" = "=_CreateTrades(EB1,EX4:FA4,EX5:FA7,OJ12,ZU1)"
+    "OJ13" = "=_CreateTrades(OJ12,EB1,EX4:FA4,EX5:FA7,ZU1)"
     "OJ14" = "12.5"; "OK14" = "lots"; "OL14" = "month"; "OM14" = "lastday"; "ON14" = "cleared"; "OO14" = "physical"; "OP14" = "CME Clearing"; "OQ14" = "monthly"
     "OR1" = "LOT"; "OS1" = "1000"; "OT1" = "BBL"; "OU1" = "10"; "OV1" = "4"
     "OR2" = "BBL"; "OS2" = "1"; "OT2" = "BBL"; "OU2" = "0.01"; "OV2" = "0.004"
@@ -3657,7 +3657,7 @@ $cells = [ordered]@{
     "OR12" = "102"; "OS12" = "20-Nov-2026"; "OT12" = "Z26"; "OU12" = "-2"; "OV12" = "LOT"; "OW12" = "0.25"
     "OR13" = "103"; "OS13" = "20-Nov-2026"; "OT13" = "Z26"; "OU13" = "1000"; "OV13" = "BBL"; "OW13" = "0.25"
     "OR14" = "104"; "OS14" = "20-Nov-2026"; "OT14" = "Z26"; "OU14" = "0"; "OV14" = "LOT"; "OW14" = "0.25"
-    "OR16" = "=_CreateTrades(OR5,OR10:OW10,OR11:OW14,OR9,ZU1)"
+    "OR16" = "=_CreateTrades(OR9,OR5,OR10:OW10,OR11:OW14,ZU1)"
     "OR17" = "=_CreateCalendar(IY2,OR5)"
     "OR18" = "=_CreateFuturesFixings(IY3:IY4,IZ3:IZ4,OR5)"
     "OR19" = "=_CreateMarketHistory(OR17,OR18)"
@@ -3682,25 +3682,25 @@ $cells = [ordered]@{
     "OR34" = "1002"; "OS34" = "20-Nov-2026"; "OT34" = "Z26"; "OU34" = "-2"; "OV34" = "LOT"; "OW34" = "0.25"; "OX34" = "20"
     "OR35" = "1003"; "OS35" = "20-Nov-2026"; "OT35" = "Z26-F27"; "OU35" = "1"; "OV35" = "LOT"; "OW35" = "0.25"; "OX35" = "25"
     "OR36" = "1004"; "OS36" = "20-Nov-2026"; "OT36" = "Z26"; "OU36" = "0"; "OV36" = "LOT"; "OW36" = "0.25"; "OX36" = "5"
-    "OR37" = "=_CreateTrades(OR5,OR32:OX32,OR33:OX36,OR9,ZU1)"
+    "OR37" = "=_CreateTrades(OR9,OR5,OR32:OX32,OR33:OX36,ZU1)"
     "OR38" = "=_PrepareTrades(OR37,OR19)"
     "OR39" = "=_EvaluateTrades(OR38,OR21)"
     "OR40" = "1002"; "OS40" = "20-Nov-2026"; "OT40" = "Z26"; "OU40" = "-2"; "OV40" = "LOT"; "OW40" = "0.25"; "OX40" = "-5"
     "OR42" = "quantity_per"; "OS42" = "schedule_method"; "OT42" = "route"; "OU42" = "settlement_method"; "OV42" = "clearing_house"; "OW42" = "payment_day"; "OX42" = "payment_holiday_key"; "OY42" = "marketing_reserve"; "OZ42" = "broker"; "PA42" = "settlement_frequency"
     "OR43" = "month"; "OS43" = "lastday"; "OT43" = "cleared"; "OU43" = "financial"; "OV43" = "Prototype Clearing"; "OW43" = "+2bd"; "OX43" = "IC2"; "OY43" = "7"; "OZ43" = "ION"; "PA43" = "monthly"
     "OR44" = '=_CreateTradeTemplate("fixed_float",HSTACK(OR42:PA42,"nearby"),HSTACK(OR43:PA43,1))'
-    "OR45" = "=_CreateTrades(OR5,OR10:OW10,OR11:OW14,OR44,ZU1)"
+    "OR45" = "=_CreateTrades(OR44,OR5,OR10:OW10,OR11:OW14,ZU1)"
     "OR46" = "=_PrepareTrades(OR45,OR19)"
     "OR47" = "=_EvaluateTrades(OR46,OR21)"
     "OR49" = "quantity_per"; "OS49" = "schedule_method"; "OT49" = "route"; "OU49" = "settlement_method"; "OV49" = "counterparty"; "OW49" = "payment_day"; "OX49" = "payment_holiday_key"; "OY49" = "discount_curve_key"; "OZ49" = "settlement_frequency"
     "OR50" = "month"; "OS50" = "lastday"; "OT50" = "bilateral"; "OU50" = "financial"; "OV50" = "ACME Trading"; "OW50" = "+2bd"; "OX50" = "IC2"; "OY50" = "SOFR"; "OZ50" = "monthly"
     "OR51" = '=_CreateTradeTemplate("fixed_float",HSTACK(OR49:OZ49,"nearby"),HSTACK(OR50:OZ50,1))'
-    "OR52" = "=_CreateTrades(OR5,OR10:OW10,OR11:OW14,OR51,ZU1)"
+    "OR52" = "=_CreateTrades(OR51,OR5,OR10:OW10,OR11:OW14,ZU1)"
     "OR53" = "=_PrepareTrades(OR52,OR19)"
     "OR55" = "trade_id"; "OS55" = "trade_date"; "OT55" = "contract_code"; "OU55" = "quantity"; "OV55" = "quantity_unit"; "OW55" = "fixed_price"; "OX55" = "counterparty"
     "OR56" = "101"; "OS56" = "20-Nov-2026"; "OT56" = "Z26"; "OU56" = "2"; "OV56" = "LOT"; "OW56" = "0.25"; "OX56" = "ACME Trading"
     "OR57" = "102"; "OS57" = "20-Nov-2026"; "OT57" = "Z26"; "OU57" = "-2"; "OV57" = "LOT"; "OW57" = "0.25"; "OX57" = "Beta Energy"
-    "OR58" = "=_CreateTrades(OR5,OR55:OX55,OR56:OX57,OR60,ZU1)"
+    "OR58" = "=_CreateTrades(OR60,OR5,OR55:OX55,OR56:OX57,ZU1)"
     "OR61" = "quantity_per"; "OS61" = "schedule_method"; "OT61" = "route"; "OU61" = "settlement_method"; "OV61" = "payment_day"; "OW61" = "payment_holiday_key"; "OX61" = "discount_curve_key"; "OY61" = "settlement_frequency"
     "OR62" = "month"; "OS62" = "lastday"; "OT62" = "bilateral"; "OU62" = "financial"; "OV62" = "+2bd"; "OW62" = "IC2"; "OX62" = "SOFR"; "OY62" = "monthly"
     "OR60" = '=_CreateTradeTemplate("fixed_float",HSTACK(OR61:OY61,"nearby"),HSTACK(OR62:OY62,1))'
@@ -3709,7 +3709,7 @@ $cells = [ordered]@{
     # a ticket with a broker column mixing ION, None, none and NONE under it in OR69:OX73, its
     # batch prepared and valued in OR74:OR76.
     "OR64" = '=_CreateTradeTemplate("fixed_float",HSTACK(OR7:OX7,OZ7,"nearby"),HSTACK(OR8:OX8,OZ8,1))'
-    "OR65" = "=_CreateTrades(OR5,OR10:OW10,OR11:OW14,OR64,ZU1)"
+    "OR65" = "=_CreateTrades(OR64,OR5,OR10:OW10,OR11:OW14,ZU1)"
     "OR66" = "=_PrepareTrades(OR65,OR19)"
     "OR67" = "=_EvaluateTrades(OR66,OR21)"
     "OR69" = "trade_id"; "OS69" = "trade_date"; "OT69" = "contract_code"; "OU69" = "quantity"; "OV69" = "quantity_unit"; "OW69" = "fixed_price"; "OX69" = "broker"
@@ -3717,7 +3717,7 @@ $cells = [ordered]@{
     "OR71" = "102"; "OS71" = "20-Nov-2026"; "OT71" = "Z26"; "OU71" = "-2"; "OV71" = "LOT"; "OW71" = "0.25"; "OX71" = "None"
     "OR72" = "103"; "OS72" = "20-Nov-2026"; "OT72" = "Z26"; "OU72" = "1000"; "OV72" = "BBL"; "OW72" = "0.25"; "OX72" = "none"
     "OR73" = "104"; "OS73" = "20-Nov-2026"; "OT73" = "Z26"; "OU73" = "0"; "OV73" = "LOT"; "OW73" = "0.25"; "OX73" = "NONE"
-    "OR74" = "=_CreateTrades(OR5,OR69:OX69,OR70:OX73,OR64,ZU1)"
+    "OR74" = "=_CreateTrades(OR64,OR5,OR69:OX69,OR70:OX73,ZU1)"
     "OR75" = "=_PrepareTrades(OR74,OR19)"
     "OR76" = "=_EvaluateTrades(OR75,OR21)"
     # Since #190, reject-nonfinite-trade-arithmetic.md: a row of 9E+307 LOT of Z26, 42,000 gallons a
@@ -3734,20 +3734,20 @@ $cells = [ordered]@{
     "OR81" = "1001"; "OS81" = "20-Nov-2026"; "OT81" = "Z26"; "OU81" = "2"; "OV81" = "LOT"; "OW81" = "0.25"; "OX81" = "25"
     "OR82" = "1002"; "OS82" = "20-Nov-2026"; "OT82" = "Z26-F27"; "OU82" = "-2"; "OV82" = "LOT"; "OW82" = "0.25"; "OX82" = "-40"
     "OR83" = "1003"; "OS83" = "20-Nov-2026"; "OT83" = "Z26"; "OU83" = "0"; "OV83" = "LOT"; "OW83" = "0.25"; "OX83" = "0"
-    "OR84" = "=_CreateTrades(OR5,OR80:OX80,OR81:OX83,OR9,ZU1)"
+    "OR84" = "=_CreateTrades(OR9,OR5,OR80:OX80,OR81:OX83,ZU1)"
     "OR85" = "=_PrepareTrades(OR84,OR19)"
     "OR86" = "=_EvaluateTrades(OR85,OR21)"
     "OR88" = "trade_id"; "OS88" = "trade_date"; "OT88" = "contract_code"; "OU88" = "quantity"; "OV88" = "quantity_unit"; "OW88" = "fixed_price"; "OX88" = "marketing_reserve"; "OY88" = "cva_reserve"
     "OR89" = "1001"; "OS89" = "20-Nov-2026"; "OT89" = "Z26"; "OU89" = "2"; "OV89" = "LOT"; "OW89" = "0.25"; "OX89" = "15"; "OY89" = "25"
     "OR90" = "1002"; "OS90" = "20-Nov-2026"; "OT90" = "Z26-F27"; "OU90" = "-2"; "OV90" = "LOT"; "OW90" = "0.25"; "OX90" = "20"; "OY90" = "-40"
     "OR91" = "1003"; "OS91" = "20-Nov-2026"; "OT91" = "Z26"; "OU91" = "0"; "OV91" = "LOT"; "OW91" = "0.25"; "OX91" = "5"; "OY91" = "0"
-    "OR92" = "=_CreateTrades(OR5,OR88:OY88,OR89:OY91,OR9,ZU1)"
+    "OR92" = "=_CreateTrades(OR9,OR5,OR88:OY88,OR89:OY91,ZU1)"
     "OR93" = "=_PrepareTrades(OR92,OR19)"
     "OR94" = "=_EvaluateTrades(OR93,OR21)"
     "OR96" = "quantity_per"; "OS96" = "schedule_method"; "OT96" = "route"; "OU96" = "settlement_method"; "OV96" = "clearing_house"; "OW96" = "payment_day"; "OX96" = "payment_holiday_key"; "OY96" = "cva_reserve"; "OZ96" = "broker"; "PA96" = "settlement_frequency"
     "OR97" = "month"; "OS97" = "lastday"; "OT97" = "cleared"; "OU97" = "financial"; "OV97" = "Prototype Clearing"; "OW97" = "+2bd"; "OX97" = "IC2"; "OY97" = "-40"; "OZ97" = "ION"; "PA97" = "monthly"
     "OR98" = '=_CreateTradeTemplate("fixed_float",HSTACK(OR96:PA96,"nearby"),HSTACK(OR97:PA97,1))'
-    "OR99" = "=_CreateTrades(OR5,OR10:OW10,OR11:OW14,OR98,ZU1)"
+    "OR99" = "=_CreateTrades(OR98,OR5,OR10:OW10,OR11:OW14,ZU1)"
     "OR100" = "=_PrepareTrades(OR99,OR19)"
     "OR101" = "=_EvaluateTrades(OR100,OR21)"
     "OR103" = "1001"; "OS103" = "20-Nov-2026"; "OT103" = "Z26"; "OU103" = "2"; "OV103" = "LOT"; "OW103" = "0.25"; "OX103" = "9E+307"
@@ -3765,24 +3765,24 @@ $cells = [ordered]@{
     "OR114" = "1001"; "OS114" = "20-Nov-2026"; "OT114" = "Z26"; "OU114" = "2"; "OV114" = "LOT"; "OW114" = "0.25"; "OX114" = "1E+16"
     "OR115" = "1002"; "OS115" = "20-Nov-2026"; "OT115" = "Z26"; "OU115" = "-2"; "OV115" = "LOT"; "OW115" = "0.25"; "OX115" = "-1E+16"
     "OR116" = "1003"; "OS116" = "20-Nov-2026"; "OT116" = "Z26"; "OU116" = "0"; "OV116" = "LOT"; "OW116" = "0.25"; "OX116" = "1"
-    "OR117" = "=_CreateTrades(OR5,OR80:OX80,OR110:OX112,OR9,ZU1)"
+    "OR117" = "=_CreateTrades(OR9,OR5,OR80:OX80,OR110:OX112,ZU1)"
     "OR118" = "=_PrepareTrades(OR117,OR19)"
     "OR119" = "=_EvaluateTrades(OR118,OR21)"
-    "OR120" = "=_CreateTrades(OR5,OR80:OX80,OR114:OX116,OR9,ZU1)"
+    "OR120" = "=_CreateTrades(OR9,OR5,OR80:OX80,OR114:OX116,ZU1)"
     "OR121" = "=_PrepareTrades(OR120,OR19)"
     "OR122" = "=_EvaluateTrades(OR121,OR21)"
     "OR124" = "1001"; "OS124" = "20-Nov-2026"; "OT124" = "Z26"; "OU124" = "2"; "OV124" = "LOT"; "OW124" = "0.25"; "OX124" = "9E+307"
     "OR125" = "1002"; "OS125" = "20-Nov-2026"; "OT125" = "Z26"; "OU125" = "-2"; "OV125" = "LOT"; "OW125" = "0.25"; "OX125" = "9E+307"
     "OR126" = "1003"; "OS126" = "20-Nov-2026"; "OT126" = "Z26"; "OU126" = "2"; "OV126" = "LOT"; "OW126" = "0.25"; "OX126" = "-9E+307"
     "OR127" = "1004"; "OS127" = "20-Nov-2026"; "OT127" = "Z26"; "OU127" = "-2"; "OV127" = "LOT"; "OW127" = "0.25"; "OX127" = "-9E+307"
-    "OR128" = "=_CreateTrades(OR5,OR80:OX80,OR124:OX127,OR9,ZU1)"
+    "OR128" = "=_CreateTrades(OR9,OR5,OR80:OX80,OR124:OX127,ZU1)"
     "OR129" = "=_PrepareTrades(OR128,OR19)"
     "OR130" = "=_EvaluateTrades(OR129,OR21)"
     # and 3E-308 beside two zero rows in OR132:OX134, 3E-308 to the last bit in OR137.
     "OR132" = "1001"; "OS132" = "20-Nov-2026"; "OT132" = "Z26"; "OU132" = "2"; "OV132" = "LOT"; "OW132" = "0.25"; "OX132" = "3E-308"
     "OR133" = "1002"; "OS133" = "20-Nov-2026"; "OT133" = "Z26"; "OU133" = "-2"; "OV133" = "LOT"; "OW133" = "0.25"; "OX133" = "0"
     "OR134" = "1003"; "OS134" = "20-Nov-2026"; "OT134" = "Z26"; "OU134" = "0"; "OV134" = "LOT"; "OW134" = "0.25"; "OX134" = "0"
-    "OR135" = "=_CreateTrades(OR5,OR80:OX80,OR132:OX134,OR9,ZU1)"
+    "OR135" = "=_CreateTrades(OR9,OR5,OR80:OX80,OR132:OX134,ZU1)"
     "OR136" = "=_PrepareTrades(OR135,OR19)"
     "OR137" = "=_EvaluateTrades(OR136,OR21)"
     # and past the largest number on the way: 9E+307 twice and -9E+307 twice beside 3E-308 in
@@ -3793,7 +3793,7 @@ $cells = [ordered]@{
     "OR141" = "1003"; "OS141" = "20-Nov-2026"; "OT141" = "Z26"; "OU141" = "2"; "OV141" = "LOT"; "OW141" = "0.25"; "OX141" = "-9E+307"
     "OR142" = "1004"; "OS142" = "20-Nov-2026"; "OT142" = "Z26"; "OU142" = "2"; "OV142" = "LOT"; "OW142" = "0.25"; "OX142" = "-9E+307"
     "OR143" = "1005"; "OS143" = "20-Nov-2026"; "OT143" = "Z26"; "OU143" = "2"; "OV143" = "LOT"; "OW143" = "0.25"; "OX143" = "3E-308"
-    "OR144" = "=_CreateTrades(OR5,OR80:OX80,OR139:OX143,OR9,ZU1)"
+    "OR144" = "=_CreateTrades(OR9,OR5,OR80:OX80,OR139:OX143,ZU1)"
     "OR145" = "=_PrepareTrades(OR144,OR19)"
     "OR146" = "=_EvaluateTrades(OR145,OR21)"
     "OR148" = "1001"; "OS148" = "20-Nov-2026"; "OT148" = "Z26"; "OU148" = "2"; "OV148" = "LOT"; "OW148" = "0.25"; "OX148" = "9E+307"
@@ -3805,7 +3805,7 @@ $cells = [ordered]@{
     "OR154" = "1007"; "OS154" = "20-Nov-2026"; "OT154" = "Z26"; "OU154" = "2"; "OV154" = "LOT"; "OW154" = "0.25"; "OX154" = "0"
     "OR155" = "1008"; "OS155" = "20-Nov-2026"; "OT155" = "Z26"; "OU155" = "2"; "OV155" = "LOT"; "OW155" = "0.25"; "OX155" = "0"
     "OR156" = "1009"; "OS156" = "20-Nov-2026"; "OT156" = "Z26"; "OU156" = "2"; "OV156" = "LOT"; "OW156" = "0.25"; "OX156" = "0"
-    "OR157" = "=_CreateTrades(OR5,OR80:OX80,OR148:OX156,OR9,ZU1)"
+    "OR157" = "=_CreateTrades(OR9,OR5,OR80:OX80,OR148:OX156,ZU1)"
     "OR158" = "=_PrepareTrades(OR157,OR19)"
     "OR159" = "=_EvaluateTrades(OR158,OR21)"
     # A curve's anchors: three dates over eleven days and their factors, a pair whose dates run
@@ -3955,7 +3955,7 @@ $cells = [ordered]@{
     "AAR3" = "gal"; "AAS3" = "month"; "AAT3" = "asian"; "AAU3" = "cleared"; "AAV3" = "financial"; "AAW3" = "TEST_CLEARER"; "AAX3" = "+5bd"; "AAY3" = "NK2"; "AAZ3" = "monthly"
     "AAP5" = '=_CreateTradeTemplate("fixed_float",HSTACK(IJ1:IR1,"nearby"),HSTACK(AAR3:AAZ3,1))'
     "AAR5" = "1001"; "AAS5" = "20-Aug-2026"; "AAT5" = "U26"; "AAU5" = "40000"; "AAV5" = "3.1"
-    "AAP6" = "=_CreateTrades(AAP3,IS1:IW1,AAR5:AAV5,AAP5,ZU1)"
+    "AAP6" = "=_CreateTrades(AAP5,AAP3,IS1:IW1,AAR5:AAV5,ZU1)"
     "AAP8" = "=_CreateCalendar(AAH4,AAP3)"
     "AAP9" = "=_CreatePublishedFixings(AAJ2:AAJ4,AAK2:AAK4,AAP3)"
     "AAP10" = "=_CreateMarketHistory(AAP8,AAP9)"
@@ -3981,7 +3981,7 @@ $cells = [ordered]@{
     # a quote template, asian and lastday, for quotes on the market of AAP11.
     "AAR31" = "trade_id"; "AAS31" = "trade_date"; "AAT31" = "start_date"; "AAU31" = "end_date"; "AAV31" = "quantity"; "AAW31" = "fixed_price"
     "AAR32" = "1001"; "AAS32" = "20-Aug-2026"; "AAT32" = "16-Sep-2026"; "AAU32" = "30-Sep-2026"; "AAV32" = "40000"; "AAW32" = "3.1"
-    "AAP32" = "=_CreateTrades(AAP3,AAR31:AAW31,AAR32:AAW32,AAP5,ZU1)"
+    "AAP32" = "=_CreateTrades(AAP5,AAP3,AAR31:AAW31,AAR32:AAW32,ZU1)"
     "AAP33" = "=_PrepareTrades(AAP32,AAP10)"
     "AAP34" = "=_EvaluateTrades(AAP33,AAP11)"
     "AAR36" = "1001"; "AAS36" = "20-Aug-2026"; "AAT36" = "1-Sep-2026"; "AAU36" = "6-Sep-2026"; "AAV36" = "40000"; "AAW36" = "3.1"
@@ -4020,14 +4020,14 @@ $cells = [ordered]@{
     "ABD14" = "2"; "ABE14" = "1-Jun-2026"; "ABF14" = "N26"; "ABG14" = "275578"; "ABH14" = "lb"; "ABI14" = "0.91"; "ABJ14" = "DOLLAR"; "ABK14" = "LB"
     "ABD15" = "3"; "ABE15" = "1-Jun-2026"; "ABF15" = "N26"; "ABG15" = "2"; "ABH15" = "lots"; "ABI15" = "1870"; "ABJ15" = "DOLLAR"; "ABK15" = "MT"
     "ABD16" = "4"; "ABE16" = "1-Jun-2026"; "ABF16" = "N26"; "ABG16" = "50"; "ABH16" = "mt"; "ABI16" = "91"; "ABJ16" = "CENT"; "ABK16" = "LB"
-    "ABB10" = "=_CreateTrades(ABB3,ABD12:ABK12,ABD13:ABK16,ABB9,ZU1)"
+    "ABB10" = "=_CreateTrades(ABB9,ABB3,ABD12:ABK12,ABD13:ABK16,ZU1)"
     "ABB11" = "=_PrepareTrades(ABB10,ABB6)"
     "ABB12" = "=_EvaluateTrades(ABB11,ABB8)"
-    "ABB13" = "=_CreateTrades(ABB3,ABD12:ABI12,ABD14:ABI14,ABB9,ZU1)"
+    "ABB13" = "=_CreateTrades(ABB9,ABB3,ABD12:ABI12,ABD14:ABI14,ZU1)"
     "ABB14" = '=_CreateTradeTemplate("fixed_float",HSTACK(ABD9:ABL9,ABJ12:ABK12),HSTACK(ABD10:ABL10,"DOLLAR","MT"))'
-    "ABB15" = "=_CreateTrades(ABB3,ABD12:ABI12,ABD13:ABI13,ABB14,ZU1)"
+    "ABB15" = "=_CreateTrades(ABB14,ABB3,ABD12:ABI12,ABD13:ABI13,ZU1)"
     "ABB16" = '=_CreateTradeTemplate("fixed_float",HSTACK(ABD9:ABL9,ABJ12),HSTACK(ABD10:ABL10,"DOLLAR"))'
-    "ABB17" = "=_CreateTrades(ABB3,HSTACK(ABD12:ABI12,ABK12),HSTACK(ABD13:ABI14,ABK13:ABK14),ABB16,ZU1)"
+    "ABB17" = "=_CreateTrades(ABB16,ABB3,HSTACK(ABD12:ABI12,ABK12),HSTACK(ABD13:ABI14,ABK13:ABK14),ZU1)"
     "ABD18" = "5"; "ABE18" = "1-Jun-2026"; "ABF18" = "N26"; "ABG18" = "2"; "ABH18" = "lots"; "ABI18" = "1870"; "ABJ18" = "USD"; "ABK18" = "MT"
     "ABD19" = "6"; "ABE19" = "1-Jun-2026"; "ABF19" = "N26"; "ABG19" = "2"; "ABH19" = "lots"; "ABI19" = "1870"; "ABJ19" = "DOLLAR/MT"; "ABK19" = "MT"
     "ABD20" = "7"; "ABE20" = "1-Jun-2026"; "ABF20" = "N26"; "ABG20" = "2"; "ABH20" = "lots"; "ABI20" = "1870"; "ABJ20" = "DOLLAR"; "ABK20" = "BBL"
@@ -4184,7 +4184,7 @@ $cells = [ordered]@{
     "PV2" = "1"; "PW2" = "15-Sep-2026"; "PX2" = "V26"; "PY2" = '=""'; "PZ2" = '=""'; "QA2" = "100"; "QB2" = "month"; "QC2" = "70"
     "PV3" = "2"; "PW3" = "15-Sep-2026"; "PX3" = "V26"; "PY3" = "12-Oct-2026"; "PZ3" = "31-Oct-2026"; "QA3" = "100"; "QB3" = "month"; "QC3" = "70"
     "PV4" = "3"; "PW4" = "15-Sep-2026"; "PX4" = '=""'; "PY4" = "12-Oct-2026"; "PZ4" = "20-Oct-2026"; "QA4" = "10"; "QB4" = "calday"; "QC4" = "70"
-    "PV6" = "=_CreateTrades(PD6,PV1:QC1,PV2:QC4,PN3,ZU1)"
+    "PV6" = "=_CreateTrades(PN3,PD6,PV1:QC1,PV2:QC4,ZU1)"
     "PV8" = "5"; "PW8" = "15-Sep-2026"; "PX8" = "V26"; "PY8" = "12-Oct-2026"; "PZ8" = '=""'; "QA8" = "100"; "QB8" = "month"; "QC8" = "70"
     "QE1" = "1-Oct-2026"
     "QE2" = "=_CreateValuationDate(QE1,0.5)"
@@ -4239,18 +4239,18 @@ $cells = [ordered]@{
     "QM9" = "trade_id"; "QN9" = "trade_date"; "QO9" = "contract_code"; "QP9" = "quantity"; "QQ9" = "fixed_price"; "QR9" = "payment_day"
     "QM10" = "1001"; "QN10" = "4-Jan-2027"; "QO10" = "F27"; "QP10" = "10"; "QQ10" = "70"; "QR10" = "+261bd"
     "QM11" = "1002"; "QN11" = "4-Jan-2027"; "QO11" = "F27"; "QP11" = "-10"; "QQ11" = "70"; "QR11" = "+522bd"
-    "QJ12" = "=_CreateTrades(QJ8,QM9:QR9,QM10:QR11,QJ10,ZU1)"
-    "QJ13" = "=_CreateTrades(QJ8,QM9:QR9,QM10:QR10,QJ10,ZU1)"
-    "QJ14" = "=_CreateTrades(QJ8,QM9:QR9,QM10:QR10,QJ11,ZU1)"
+    "QJ12" = "=_CreateTrades(QJ10,QJ8,QM9:QR9,QM10:QR11,ZU1)"
+    "QJ13" = "=_CreateTrades(QJ10,QJ8,QM9:QR9,QM10:QR10,ZU1)"
+    "QJ14" = "=_CreateTrades(QJ11,QJ8,QM9:QR9,QM10:QR10,ZU1)"
     # Since #181 a chain in the ticket's own column: F27 cleared, paying the end of the month three
     # ahead of its 4 January 2027 expiry, 25 days on, the business day before and the one after.
     "QM12" = "1003"; "QN12" = "4-Jan-2027"; "QO12" = "F27"; "QP12" = "10"; "QQ12" = "70"; "QR12" = "+3em+25cd-1bd+1bd"
-    "QJ15" = "=_CreateTrades(QJ8,QM9:QR9,QM12:QR12,QJ11,ZU1)"
+    "QJ15" = "=_CreateTrades(QJ11,QJ8,QM9:QR9,QM12:QR12,ZU1)"
     # Since payment-day-date-or-rule.md the ticket's column may hold a date: row 1004 pays on
     # 25 February 2027 as entered, in one batch with the chained rule's row under the cleared
     # template.
     "QM13" = "1004"; "QN13" = "4-Jan-2027"; "QO13" = "F27"; "QP13" = "10"; "QQ13" = "70"; "QR13" = "25-Feb-2027"
-    "QJ16" = "=_CreateTrades(QJ8,QM9:QR9,QM12:QR13,QJ11,ZU1)"
+    "QJ16" = "=_CreateTrades(QJ11,QJ8,QM9:QR9,QM12:QR13,ZU1)"
     "QV1" = "4-Jan-2027"
     "QV2" = "=_CreateValuationDate(QV1,0.5)"
     "QV3" = "=_CreateCalendar(QV2,QJ8)"
@@ -4293,7 +4293,7 @@ $cells = [ordered]@{
     # column and collected; the batch evaluated on the collection and collected alone.
     "QS9" = "discount_curve_key"; "QS10" = "SOFR"; "QS11" = "FFOIS"
     "QV26" = '=_CreateTradeTemplate("fixed_float",HSTACK(QM4:QT4,QU6,"nearby"),HSTACK(QM5:QT5,QU7,1))'
-    "QV27" = "=_CreateTrades(QJ8,QM9:QS9,QM10:QS11,QV26,ZU1)"
+    "QV27" = "=_CreateTrades(QV26,QJ8,QM9:QS9,QM10:QS11,ZU1)"
     "QV28" = "=_PrepareTrades(QV27,QV5)"
     "RA26" = "date"; "RB26" = "discount_factor"
     "RA27" = "4-Jan-2027"; "RB27" = "1"
@@ -4359,7 +4359,7 @@ $cells = [ordered]@{
     # the collection QV8 is valued on; and QV8 and it collected, in that order.
     "QJ20" = '=_CreateIndexConventions("DOLLAR","BBL","CENT","VOLUME","BBL")'
     "QJ21" = '=_CreateIndex("UNITC","One-barrel index settled in cents",QJ4,QJ20,QJ7,"QJ5","UNIT",ZU1)'
-    "QJ22" = "=_CreateTrades(QJ21,QM9:QR9,QM10:QR10,QJ10,ZU1)"
+    "QJ22" = "=_CreateTrades(QJ10,QJ21,QM9:QR9,QM10:QR10,ZU1)"
     "QJ23" = "=_CreateCalendar(QV2,QJ21)"
     "QJ24" = "=_CreateFuturesFixings(QW1,QX1,QJ21)"
     "QJ25" = "=_CreateMarketHistory(QJ23,QJ24)"
@@ -4396,8 +4396,8 @@ $cells = [ordered]@{
     "SD7" = "trade_id"; "SE7" = "trade_date"; "SF7" = "contract_code"; "SG7" = "quantity"; "SH7" = "fixed_price"
     "SD8" = "3001"; "SE8" = "1-Dec-2026"; "SF8" = "1h27"; "SG8" = "1"; "SH8" = "3"
     "SD9" = "3002"; "SE9" = "1-Dec-2026"; "SF9" = "F27-M27"; "SG9" = "1"; "SH9" = "3"
-    "SA17" = "=_CreateTrades(SA15,SD7:SH7,SD8:SH8,SA16,ZU1)"
-    "SA18" = "=_CreateTrades(SA15,SD7:SH7,SD9:SH9,SA16,ZU1)"
+    "SA17" = "=_CreateTrades(SA16,SA15,SD7:SH7,SD8:SH8,ZU1)"
+    "SA18" = "=_CreateTrades(SA16,SA15,SD7:SH7,SD9:SH9,ZU1)"
     "SA20" = "15-Dec-2026"
     "SA21" = "=_CreateValuationDate(SA20,0.5)"
     "SA22" = "=_CreateCalendar(SA21,SA15)"
@@ -4451,7 +4451,7 @@ $cells = [ordered]@{
     "TE11" = '=_CreateTradeTemplate("fixed_float",HSTACK(TJ4:TR4,"nearby"),HSTACK(TJ5:TR5,1))'
     "TJ7" = "trade_id"; "TK7" = "trade_date"; "TL7" = "contract_code"; "TM7" = "quantity"; "TN7" = "fixed_price"
     "TJ8" = "4001"; "TK8" = "1-Oct-2026"; "TL8" = "X26"; "TM8" = "1"; "TN8" = "3"
-    "TE12" = "=_CreateTrades(TE10,TJ7:TN7,TJ8:TN8,TE11,ZU1)"
+    "TE12" = "=_CreateTrades(TE11,TE10,TJ7:TN7,TJ8:TN8,ZU1)"
     # Contract prices interpolated between anchors, interpolate-contract-prices.md: two anchors on
     # the half-year index HALF, Z26 at 3 and H27 at 4.8.
     "UA1" = "Z26"; "UB1" = "3"
@@ -4477,7 +4477,7 @@ $cells = [ordered]@{
     "UH4" = "3"; "UI4" = "4-Jan-2027"; "UJ4" = "250"; "UK4" = "3-Jan-2027"; "UL4" = "Earlier rebate"
     "UM1" = "discount_curve_key"
     "UM2" = "SOFR"; "UM3" = "SOFR"; "UM4" = "SOFR"
-    "UF5" = "=_CreateCashflows(UH1:UM1,UH2:UM4,UF4)"
+    "UF5" = "=_CreateCashflows(UF4,UH1:UM1,UH2:UM4)"
     "UN1" = "date"; "UO1" = "discount_factor"
     "UN2" = "4-Jan-2027"; "UO2" = "1"
     "UN3" = "4-Jan-2028"; "UO3" = "0.95"
@@ -4509,7 +4509,7 @@ $cells = [ordered]@{
     "ZV1" = "currency"; "ZW1" = "counterparty"; "ZX1" = "discount_curve_key"
     "ZV2" = "USD"; "ZW2" = "Firm A"; "ZX2" = "FFOIS"
     "ZV3" = '=_CreateTradeTemplate("cashflow",ZV1:ZX1,ZV2:ZX2)'
-    "ZV4" = "=_CreateCashflows(UH1:UL1,UH2:UL4,ZV3)"
+    "ZV4" = "=_CreateCashflows(ZV3,UH1:UL1,UH2:UL4)"
     "UT6" = "=_EvaluateCashflows(ZV4,UF6,QW14)"
     # A named curve for each cashflow, cashflow-curve-keys.md: 10,000 received on SOFR and 10,000
     # paid on FFOIS, both on 4 January 2028, keyed in the ticket's last column under the template
@@ -4518,7 +4518,7 @@ $cells = [ordered]@{
     "ZV6" = "trade_date"; "ZW6" = "amount"; "ZX6" = "payment_day"; "ZY6" = "discount_curve_key"
     "ZV7" = "4-Jan-2027"; "ZW7" = "10000"; "ZX7" = "4-Jan-2028"; "ZY7" = "SOFR"
     "ZV8" = "4-Jan-2027"; "ZW8" = "-10000"; "ZX8" = "4-Jan-2028"; "ZY8" = "FFOIS"
-    "ZV9" = "=_CreateCashflows(ZV6:ZY6,ZV7:ZY8,UF4)"
+    "ZV9" = "=_CreateCashflows(UF4,ZV6:ZY6,ZV7:ZY8)"
     "ZV11" = "4-Jan-2027"; "ZW11" = "1"
     "ZV12" = "4-Jan-2028"; "ZW12" = "0.9"
     "ZV13" = '=_CreateDiscountCurve("FFOIS",UN1:UO1,ZV11:ZW12)'
@@ -4569,9 +4569,9 @@ $cells = [ordered]@{
     "VN4" = "1-Mar-2027"; "VO4" = "0.98"
     "VN5" = '=_CreateDiscountCurve("SOFR",VN1:VO1,VN2:VO4)'
     "VN6" = "=_CollectDiscountCurves(VN5)"
-    "VP1" = '=_Quote(VA7,"F27-G27",VF3,"flat",VN6)'
-    "VP2" = '=_Quote(VA7,"F27-G27",VF7,"flat")'
-    "VP3" = '=_Quote(VA7,"F27",VF3,"flat",VN6)'
+    "VP1" = '=_Quote(VF3,VA7,"F27-G27","flat",VN6)'
+    "VP2" = '=_Quote(VF7,VA7,"F27-G27","flat")'
+    "VP3" = '=_Quote(VF3,VA7,"F27","flat",VN6)'
     # The pair, two-index-fixed-float.md: A's futures schedule in WA1:WB3 with 1 January 2027 closed,
     # B's published schedule of one print a month in WA5:WB9, the NYMEX NG specification in WD1:WH2 shared by the two
     # indexes, A in WJ5 and B in WJ6, a column; the valuation day 4 January 2027 in WA11, A's two
@@ -4631,19 +4631,19 @@ $cells = [ordered]@{
     "WJ21" = '=_CreateTradeTemplate("fixed_float",HSTACK(WL1:WV1,"nearby"),HSTACK(WL2:WV2,1))'
     "WL4" = "trade_id"; "WM4" = "trade_date"; "WN4" = "contract_code"; "WO4" = "quantity"; "WP4" = "fixed_price"; "WQ4" = "second_fixed_price"
     "WL5" = "1"; "WM5" = "15-Dec-2026"; "WN5" = "G27"; "WO5" = "1"; "WP5" = "3"; "WQ5" = "-0.3"
-    "WJ22" = "=_CreateTrades(WJ5:WJ6,WL4:WP4,WL5:WP5,WJ21,ZU1)"
+    "WJ22" = "=_CreateTrades(WJ21,WJ5:WJ6,WL4:WP4,WL5:WP5,ZU1)"
     "WJ23" = "=_PrepareTrades(WJ22,WJ13:WJ14)"
     "WJ24" = "=_EvaluateTrades(WJ23,WJ17:WK17,WJ20)"
     "WJ25" = "=_PrepareTrades(WJ22,WK13:WK14)"
     "WJ26" = "=_AggregateResults(WJ24)"
-    "WJ27" = "=_CreateTrades(WK5:WK6,WL4:WP4,WL5:WP5,WJ21,ZU1)"
+    "WJ27" = "=_CreateTrades(WJ21,WK5:WK6,WL4:WP4,WL5:WP5,ZU1)"
     "WJ28" = "=_EvaluateTrades(WJ23,WJ17:WJ18,WJ20)"
     "WJ29" = "=_EvaluateTrades(WJ25,WK18:WK19,WJ20)"
     # cva-reserve.md: the pair's row again with a CVA column, WL7:WQ8, its batch, preparation and
     # results in WJ30:WJ32.
     "WL7" = "trade_id"; "WM7" = "trade_date"; "WN7" = "contract_code"; "WO7" = "quantity"; "WP7" = "fixed_price"; "WQ7" = "cva_reserve"
     "WL8" = "1"; "WM8" = "15-Dec-2026"; "WN8" = "G27"; "WO8" = "1"; "WP8" = "3"; "WQ8" = "-40"
-    "WJ30" = "=_CreateTrades(WJ5:WJ6,WL7:WQ7,WL8:WQ8,WJ21,ZU1)"
+    "WJ30" = "=_CreateTrades(WJ21,WJ5:WJ6,WL7:WQ7,WL8:WQ8,ZU1)"
     "WJ31" = "=_PrepareTrades(WJ30,WJ13:WJ14)"
     "WJ32" = "=_EvaluateTrades(WJ31,WJ17:WK17,WJ20)"
     # float-float-spread.md: the pair's two indexes under a float_float, A less B. The template
@@ -4655,10 +4655,10 @@ $cells = [ordered]@{
     "WJ33" = '=_CreateTradeTemplate("float_float",HSTACK(WL1:WV1,"nearby","spread_price_currency_unit","spread_price_quantity_unit"),HSTACK(WL2:WV2,1,"DOLLAR","MMBTU"))'
     "WL10" = "trade_id"; "WM10" = "trade_date"; "WN10" = "contract_code"; "WO10" = "quantity"; "WP10" = "spread_price"; "WQ10" = "broker"
     "WL11" = "1"; "WM11" = "15-Dec-2026"; "WN11" = "G27"; "WO11" = "1"; "WP11" = "3.8"; "WQ11" = "ICAP"
-    "WJ34" = "=_CreateTrades(WJ5:WJ6,WL10:WP10,WL11:WP11,WJ33,ZU1)"
+    "WJ34" = "=_CreateTrades(WJ33,WJ5:WJ6,WL10:WP10,WL11:WP11,ZU1)"
     "WJ35" = "=_PrepareTrades(WJ34,WJ13:WJ14)"
     "WJ36" = "=_EvaluateTrades(WJ35,WJ17:WK17,WJ20)"
-    "WJ37" = "=_CreateTrades(WK5:WK6,WL10:WP10,WL11:WP11,WJ33,ZU1)"
+    "WJ37" = "=_CreateTrades(WJ33,WK5:WK6,WL10:WP10,WL11:WP11,ZU1)"
     "WJ38" = "=_AggregateResults(WJ36)"
     "WJ39" = '=_CreateTradeTemplate("float_float",HSTACK(WL1:WO1,"route","settlement_method","clearing_house","payment_day","payment_holiday_key","settlement_frequency","nearby","spread_price_currency_unit","spread_price_quantity_unit"),HSTACK(WL2:WO2,"cleared","financial","ICE Clear Europe",WT2,"WJ2","monthly",1,"DOLLAR","MMBTU"))'
     # float-float-units.md: a crack. Two futures indexes over F27 to H27 in YA1:YB3, 1 January
@@ -4706,11 +4706,11 @@ $cells = [ordered]@{
     "YL4" = "trade_id"; "YM4" = "trade_date"; "YN4" = "contract_code"; "YO4" = "quantity"; "YP4" = "spread_price"
     "YL5" = "1"; "YM5" = "15-Dec-2026"; "YN5" = "G27"; "YO5" = "1000"; "YP5" = "15"
     "YL7" = "1"; "YM7" = "15-Dec-2026"; "YN7" = "G27"; "YO7" = "1000"; "YP7" = "1500"
-    "YJ20" = "=_CreateTrades(YJ7:YJ8,YL4:YP4,YL5:YP5,YJ19,ZU1)"
+    "YJ20" = "=_CreateTrades(YJ19,YJ7:YJ8,YL4:YP4,YL5:YP5,ZU1)"
     "YJ21" = "=_PrepareTrades(YJ20,YJ14:YJ15)"
     "YJ22" = "=_EvaluateTrades(YJ21,YJ18:YK18,WJ20)"
     "YJ23" = '=_CreateTradeTemplate("float_float",YL1:YY1,HSTACK("CENT",YM2:YY2))'
-    "YJ24" = "=_CreateTrades(YJ7:YJ8,YL4:YP4,YL7:YP7,YJ23,ZU1)"
+    "YJ24" = "=_CreateTrades(YJ23,YJ7:YJ8,YL4:YP4,YL7:YP7,ZU1)"
     "YJ25" = '=_CreateTradeTemplate("float_float",YM1:YY1,YM2:YY2)'
     "YJ26" = '=_CreateTradeTemplate("float_float",YL1:YY1,HSTACK("EUR",YM2:YY2))'
     "YJ27" = '=_CreateTradeTemplate("float_float",YL1:YY1,HSTACK("DOLLAR","MMBTU",YN2:YY2))'
@@ -4738,11 +4738,11 @@ $cells = [ordered]@{
     "ACB7" = "=_CreateMarket(YJ14,ACB6)"
     "ACB8" = "=_CreateMarket(ACB5,YJ17)"
     "ACB9" = '=_CreateTradeTemplate("float_float",YL1:YY1,HSTACK(YL2:YN2,"period","asian","asian",YR2:YW2,"onetime",YY2))'
-    "ACB10" = "=_CreateTrades(VSTACK(YJ7,ACB2),ACD1:ACI1,ACD2:ACI2,ACB9,ZU1)"
+    "ACB10" = "=_CreateTrades(ACB9,VSTACK(YJ7,ACB2),ACD1:ACI1,ACD2:ACI2,ZU1)"
     "ACB11" = "=_PrepareTrades(ACB10,VSTACK(YJ14,ACB5))"
     "ACB12" = "=_EvaluateTrades(ACB11,HSTACK(ACB7,ACB8),WJ20)"
     "ACB13" = '=_CreateTradeTemplate("float_float",YL1:YY1,HSTACK(YL2:YN2,"calday","asian","asian",YR2:YW2,"onetime",YY2))'
-    "ACB14" = "=_CreateTrades(VSTACK(YJ7,ACB2),ACD1:ACI1,ACD3:ACI3,ACB13,ZU1)"
+    "ACB14" = "=_CreateTrades(ACB13,VSTACK(YJ7,ACB2),ACD1:ACI1,ACD3:ACI3,ZU1)"
     "ACB15" = '=_CreateTradeTemplate("float_float",YL1:YY1,HSTACK(YL2:YN2,"period","asian","lastday",YR2:YW2,"onetime",YY2))'
     "ACB16" = '=_CreateTradeTemplate("float_float",YL1:YY1,HSTACK(YL2:YN2,"period","last3day","asian",YR2:YW2,"onetime",YY2))'
     "ACB17" = '=_CreateTradeTemplate("float_float",YL1:YY1,HSTACK(YL2:YN2,"month","asian","asian",YR2:YW2,"onetime",YY2))'
@@ -4790,12 +4790,12 @@ $cells = [ordered]@{
     "ZL4" = "trade_id"; "ZM4" = "trade_date"; "ZN4" = "contract_code"; "ZO4" = "quantity"; "ZP4" = "fixed_price"; "ZQ4" = "clearing_house"
     "ZL5" = "1001"; "ZM5" = "6-Oct-2026"; "ZN5" = "Z26"; "ZO5" = "1"; "ZP5" = "3"; "ZQ5" = "CME Clearing"
     "ZL6" = "1002"; "ZM6" = "6-Oct-2026"; "ZN6" = "Z26"; "ZO6" = "-1"; "ZP6" = "3.1"; "ZQ6" = "ICE Clear Europe"
-    "ZJ19" = "=_CreateTrades(ZJ5,ZL4:ZP4,ZL5:ZP6,ZJ18,ZU1)"
+    "ZJ19" = "=_CreateTrades(ZJ18,ZJ5,ZL4:ZP4,ZL5:ZP6,ZU1)"
     "ZJ20" = "=_PrepareTrades(ZJ19,ZJ12)"
     "ZJ21" = "=_EvaluateTrades(ZJ20,ZJ16)"
     "ZJ22" = "=_PrepareTrades(ZJ19,ZJ13)"
     "ZJ23" = "=_EvaluateTrades(ZJ22,ZJ17)"
-    "ZJ24" = "=_CreateTrades(ZJ5,ZL4:ZP4,ZL5:ZP5,ZJ18,ZU1)"
+    "ZJ24" = "=_CreateTrades(ZJ18,ZJ5,ZL4:ZP4,ZL5:ZP5,ZU1)"
     "ZJ25" = '=_CreateTradeTemplate("fixed_float",ZL1:ZS1,ZL2:ZS2)'
     # The request for quote, rfq-quoting.md and dated-quotes.md, on the quoting block's strip as a
     # ticket's rows: the two months, their quantities and the request's payment days in XA1:XC2, 8
@@ -4810,16 +4810,16 @@ $cells = [ordered]@{
     "XA4" = "F27"; "XB4" = "100000"; "XC4" = "1-Mar-2027"
     "XA5" = "G27"; "XB5" = "300000"; "XC5" = "8-Mar-2027"
     "XE1" = "contract_code"; "XF1" = "quantity"; "XG1" = "payment_day"
-    "XD1" = "=_CreateRFQ(UX5,XE1:XF1,XA1:XB2,VF3)"
-    "XD2" = "=_CreateRFQ(UX5,XE1:XG1,XA1:XC2,VF3)"
-    "XD3" = "=_CreateRFQ(UX5,XE1:XF1,XA1:XB2,VF7)"
-    "XD4" = "=_CreateRFQ(UX5,XE1:XG1,XA4:XC5,VF3)"
+    "XD1" = "=_CreateRFQ(VF3,UX5,XE1:XF1,XA1:XB2)"
+    "XD2" = "=_CreateRFQ(VF3,UX5,XE1:XG1,XA1:XC2)"
+    "XD3" = "=_CreateRFQ(VF7,UX5,XE1:XF1,XA1:XB2)"
+    "XD4" = "=_CreateRFQ(VF3,UX5,XE1:XG1,XA4:XC5)"
     "XE3" = "start_date"; "XF3" = "end_date"; "XG3" = "quantity"; "XH3" = "payment_day"
     "XE4" = "11-Jan-2027"; "XF4" = "26-Feb-2027"; "XG4" = "100000"; "XH4" = "1-Mar-2027"
     "XE5" = "1-Feb-2027"; "XF5" = "12-Feb-2027"; "XG5" = "300000"; "XH5" = "15-Feb-2027"
     "XH7" = "bilateral"; "XI7" = "financial"; "XJ7" = "asian"; "XK7" = "period"; "XL7" = "+1bd"; "XM7" = "VE1"; "XN7" = "SOFR"; "XO7" = "onetime"
     "XH8" = '=_CreateQuoteTemplate("fixed_float",HSTACK(VF1:VM1,"nearby"),HSTACK(XH7:XO7,1),ZU1)'
-    "XD5" = "=_CreateRFQ(UX5,XE3:XH3,XE4:XH5,XH8)"
+    "XD5" = "=_CreateRFQ(XH8,UX5,XE3:XH3,XE4:XH5)"
     # The word for nothing, issue 295: util_None's cell in ADA1 and the same word typed by hand
     # in ADA2; one _CreateIndex formula with every argument in its place, a futures index with
     # its key, its lot and its collection in ADA3, a Gas Daily index with the word in all three
@@ -4862,7 +4862,7 @@ $cells = [ordered]@{
     "XQ34" = "1"; "XR34" = "1-Jun-2026"; "XS34" = "15-Jun-2026"; "XT34" = "16-Jun-2026"; "XU34" = "2000"; "XV34" = "80"
     "XQ36" = "81.5"; "XQ37" = "83.5"
     "XV13" = '=_CreateTradeTemplate("fixed_float",HSTACK(XQ30:XY30,"nearby"),HSTACK(XQ31:XY31,1))'
-    "XV14" = "=_CreateTrades(XV5,XQ33:XV33,XQ34:XV34,XV13,ZU1)"
+    "XV14" = "=_CreateTrades(XV13,XV5,XQ33:XV33,XQ34:XV34,ZU1)"
     "XV15" = "=_PrepareTrades(XV14,XV9)"
     "XV16" = '=_CreatePriceVector("ROLL",XQ36:XQ37)'
     "XV17" = "=_CreateMarket(XV9,XV16)"
@@ -4883,10 +4883,10 @@ $cells = [ordered]@{
     "XQ43" = "3"; "XR43" = "1-Jun-2026"; "XS43" = "15-Jun-2026"; "XT43" = "16-Jun-2026"; "XU43" = "2000"; "XV43" = "80"; "XW43" = "4"
     "XQ44" = "4"; "XR44" = "1-Jun-2026"; "XS44" = "15-Jun-2026"; "XT44" = "16-Jun-2026"; "XU44" = "2000"; "XV44" = "80"; "XW44" = "0"
     "XQ45" = "5"; "XR45" = "1-Jun-2026"; "XS45" = "15-Jun-2026"; "XT45" = "16-Jun-2026"; "XU45" = "2000"; "XV45" = "80"; "XW45" = "second"
-    "XV23" = "=_CreateTrades(XV5,XQ39:XW39,XQ40:XW41,XV22,ZU1)"
+    "XV23" = "=_CreateTrades(XV22,XV5,XQ39:XW39,XQ40:XW41,ZU1)"
     "XV24" = "=_PrepareTrades(XV23,XV9)"
     "XV25" = "=_EvaluateTrades(XV24,XV17)"
-    "XV26" = "=_CreateTrades(XV5,XQ39:XW39,XQ41:XW41,XV22,ZU1)"
+    "XV26" = "=_CreateTrades(XV22,XV5,XQ39:XW39,XQ41:XW41,ZU1)"
     "XV27" = "=_PrepareTrades(XV26,XV9)"
     "XV28" = "=_EvaluateTrades(XV27,XV17)"
     "XQ47" = "route"; "XR47" = "settlement_method"; "XS47" = "schedule_method"; "XT47" = "quantity_per"; "XU47" = "settlement_frequency"; "XV47" = "payment_day"; "XW47" = "payment_holiday_key"; "XX47" = "nearby"
