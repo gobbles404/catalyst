@@ -467,10 +467,11 @@ def rfq_table(obj: Rfq) -> MixedArray:
     request = obj.request
     terms = request.terms
     period = request.period
+    leg = request.legs[0]
     occurrence = obj.occurrence
     n = occurrence.size
     every = np.ones(n, dtype=np.bool_)
-    conventions = request.index.conventions
+    conventions = leg.index.conventions
 
     def on_every(word: str) -> NDArray[np.object_]:
         return np.full(n, word, dtype=object)
@@ -483,8 +484,8 @@ def rfq_table(obj: Rfq) -> MixedArray:
             _words_on(
                 "period",
                 period_words(
-                    request.schedule.codes,
-                    period.contract,
+                    leg.schedule.codes,
+                    leg.contract,
                     period.window,
                     period.first,
                     period.last,
@@ -497,7 +498,7 @@ def rfq_table(obj: Rfq) -> MixedArray:
             _words_on("payment_date", on_every("-"))
             if pays is None
             else _dates_on("payment_date", pays),
-            _words_on("index", on_every(request.index.name)),
+            _words_on("index", on_every(leg.index.name)),
             _words_on("schedule_method", on_every(terms.method.value)),
             _words_on("route", on_every(terms.route.value)),
             _words_on("settlement_method", on_every(terms.settlement.value)),

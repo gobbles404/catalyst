@@ -125,7 +125,7 @@ def by_code(
     pricing: str,
     curves: DiscountCurveSet | None = None,
 ) -> float:
-    return quote(market, code, template, pricing, curves, WorkCounter())
+    return quote((market,), code, template, pricing, curves, WorkCounter())
 
 
 def by_dates(
@@ -136,7 +136,7 @@ def by_dates(
     pricing: str,
     curves: DiscountCurveSet | None = None,
 ) -> float:
-    return quote_by_dates(market, start, end, template, pricing, curves, WorkCounter())
+    return quote_by_dates((market,), start, end, template, pricing, curves, WorkCounter())
 
 
 def by_request(
@@ -287,7 +287,7 @@ def counts_of(
     template: QuoteTemplate, pricing: str, curves: DiscountCurveSet | None
 ) -> dict[str, int]:
     counter = WorkCounter()
-    quote(EXAMPLE, "F27-H27", template, pricing, curves, counter)
+    quote((EXAMPLE,), "F27-H27", template, pricing, curves, counter)
     return counter.freeze().as_dict()
 
 

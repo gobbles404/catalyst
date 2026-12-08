@@ -194,7 +194,7 @@ def test_a_first_nearby_average_reads_the_prompts_column_whatever_the_width(near
         payment_holiday_key=key_of(ROLL.holiday_calendar),
     )
     price = quote_by_dates(
-        market, day("2026-06-15"), day("2026-06-16"), quote, "flat", None, WorkCounter()
+        (market,), day("2026-06-15"), day("2026-06-16"), quote, "flat", None, WorkCounter()
     )
     assert price == 80.5
 

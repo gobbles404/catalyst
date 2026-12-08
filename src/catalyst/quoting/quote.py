@@ -1,6 +1,9 @@
 """A quote: one whole-period indicative fixed price for a contract or strip on one market from a
 quote template's static terms, template-based-quoting.md, and since dated-quotes.md one for the
-days between two dates, the trade-month window among them. The period is resolved against the
+days between two dates, the trade-month window among them; since issue 294 on one market or on
+two, the price of the sum of their two indexes, each a leg of the request with its own
+schedule, method, observations and market, and the days, the quantity and the payment shared.
+The period is resolved against the
 market's schedule by request.py's one resolution under the template's frequency, a label's or a
 span's months under monthly and the span's one window under onetime; each component's
 observations are made by the template's method through the batch pipeline's own builders, its
@@ -18,6 +21,7 @@ from collections.abc import Callable
 import numpy as np
 
 from catalyst.globals.discount_curve_set import DiscountCurveSet
+from catalyst.index_definitions.index import Index
 from catalyst.index_definitions.periods import balance_of, end_date, start_date
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market import Market
@@ -29,31 +33,35 @@ from catalyst.quoting.request import (
     pricing_of,
     the_curve,
     the_frequency,
-    the_method,
     the_nearby,
     the_period,
     the_request,
+    the_second_method,
+    the_sides,
     the_terms,
 )
 from catalyst.quoting.template import QuoteTemplate
-from catalyst.trades.terms import trade_schedule_of
+from catalyst.trades.terms import pair_rules
 
 Span = tuple[np.datetime64, np.datetime64]
 
 
 def quote(
-    market: Market,
+    markets: tuple[Market, ...],
     contract_code: str,
     template: QuoteTemplate,
     pricing: str,
     curve_set: DiscountCurveSet | None,
     counter: WorkCounter,
 ) -> float:
-    """The price of the period on the market under the template's terms, the rules in this
-    order, the first failure being the message: since fit-to-curve-price.md the pricing is
+    """The price of the period on the market under the template's terms, or since issue 294 on
+    two markets, the first leg's first, the price of the sum of their two indexes, the rules in
+    this order, the first failure being the message: since fit-to-curve-price.md the pricing is
     flat or ftc, read once; the template holds every term a completed quote requires and none
     it refuses, and the terms agree; the template's frequency is monthly, since a label names
     months and _QuoteByDates prices a window, and its basis month or calday, the kernel's rule;
+    one market or two, the template's second method with two and none with one, and two
+    markets a pair by the batch's rules, valued on one day, _the_second_index;
     the collection is supplied for a bilateral quote and left out for a cleared one, under
     either pricing, the key bound to the curve of that exact name and the curve starting on the
     valuation day; the market's index takes the terms, a futures index the four methods and a
@@ -71,7 +79,7 @@ def quote(
     terms = the_terms(template, counter)
     by_the_month(terms, "a quote by contract code")
     return _priced(
-        market,
+        markets,
         terms,
         chosen,
         curve_set,
@@ -83,7 +91,7 @@ def quote(
 
 
 def quote_by_dates(
-    market: Market,
+    markets: tuple[Market, ...],
     start: np.datetime64,
     end: np.datetime64,
     template: QuoteTemplate,
@@ -91,7 +99,8 @@ def quote_by_dates(
     curve_set: DiscountCurveSet | None,
     counter: WorkCounter,
 ) -> float:
-    """The price of the days from start to end on the market under the template's terms, since
+    """The price of the days from start to end on the market, or on two as a quote takes them,
+    under the template's terms, since
     dated-quotes.md, the quote's rules in the quote's order but for the period, which the two
     dates give: the pricing flat or ftc, as a quote's; the terms complete and agreeing; the
     frequency with the terms it stands under,
@@ -110,7 +119,7 @@ def quote_by_dates(
     chosen = pricing_of(pricing)
     terms = the_terms(template, counter)
     return _priced(
-        market,
+        markets,
         terms,
         chosen,
         curve_set,
@@ -122,7 +131,7 @@ def quote_by_dates(
 
 
 def _priced(
-    market: Market,
+    markets: tuple[Market, ...],
     terms: Terms,
     pricing: Pricing,
     curve_set: DiscountCurveSet | None,
@@ -132,23 +141,49 @@ def _priced(
     dated: bool,
 ) -> float:
     """The steps a label and two dates share once the pricing and the terms are read: the
-    frequency's rules, the curve, the index's kind, the span read with the valuation day,
-    resolved under the frequency and priced under the pricing. `dated` says the span is a
-    window of dates, two dates or the balance of a label, which runs from the valuation day,
-    and not the months a label names: on a published index a window takes the prints dated
-    in it and a label the prints whose rows name its months."""
-    calendar = market.market_history.calendar
+    count of markets and the pair's rules, the frequency's rules, the curve, each index's kind,
+    the span read with the valuation day, resolved under the frequency against each index's
+    schedule and priced under the pricing on the markets. `dated` says the span is a window of
+    dates, two dates or the balance of a label, which runs from the valuation day, and not the
+    months a label names: on a published index a window takes the prints dated in it and a
+    label the prints whose rows name its months."""
+    calendar = markets[0].market_history.calendar
     index = calendar.index
     as_of = calendar.valuation_date.as_of
-    the_frequency(terms, index.kind, "the quote")
-    the_nearby(terms, index.kind, "the quote")
+    second = _the_second_index(markets, terms)
+    paired = second is not None
+    the_frequency(terms, index.kind, "the quote", None if second is None else second.kind)
+    the_nearby(terms, index.kind, "the quote", paired)
     curve = the_curve(terms, curve_set, as_of, counter)
-    schedule = trade_schedule_of(index)
-    the_method(terms, schedule)
+    sides = the_sides((index,) if second is None else (index, second), terms)
     first_day, last_day = span(as_of)
-    period = the_period(first_day, last_day, terms.frequency, schedule, period_of, counter)
-    request = the_request(index, schedule, terms, period, counter, dated)
-    return priced(request, market, curve, pricing, counter)
+    period, contracts = the_period(first_day, last_day, terms.frequency, sides, period_of, counter)
+    request = the_request(sides, contracts, terms, period, counter, dated)
+    return priced(request, markets, curve, pricing, counter)
+
+
+def _the_second_index(markets: tuple[Market, ...], terms: Terms) -> Index | None:
+    """The second index of a quote on two markets, None on one, since issue 294, the rules in
+    this order: one market or two, and the template's second method with two and none with
+    one, the_second_method; then with two the pair's rules, the batch's own, pair_rules, two
+    distinct indexes by object and by name, quoted and settled in one unit so that their prices
+    add, and a financial settlement; and the two markets valued on one day, the second's
+    valuation day held to the first's, since a quote is priced on one day. The first market is
+    the first leg's and the second the second's, in the order given: a quote holds nothing to
+    match them against, as a batch's indexes are read in the order given."""
+    the_second_method(terms, len(markets), "markets")
+    if len(markets) == 1:
+        return None
+    first, second = markets[0].market_history.calendar, markets[1].market_history.calendar
+    pair_rules(first.index, second.index, terms.settlement, False)
+    as_of, day = first.valuation_date.as_of, second.valuation_date.as_of
+    if day != as_of:
+        raise ValueError(
+            f"the market of index {second.index.name!r} is valued on {day}, expected {as_of}, the "
+            f"valuation day of the market of index {first.index.name!r}; a quote is priced on "
+            "one day"
+        )
+    return second.index
 
 
 # --- the span ------------------------------------------------------------------------------------

@@ -1501,7 +1501,7 @@ _NAMED: Final[dict[type[object], str]] = {
     PreparedTrades: "encoded.terms.descriptor",
     TradeResults: "prepared.encoded.terms.descriptor",
     DiscountCurve: "name",  # the curve's name, SOFR, since #201
-    Rfq: "request.index.name",  # the request's index, rfq-quoting.md
+    Rfq: "request.descriptor",  # the request's index, rfq-quoting.md, its legs' since issue 294
     Cashflows: "currency",  # the batch's one currency where an index's name would be, since #200
     CashflowResults: "currency",
     HolidayCalendar: "name",  # the word a holiday key selects it by, holiday-keys.md

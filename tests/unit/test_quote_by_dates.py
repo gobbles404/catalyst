@@ -102,7 +102,7 @@ def dated(
     end: np.datetime64 = END,
     counter: WorkCounter | None = None,
 ) -> float:
-    return quote_by_dates(market, start, end, template, "flat", curves, counter or WorkCounter())
+    return quote_by_dates((market,), start, end, template, "flat", curves, counter or WorkCounter())
 
 
 def counts_of(
@@ -373,7 +373,7 @@ def test_the_dates_and_the_terms_are_refused_by_name() -> None:
     # A label names months: _Quote refuses the onetime template and names the function that
     # prices a window.
     with pytest.raises(ValueError) as by_label:
-        quote(MARKET, "K26-M26", terms(), "flat", None, WorkCounter())
+        quote((MARKET,), "K26-M26", terms(), "flat", None, WorkCounter())
     assert str(by_label.value) == (
         "settlement_frequency is 'onetime', expected 'monthly'; a quote by contract code prices "
         "by the month, and _QuoteByDates prices a onetime period across two dates"
@@ -418,7 +418,8 @@ def test_the_page_example_through_the_seam_and_the_seams_refusals() -> None:
     ) == pytest.approx(BY_MONTH, **CLOSE)
     # The seam's refusals in signature order, then the library's with its prefix.
     assert ENTRY["_QuoteByDates"](onetime, None, start, end, "flat", bridge.MISSING) == (
-        "#ERROR _QuoteByDates: market is blank, expected market handle"
+        "#ERROR _QuoteByDates: markets is blank, expected market handles in a cell, a row or a "
+        "column"
     )
     assert ENTRY["_QuoteByDates"](onetime, market, None, end, "flat", bridge.MISSING) == (
         "#ERROR _QuoteByDates: start_date is blank, expected date"

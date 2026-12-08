@@ -59,6 +59,8 @@ LEDGER = {
     "MarketHistory.fixed_prices": 1,
     "Market.live_prices": 1,
     "shares": 1,
+    "own_prices": 1,  # each component's own price, the curve's
+    "weighed_price": 1,  # the request's fit-to-curve quote, formed as its quote forms it
     "rounded": 1,
     "as_shown": 2,  # the prices in steps, and the average beside the agreed price
     "period_words": 1,

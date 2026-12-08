@@ -591,7 +591,13 @@ def test_a_one_row_window_quotes_as_the_quote_by_dates_does() -> None:
             assert price(MARKET, saved, curves) == pytest.approx(WINDOW_PRICE, **CLOSE)
             assert price(MARKET, saved, curves) == pytest.approx(
                 quote_by_dates(
-                    MARKET, day(WINDOW[0]), day(WINDOW[1]), template, "flat", curves, WorkCounter()
+                    (MARKET,),
+                    day(WINDOW[0]),
+                    day(WINDOW[1]),
+                    template,
+                    "flat",
+                    curves,
+                    WorkCounter(),
                 ),
                 **CLOSE,
             )
