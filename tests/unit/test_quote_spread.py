@@ -1,9 +1,10 @@
-"""A spread of quotes by their codes, issue 281: two, three or four contract codes joined by
-slashes, each priced as a quote of its own and the prices then added and taken away in the
-order typed, a calendar spread, a butterfly or a condor. The arithmetic is a cell's own, left
-to right and nothing settled, so the numbers here are pinned to the last digit: by hand where
-a month is one print at one price, and against the quotes themselves everywhere else, which is
-what the function is defined to be. docs/library/quoting/quote-spread.md is the page."""
+"""A spread of quotes by their codes, issue 281: a quote's contract code holding two, three or
+four codes joined by slashes, each priced as a quote of its own and the prices then added and
+taken away in the order typed, a calendar spread, a butterfly or a condor. The arithmetic is a
+cell's own, left to right and nothing settled, so the numbers here are pinned to the last
+digit: by hand where a month is one print at one price, and against the quotes of the codes
+alone everywhere else, which is what the spread is defined to be.
+docs/library/quoting/quote.md is the page."""
 
 import math
 import re
@@ -43,18 +44,17 @@ from test_two_index_quotes import terms as pair_terms
 from catalyst.excel import bridge
 from catalyst.globals.discount_curve_set import DiscountCurveSet
 from catalyst.globals.unit_conversions import UNITS
+from catalyst.index_definitions.periods import end_date, start_date
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market import Market
-from catalyst.quoting.quote import WEIGHTS, quote, quote_spread
+from catalyst.quoting.quote import WEIGHTS, quote
 from catalyst.quoting.template import QuoteTemplate
 
 ENTRY = {
     name: bridge.entry(name)
     for name in (
         "_Quote",
-        "_QuoteSpread",
         "_CreateQuoteTemplate",
-        "_CreateTradeTemplate",
         "_CreateHolidayCalendar",
         "_CreateDiscountCurve",
         "_CollectDiscountCurves",
@@ -95,8 +95,9 @@ def spread_of(
     pricing: str = "flat",
     counter: WorkCounter | None = None,
 ) -> float:
+    """A quote whose contract code is codes joined by slashes."""
     on = markets if isinstance(markets, tuple) else (markets,)
-    return quote_spread(on, codes, template, pricing, curves, UNITS, counter or WorkCounter())
+    return quote(on, codes, template, pricing, curves, UNITS, counter or WorkCounter())
 
 
 def alone(
@@ -306,7 +307,7 @@ def test_on_two_markets_each_code_is_the_pairs_or_the_spreads_own_quote() -> Non
 # --- the codes ------------------------------------------------------------------------------------
 
 COUNT = (
-    "expected two, three or four contract codes joined by slashes, such as X27/Z27, "
+    "expected one contract or strip, or two, three or four joined by slashes, such as X27/Z27, "
     "X27/Z27/F28 or X27/Z27/F28/H28: a spread, a butterfly or a condor"
 )
 LABEL = (
@@ -315,61 +316,56 @@ LABEL = (
 )
 
 
-def test_the_codes_are_two_three_or_four() -> None:
+def test_the_codes_are_one_period_or_two_three_or_four_by_slashes() -> None:
     m = BY_MONTH_PRICES
-    # One code is a quote's, and a hyphen is a strip, one code still.
-    refused(m, "F27", PRINT, f"contract_codes is 'F27', {COUNT}")
-    refused(m, "F27-G27", PRINT, f"contract_codes is 'F27-G27', {COUNT}")
-    refused(m, "", PRINT, f"contract_codes is '', {COUNT}")
-    refused(m, "F27/G27/H27/J27/K27", PRINT, f"contract_codes is 'F27/G27/H27/J27/K27', {COUNT}")
-    # Another mark between them is no slash: the whole text is then one code too many or few.
-    refused(m, "F27\\G27", PRINT, f"contract_codes is 'F27\\\\G27', {COUNT}")
+    # No slash is one period, a quote as it ever was, and a hyphen its strip: the two months as
+    # one price, where the slash is one less the other.
+    assert spread_of(m, "F27", PRINT) == A
+    assert spread_of(m, "F27-G27", PRINT) == pytest.approx((A + B) / 2, **CLOSE)
+    assert spread_of(m, "F27/G27", PRINT) == A - B
+    # Five codes or more are refused naming the whole text.
+    refused(m, "F27/G27/H27/J27/K27", PRINT, f"contract_code is 'F27/G27/H27/J27/K27', {COUNT}")
+    refused(
+        m, "F27/F27/F27/F27/F27/F27", PRINT, f"contract_code is 'F27/F27/F27/F27/F27/F27', {COUNT}"
+    )
+    # Another mark between two codes is no slash: the text is then one label, and no label.
+    refused(m, "F27\\G27", PRINT, f"contract_code is 'F27\\\\G27', {LABEL}")
+    refused(m, "", PRINT, f"contract_code is '', {LABEL}")
 
 
-def test_a_quote_given_slashes_is_told_the_spread_prices_them() -> None:
-    # _Quote keeps to one period: codes joined by slashes are refused by it naming the function
-    # that takes them, whatever the codes, at the step that reads its period.
-    m = BY_MONTH_PRICES
-    for codes in ("F27/G27", "cal27/cal28/cal29", "BALF27/G27", "F27/"):
-        with pytest.raises(
-            ValueError,
-            match="^"
-            + re.escape(
-                f"contract_code is {codes!r}, expected one contract or strip; a quote prices "
-                "one period, and _QuoteSpread prices codes joined by slashes, one less another"
-            )
-            + "$",
-        ):
-            alone(m, codes, PRINT)
-    # The pricing word comes first, as for any period.
-    with pytest.raises(ValueError, match=r"^pricing is 'FLAT', expected flat or ftc$"):
-        alone(m, "F27/G27", PRINT, pricing="FLAT")
+def test_the_label_reader_other_functions_share_knows_no_slash() -> None:
+    # The quote parts its text at the slashes before any of it is read, so the reader the date
+    # utilities, a trade's contract code and a request's rows go through is as it was: codes
+    # joined by slashes are no label to it.
+    for read in (start_date, end_date):
+        with pytest.raises(ValueError, match=f"^{re.escape(f"period is 'F27/G27', {LABEL}")}$"):
+            read("F27/G27")
 
 
 def test_a_code_is_refused_by_its_place_in_a_quotes_words() -> None:
     m = BY_MONTH_PRICES
-    refused(m, "F27/Z2027", PRINT, f"contract_codes code 2 is 'Z2027', {LABEL}")
-    refused(m, "F27/G27/H27/J2027", PRINT, f"contract_codes code 4 is 'J2027', {LABEL}")
+    refused(m, "F27/Z2027", PRINT, f"contract_code code 2 is 'Z2027', {LABEL}")
+    refused(m, "F27/G27/H27/J2027", PRINT, f"contract_code code 4 is 'J2027', {LABEL}")
     # An empty code, a slash at either end or two together, and a space, which no label holds.
-    refused(m, "F27/", PRINT, f"contract_codes code 2 is '', {LABEL}")
-    refused(m, "/F27", PRINT, f"contract_codes code 1 is '', {LABEL}")
-    refused(m, "F27//G27", PRINT, f"contract_codes code 2 is '', {LABEL}")
-    refused(m, "F27 / G27", PRINT, f"contract_codes code 1 is 'F27 ', {LABEL}")
+    refused(m, "F27/", PRINT, f"contract_code code 2 is '', {LABEL}")
+    refused(m, "/F27", PRINT, f"contract_code code 1 is '', {LABEL}")
+    refused(m, "F27//G27", PRINT, f"contract_code code 2 is '', {LABEL}")
+    refused(m, "F27 / G27", PRINT, f"contract_code code 1 is 'F27 ', {LABEL}")
     # The first code that fails is the message: the codes are read and priced in the order typed.
-    refused(m, "X2027/Z2027", PRINT, f"contract_codes code 1 is 'X2027', {LABEL}")
+    refused(m, "X2027/Z2027", PRINT, f"contract_code code 1 is 'X2027', {LABEL}")
     # A month the schedule has no contract for, and a strip out of order, each by its place.
     refused(
         m,
         "CAL30/CAL31",
         PRINT,
-        "contract_codes code 2 is 'CAL31', expected months the index's schedule has a contract "
+        "contract_code code 2 is 'CAL31', expected months the index's schedule has a contract "
         "for; it has none for 2031-01",
     )
     refused(
         m,
         "F27/H27-G27",
         PRINT,
-        "contract_codes code 2 is 'H27-G27', expected range endpoints in chronological order",
+        "contract_code code 2 is 'H27-G27', expected range endpoints in chronological order",
     )
     # A balance that has ended names its own label and the valuation day, as the date utilities
     # do, and a price the market does not quote the contract.
@@ -391,8 +387,9 @@ def test_a_code_is_refused_by_its_place_in_a_quotes_words() -> None:
 def test_a_quotes_rules_come_first_and_once_in_a_quotes_words() -> None:
     m = BY_MONTH_PRICES
     # The pricing before anything else, the terms, the month rule, the collection: each read
-    # once whatever the codes, and before the codes are counted.
-    refused(m, "F27", PRINT, "pricing is 'FLAT', expected flat or ftc", pricing="FLAT")
+    # once whatever the codes, and before the codes are counted, five here being one too many.
+    five = "F27/G27/H27/J27/K27"
+    refused(m, five, PRINT, "pricing is 'FLAT', expected flat or ftc", pricing="FLAT")
     onetime = QuoteTemplate(
         PRINT.instrument,
         PRINT.names,
@@ -403,24 +400,26 @@ def test_a_quotes_rules_come_first_and_once_in_a_quotes_words() -> None:
     )
     refused(
         m,
-        "F27",
+        five,
         onetime,
         "settlement_frequency is 'onetime', expected 'monthly'; a quote by contract code prices "
         "by the month, and _QuoteByDates prices a onetime period across two dates",
     )
     refused(
         m,
-        "F27",
+        five,
         bilateral(),
         "discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' "
         "with route = bilateral, under flat and ftc alike",
     )
     refused(
         (m, m, m),
-        "F27",
+        five,
         PRINT,
         "markets are 3, expected one or two; a quote is on one index or on a pair whose prices add",
     )
+    # And then the count, before any code is read: a fifth code and a first that is no label.
+    refused(m, "X2027/G27/H27/J27/K27", PRINT, f"contract_code is 'X2027/G27/H27/J27/K27', {COUNT}")
 
 
 def test_a_spread_past_the_largest_number_is_no_number() -> None:
@@ -485,7 +484,7 @@ def test_the_terms_and_the_curve_are_read_once_and_the_rest_once_a_code() -> Non
 # --- the worksheet function -----------------------------------------------------------------------
 
 
-def test_the_page_example_through_the_seam_and_the_seams_refusals() -> None:
+def test_the_page_example_through_the_seam_and_the_codes_refusals() -> None:
     ix, _ = seam_index(
         "SEAM",
         [("Z26", "2026-12-15"), ("F27", "2027-01-29"), ("G27", "2027-02-26")],
@@ -531,54 +530,34 @@ def test_the_page_example_through_the_seam_and_the_seams_refusals() -> None:
         return shown
 
     # The number a cell holds for the two quotes subtracted, to the last digit.
-    assert ENTRY["_QuoteSpread"](cleared, market, "F27/G27", "flat", missing) == 4.10 - 3.95
-    assert ENTRY["_QuoteSpread"](cleared, market, "F27/G27", "flat", missing) == (
+    assert ENTRY["_Quote"](cleared, market, "F27/G27", "flat", missing) == 4.10 - 3.95
+    assert ENTRY["_Quote"](cleared, market, "F27/G27", "flat", missing) == (
         cell("F27", cleared, missing) - cell("G27", cleared, missing)
     )
-    assert ENTRY["_QuoteSpread"](otc, market, "F27/F27-G27/G27", "flat", rates) == (
+    assert ENTRY["_Quote"](otc, market, "F27/F27-G27/G27", "flat", rates) == (
         cell("F27", otc, rates) - 2 * cell("F27-G27", otc, rates) + cell("G27", otc, rates)
     )
-    assert ENTRY["_QuoteSpread"](otc, market, "F27/G27/G27/F27", "ftc", rates) == (
+    assert ENTRY["_Quote"](otc, market, "F27/G27/G27/F27", "ftc", rates) == (
         4.10 - 3.95 - 3.95 + 4.10
     )
-    # The seam's refusals in signature order, then the library's with its prefix.
-    assert ENTRY["_QuoteSpread"](None, None, "F27/G27", "flat", missing) == (
-        "#ERROR _QuoteSpread: template is blank, expected quote template handle"
-    )
-    assert ENTRY["_QuoteSpread"](cleared, None, "F27/G27", "flat", missing) == (
-        "#ERROR _QuoteSpread: markets is blank, expected market handles in a cell, a row or a "
-        "column"
-    )
-    assert ENTRY["_QuoteSpread"](cleared, market, 1.0, "flat", missing) == (
-        "#ERROR _QuoteSpread: contract_codes is number 1.0, expected text"
-    )
-    assert ENTRY["_QuoteSpread"](cleared, market, None, "flat", missing) == (
-        "#ERROR _QuoteSpread: contract_codes is blank, expected text"
-    )
-    assert ENTRY["_QuoteSpread"](cleared, market, "F27/G27", missing, missing) == (
-        "#ERROR _QuoteSpread: pricing is missing, expected text"
-    )
-    trade = ENTRY["_CreateTradeTemplate"]("fixed_float", row("route"), row("cleared"))
-    assert ENTRY["_QuoteSpread"](trade, market, "F27/G27", "flat", missing) == (
-        f"#ERROR _QuoteSpread: template is trade template handle {trade!r}, expected quote "
-        "template handle"
-    )
-    assert ENTRY["_QuoteSpread"](otc, market, "F27/G27", "flat", None) == (
-        "#ERROR _QuoteSpread: discount_curve_set is blank, expected discount curve set handle"
-    )
-    assert ENTRY["_QuoteSpread"](otc, market, "F27/G27", "flat", missing) == (
-        "#ERROR _QuoteSpread: ValueError: discount_curve_set is missing, expected a collection "
+    # The hyphen beside it is the strip, the two months as one price.
+    assert cell("F27-G27", cleared, missing) == pytest.approx((4.10 + 3.95) / 2, **CLOSE)
+    # The seam reads the argument as text, slashes and all, and a quote's own rule comes before
+    # the codes: the collection a bilateral template asks for.
+    assert ENTRY["_Quote"](otc, market, "F27/G27", "flat", missing) == (
+        "#ERROR _Quote: ValueError: discount_curve_set is missing, expected a collection "
         "of discount curves holding 'SOFR' with route = bilateral, under flat and ftc alike"
     )
-    assert ENTRY["_QuoteSpread"](cleared, market, "F27-G27", "flat", missing) == (
-        f"#ERROR _QuoteSpread: ValueError: contract_codes is 'F27-G27', {COUNT}"
+    # The library's refusals of the codes with the function's prefix.
+    assert ENTRY["_Quote"](cleared, market, "F27/G27/F27/G27/F27", "flat", missing) == (
+        f"#ERROR _Quote: ValueError: contract_code is 'F27/G27/F27/G27/F27', {COUNT}"
     )
-    assert ENTRY["_QuoteSpread"](cleared, market, "F27/H27", "flat", missing) == (
-        "#ERROR _QuoteSpread: ValueError: contract_codes code 2 is 'H27', expected months the "
+    assert ENTRY["_Quote"](cleared, market, "F27/H27", "flat", missing) == (
+        "#ERROR _Quote: ValueError: contract_code code 2 is 'H27', expected months the "
         "index's schedule has a contract for; it has none for 2027-03"
     )
-    # A spread that is no number is refused by the seam, as a quote's is.
+    # A spread that is no number is refused by the seam, as one period's quote is.
     wide = seam_market(history, "SEAM", 1e308, -1e308)
-    assert ENTRY["_QuoteSpread"](cleared, wide, "F27/G27", "flat", missing) == (
-        "#ERROR _QuoteSpread: result is not a finite number"
+    assert ENTRY["_Quote"](cleared, wide, "F27/G27", "flat", missing) == (
+        "#ERROR _Quote: result is not a finite number"
     )

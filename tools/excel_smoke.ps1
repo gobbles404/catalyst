@@ -2555,17 +2555,18 @@ $formulas = [ordered]@{
     '=_Quote(VF7,VA7,"F27-G27")' = "#ERROR _Quote: pricing is missing, expected text"
     '=LEFT(_Quote(VF3,VA7,"F27-G27",VN6),39)' = "#ERROR _Quote: ValueError: pricing is '"
     '=RIGHT(_Quote(VF3,VA7,"F27-G27",VN6),23)' = "', expected flat or ftc"
-    # A spread of quotes by their codes, issue 281: each code between the slashes priced as _Quote
-    # prices it alone and the prices then added and taken away as the cell's own formula would be.
-    # January 30 less February 60, and the other way round in lower case; the strip less January, a
-    # butterfly and a condor, each held to the same arithmetic typed over _Quote's own cells: the
-    # difference times 1E+17 shows a last digit apart as a whole number, as the control row does.
-    '=_QuoteSpread(VF7,VA7,"F27/G27","flat")' = "-30"
-    '=_QuoteSpread(VF3,VA7,"g27/f27","flat",VN6)' = "30"
+    # Codes joined by slashes, issue 281, a spread of quotes: each code priced as _Quote prices it
+    # alone and the prices then added and taken away as the cell's own formula would be. January
+    # 30 less February 60, and the other way round in lower case, where the hyphen in VP2 is the
+    # strip of the two; the strip less January, a butterfly and a condor, each held to the same
+    # arithmetic typed over the codes' own cells: the difference times 1E+17 shows a last digit
+    # apart as a whole number, as the control row does.
+    '=_Quote(VF7,VA7,"F27/G27","flat")' = "-30"
+    '=_Quote(VF3,VA7,"g27/f27","flat",VN6)' = "30"
     '=TEXT(((0.1+0.2)-0.3)*1E+17,"0")' = "6"
-    '=TEXT((_QuoteSpread(VF3,VA7,"F27-G27/F27","flat",VN6)-(VP1-VP3))*1E+17,"0")' = "0"
-    '=TEXT((_QuoteSpread(VF3,VA7,"F27/F27-G27/G27","flat",VN6)-(VP3-2*VP1+_Quote(VF3,VA7,"G27","flat",VN6)))*1E+17,"0")' = "0"
-    '=TEXT((_QuoteSpread(VF3,VA7,"F27/G27/F27-G27/BALF27-G27","ftc",VN6)-(VP3-_Quote(VF3,VA7,"G27","ftc",VN6)-_Quote(VF3,VA7,"F27-G27","ftc",VN6)+_Quote(VF3,VA7,"BALF27-G27","ftc",VN6)))*1E+17,"0")' = "0"
+    '=TEXT((_Quote(VF3,VA7,"F27-G27/F27","flat",VN6)-(VP1-VP3))*1E+17,"0")' = "0"
+    '=TEXT((_Quote(VF3,VA7,"F27/F27-G27/G27","flat",VN6)-(VP3-2*VP1+_Quote(VF3,VA7,"G27","flat",VN6)))*1E+17,"0")' = "0"
+    '=TEXT((_Quote(VF3,VA7,"F27/G27/F27-G27/BALF27-G27","ftc",VN6)-(VP3-_Quote(VF3,VA7,"G27","ftc",VN6)-_Quote(VF3,VA7,"F27-G27","ftc",VN6)+_Quote(VF3,VA7,"BALF27-G27","ftc",VN6)))*1E+17,"0")' = "0"
     # The last digits are left as the subtraction gives them: 4.10 less 3.95 holds
     # 0.14999999999999947, the number the cell's own VP6-VP7 holds, which a cell shows to fifteen
     # digits and ROUND reads as 0.15; and 0.155 a hair under and a hair over rounds one way.
@@ -2575,23 +2576,19 @@ $formulas = [ordered]@{
     '=VP8=0.15' = "FALSE"
     '=(VP6-VP7)=0.15' = "FALSE"
     '=ROUND(VP8,2)' = "0.15"
-    '=ROUND(_QuoteSpread(VP5,VP9,"F27/G27","flat"),2)' = "0.16"
-    '=ROUND(_QuoteSpread(VP5,VP10,"F27/G27","flat"),2)' = "0.16"
+    '=ROUND(_Quote(VP5,VP9,"F27/G27","flat"),2)' = "0.16"
+    '=ROUND(_Quote(VP5,VP10,"F27/G27","flat"),2)' = "0.16"
     # On two markets each code is the pair's or the spread's own quote: the crack of AEB1, 18.20
     # in February and 21.40 in March.
-    '=TEXT(_QuoteSpread(AEB1,YJ18:YK18,"G27/H27","flat",WJ20),"0.000000000000")' = "-3.200000000000"
-    # Two, three or four codes; a hyphen's strip is one code; a code is refused by its place, an
-    # empty one among them; and the seam's and a quote's own refusals in their words. _Quote
-    # itself given the slashes names the function that takes them.
-    '=_Quote(VF7,VA7,"F27/G27","flat")' = "#ERROR _Quote: ValueError: contract_code is 'F27/G27', expected one contract or strip; a quote prices one period, and _QuoteSpread prices codes joined by slashes, one less another"
-    '=_QuoteSpread(VF7,VA7,"F27-G27","flat")' = "#ERROR _QuoteSpread: ValueError: contract_codes is 'F27-G27', expected two, three or four contract codes joined by slashes, such as X27/Z27, X27/Z27/F28 or X27/Z27/F28/H28: a spread, a butterfly or a condor"
-    '=_QuoteSpread(VF7,VA7,"F27/G27/F27/G27/F27","flat")' = "#ERROR _QuoteSpread: ValueError: contract_codes is 'F27/G27/F27/G27/F27', expected two, three or four contract codes joined by slashes, such as X27/Z27, X27/Z27/F28 or X27/Z27/F28/H28: a spread, a butterfly or a condor"
-    '=_QuoteSpread(VF7,VA7,"F27/CAL28","flat")' = "#ERROR _QuoteSpread: ValueError: contract_codes code 2 is 'CAL28', expected months the index's schedule has a contract for; it has none for 2028-01"
-    '=_QuoteSpread(VF7,VA7,"F27/","flat")' = "#ERROR _QuoteSpread: ValueError: contract_codes code 2 is '', expected a contract or strip with two-digit years, such as F26, 1Q27, 1H27, CAL28, W29, S28 or F26-Z28"
-    '=_QuoteSpread(VF7,VA7,C2,"flat")' = "#ERROR _QuoteSpread: contract_codes is blank, expected text"
-    '=_QuoteSpread(VF7,VA7,"F27/G27")' = "#ERROR _QuoteSpread: pricing is missing, expected text"
-    '=_QuoteSpread(VF3,VA7,"F27/G27","flat")' = "#ERROR _QuoteSpread: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral, under flat and ftc alike"
-    '=LEFT(_QuoteSpread(GP3,VA7,"F27/G27","flat"),54)' = "#ERROR _QuoteSpread: template is trade template handle"
+    '=TEXT(_Quote(AEB1,YJ18:YK18,"G27/H27","flat",WJ20),"0.000000000000")' = "-3.200000000000"
+    # Five codes are one too many; a code is refused by its place, an empty one among them; and
+    # a quote's own rule comes before the codes are read, the collection a bilateral one asks for.
+    '=_Quote(VF7,VA7,"F27/G27/F27/G27/F27","flat")' = "#ERROR _Quote: ValueError: contract_code is 'F27/G27/F27/G27/F27', expected one contract or strip, or two, three or four joined by slashes, such as X27/Z27, X27/Z27/F28 or X27/Z27/F28/H28: a spread, a butterfly or a condor"
+    '=_Quote(VF7,VA7,"F27/CAL28","flat")' = "#ERROR _Quote: ValueError: contract_code code 2 is 'CAL28', expected months the index's schedule has a contract for; it has none for 2028-01"
+    '=_Quote(VF7,VA7,"F27/","flat")' = "#ERROR _Quote: ValueError: contract_code code 2 is '', expected a contract or strip with two-digit years, such as F26, 1Q27, 1H27, CAL28, W29, S28 or F26-Z28"
+    '=_Quote(VF3,VA7,"F27/G27","flat")' = "#ERROR _Quote: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral, under flat and ftc alike"
+    # The label reader the date utilities share knows no slash: the quote parts its text first.
+    '=util_StartDate("F27/G27")' = "#ERROR util_StartDate: ValueError: period is 'F27/G27', expected a contract or strip with two-digit years, such as F26, 1Q27, 1H27, CAL28, W29, S28 or F26-Z28"
     # A pair of indexes, two-index-fixed-float.md and two-index-one-price.md: A a futures index and
     # B a monthly published index over one NYMEX NG specification, booked as one row of G27 for one lot at the
     # outright 3.00 in WJ22 over the column WJ5:WJ6, prepared in WJ23 over the histories WJ13:WJ14
@@ -4736,7 +4733,7 @@ $cells = [ordered]@{
     "VP5" = '=_CreateQuoteTemplate("fixed_float",HSTACK(VF5:VL5,"nearby"),HSTACK("cleared","financial","lastday","month","+1bd",VK6,"monthly",1),ZU1)'
     "VP6" = '=_Quote(VP5,VP4,"F27","flat")'
     "VP7" = '=_Quote(VP5,VP4,"G27","flat")'
-    "VP8" = '=_QuoteSpread(VP5,VP4,"F27/G27","flat")'
+    "VP8" = '=_Quote(VP5,VP4,"F27/G27","flat")'
     "VP9" = '=_CreateMarket(VA5,_CreatePriceVector("STRIP",VSTACK(4.125,3.97)))'
     "VP10" = '=_CreateMarket(VA5,_CreatePriceVector("STRIP",VSTACK(4.105,3.95)))'
     # The pair, two-index-fixed-float.md: A's futures schedule in WA1:WB3 with 1 January 2027 closed,

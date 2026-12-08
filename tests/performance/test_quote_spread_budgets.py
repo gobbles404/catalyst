@@ -1,9 +1,9 @@
-"""What a spread of quotes by their codes costs, issue 281: each code is a quote of its own, so
-the work is a quote's once a code; what does not depend on a code is done once whatever the
-codes, the template's terms read, the markets' and the pair's rules, the frequency, the nearby,
-the curve bound and each index's side. The codes are priced one after another and nothing of
-one is held while the next is priced, so the peak is its largest code's and not the sum. The
-market is the quote budgets' year of 2027 on 16 June."""
+"""What a quote of codes joined by slashes costs, a spread of quotes by their codes, issue 281:
+each code is a quote of its own, so the work is a quote's once a code; what does not depend on
+a code is done once whatever the codes, the template's terms read, the markets' and the pair's
+rules, the frequency, the nearby, the curve bound and each index's side. The codes are priced
+one after another and nothing of one is held while the next is priced, so the peak is its
+largest code's and not the sum. The market is the quote budgets' year of 2027 on 16 June."""
 
 from collections.abc import Callable
 
@@ -16,7 +16,7 @@ from catalyst.excel import bridge
 from catalyst.globals.discount_curve_set import DiscountCurveSet
 from catalyst.globals.unit_conversions import UNITS
 from catalyst.instrumentation.work_counts import WorkCounter
-from catalyst.quoting.quote import quote_spread
+from catalyst.quoting.quote import quote
 from catalyst.quoting.template import QuoteTemplate
 
 CallProfile = Callable[[Callable[[], object]], dict[str, int]]
@@ -26,7 +26,7 @@ def spread_counted(
     codes: str, template: QuoteTemplate, curves: DiscountCurveSet | None, pricing: str = "flat"
 ) -> dict[str, int]:
     counter = WorkCounter()
-    quote_spread((MARKET,), codes, template, pricing, curves, UNITS, counter)
+    quote((MARKET,), codes, template, pricing, curves, UNITS, counter)
     return counter.freeze().as_dict()
 
 
@@ -88,10 +88,11 @@ def test_a_spread_reports_each_codes_work_and_the_terms_and_the_curve_once() -> 
     assert cleared["template_fields_read"] == 8
 
 
-# The quote's functions a spread runs once whatever its codes: the pricing and the terms read,
-# the month rule, and what a call settles before any period, the pair's rules, the frequency's,
-# the nearby's, the curve bound and each index's side.
+# The quote's functions a spread runs once whatever its codes: the quote itself, the pricing and
+# the terms read, the month rule, and what a call settles before any period, the pair's rules,
+# the frequency's, the nearby's, the curve bound and each index's side.
 ONCE = (
+    "quote",
     "pricing_of",
     "the_terms",
     "_the_conditions",
@@ -120,8 +121,8 @@ ONCE = (
     "the_method",
     "WorkCounter.__init__",
 )
-# A quote's own entry, which a spread does not come in by.
-A_QUOTES_OWN = ("quote", "quote.<locals>.<lambda>", "_priced")
+# One period's own steps, which a code holding a slash does not go by.
+ONE_PERIODS_OWN = ("quote.<locals>.<lambda>", "_priced")
 
 
 def ledger_of(codes: int) -> dict[str, int]:
@@ -130,9 +131,9 @@ def ledger_of(codes: int) -> dict[str, int]:
         **{
             name: count * (1 if name in ONCE else codes)
             for name, count in LEDGER.items()
-            if name not in A_QUOTES_OWN
+            if name not in ONE_PERIODS_OWN
         },
-        "quote_spread": 1,
+        "_spread_priced": 1,  # where a code holding a slash goes, the terms read
         "_the_codes": 1,  # the text parted at its slashes and the codes counted
         "_code_priced": codes,  # each code's span read and its period priced
         "trade_schedule_of": 1 + codes,  # the side's read once, the observations' once a code
@@ -153,22 +154,22 @@ def test_a_spread_runs_a_quotes_functions_once_or_once_a_code(
     call_profile: CallProfile, codes: str
 ) -> None:
     ran = call_profile(
-        lambda: quote_spread((MARKET,), codes, BILATERAL, "flat", RATES, UNITS, WorkCounter())
+        lambda: quote((MARKET,), codes, BILATERAL, "flat", RATES, UNITS, WorkCounter())
     )
     assert ran == ledger_of(1 + codes.count("/"))
 
 
-# The peak of a spread, measured on 2026-12-06 over seven processes, beside a quote's own: a
-# month's quote 11,175 bytes and the year's 27,632 to 27,679. Two months apart peak at 11,873
-# to 12,108 and four at 11,965 to 12,251; the year less its balance at 27,650 to 27,748, the
-# balance less the year at 28,203 to 28,348 and four years at 28,328 to 28,524. So a spread
-# peaks at its largest code's own quote and 20 to 1,080 bytes, most where the largest code is
-# not the first, and never at the sum of its codes, which for four years would be 110,000. The bytes
-# over are what the codes priced before leave counted once they are done: some 500 to 700 a
-# code in blocks of 16 to 94 bytes that Python and numpy keep to hand out again, read with
-# tracemalloc after one quote returns. The bound is a quote's over the largest code's
-# observations and 1,000 for those.
-PARKED = 1_000
+# The peak of a spread, measured on 2026-12-07 over seven processes, beside one period's own: a
+# month's quote 11,175 to 11,269 bytes and the year's 27,581 to 27,773. Two months apart peak
+# at 12,002 to 12,194 and four at 12,094 to 12,611; the year less its balance at 27,736 to
+# 27,881, the balance less the year at 28,242 to 28,387 and four years at 28,418 to 28,602. So
+# in one process a spread peaks at its largest code's own quote and 14 to 1,342 bytes, least
+# where the largest code is the first, and never at the sum of its codes, which for four years
+# would be 110,000. The bytes over are what the codes priced before leave counted once they
+# are done: some 500 to 700 a code in blocks of 16 to 94 bytes that Python and numpy keep to
+# hand out again, read with tracemalloc after one quote returns. The bound is one period's
+# over the largest code's observations and 1,500 for those.
+PARKED = 1_500
 
 
 @pytest.mark.parametrize(
@@ -186,7 +187,7 @@ def test_a_spread_allocates_within_its_largest_codes_quote_and_never_their_sum(
     codes: str, observations: int
 ) -> None:
     peak = least_peak(
-        lambda: quote_spread((MARKET,), codes, BILATERAL, "flat", RATES, UNITS, WorkCounter())
+        lambda: quote((MARKET,), codes, BILATERAL, "flat", RATES, UNITS, WorkCounter())
     )
     assert peak <= FLOOR + 70 * observations + PARKED + SLACK
 
@@ -196,15 +197,15 @@ def test_the_seam_quotes_a_spread_resolving_three_handles_and_publishing_nothing
 ) -> None:
     market, _, rates, _, template = on_the_sheet()
     live = bridge.live_handles()
-    assert PATH["_QuoteSpread"](template, market, "F27/G27", "flat", rates) == pytest.approx(-0.2)
-    ran = call_profile(lambda: PATH["_QuoteSpread"](template, market, "F27/G27", "flat", rates))
+    assert PATH["_Quote"](template, market, "F27/G27", "flat", rates) == pytest.approx(-0.2)
+    ran = call_profile(lambda: PATH["_Quote"](template, market, "F27/G27", "flat", rates))
     assert ran == {
         "Registered.run": 1,
         "_arguments": 1,
         "_validate": 5,  # the three handles, the codes and the pricing
         "_resolve": 3,
         "_resolve_each": 1,  # the markets, a cell, a row or a column of them
-        "_QuoteSpread": 1,
+        "_Quote": 1,
         **ledger_of(2),
         "_text": 5 + LEDGER["_text"],  # each handle cell's text, the codes' and the pricing's
         "month_and_year": 2 * 3,  # this sheet's schedule lists three codes, read once a code
