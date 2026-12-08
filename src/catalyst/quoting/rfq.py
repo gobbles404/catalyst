@@ -1,6 +1,7 @@
 """A request for quote, rfq-quoting.md and since dated-quotes.md: a saved quantity and payment
-schedule for quoting, one index, or since issue 294 a pair whose prices add, and one quote
-template's terms over a ticket's rows, each row a
+schedule for quoting, one index, or since issue 294 a pair whose prices add, or since issue
+280 a spread, the first index's price less the second's under a float_float's template, and
+one quote template's terms over a ticket's rows, each row a
 contract month or a strip by its code or the days between two dates, with its quantity, and
 either the template's payment days or a column of the request's own dates, which takes
 precedence over the template's day for this request alone. Created once: each row's period
@@ -24,6 +25,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from catalyst.globals.discount_curve_set import DiscountCurveSet
+from catalyst.globals.unit_conversions import UnitConversions
 from catalyst.index_definitions.contract_codes import schedule_months
 from catalyst.index_definitions.index import Index
 from catalyst.instrumentation.work_counts import WorkCounter
@@ -42,6 +44,7 @@ from catalyst.quoting.request import (
     priced,
     pricing_of,
     the_anchors,
+    the_coefficients,
     the_curve,
     the_frequency,
     the_nearby,
@@ -107,14 +110,21 @@ class Rfq:
 
 
 def rfq(
-    indexes: tuple[Index, ...], ticket: FieldValues, template: QuoteTemplate, counter: WorkCounter
+    indexes: tuple[Index, ...],
+    ticket: FieldValues,
+    template: QuoteTemplate,
+    units: UnitConversions,
+    counter: WorkCounter,
 ) -> Rfq:
     """The one way to make an Rfq, the rules in this order, the first failure being the message:
     the ticket's headers among the five fields a request's rows hold, a quantity on every row and
     one row at least; the template holds every term a completed quote requires, a missing
     payment_day stood in for by the request's dates and otherwise refused naming both sources;
     one index or two, the template's second method with two and none with one, and two indexes a
-    pair by the batch's rules, the_pair, since issue 294, the first index the first leg's;
+    pair by the batch's rules, the_pair, since issue 294, the first index the first leg's,
+    and under a float_float's template, since issue 280, exactly two, a spread, the first
+    index's price less the second's, each leg keeping what its price is multiplied by to
+    restate it in the unit the template types, the_coefficients;
     the frequency with the terms it stands under, the kernel's rule, since dated-quotes.md a
     onetime request as a onetime booking; each index takes the terms as a quote's market would,
     the second its own method; a
@@ -134,16 +144,12 @@ def rfq(
     _the_fields(ticket)
     dated = ticket.has("payment_day")
     terms = the_terms(template, counter, dated)
-    if terms.spread:
-        raise ValueError(
-            "instrument is 'float_float', expected 'fixed_float' with a request for quote; "
-            "a spread is quoted by _Quote and _QuoteByDates, and a request on one is not built"
-        )
     paired = the_pair(indexes, terms, "indexes")
     index = indexes[0]
     the_frequency(terms, index.kind, "the request", indexes[1].kind if paired else None)
     the_nearby(terms, index.kind, "the request", paired)
     sides = the_sides(indexes, terms)
+    coefficients = the_coefficients(indexes, terms, units)
     if dated and terms.settlement is Settlement.PHYSICAL:
         raise ValueError(
             "payment_day is supplied, expected none with settlement_method = physical; a "
@@ -227,7 +233,7 @@ def rfq(
             component,
         )
         references.setflags(write=False)
-        legs.append(Leg(leg_index, schedule, contract, observations, references, 1.0))
+        legs.append(Leg(leg_index, schedule, contract, observations, references, coefficients[k]))
     seen = tuple([leg.observations for leg in legs])
     if not dated:
         pays = the_payments(terms, seen, components, component, counter)

@@ -1097,9 +1097,9 @@ def test_the_request_creator_explains_itself() -> None:
     description, arguments, hidden = SPECS["_CreateRFQ"]
     assert not hidden
     assert description == (
-        "Creates a request for quote on one index, or on two for the sum of their prices, from a "
-        "ticket's rows under a quote template's terms, a month or two dates and a quantity per "
-        "row, paying on the template's days or the dates given, and shows its handle."
+        "Creates a request for quote on one index, or on two for the sum or spread of their "
+        "prices, from a ticket's rows under a quote template, a month or two dates and a quantity "
+        "per row, paying on the template's days or the dates given, and shows its handle."
     )
     assert arguments == [
         (
@@ -1109,9 +1109,10 @@ def test_the_request_creator_explains_itself() -> None:
         ),
         (
             "indexes",
-            "The index handle, or a row or column of two for a pair of indexes whose prices add: "
-            "the cells showing _CreateIndex's results, such as I3 or I3:I4, or names for them, "
-            "the first leg's index first; every row of the request is on them.",
+            "The index handle, or a row or column of two for a pair: the cells showing "
+            "_CreateIndex's results, such as I3 or I3:I4, or names for them, the first leg's "
+            "index first, which a float_float's second is taken from; every row of the request is "
+            "on them.",
         ),
         (
             "fields",
@@ -1130,8 +1131,8 @@ def test_the_request_quote_explains_itself() -> None:
     description, arguments, hidden = SPECS["_QuoteRFQ"]
     assert not hidden
     assert description == (
-        "Quotes one fixed price, flat or fit to curve, for a saved request on its market, or its "
-        "two for a pair, each month at its quantity: fixings for observations passed, the day's "
+        "Quotes one price, flat or fit to curve, for a saved request on its market, or two for a "
+        "pair or spread, each month at its quantity: fixings for observations passed, the day's "
         "quotes for the rest, a flat bilateral price discounted on each month's day."
     )
     assert arguments == [
@@ -1165,9 +1166,9 @@ def test_the_fit_to_curve_prices_explain_themselves() -> None:
     description, arguments, hidden = SPECS["_QuoteFTCPrices"]
     assert not hidden
     assert description == (
-        "Quotes the fixed price of each month of a saved request from one agreed fit-to-curve "
-        "price, each month's own price moved by the same amount and rounded, and above them the "
-        "agreed price, the average the fixed prices come back to and the difference."
+        "Quotes each month's fixed price, or spread price on a spread, of a saved request from "
+        "one agreed fit-to-curve price, each month's own price moved by the same amount and "
+        "rounded, with the agreed price, the average they come back to and the difference."
     )
     assert arguments == [
         (

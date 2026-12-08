@@ -2838,8 +2838,7 @@ $formulas = [ordered]@{
     # average, 18.20 and 21.40 with RB's H27 at 2.20, and 18.20 and 18.88 with it at 2.14. The
     # window's template in AEB3 quotes 20 January to 10 February as one spread of two
     # averages, 42 * 2.125 less 70.60. Then one market, a cleared route in AEB4, a unit of
-    # another measure in AEB5 and a window asked by a label, by name; and a request on a
-    # spread, which is not built.
+    # another measure in AEB5 and a window asked by a label, by name.
     '=MID(AEB1,FIND(":",AEB1)+1,15)' = "quote_template:"
     '=TEXT(_Quote(AEB1,YJ18:YK18,"G27","flat",WJ20),"0.000000000000")' = "18.200000000000"
     '=TEXT(_Quote(AEB1,VSTACK(YJ18,YK18),"G27","flat",WJ20),"0.000000000000")' = "18.200000000000"
@@ -2854,7 +2853,38 @@ $formulas = [ordered]@{
     '=_Quote(AEB4,YJ18:YK18,"G27","flat",WJ20)' = "#ERROR _Quote: ValueError: route is 'cleared', expected 'bilateral' on a float_float; a cleared spread is not built"
     '=_Quote(AEB5,YJ18:YK18,"G27","flat",WJ20)' = "#ERROR _Quote: ValueError: spread_price_quantity_unit is 'MMBTU', expected a VOLUME unit, GAL, BBL, L or M3"
     '=_Quote(AEB3,HSTACK(ACB7,ACB8),"G27","flat",WJ20)' = "#ERROR _Quote: ValueError: settlement_frequency is 'onetime', expected 'monthly'; a quote by contract code prices by the month, and _QuoteByDates prices a onetime period across two dates"
-    '=_CreateRFQ(AEB1,YJ7:YJ8,ADC9:ADD9,ADC10:ADD11)' = "#ERROR _CreateRFQ: ValueError: instrument is 'float_float', expected 'fixed_float' with a request for quote; a spread is quoted by _Quote and _QuoteByDates, and a request on one is not built"
+    # The request family on the spread, issue 280: one of G27 and three of H27, the pair's rows
+    # in ADC9:ADD11, saved on the crack's two indexes under AEB1 in AEB6 and under AEB2, cents a
+    # gallon, in AEB7. The handle joins the two names by a minus sign. Priced on its two
+    # markets in either order, each matched to its leg: (18.20 + 3 * 21.40) / 4 on one payment
+    # day, 20.60, and 100 / 42 of it in cents a gallon. The readback shows the unit the answer
+    # is in and the second leg; the fit-to-curve prices at 15.00 are one spread price a row
+    # under that word, each moved 5.60 down; the marketing charges the quantity once, 0.02 * 4
+    # at 0.95; one index and one market are refused by name.
+    '=MID(AEB6,FIND(":",AEB6)+1,11)' = "rfq:RB-WTI:"
+    '=TEXT(_QuoteRFQ(AEB6,YJ18:YK18,"flat",WJ20),"0.000000000000")' = "20.600000000000"
+    '=TEXT(_QuoteRFQ(AEB6,HSTACK(YK18,YJ18),"ftc",WJ20),"0.000000000000")' = "20.600000000000"
+    '=TEXT(_QuoteRFQ(AEB7,YJ18:YK18,"flat",WJ20),"0.000000000000")' = "49.047619047619"
+    "=INDEX(util_ReadHandle(AEB7),3,12)" = "CENT per GAL"
+    "=INDEX(util_ReadHandle(AEB7),1,16)" = "second_index"
+    "=INDEX(util_ReadHandle(AEB7),3,16)" = "WTI"
+    "=INDEX(_QuoteFTCPrices(AEB6,YJ18:YK18,15,2),2,1)" = "average_spread_price"
+    "=INDEX(_QuoteFTCPrices(AEB6,YJ18:YK18,15,2),4,4)" = "spread_price"
+    '=TEXT(INDEX(_QuoteFTCPrices(AEB6,YJ18:YK18,15,2),6,4),"0.00")' = "12.60"
+    '=TEXT(INDEX(_QuoteFTCPrices(AEB6,YJ18:YK18,15,2),7,4),"0.00")' = "15.80"
+    '=TEXT(_QuoteMarketing(AEB6,0.02,WJ20),"0.000000000000")' = "0.076000000000"
+    "=_CreateRFQ(AEB1,YJ7,ADC9:ADD9,ADC10:ADD11)" = "#ERROR _CreateRFQ: ValueError: indexes are 1, expected two with a float_float; a spread is the first index's price less the second's"
+    '=_QuoteRFQ(AEB6,YJ18,"flat",WJ20)' = "#ERROR _QuoteRFQ: ValueError: markets are 1, expected 2, one per index of the request"
+    # Two rows of one crack book at one price, from the review of #301: G27 at 42 * 2.0475 less
+    # 77.87 and H27 at 42 * 1.9875 less 75.35 are both 8.125, and the cell shows 8.125 for
+    # each, no hair under or over. Agreed at 8.125 with two decimals both rows book at 8.13 and
+    # the check shows half a cent, where the spill gave 8.12 and 8.13 and no difference.
+    '=_Quote(AEB1,AEB10:AEB11,"G27","flat",WJ20)' = "8.125"
+    '=_Quote(AEB1,AEB10:AEB11,"H27","flat",WJ20)' = "8.125"
+    "=INDEX(_QuoteFTCPrices(AEB12,AEB10:AEB11,8.125,2),6,4)" = "8.13"
+    "=INDEX(_QuoteFTCPrices(AEB12,AEB10:AEB11,8.125,2),7,4)" = "8.13"
+    "=INDEX(_QuoteFTCPrices(AEB12,AEB10:AEB11,8.125,2),2,2)" = "8.13"
+    '=TEXT(INDEX(_QuoteFTCPrices(AEB12,AEB10:AEB11,8.125,2),3,2),"0.000000000000")' = "0.005000000000"
     # A closed physical contract past its expiry, expired-physical-cash.md: one LOT of Z26 bought
     # at 3.00 and sold at 3.10 through ION under one clearing house, in ZJ19. On the expiry day,
     # 18 November, the 1,000 is the mark, ZJ21; the day after it is cash, ZJ23, whatever the
@@ -4846,6 +4876,22 @@ $cells = [ordered]@{
     "AEB3" = '=_CreateQuoteTemplate("float_float",HSTACK(YL1:YM1,YO1:YS1,YU1:YY1),HSTACK(YL2:YM2,"period","asian","asian",YR2:YS2,YU2:YW2,"onetime",YY2),ZU1)'
     "AEB4" = '=_CreateQuoteTemplate("float_float",HSTACK(YL1:YM1,YO1:YS1,YU1:YY1),HSTACK(YL2:YM2,YO2:YQ2,"cleared",YS2,YU2:YY2),ZU1)'
     "AEB5" = '=_CreateQuoteTemplate("float_float",HSTACK(YL1:YM1,YO1:YS1,YU1:YY1),HSTACK("DOLLAR","MMBTU",YO2:YS2,YU2:YY2),ZU1)'
+    # The spread's request, issue 280: the pair's rows, one of G27 and three of H27 in
+    # ADC9:ADD11, saved on the crack's two indexes in dollars a barrel in AEB6 and in cents a
+    # gallon in AEB7.
+    "AEB6" = "=_CreateRFQ(AEB1,YJ7:YJ8,ADC9:ADD9,ADC10:ADD11)"
+    "AEB7" = "=_CreateRFQ(AEB2,YJ7:YJ8,ADC9:ADD9,ADC10:ADD11)"
+    # Two rows of one crack, from the review of #301: RB at 2.0475 and 1.9875 a gallon in
+    # AEC1:AEC2 and WTI at 77.87 and 75.35 a barrel in AED1:AED2, 8.125 a barrel in both months,
+    # their markets on the crack's histories in AEB10:AEB11; and G27 and H27 in equal volumes,
+    # AEC4:AED5, saved under AEB1 in AEB12.
+    "AEC1" = "2.0475"; "AEC2" = "1.9875"; "AED1" = "77.87"; "AED2" = "75.35"
+    "AEC4" = "G27"; "AED4" = "1"; "AEC5" = "H27"; "AED5" = "1"
+    "AEB8" = '=_CreatePriceVector("RB",AEC1:AEC2)'
+    "AEB9" = '=_CreatePriceVector("WTI",AED1:AED2)'
+    "AEB10" = "=_CreateMarket(YJ14,AEB8)"
+    "AEB11" = "=_CreateMarket(YJ15,AEB9)"
+    "AEB12" = "=_CreateRFQ(AEB1,YJ7:YJ8,ADC9:ADD9,AEC4:AED5)"
     # expired-physical-cash.md: a closed physical contract past its expiry. A futures index over
     # X26, Z26 and F27 in ZA1:ZB3, Z26 expiring 18 November 2026, Christmas closed, quoted in DOLLAR
     # per MMBTU with a LOT of 10,000 MMBTU charging 10 and 4 a lot and a one-MMBTU unit, in ZJ5;
