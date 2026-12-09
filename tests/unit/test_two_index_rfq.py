@@ -3,7 +3,7 @@ markets, test_two_index_quotes.py's pair, A a futures index and B a monthly publ
 request holds one leg per index, each with its own observations, and the rows' quantities and
 one payment a component once; it is priced on two markets, one over each index in either
 order, by the quote's calculation, each component's two legs' prices added; its fit-to-curve
-prices are one outright price a component, never one per leg; its marketing charges the
+prices are one outright price a component, never one per leg; its margin value charges the
 quantity once; and its readback names the second leg. Every expected number is hand arithmetic
 here; the production code is never asked for an expected answer."""
 
@@ -49,7 +49,7 @@ from catalyst.index_definitions.published_schedule import published_schedule
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market import Market
 from catalyst.quoting.ftc_prices import ftc_prices
-from catalyst.quoting.marketing import quote_marketing
+from catalyst.quoting.margin_value import margin_value
 from catalyst.quoting.rfq import PaymentSource, Rfq, quote_rfq, rfq
 from catalyst.quoting.template import QuoteTemplate
 
@@ -404,7 +404,7 @@ def test_a_pairs_readback_names_the_second_leg_after_the_requests_own_columns() 
     assert alone[0] == HEADINGS
 
 
-# --- the fit-to-curve prices and the marketing --------------------------------------------------
+# --- the fit-to-curve prices and the margin value -----------------------------------------------
 
 
 def test_the_fit_to_curve_prices_are_one_outright_price_a_month_and_never_one_a_leg() -> None:
@@ -485,14 +485,14 @@ def test_a_fit_to_curve_price_rounds_as_the_sheet_does_where_two_large_legs_near
     assert level.difference == pytest.approx(0.005, **CLOSE)
 
 
-def test_the_marketing_charges_the_quantity_once_whatever_the_legs() -> None:
+def test_the_margin_charges_the_quantity_once_whatever_the_legs() -> None:
     # Two cents a unit on one of F27 at 0.90 and three of G27 at 0.80: 0.02 * 3.3, the number
     # a request on B alone gives, which pays on the same two days.
     saved = request()
-    assert quote_marketing(saved, 0.02, RATES, WorkCounter()) == pytest.approx(0.066, **CLOSE)
+    assert margin_value(saved, 0.02, RATES, WorkCounter()) == pytest.approx(0.066, **CLOSE)
     alone = request(template=terms(second=None), indexes=(B,))
-    assert quote_marketing(alone, 0.02, RATES, WorkCounter()) == pytest.approx(0.066, **CLOSE)
-    assert quote_marketing(request(template=terms("cleared")), 0.02, None, WorkCounter()) == (
+    assert margin_value(alone, 0.02, RATES, WorkCounter()) == pytest.approx(0.066, **CLOSE)
+    assert margin_value(request(template=terms("cleared")), 0.02, None, WorkCounter()) == (
         pytest.approx(0.08, **CLOSE)
     )
 
@@ -576,7 +576,7 @@ ENTRY = {
         "_CreateRFQ",
         "_QuoteRFQ",
         "_QuoteFTCPrices",
-        "_QuoteMarketing",
+        "util_MarginValue",
         "_CreateQuoteTemplate",
         "_CreateDiscountCurve",
         "_CollectDiscountCurves",
@@ -660,7 +660,7 @@ def test_the_sheet_saves_a_pairs_request_and_prices_it_on_two_markets(
     turned = ENTRY["_CreateRFQ"](sheet["pair"], down(b, a), sheet["fields"], sheet["ticket"])
     assert re.fullmatch(rf"{PID}:rfq:B\+A:\d+", str(turned))
     assert quote_(turned, down(market_a, market_b), "flat", rates) == pytest.approx(flat, **CLOSE)
-    # The readback, the fit-to-curve prices at 3.20 and the marketing at two cents.
+    # The readback, the fit-to-curve prices at 3.20 and a margin of two cents.
     table = spilled(ENTRY["util_ReadHandle"](saved))
     assert table[0][-4:] == [
         "second_index",
@@ -674,7 +674,7 @@ def test_the_sheet_saves_a_pairs_request_and_prices_it_on_two_markets(
     assert fitted[5] == ["G27", 1.0, pytest.approx(3.10, **CLOSE), 3.14]
     assert fitted[6] == ["H27", 3.0, pytest.approx(3.18, **CLOSE), 3.22]
     assert fitted[1][:2] == ["average_fixed_price", 3.2] and fitted[2][:2] == ["difference", 0.0]
-    assert ENTRY["_QuoteMarketing"](saved, 0.02, rates) == pytest.approx(0.02 * 3.93, **CLOSE)
+    assert ENTRY["util_MarginValue"](saved, 0.02, rates) == pytest.approx(0.02 * 3.93, **CLOSE)
     # Both legs at 9.5e307 for G27 and at nothing for H27, one of each: the cell shows
     # twice 0.99 / 1.97 of 9.5e307, G27's two prices never summed.
     big = 9.5e307

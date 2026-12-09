@@ -57,6 +57,7 @@ from catalyst.market_data.gas_daily_fixings import GasDailyFixings
 from catalyst.market_data.interpolated_contracts import interpolate_contracts
 from catalyst.market_data.price_vector import PriceVector
 from catalyst.market_data.published_fixings import PublishedFixings
+from catalyst.quoting.margin_value import margin_value
 from catalyst.quoting.rfq import Rfq
 from catalyst.quoting.template import QuoteTemplate
 from catalyst.trades.aggregation import AggregateResults
@@ -1497,6 +1498,30 @@ def util_BumpDiscountCurve(
     basis points, every day's factor moved from its start, ACT/365F, under the
     curve's rules, and shows the new curve's handle, an ordinary curve for _EvaluateTrades."""
     return bump_discount_curve(curve, bump_bps, WorkCounter())
+
+
+@excel_function
+def util_MarginValue(
+    rfq: Annotated[
+        Handle[Rfq],
+        "The request handle: the cell showing _CreateRFQ's result, such as B5, or a name for it.",
+    ],
+    margin_rate: Annotated[
+        float,
+        "The margin per unit of the request's quantity, such as B7 or 0.02, zero or more; it "
+        "multiplies the quantity as the request's rows typed it, and no unit is converted.",
+    ],
+    discount_curve_set: Annotated[
+        Handle[DiscountCurveSet] | None,
+        "The collection handle for a bilateral request: the cell showing "
+        "_CollectDiscountCurves's result, such as I13, or a name for it, holding the curve the "
+        "template names; left out for a cleared request.",
+    ] = None,
+) -> float:
+    """Gives what a margin per unit is worth today on a saved request, one number: the rate
+    times each month's quantity, a bilateral request's discounted from its own payment day on
+    the curve the template names. No market is read."""
+    return margin_value(rfq, margin_rate, discount_curve_set, WorkCounter())
 
 
 @excel_function

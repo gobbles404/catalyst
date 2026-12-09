@@ -2901,8 +2901,8 @@ $formulas = [ordered]@{
     # markets in either order, each matched to its leg: (18.20 + 3 * 21.40) / 4 on one payment
     # day, 20.60, and 100 / 42 of it in cents a gallon. The readback shows the unit the answer
     # is in and the second leg; the fit-to-curve prices at 15.00 are one spread price a row
-    # under that word, each moved 5.60 down; the marketing charges the quantity once, 0.02 * 4
-    # at 0.95; one index and one market are refused by name.
+    # under that word, each moved 5.60 down; a margin charges the quantity once, 0.02 * 4 at
+    # 0.95; one index and one market are refused by name.
     '=MID(AEB6,FIND(":",AEB6)+1,11)' = "rfq:RB-WTI:"
     '=TEXT(_QuoteRFQ(AEB6,YJ18:YK18,"flat",WJ20),"0.000000000000")' = "20.600000000000"
     '=TEXT(_QuoteRFQ(AEB6,HSTACK(YK18,YJ18),"ftc",WJ20),"0.000000000000")' = "20.600000000000"
@@ -2914,7 +2914,7 @@ $formulas = [ordered]@{
     "=INDEX(_QuoteFTCPrices(AEB6,YJ18:YK18,15,2),4,4)" = "spread_price"
     '=TEXT(INDEX(_QuoteFTCPrices(AEB6,YJ18:YK18,15,2),6,4),"0.00")' = "12.60"
     '=TEXT(INDEX(_QuoteFTCPrices(AEB6,YJ18:YK18,15,2),7,4),"0.00")' = "15.80"
-    '=TEXT(_QuoteMarketing(AEB6,0.02,WJ20),"0.000000000000")' = "0.076000000000"
+    '=TEXT(util_MarginValue(AEB6,0.02,WJ20),"0.000000000000")' = "0.076000000000"
     "=_CreateRFQ(AEB1,YJ7,ADC9:ADD9,ADC10:ADD11)" = "#ERROR _CreateRFQ: ValueError: indexes are 1, expected two with a float_float; a spread is the first index's price less the second's"
     '=_QuoteRFQ(AEB6,YJ18,"flat",WJ20)' = "#ERROR _QuoteRFQ: ValueError: markets are 1, expected 2, one per index of the request"
     # Two rows of one crack book at one price, from the review of #301: G27 at 42 * 2.0475 less
@@ -3057,27 +3057,27 @@ $formulas = [ordered]@{
     '=_QuoteFTCPrices(XD1,VA7,"flat",2)' = "#ERROR _QuoteFTCPrices: price is text 'flat', expected number"
     '=_QuoteFTCPrices(XD1,FM11,52.63,2)' = "#ERROR _QuoteFTCPrices: ValueError: market is over another index, 'TOY_GAS', expected the request's, 'STRIP'"
     '=LEFT(_QuoteFTCPrices(VF3,VA7,52.63,2),52)' = "#ERROR _QuoteFTCPrices: rfq is quote template handle"
-    # The marketing value of the same saved requests, issue 291, no market taken: two cents a
+    # The margin value of the same saved requests, issue 291, no market taken: two cents a
     # unit on the 393,000 the flat quote divides by, 99,000 and 294,000 at the template's days,
     # and at a rate of one that sum itself; on 392,750 at the request's own dates; on the cleared
     # calendar-day request's 11,500,000 as they are, no collection given; on the windows' 98,000
     # and 295,500. The request paying past the curve is refused as its flat quote is; a rate
     # left out, typed as text or below zero, and the collection, in the seam's words and the
     # library's.
-    '=_QuoteMarketing(XD1,0.02,VN6)' = "7860"
-    '=_QuoteMarketing(XD1,1,VN6)' = "393000"
-    '=_QuoteMarketing(XD1,0.005,VN6)' = "1965"
-    '=_QuoteMarketing(XD1,0,VN6)' = "0"
-    '=TEXT(_QuoteMarketing(XD2,0.02,VN6),"0.000000")' = "7855.000000"
-    '=_QuoteMarketing(XD3,0.02)' = "230000"
-    '=TEXT(_QuoteMarketing(XD5,0.02,VN6),"0.000000")' = "7870.000000"
-    '=_QuoteMarketing(XD4,0.02,VN6)' = "#ERROR _QuoteMarketing: ValueError: the payment of G27 on 2027-03-08 on SOFR is past the discount curve 'SOFR', which runs from 2026-12-31 to 2027-03-01; expected every payment day after the valuation date covered"
-    '=_QuoteMarketing(XD1,0.02)' = "#ERROR _QuoteMarketing: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral"
-    '=_QuoteMarketing(XD3,0.02,VN6)' = "#ERROR _QuoteMarketing: ValueError: discount_curve_set is a collection of 1 curve, expected none with route = cleared; a cleared request discounts nothing"
-    '=_QuoteMarketing(XD1,-0.02,VN6)' = "#ERROR _QuoteMarketing: ValueError: marketing_rate is -0.02, expected a finite amount of zero or more"
-    '=_QuoteMarketing(XD1,"0.02",VN6)' = "#ERROR _QuoteMarketing: marketing_rate is text '0.02', expected number"
-    '=_QuoteMarketing(XD1)' = "#ERROR _QuoteMarketing: marketing_rate is missing, expected number"
-    '=LEFT(_QuoteMarketing(VF3,0.02,VN6),52)' = "#ERROR _QuoteMarketing: rfq is quote template handle"
+    '=util_MarginValue(XD1,0.02,VN6)' = "7860"
+    '=util_MarginValue(XD1,1,VN6)' = "393000"
+    '=util_MarginValue(XD1,0.005,VN6)' = "1965"
+    '=util_MarginValue(XD1,0,VN6)' = "0"
+    '=TEXT(util_MarginValue(XD2,0.02,VN6),"0.000000")' = "7855.000000"
+    '=util_MarginValue(XD3,0.02)' = "230000"
+    '=TEXT(util_MarginValue(XD5,0.02,VN6),"0.000000")' = "7870.000000"
+    '=util_MarginValue(XD4,0.02,VN6)' = "#ERROR util_MarginValue: ValueError: the payment of G27 on 2027-03-08 on SOFR is past the discount curve 'SOFR', which runs from 2026-12-31 to 2027-03-01; expected every payment day after the valuation date covered"
+    '=util_MarginValue(XD1,0.02)' = "#ERROR util_MarginValue: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral"
+    '=util_MarginValue(XD3,0.02,VN6)' = "#ERROR util_MarginValue: ValueError: discount_curve_set is a collection of 1 curve, expected none with route = cleared; a cleared request discounts nothing"
+    '=util_MarginValue(XD1,-0.02,VN6)' = "#ERROR util_MarginValue: ValueError: margin_rate is -0.02, expected a finite amount of zero or more"
+    '=util_MarginValue(XD1,"0.02",VN6)' = "#ERROR util_MarginValue: margin_rate is text '0.02', expected number"
+    '=util_MarginValue(XD1)' = "#ERROR util_MarginValue: margin_rate is missing, expected number"
+    '=LEFT(util_MarginValue(VF3,0.02,VN6),53)' = "#ERROR util_MarginValue: rfq is quote template handle"
     "=INDEX(util_ReadHandle(XD5),3,2)"   = "2027-01-11 to 2027-02-26"
     "=INDEX(util_ReadHandle(XD5),4,2)"   = "2027-02-01 to 2027-02-12"
     "=INDEX(util_ReadHandle(XD5),4,14)"  = "onetime"
@@ -3126,9 +3126,9 @@ $formulas = [ordered]@{
     '=util_StartDate("F26",ADA1)'         = "46023"
     '=util_StartDate("BALZ26",ADA1)'      = "#ERROR util_StartDate: ValueError: valuation_date is missing, expected a valuation-date handle with 'BALZ26', whose day starts the balance of a period"
     "=util_ReadHandle(ADA1)"              = "#ERROR util_ReadHandle: handle is #NONE, expected a handle"
-    "=_QuoteMarketing(XD3,0.02,ADA1)"     = "230000"
-    "=_QuoteMarketing(ADA1,0.02)"         = "#ERROR _QuoteMarketing: rfq is #NONE, expected rfq handle"
-    "=_QuoteMarketing(XD3,ADA1)"          = "#ERROR _QuoteMarketing: marketing_rate is #NONE, expected number"
+    "=util_MarginValue(XD3,0.02,ADA1)"    = "230000"
+    "=util_MarginValue(ADA1,0.02)"        = "#ERROR util_MarginValue: rfq is #NONE, expected rfq handle"
+    "=util_MarginValue(XD3,ADA1)"         = "#ERROR util_MarginValue: margin_rate is #NONE, expected number"
     # One cell is the whole argument however it is referred to, ADA1:ADA1 as ADA1, since Excel
     # sends a reference to one cell as a scalar. An array is not, at any size: the constant
     # {"#NONE"} is a 1x1 array holding the text, refused in a text's place as any array is and
@@ -3168,7 +3168,7 @@ $formulas = [ordered]@{
     # a row and B's first, each matched to its leg: (0.99 * 3.10 + 3 * 0.98 * 3.18) / 3.93 flat
     # and 3.16 fit to curve. Its readback is four columns wider than a request on one index,
     # ADB6: the second leg's index and method and each leg's last observation day. Its
-    # fit-to-curve prices at 3.20 are one outright price a month; its marketing charges the
+    # fit-to-curve prices at 3.20 are one outright price a month; its margin value charges the
     # quantity once. Then the counts of markets and indexes, and the ranges, refused.
     '=MID(ADB5,FIND(":",ADB5)+1,8)' = "rfq:A+B:"
     '=TEXT(_QuoteRFQ(ADB5,WJ17:WJ18,"flat",ADB4),"0.000000000000")' = "3.159847328244"
@@ -3182,7 +3182,7 @@ $formulas = [ordered]@{
     '=INDEX(util_ReadHandle(ADB5),3,18)&" "&INDEX(util_ReadHandle(ADB5),3,19)&" "&INDEX(util_ReadHandle(ADB5),3,7)' = "46414 46419 46420"
     '=TEXT(INDEX(_QuoteFTCPrices(ADB5,WK18:WK19,3.2,2),6,4),"0.00")&" "&TEXT(INDEX(_QuoteFTCPrices(ADB5,WK18:WK19,3.2,2),7,4),"0.00")' = "3.14 3.22"
     '=INDEX(_QuoteFTCPrices(ADB5,WJ17:WJ18,3.2,2),3,2)' = "0"
-    '=TEXT(_QuoteMarketing(ADB5,0.02,ADB4),"0.000000000000")' = "0.078600000000"
+    '=TEXT(util_MarginValue(ADB5,0.02,ADB4),"0.000000000000")' = "0.078600000000"
     '=MID(ADB6,FIND(":",ADB6)+1,6)' = "rfq:A:"
     '=_QuoteRFQ(ADB6,WJ17,"ftc",ADB4)' = "3.575"
     '=_QuoteRFQ(ADB5,WJ17,"flat",ADB4)' = "#ERROR _QuoteRFQ: ValueError: markets are 1, expected 2, one per index of the request"

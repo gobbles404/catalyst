@@ -3,7 +3,7 @@ quote template with each row's quantity, and priced on their two markets, the fi
 price less the second's in the unit the template types. The issue's gas pair, NTO less PAN, and
 the booked spread's crack, RB less WTI. The request keeps what each leg's price is multiplied
 by, so its markets are matched to its legs in either order and the same spread comes back; its
-fit-to-curve prices are one spread price a row, shown under that word; its marketing is as any
+fit-to-curve prices are one spread price a row, shown under that word; its margin value is as any
 request's. Every expected number is hand arithmetic here; the production code is never asked
 for an expected answer."""
 
@@ -53,7 +53,7 @@ from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FLOAT_FLOAT
 from catalyst.market.market import Market
 from catalyst.quoting.ftc_prices import ftc_prices
-from catalyst.quoting.marketing import quote_marketing
+from catalyst.quoting.margin_value import margin_value
 from catalyst.quoting.rfq import Rfq, quote_rfq, rfq
 from catalyst.quoting.template import QuoteTemplate
 
@@ -319,7 +319,7 @@ def test_the_readback_shows_the_second_leg_and_the_unit_the_request_answers_in()
     assert under(grid(a_pairs_request()), "quote_unit") == ["DOLLAR per MMBTU"] * 2
 
 
-# --- the fit-to-curve prices and the marketing --------------------------------------------------
+# --- the fit-to-curve prices and the margin value -----------------------------------------------
 
 
 def test_the_fit_to_curve_prices_are_one_spread_price_a_row() -> None:
@@ -463,11 +463,11 @@ def test_a_request_on_a_spread_that_fits_prices_where_its_restated_leg_does_not(
         assert price(alike, in_cents, ONE_PAYMENT, pricing) == 0.0
 
 
-def test_the_marketing_charges_the_quantity_once_as_any_requests() -> None:
+def test_the_margin_charges_the_quantity_once_as_any_requests() -> None:
     # Two cents a unit on one of F27 at 0.90 and three of G27 at 0.80: 0.02 * 3.3, what a
     # fixed_float's request paying on the same two days gives. No market is read.
-    assert quote_marketing(request(), 0.02, RATES, WorkCounter()) == pytest.approx(0.066, **CLOSE)
-    assert quote_marketing(a_pairs_request(), 0.02, RATES, WorkCounter()) == pytest.approx(
+    assert margin_value(request(), 0.02, RATES, WorkCounter()) == pytest.approx(0.066, **CLOSE)
+    assert margin_value(a_pairs_request(), 0.02, RATES, WorkCounter()) == pytest.approx(
         0.066, **CLOSE
     )
 
@@ -543,7 +543,7 @@ ENTRY = {
         "_CreateRFQ",
         "_QuoteRFQ",
         "_QuoteFTCPrices",
-        "_QuoteMarketing",
+        "util_MarginValue",
         "_CreateDiscountCurve",
         "_CollectDiscountCurves",
         "util_ReadHandle",
@@ -617,8 +617,8 @@ def test_the_sheet_saves_a_spreads_request_and_prices_it_on_two_markets(
     assert table[3] == ["period", "quantity", "curve_price", "spread_price"]
     assert [line[0] for line in table[5:]] == ["G27", "H27"]
     assert [line[3] for line in table[5:]] == [14.49, 15.17]
-    # The marketing at two cents: 0.02 * (0.90 + 3 * 0.80).
-    assert ENTRY["_QuoteMarketing"](saved, 0.02, rates) == pytest.approx(0.066, **CLOSE)
+    # A margin of two cents: 0.02 * (0.90 + 3 * 0.80).
+    assert ENTRY["util_MarginValue"](saved, 0.02, rates) == pytest.approx(0.066, **CLOSE)
 
 
 def test_the_sheet_books_two_rows_of_one_crack_at_one_price(sheet: dict[str, Any]) -> None:

@@ -1,10 +1,10 @@
-"""The marketing value of a saved request, issue 291: the issue's six cases by hand on the
+"""The margin value of a saved request, issue 291: the issue's six cases by hand on the
 request tests' strip, F27 at 100,000 and G27 at 300,000 paying +5bd at 0.99 and 0.97 or on the
 request's own dates at 0.98 and 0.96; the number as the rate times the quantities at their
 payment factors, for any quantities and any rate; a rate added to the flat quote worth the
 number on the booked rows; the curve's first day the valuation day, a component paid by then at
 a factor of one; rows of nothing, a physical request and the smallest factors; the rules in the
-library's words and the seam's. docs/library/quoting/quote-marketing.md is the page."""
+library's words and the seam's. docs/library/utilities/margin-value.md is the page."""
 
 import math
 import re
@@ -46,7 +46,7 @@ from catalyst.globals.unit_conversions import UNITS
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FIXED_FLOAT
 from catalyst.instruments.fields import DatesOrTexts
-from catalyst.quoting.marketing import quote_marketing
+from catalyst.quoting.margin_value import margin_value
 from catalyst.quoting.rfq import Rfq
 from catalyst.trades.encoding import encoded
 from catalyst.trades.evaluation import trade_results
@@ -65,7 +65,7 @@ from catalyst.trades.terms import (
 
 ENTRY = {
     **QUOTE_ENTRY,
-    **{name: bridge.entry(name) for name in ("_CreateRFQ", "_QuoteRFQ", "_QuoteMarketing")},
+    **{name: bridge.entry(name) for name in ("_CreateRFQ", "_QuoteRFQ", "util_MarginValue")},
 }
 RATE = 0.02
 # The +5bd days' factors, 5 February and 5 March, and the request's own, 8 February and 8 March.
@@ -78,7 +78,7 @@ def worth(
     curves: DiscountCurveSet | None = None,
     counter: WorkCounter | None = None,
 ) -> float:
-    return quote_marketing(saved, rate, curves, counter or WorkCounter())
+    return margin_value(saved, rate, curves, counter or WorkCounter())
 
 
 def refused(
@@ -264,12 +264,12 @@ def test_the_rate_is_a_finite_amount_of_zero_or_more() -> None:
     ):
         refused(
             saved,
-            f"marketing_rate is {shown}, expected a finite amount of zero or more",
+            f"margin_rate is {shown}, expected a finite amount of zero or more",
             bad,
             RATES,
         )
     # The rate is judged first: a bad rate is refused whatever the collection.
-    refused(saved, "marketing_rate is -1.0, expected a finite amount of zero or more", -1.0)
+    refused(saved, "margin_rate is -1.0, expected a finite amount of zero or more", -1.0)
 
 
 def test_the_collection_is_taken_as_the_requests_quote_takes_it() -> None:
@@ -350,7 +350,7 @@ def test_a_number_past_the_largest_is_refused_and_never_shown() -> None:
     assert worth(large, 1e-300) == pytest.approx(2.0, **CLOSE)
     refused(
         large,
-        "marketing_rate is 10000000000.0, expected a rate the request's quantity can be charged "
+        "margin_rate is 10000000000.0, expected a rate the request's quantity can be charged "
         "at; times the request's 2e+300 in all it outruns the largest number",
         rate=1e10,
     )
@@ -415,50 +415,50 @@ def test_the_page_example_through_the_seam_and_the_seams_refusals() -> None:
     saved = ENTRY["_CreateRFQ"](otc_template, ix, by_code, ticket)
     plain = ENTRY["_CreateRFQ"](cleared_template, ix, by_code, ticket)
     live = bridge.live_handles()
-    # The page's sheet: the request, its flat quote and its marketing at two cents.
+    # The page's sheet: the request, its flat quote and a margin of two cents on it.
     assert ENTRY["_QuoteRFQ"](saved, market, "flat", rates) == pytest.approx(448_200 / 390_000)
-    assert ENTRY["_QuoteMarketing"](saved, 0.02, rates) == 7_800.0
-    assert ENTRY["_QuoteMarketing"](saved, 0.005, rates) == 1_950.0
-    assert ENTRY["_QuoteMarketing"](plain, 0.02, bridge.MISSING) == 8_000.0
-    assert ENTRY["_QuoteMarketing"](saved, 0.0, rates) == 0.0
+    assert ENTRY["util_MarginValue"](saved, 0.02, rates) == 7_800.0
+    assert ENTRY["util_MarginValue"](saved, 0.005, rates) == 1_950.0
+    assert ENTRY["util_MarginValue"](plain, 0.02, bridge.MISSING) == 8_000.0
+    assert ENTRY["util_MarginValue"](saved, 0.0, rates) == 0.0
     # The seam's refusals in signature order, each argument alone, then the library's with its
     # prefix: a blank rate is not a rate of nothing, and text is never a number.
-    assert ENTRY["_QuoteMarketing"](None, 0.02, rates) == (
-        "#ERROR _QuoteMarketing: rfq is blank, expected rfq handle"
+    assert ENTRY["util_MarginValue"](None, 0.02, rates) == (
+        "#ERROR util_MarginValue: rfq is blank, expected rfq handle"
     )
-    assert ENTRY["_QuoteMarketing"](otc_template, 0.02, rates) == (
-        f"#ERROR _QuoteMarketing: rfq is quote template handle {otc_template!r}, expected rfq "
+    assert ENTRY["util_MarginValue"](otc_template, 0.02, rates) == (
+        f"#ERROR util_MarginValue: rfq is quote template handle {otc_template!r}, expected rfq "
         "handle"
     )
-    assert ENTRY["_QuoteMarketing"](saved, None, rates) == (
-        "#ERROR _QuoteMarketing: marketing_rate is blank, expected number"
+    assert ENTRY["util_MarginValue"](saved, None, rates) == (
+        "#ERROR util_MarginValue: margin_rate is blank, expected number"
     )
-    assert ENTRY["_QuoteMarketing"](saved, bridge.MISSING, rates) == (
-        "#ERROR _QuoteMarketing: marketing_rate is missing, expected number"
+    assert ENTRY["util_MarginValue"](saved, bridge.MISSING, rates) == (
+        "#ERROR util_MarginValue: margin_rate is missing, expected number"
     )
-    assert ENTRY["_QuoteMarketing"](saved, "0.02", rates) == (
-        "#ERROR _QuoteMarketing: marketing_rate is text '0.02', expected number"
+    assert ENTRY["util_MarginValue"](saved, "0.02", rates) == (
+        "#ERROR util_MarginValue: margin_rate is text '0.02', expected number"
     )
-    assert ENTRY["_QuoteMarketing"](saved, True, rates) == (
-        "#ERROR _QuoteMarketing: marketing_rate is boolean TRUE, expected number"
+    assert ENTRY["util_MarginValue"](saved, True, rates) == (
+        "#ERROR util_MarginValue: margin_rate is boolean TRUE, expected number"
     )
-    assert ENTRY["_QuoteMarketing"](saved, 0.02, None) == (
-        "#ERROR _QuoteMarketing: discount_curve_set is blank, expected discount curve set handle"
+    assert ENTRY["util_MarginValue"](saved, 0.02, None) == (
+        "#ERROR util_MarginValue: discount_curve_set is blank, expected discount curve set handle"
     )
-    assert ENTRY["_QuoteMarketing"](saved, 0.02, market) == (
-        f"#ERROR _QuoteMarketing: discount_curve_set is market handle {market!r}, expected "
+    assert ENTRY["util_MarginValue"](saved, 0.02, market) == (
+        f"#ERROR util_MarginValue: discount_curve_set is market handle {market!r}, expected "
         "discount curve set handle"
     )
-    assert ENTRY["_QuoteMarketing"](saved, -0.02, rates) == (
-        "#ERROR _QuoteMarketing: ValueError: marketing_rate is -0.02, expected a finite amount of "
+    assert ENTRY["util_MarginValue"](saved, -0.02, rates) == (
+        "#ERROR util_MarginValue: ValueError: margin_rate is -0.02, expected a finite amount of "
         "zero or more"
     )
-    assert ENTRY["_QuoteMarketing"](saved, 0.02, bridge.MISSING) == (
-        "#ERROR _QuoteMarketing: ValueError: discount_curve_set is missing, expected a "
+    assert ENTRY["util_MarginValue"](saved, 0.02, bridge.MISSING) == (
+        "#ERROR util_MarginValue: ValueError: discount_curve_set is missing, expected a "
         "collection of discount curves holding 'SOFR' with route = bilateral"
     )
-    assert ENTRY["_QuoteMarketing"](plain, 0.02, rates) == (
-        "#ERROR _QuoteMarketing: ValueError: discount_curve_set is a collection of 1 curve, "
+    assert ENTRY["util_MarginValue"](plain, 0.02, rates) == (
+        "#ERROR util_MarginValue: ValueError: discount_curve_set is a collection of 1 curve, "
         "expected none with route = cleared; a cleared request discounts nothing"
     )
     # Nothing is published and nothing retained.

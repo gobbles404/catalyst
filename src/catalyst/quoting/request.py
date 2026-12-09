@@ -1164,8 +1164,8 @@ def the_factors(
     component: Callable[[int], str],
     counter: WorkCounter,
 ) -> NDArray[np.float64]:
-    """Each month's payment factor, the step a flat price and a request's marketing value share,
-    marketing.py its second caller: one on a cleared quote, which discounts nothing; on a
+    """Each month's payment factor, the step a flat price and a request's margin value share,
+    margin_value.py its second caller: one on a cleared quote, which discounts nothing; on a
     bilateral quote one for a payment on or before the valuation day, the quote's convention and
     no read of the curve, and the selected curve's factor on a later day, each distinct day read
     once, the first day past the curve refused with its month and the curve's range. Work: the
