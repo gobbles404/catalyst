@@ -30,6 +30,7 @@ from catalyst.calendar.calendar import contract_on, open_days
 from catalyst.globals.unit_conversions import UnitConversions
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
+from catalyst.index_definitions.index import Index
 from catalyst.index_definitions.index_conventions import CURRENCY, a_unit_of, listed
 from catalyst.index_definitions.kind import with_holiday_calendar
 from catalyst.index_definitions.published_schedule import PublishedSchedule
@@ -624,7 +625,7 @@ def _the_amounts(
     selected = np.unique(selection)  # the distinct selections of the batch
     quote_unit = conventions.quote_quantity_unit
     per_price = f"{conventions.currency_unit} per {conventions.quote_currency_unit}/{quote_unit}"
-    to_quote_unit = _the_sizes(leg, selected, quote_unit, units)
+    to_quote_unit = the_sizes(leg.index, selected, quote_unit, units)
     with np.errstate(over="ignore", invalid="ignore"):
         to_currency = units.factor(
             CURRENCY, conventions.quote_currency_unit, conventions.currency_unit
@@ -659,18 +660,19 @@ def _the_amounts(
     return quote_quantity, coefficient, to_quote_unit, selected
 
 
-def _the_sizes(
-    leg: LegTerms, selected: NDArray[np.intp], unit: str, units: UnitConversions
+def the_sizes(
+    index: Index, selected: NDArray[np.intp], unit: str, units: UnitConversions
 ) -> NDArray[np.float64]:
-    """The size of each of a leg's specifications in one unit of its quantity type, by
+    """The size of each of an index's specifications in one unit of its quantity type, by
     specification row: the lot size times the unit tables' factor from the lot unit, formed
     once per distinct specification the batch selects, the rows handed in, zero on a row it
     does not, each finite or the first that is not refused by its specification; the
-    arithmetic runs with numpy's flags down and the rule judges. The leg's quote quantity unit
-    for its own amounts and, since float-float-units.md, the spread price's quantity unit for a
-    float_float's spread leg and its quantity rule."""
-    conventions = leg.index.conventions
-    specifications = leg.index.specifications
+    arithmetic runs with numpy's flags down and the rule judges. A leg's index's quote quantity
+    unit for its own amounts and, since float-float-units.md, the spread price's quantity unit
+    for a float_float's spread leg and its quantity rule; and since issue 305 the one
+    specification a request's quantities are in, quoting/risk.py its caller there."""
+    conventions = index.conventions
+    specifications = index.specifications
     sizes = np.zeros(len(specifications.names))
     with np.errstate(over="ignore", invalid="ignore"):
         for row in selected:  # the distinct selections of the batch, converted once each
@@ -715,9 +717,9 @@ def _the_spread_coefficient(
     conventions = first.index.conventions
     spread_unit_rules(price_unit, conventions, units)
     unit = price_unit.quantity_unit
-    sizes = _the_sizes(first, selected[0], unit, units)
+    sizes = the_sizes(first.index, selected[0], unit, units)
     for leg, rows in zip(terms.legs[1:], selected[1:], strict=True):
-        _the_same_quantity(terms, first, sizes, leg, _the_sizes(leg, rows, unit, units), unit)
+        _the_same_quantity(terms, first, sizes, leg, the_sizes(leg.index, rows, unit, units), unit)
     selection = first.specification[terms.occurrence]  # each component's specification row
     per_price = f"{conventions.currency_unit} per {price_unit.currency_unit}/{unit}"
     with np.errstate(over="ignore", invalid="ignore"):
@@ -751,7 +753,7 @@ def _the_fixed_coefficient(
     priced in is read for its meaning here, once, against the unit tables, _the_fixed_unit, in
     the order the rows first name them, so that the first row from the top with a unit that
     means nothing is the one refused; then one size per distinct specification and unit the
-    rows select, _the_sizes, and one currency factor per unit, a handful of numbers gathered
+    rows select, the_sizes, and one currency factor per unit, a handful of numbers gathered
     onto the components, and one product over the array, the first leg's coefficient to the
     last bit on a row priced in the index's own unit. Each coefficient finite, or the first
     that is not refused by its trade and its operation."""
@@ -769,7 +771,7 @@ def _the_fixed_coefficient(
         unit = terms.price_units[place]
         _the_fixed_unit(terms, unit, int(first_rows[at]), units)
         selected = np.unique(first.specification[terms.price_unit == place])
-        sizes[place] = _the_sizes(first, selected, unit.quantity_unit, units)
+        sizes[place] = the_sizes(first.index, selected, unit.quantity_unit, units)
         to_currency[place] = units.factor(CURRENCY, unit.currency_unit, conventions.currency_unit)
     priced_in = terms.price_unit[terms.occurrence]  # each component's price unit
     selection = first.specification[terms.occurrence]  # and its specification row

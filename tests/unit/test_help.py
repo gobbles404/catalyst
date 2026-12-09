@@ -1241,6 +1241,40 @@ def test_the_fit_to_curve_prices_explain_themselves() -> None:
     ]
 
 
+def test_the_lots_by_contract_explain_themselves() -> None:
+    description, arguments, hidden = SPECS["_QuoteRisk"]
+    assert not hidden
+    assert description == (
+        "Quotes the lots a saved request holds on each pricing contract, plain and discounted: a "
+        "Request row for the whole request, a Live row for the days not yet fixed, then a row "
+        "per contract. No price is read."
+    )
+    assert arguments == [
+        (
+            "rfq",
+            "The request handle: the cell showing _CreateRFQ's result, such as B5, or a name for "
+            "it.",
+        ),
+        (
+            "calendar",
+            "The calendar handle of the request's index: the cell showing _CreateCalendar's "
+            "result, such as B6, or a name for it, whose valuation day says which pricing days "
+            "have fixed.",
+        ),
+        (
+            "quantity_unit",
+            "The unit the request's quantities are in: one of the index's contract "
+            "specifications by its name, such as BBL or LOT, exactly as named there.",
+        ),
+        (
+            "[discount_curve_set]",
+            "The collection handle for a bilateral request: the cell showing "
+            "_CollectDiscountCurves's result, such as I13, or a name for it, holding the curve "
+            "the template names; left out for a cleared request.",
+        ),
+    ]
+
+
 # --- what registration refuses, on a function Excel lists ----------------------------------
 
 

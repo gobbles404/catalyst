@@ -404,7 +404,7 @@ ENCODING_LEDGER = {
     "_the_amounts": 1,  # two-index-fixed-float.md: the leg's two amounts per component
     # float-float-units.md: the selected specifications' sizes in the quote unit, the
     # conversions the amounts made inline before, one factor per distinct selection still
-    "_the_sizes": 1,
+    "the_sizes": 1,
     # #273: what the fixed price multiplies, the leg's own coefficient handed back where every
     # row is priced in the unit the index quotes in, nothing converted again
     "_the_fixed_coefficient": 1,

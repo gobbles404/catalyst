@@ -289,7 +289,7 @@ def resolved(
         spread_pair(index, indexes[1])
     _the_required(fields)
     specifications, by_unit = _each_distinct(
-        fields, "quantity_unit", partial(_the_specification, index, owner=_owner(index, paired))
+        fields, "quantity_unit", partial(the_specification, index, owner=_owner(index, paired))
     )
     methods, by_method = _each_distinct(fields, "schedule_method", schedule_method_of)
     route = route_of(fields.where("route", 0), fields.one_text("route"))
@@ -675,7 +675,7 @@ def _the_fixed_units(
     return tuple([PriceUnit(*pair) for pair in pairs.tolist()]), place.astype(np.intp)
 
 
-def _the_specification(
+def the_specification(
     index: Index, where: str, name: str, owner: str = "the index's specifications"
 ) -> int:
     """The row of the index's specifications the quantity unit names, exactly: no trimming, no
@@ -1041,7 +1041,7 @@ def _the_second_leg(
     schedule's code. No price of its own since
     two-index-one-price.md: the trade's one fixed price is the outright."""
     specifications, by_unit = _each_distinct(
-        fields, "quantity_unit", partial(_the_specification, index, owner=_owner(index, True))
+        fields, "quantity_unit", partial(the_specification, index, owner=_owner(index, True))
     )
     methods, by_method = _each_distinct(fields, "second_schedule_method", schedule_method_of)
     schedule_method = np.array([METHODS.index(m) for m in methods], dtype=np.intp)[by_method]

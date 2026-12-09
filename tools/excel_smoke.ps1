@@ -3098,6 +3098,37 @@ $formulas = [ordered]@{
     '=util_MarginValue(XD1,"0.02",VN6)' = "#ERROR util_MarginValue: margin_rate is text '0.02', expected number"
     '=util_MarginValue(XD1)' = "#ERROR util_MarginValue: margin_rate is missing, expected number"
     '=LEFT(util_MarginValue(VF3,0.02,VN6),53)' = "#ERROR util_MarginValue: rfq is quote template handle"
+    # The lots by contract of the same saved requests, issue 305, on the day's calendar, VA3,
+    # and no market: a lot of the strip's index is one unit, so the bilateral request's 100,000
+    # and 300,000 are its lots, each month its own contract's, 99,000 and 294,000 at the
+    # payments' factors; the Request row the whole request and the Live row the contracts'
+    # sum, the same while nothing has fixed. The cleared calendar-day request's 3,100,000 and
+    # 8,400,000 discount nothing; on the calendar of 12 January, XD8, January's first six
+    # pricing days of twenty have fixed and 2,170,000 of its lots are left. Then the rules: the
+    # collection, the unit, a pair, another index's calendar, a curve from another day, and
+    # the seam's own words.
+    '=ROWS(_QuoteRisk(XD1,VA3,"UNIT",VN6))&"x"&COLUMNS(_QuoteRisk(XD1,VA3,"UNIT",VN6))' = "6x3"
+    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(XD1,VA3,"UNIT",VN6),1,0))' = "contract,nominal_delta,delta"
+    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(XD1,VA3,"UNIT",VN6),2,0))' = "str,float64,float64"
+    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(XD1,VA3,"UNIT",VN6),0,1))' = "contract,str,Request,Live,F27,G27"
+    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(XD1,VA3,"UNIT",VN6),0,2),2))' = "400000,400000,100000,300000"
+    '=TEXT(INDEX(_QuoteRisk(XD1,VA3,"UNIT",VN6),3,3),"0.000000")' = "393000.000000"
+    '=TEXT(INDEX(_QuoteRisk(XD1,VA3,"UNIT",VN6),4,3),"0.000000")' = "393000.000000"
+    '=TEXT(INDEX(_QuoteRisk(XD1,VA3,"UNIT",VN6),5,3),"0.000000")' = "99000.000000"
+    '=TEXT(INDEX(_QuoteRisk(XD1,VA3,"UNIT",VN6),6,3),"0.000000")' = "294000.000000"
+    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(XD3,VA3,"UNIT"),0,2),2))' = "11500000,11500000,3100000,8400000"
+    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(XD3,VA3,"UNIT"),0,3),2))' = "11500000,11500000,3100000,8400000"
+    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(XD3,XD8,"UNIT"),0,2),2))' = "11500000,10570000,2170000,8400000"
+    '=_QuoteRisk(XD1,VA3,"UNIT")' = "#ERROR _QuoteRisk: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral, under flat and ftc alike"
+    '=_QuoteRisk(XD3,VA3,"UNIT",VN6)' = "#ERROR _QuoteRisk: ValueError: discount_curve_set is a collection of 1 curve, expected none with route = cleared; a cleared quote discounts nothing"
+    '=_QuoteRisk(XD1,XD8,"UNIT",VN6)' = "#ERROR _QuoteRisk: ValueError: discount curve 'SOFR' starts on 2026-12-31, expected 2027-01-12, the valuation date; a curve is never rebased"
+    '=_QuoteRisk(XD1,VA3,"MMBTU",VN6)' = "#ERROR _QuoteRisk: ValueError: quantity_unit is 'MMBTU', expected one of the index's specifications: 'UNIT'"
+    '=_QuoteRisk(ADB5,VA3,"UNIT")' = "#ERROR _QuoteRisk: ValueError: rfq is on two indexes, 'A' and 'B', expected a request on one index; the lots by contract of a pair are not built"
+    '=_QuoteRisk(XD3,FM7,"UNIT")' = "#ERROR _QuoteRisk: ValueError: calendar is over another index, 'TOY_GAS', expected the request's, 'STRIP'"
+    '=_QuoteRisk(XD1,VA3,C2,VN6)' = "#ERROR _QuoteRisk: quantity_unit is blank, expected text"
+    '=_QuoteRisk(XD1,VA3)' = "#ERROR _QuoteRisk: quantity_unit is missing, expected text"
+    '=LEFT(_QuoteRisk(XD1,VA7,"UNIT",VN6),44)' = "#ERROR _QuoteRisk: calendar is market handle"
+    '=LEFT(_QuoteRisk(VF3,VA3,"UNIT",VN6),47)' = "#ERROR _QuoteRisk: rfq is quote template handle"
     "=INDEX(util_ReadHandle(XD5),3,2)"   = "2027-01-11 to 2027-02-26"
     "=INDEX(util_ReadHandle(XD5),4,2)"   = "2027-02-01 to 2027-02-12"
     "=INDEX(util_ReadHandle(XD5),4,14)"  = "onetime"
@@ -5038,6 +5069,10 @@ $cells = [ordered]@{
     "XH7" = "bilateral"; "XI7" = "financial"; "XJ7" = "asian"; "XK7" = "period"; "XL7" = "+1bd"; "XM7" = "VE1"; "XN7" = "SOFR"; "XO7" = "onetime"
     "XH8" = '=_CreateQuoteTemplate("fixed_float",HSTACK(VF1:VM1,"nearby"),HSTACK(XH7:XO7,1),ZU1)'
     "XD5" = "=_CreateRFQ(XH8,UX5,XE3:XH3,XE4:XH5)"
+    # The strip's calendar on 12 January 2027, issue 305: January's first six pricing days
+    # have fixed.
+    "XD7" = "=_CreateValuationDate(DATE(2027,1,12),0)"
+    "XD8" = "=_CreateCalendar(XD7,UX5)"
     # The word for nothing, issue 295: util_None's cell in ADA1 and the same word typed by hand
     # in ADA2; one _CreateIndex formula with every argument in its place, a futures index with
     # its key, its lot and its collection in ADA3, a Gas Daily index with the word in all three

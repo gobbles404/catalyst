@@ -1,0 +1,661 @@
+"""The lots by contract of a saved request, issue 305: the issue's three tables by hand, oil
+under asian with a roll inside the month, before the month and six days in, and gas under
+lastday; the same rows booked showing the same lots on their results through the request's life;
+one contract's price raised by one moving the request's price by that contract's lots over the
+whole request's; the general rules; and the rules of meaning in the library's words and the
+seam's. docs/library/quoting/quote-risk.md is the page."""
+
+import re
+
+import numpy as np
+import pytest
+from holiday_fixtures import a_name, closed_on, index_on
+from hypothesis import given
+from hypothesis import strategies as st
+from test_bilateral_kernel import CLOSE, curve_of, curve_set
+from test_create_trades import seam_key
+from test_quote import ENTRY as QUOTE_ENTRY
+from test_quote import (
+    STRIP,
+    WEEKENDS_ONLY,
+    bilateral,
+    financial,
+    physical,
+    priced,
+)
+from test_rfq import request
+from test_trade_valuation import an_index as seam_index
+from test_trade_valuation import column, row, serial, spilled
+from test_trade_valuation import rows as cells_of
+from test_trades import dates, day, ids, numbers, observed_of, picks
+from test_two_index_rfq import request as request_on_a_pair
+
+from catalyst.calendar.calendar import Calendar, calendar
+from catalyst.excel import bridge
+from catalyst.globals.discount_curve_set import DiscountCurveSet
+from catalyst.globals.unit_conversions import UNITS
+from catalyst.globals.valuation_date import valuation_date
+from catalyst.index_definitions.contract_specifications import contract_specifications
+from catalyst.index_definitions.futures_schedule import futures_schedule
+from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index_conventions import index_conventions
+from catalyst.instrumentation.work_counts import WorkCounter
+from catalyst.instruments.definitions import FIXED_FLOAT
+from catalyst.instruments.fields import DatesOrTexts
+from catalyst.quoting.rfq import Rfq, quote_rfq
+from catalyst.quoting.risk import RequestRisk, quote_risk
+from catalyst.quoting.template import QuoteTemplate
+from catalyst.trades.encoding import encoded
+from catalyst.trades.evaluation import trade_results
+from catalyst.trades.preparation import prepared_trades
+from catalyst.trades.schedule_methods import ScheduleMethod
+from catalyst.trades.terms import (
+    FREQUENCIES,
+    PaymentTerms,
+    QuantityPer,
+    Route,
+    Settlement,
+    SettlementFrequency,
+    one_choice,
+    resolved_trades,
+)
+
+ENTRY = {
+    **QUOTE_ENTRY,
+    **{
+        name: bridge.entry(name)
+        for name in ("_QuoteRisk", "_CreateRFQ", "_CreateCalendar", "_CreateValuationDate")
+    },
+}
+
+
+def an_index(
+    name: str,
+    contracts: tuple[tuple[str, str], ...],
+    quote: tuple[str, str],
+    measure: tuple[str, str],
+    lots: tuple[tuple[str, float], ...],
+    reporting_lot: str | None,
+) -> Index:
+    """A futures index of those contracts, closed on weekends and New Year's Day 2027, with one
+    specification per name given, that many of the measure's unit a lot."""
+    return index_on(
+        name,
+        f"{name} index",
+        futures_schedule(
+            tuple(code for code, _ in contracts), dates(*(e for _, e in contracts)), None
+        ),
+        index_conventions(quote[0], quote[1], "DOLLAR", measure[0], measure[1], UNITS),
+        contract_specifications(
+            tuple(spec for spec, _ in lots),
+            numbers(*(size for _, size in lots)),
+            (measure[1],) * len(lots),
+            numbers(*(0.0,) * len(lots)),
+            numbers(*(0.0,) * len(lots)),
+            UNITS,
+        ),
+        closed_on(dates("2027-01-01")),
+        reporting_lot,
+        UNITS,
+    )
+
+
+# The issue's oil: dollars a barrel, a reporting lot of 1,000 BBL and a barrel beside it, each
+# day priced by the front contract. Z26 bounds the calendar; F27, the January month, expired in
+# December; G27 expires Wednesday 20 January 2027 and H27 on 22 February, so January's twenty
+# pricing days are G27's from the 4th to the 20th, thirteen, and H27's after, seven, and
+# February's twenty are H27's to the 22nd, sixteen, and J27's after, four.
+OIL_CONTRACTS = (
+    ("Z26", "2026-11-20"),
+    ("F27", "2026-12-21"),
+    ("G27", "2027-01-20"),
+    ("H27", "2027-02-22"),
+    ("J27", "2027-03-22"),
+)
+OIL = an_index(
+    "OIL",
+    OIL_CONTRACTS,
+    ("DOLLAR", "BBL"),
+    ("VOLUME", "BBL"),
+    (("LOT", 1_000.0), ("BBL", 1.0)),
+    "LOT",
+)
+# The issue's gas: a reporting lot of 10,000 MMBTU, each month priced on its own expiry day.
+GAS = an_index(
+    "GAS",
+    (("Z26", "2026-11-25"), ("F27", "2026-12-29"), ("G27", "2027-01-27"), ("H27", "2027-02-24")),
+    ("DOLLAR", "MMBTU"),
+    ("ENERGY", "MMBTU"),
+    (("NYMEX NG", 10_000.0), ("MMBTU", 1.0)),
+    "NYMEX NG",
+)
+DEC_31, JAN_12 = "2026-12-31", "2027-01-12"
+
+
+def cleared(method: str = "asian", per: str = "month") -> QuoteTemplate:
+    return financial(method=method, per=per, lag="+5bd")
+
+
+def otc(per: str = "month") -> QuoteTemplate:
+    return bilateral(per=per, lag="+5bd")
+
+
+def on(ix: Index, as_of: str) -> Calendar:
+    return calendar(valuation_date(day(as_of), 0.5), ix)
+
+
+def curves_from(as_of: str, february: float = 0.99, march: float = 0.97) -> DiscountCurveSet:
+    """The curve SOFR starting on the day given, at the factors given on 5 February and 5 March
+    2027, the days January's and February's payments of +5bd fall on, those still ahead."""
+    ahead = [(d, f) for d, f in (("2027-02-05", february), ("2027-03-05", march)) if d > as_of]
+    return curve_set(curve_of((as_of, 1.0), *ahead))
+
+
+def lots(
+    saved: Rfq,
+    as_of: str = DEC_31,
+    unit: str = "BBL",
+    curves: DiscountCurveSet | None = None,
+    counter: WorkCounter | None = None,
+) -> RequestRisk:
+    index = saved.request.legs[0].index
+    return quote_risk(saved, on(index, as_of), unit, curves, UNITS, counter or WorkCounter())
+
+
+def refused(
+    saved: Rfq,
+    message: str,
+    as_of: str = DEC_31,
+    unit: str = "BBL",
+    curves: DiscountCurveSet | None = None,
+    on_calendar: Calendar | None = None,
+) -> None:
+    index = saved.request.legs[0].index
+    with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
+        quote_risk(saved, on_calendar or on(index, as_of), unit, curves, UNITS, WorkCounter())
+
+
+def january(template: QuoteTemplate | None = None, quantity: float = 100_000.0) -> Rfq:
+    """The issue's one row: F27, the January month, at that many barrels."""
+    return request(("F27",), (quantity,), cleared() if template is None else template, ix=OIL)
+
+
+# --- the issue's tables ------------------------------------------------------------------------
+
+
+def test_the_issues_oil_before_the_month_cleared() -> None:
+    # 100,000 BBL is 100 lots, 5 a pricing day: G27 prices thirteen days and H27 seven.
+    risk = lots(january())
+    assert risk.codes == ("G27", "H27")
+    assert list(risk.nominal_delta) == [65.0, 35.0]
+    assert risk.request == (100.0, 100.0)
+    assert risk.live == (100.0, 100.0)
+    # A cleared request discounts nothing: the delta is the nominal lots themselves.
+    assert risk.delta is risk.nominal_delta
+
+
+def test_the_issues_oil_six_days_in_bilateral() -> None:
+    # Valued 12 January: the 4th to the 11th have fixed, six days and 30 lots, all G27's. The
+    # payment, 5 February, is at 0.99: 100 lots are worth 99, and the 70 live 69.3.
+    risk = lots(january(otc()), JAN_12, curves=curves_from(JAN_12))
+    assert risk.codes == ("G27", "H27")
+    assert list(risk.nominal_delta) == [35.0, 35.0]
+    assert risk.delta == pytest.approx([34.65, 34.65], **CLOSE)
+    assert risk.request == pytest.approx((100.0, 99.0), **CLOSE)
+    assert risk.live == pytest.approx((70.0, 69.3), **CLOSE)
+
+
+def test_the_issues_gas_under_lastday() -> None:
+    saved = request(
+        ("F27", "G27", "H27"), (100_000.0, 80_000.0, 60_000.0), cleared("lastday"), ix=GAS
+    )
+    risk = lots(saved, "2026-12-01", "MMBTU")
+    assert risk.codes == ("F27", "G27", "H27")
+    assert list(risk.nominal_delta) == [10.0, 8.0, 6.0]
+    assert risk.request == (24.0, 24.0) and risk.live == (24.0, 24.0)
+
+
+def test_a_contract_whose_days_have_all_fixed_stays_at_zero() -> None:
+    # From the 21st G27 has expired and its thirteen days have fixed: it keeps its row, at
+    # nothing, and H27 holds the seven days left. Once the month is over both are nothing, the
+    # request's own row still its 100 lots.
+    late = lots(january(), "2027-01-21")
+    assert late.codes == ("G27", "H27")
+    assert list(late.nominal_delta) == [0.0, 35.0]
+    assert late.live == (35.0, 35.0) and late.request == (100.0, 100.0)
+    # The expiry day itself is live, as the calendar says: G27 holds its last day's five lots.
+    assert list(lots(january(), "2027-01-20").nominal_delta) == [5.0, 35.0]
+    over = lots(january(), "2027-02-01")
+    assert list(over.nominal_delta) == [0.0, 0.0]
+    assert over.live == (0.0, 0.0) and over.request == (100.0, 100.0)
+
+
+def test_the_quantity_is_in_the_unit_named_and_per_calendar_day() -> None:
+    # The same number typed in lots is a thousand times the barrels.
+    assert list(lots(january(quantity=100.0), unit="LOT").nominal_delta) == [65.0, 35.0]
+    # 1,000 BBL a calendar day over January's 31 days is 31 lots, 1.55 a pricing day.
+    daily = lots(request(("F27",), (1_000.0,), cleared(per="calday"), ix=OIL))
+    assert daily.request == (31.0, 31.0)
+    assert daily.nominal_delta == pytest.approx([13 * 1.55, 7 * 1.55], **CLOSE)
+
+
+# --- against booking ---------------------------------------------------------------------------
+
+# One quote per contract from the prompt on, on each day of the request's life: G27 is prompt
+# through its expiry on the 20th, H27 after.
+LIFE = (
+    (DEC_31, 3),
+    (JAN_12, 3),
+    ("2027-01-20", 3),
+    ("2027-01-21", 2),
+    ("2027-01-29", 2),
+    ("2027-02-01", 2),
+    ("2027-02-22", 2),
+)
+
+
+@pytest.mark.parametrize("route", [Route.CLEARED, Route.BILATERAL], ids=["cleared", "bilateral"])
+@pytest.mark.parametrize(("as_of", "quotes"), LIFE, ids=[as_of for as_of, _ in LIFE])
+def test_the_same_rows_booked_show_the_same_lots_by_contract(
+    route: Route, as_of: str, quotes: int
+) -> None:
+    # January at 100,000 BBL and February at 80,000, a roll inside each month: booked under the
+    # same terms and unit at any fixed price, prepared and evaluated on the day, the results
+    # hold these lots by contract, the nominal and the discounted, and their totals.
+    bilateral_only = route is Route.BILATERAL
+    quantities = (100_000.0, 80_000.0)
+    saved = request(("F27", "G27"), quantities, otc() if bilateral_only else cleared(), ix=OIL)
+    curves = curves_from(as_of) if bilateral_only else None
+    risk = lots(saved, as_of, curves=curves)
+    contract = np.array([1, 2], dtype=np.intp)
+    first, last = dates("2027-01-01", "2027-02-01"), dates("2027-01-31", "2027-02-28")
+    pays = saved.request.payment_date
+    assert pays is not None
+    terms = resolved_trades(
+        FIXED_FLOAT,
+        OIL,
+        np.ones(2, dtype=np.intp),  # the BBL row of the specifications
+        route,
+        Settlement.FINANCIAL,
+        *picks(ScheduleMethod.ASIAN, QuantityPer.MONTH, 2),
+        one_choice(FREQUENCIES, SettlementFrequency.MONTHLY, 2),
+        np.ones(2, dtype=np.intp),
+        ids(1, 2),
+        None,
+        None,
+        dates("2026-12-01", "2026-12-01"),
+        np.arange(2, dtype=np.intp),
+        contract,
+        numbers(*quantities),
+        first,
+        last,
+        numbers(61.0, 59.5),
+        PaymentTerms(DatesOrTexts.of_texts(("+5bd", "+5bd")), (WEEKENDS_ONLY,) * 2, pays),
+        counterparty=("ACME Trading",) * 2 if bilateral_only else None,
+        discount_curve_key=("SOFR",) * 2 if bilateral_only else None,
+    )
+    market = priced(OIL, as_of, 60.0, *(70.0, 71.0, 72.0)[:quotes])
+    prepared = prepared_trades(
+        encoded(terms, (observed_of(terms),), UNITS, WorkCounter()),
+        (market.market_history,),
+        WorkCounter(),
+    )
+    booked = trade_results(prepared, (market,), WorkCounter(), curves).legs[0]
+    codes = np.array(OIL.schedule.codes, dtype=object)[booked.prepared.encoded.references]
+    assert risk.codes == tuple(codes)
+    assert risk.nominal_delta == pytest.approx(booked.nominal_delta, **CLOSE)
+    assert risk.delta == pytest.approx(booked.delta, **CLOSE)
+    assert risk.live == pytest.approx((booked.nominal_delta_total, booked.delta_total), **CLOSE)
+
+
+# --- against the price -------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("as_of", [DEC_31, JAN_12, "2027-01-21"], ids=["none", "six", "thirteen"])
+@pytest.mark.parametrize("bilateral_route", [False, True], ids=["cleared", "bilateral"])
+def test_one_contracts_price_raised_by_one_moves_the_quote_by_its_lots_over_the_requests(
+    as_of: str, bilateral_route: bool
+) -> None:
+    # A contract's lots over the Request row are its share of the request's price, the days
+    # that have fixed counting in the divisor and not in the lots: the delta column under flat
+    # and the nominal_delta column under ftc.
+    saved = request(
+        ("F27", "G27"), (100_000.0, 80_000.0), otc() if bilateral_route else cleared(), ix=OIL
+    )
+    curves = curves_from(as_of) if bilateral_route else None
+    risk = lots(saved, as_of, curves=curves)
+    base = [70.0, 71.0, 72.0][-(2 if as_of == "2027-01-21" else 3) :]
+    prompt = "H27" if as_of == "2027-01-21" else "G27"
+    quoted_codes = ("G27", "H27", "J27")[("G27", "H27", "J27").index(prompt) :]
+    for pricing, column_of, whole in (
+        ("flat", risk.delta, risk.request[1]),
+        ("ftc", risk.nominal_delta, risk.request[0]),
+    ):
+        before = quote_rfq(
+            (priced(OIL, as_of, 60.0, *base),), saved, pricing, curves, WorkCounter()
+        )
+        for k, code in enumerate(quoted_codes):
+            bumped = list(base)
+            bumped[k] += 1.0
+            after = quote_rfq(
+                (priced(OIL, as_of, 60.0, *bumped),), saved, pricing, curves, WorkCounter()
+            )
+            held = float(column_of[risk.codes.index(code)]) if code in risk.codes else 0.0
+            assert after - before == pytest.approx(held / whole, rel=1e-9, abs=1e-12)
+
+
+# --- the general rules -------------------------------------------------------------------------
+
+
+@given(
+    january_quantity=st.floats(min_value=1.0, max_value=1e9),
+    february_quantity=st.one_of(st.just(0.0), st.floats(min_value=1e-3, max_value=1e9)),
+    factor=st.floats(min_value=0.5, max_value=1.0),
+)
+def test_any_quantities_before_anything_has_fixed(
+    january_quantity: float, february_quantity: float, factor: float
+) -> None:
+    quantities = (january_quantity, february_quantity)
+    plain = lots(request(("F27", "G27"), quantities, cleared(), ix=OIL))
+    # While nothing has fixed the live lots are the request's, and each contract holds its days.
+    assert plain.live == pytest.approx(plain.request, rel=1e-12)
+    assert plain.request[0] == pytest.approx(sum(quantities) / 1_000.0, rel=1e-12)
+    assert plain.codes == ("G27", "H27", "J27")
+    assert plain.nominal_delta == pytest.approx(
+        [
+            january_quantity * 13 / 20 / 1_000.0,
+            (january_quantity * 7 / 20 + february_quantity * 16 / 20) / 1_000.0,
+            february_quantity * 4 / 20 / 1_000.0,
+        ],
+        rel=1e-12,
+        abs=1e-300,
+    )
+    # A cleared request's two columns are one, and a doubled request is every row doubled,
+    # exactly: a doubling moves the exponent alone.
+    assert plain.delta is plain.nominal_delta
+    doubled = lots(request(("F27", "G27"), (2 * january_quantity, 2 * february_quantity), ix=OIL))
+    assert list(doubled.nominal_delta) == list(2.0 * plain.nominal_delta)
+    assert doubled.request == (2.0 * plain.request[0], 2.0 * plain.request[1])
+    # The rows the other way round are the same contracts and the same lots.
+    turned = lots(request(("G27", "F27"), quantities[::-1], cleared(), ix=OIL))
+    assert turned.codes == plain.codes
+    assert turned.nominal_delta == pytest.approx(plain.nominal_delta, rel=1e-12, abs=1e-300)
+    # Discounted, each month's lots are at its own payment's factor and never above the plain.
+    curves = curves_from(DEC_31, factor, factor * factor)
+    paid = lots(request(("F27", "G27"), quantities, otc(), ix=OIL), curves=curves)
+    assert paid.nominal_delta == pytest.approx(plain.nominal_delta, rel=1e-12, abs=1e-300)
+    assert paid.request[1] == pytest.approx(
+        (january_quantity * factor + february_quantity * factor * factor) / 1_000.0, rel=1e-12
+    )
+    assert paid.live[1] == pytest.approx(paid.request[1], rel=1e-12)
+    assert (paid.delta <= paid.nominal_delta).all()
+
+
+def test_a_payment_on_or_before_the_valuation_day_counts_whole() -> None:
+    # January pays 5 February. Valued that day it has paid, at a factor of one, the quote's
+    # rule, and February, paying 5 March at 0.97, is still ahead: 100 and 77.6 of 80.
+    saved = request(("F27", "G27"), (100_000.0, 80_000.0), otc(), ix=OIL)
+    curves = curve_set(curve_of(("2027-02-05", 1.0), ("2027-03-05", 0.97)))
+    risk = lots(saved, "2027-02-05", curves=curves)
+    assert risk.request == pytest.approx((180.0, 177.6), **CLOSE)
+    # February's first four days have fixed, the 1st to the 4th: sixteen live, 64 lots.
+    assert risk.live == pytest.approx((64.0, 62.08), **CLOSE)
+    assert risk.codes == ("G27", "H27", "J27")
+    assert risk.nominal_delta == pytest.approx([0.0, 48.0, 16.0], **CLOSE)
+
+
+def test_the_work_is_the_curve_the_factors_and_one_sum_an_observation() -> None:
+    saved = request(("F27", "G27"), (100_000.0, 80_000.0), otc(), ix=OIL)
+    counter = WorkCounter()
+    lots(saved, JAN_12, curves=curves_from(JAN_12), counter=counter)
+    assert counter.freeze().as_dict() == {
+        "curves_selected": 1,
+        "payment_factors_read": 2,
+        "lots_summed": 40,
+    }
+    counter = WorkCounter()
+    lots(request(("F27", "G27"), (100_000.0, 80_000.0), ix=OIL), counter=counter)
+    assert counter.freeze().as_dict() == {"lots_summed": 40}
+
+
+# --- the rules ---------------------------------------------------------------------------------
+
+
+def test_a_request_on_two_indexes_is_refused_by_name() -> None:
+    pair = request_on_a_pair()
+    first = pair.request.legs[0].index
+    with pytest.raises(ValueError) as failure:
+        quote_risk(pair, on(first, DEC_31), "BBL", None, UNITS, WorkCounter())
+    assert str(failure.value) == (
+        "rfq is on two indexes, 'A' and 'B', expected a request on one index; the lots by "
+        "contract of a pair are not built"
+    )
+
+
+def test_the_calendar_is_the_requests_indexs_own() -> None:
+    refused(
+        january(),
+        "calendar is over another index, 'STRIP', expected the request's, 'OIL'",
+        on_calendar=on(STRIP, DEC_31),
+    )
+    # Another index of the same name and contracts is another index: the one object.
+    twin = an_index(
+        "OIL", OIL_CONTRACTS, ("DOLLAR", "BBL"), ("VOLUME", "BBL"), (("LOT", 1_000.0),), "LOT"
+    )
+    refused(
+        january(),
+        "calendar is over another index, 'OIL', expected the request's, 'OIL'",
+        on_calendar=on(twin, DEC_31),
+    )
+
+
+def test_the_index_has_a_reporting_lot_and_the_unit_is_one_of_its_specifications() -> None:
+    bare = an_index(
+        "BARE", OIL_CONTRACTS, ("DOLLAR", "BBL"), ("VOLUME", "BBL"), (("BBL", 1.0),), None
+    )
+    refused(
+        request(("F27",), (100_000.0,), cleared(), ix=bare),
+        "index 'BARE' has no reporting_lot, expected one of its specifications named when the "
+        "index was made; a batch's delta is reported in lots of it",
+    )
+    for unit in ("GAL", "bbl", "BBL ", ""):
+        refused(
+            january(),
+            f"quantity_unit is {unit!r}, expected one of the index's specifications: 'LOT', 'BBL'",
+            unit=unit,
+        )
+
+
+def test_the_collection_is_taken_as_the_requests_quote_takes_it() -> None:
+    saved = january(otc())
+    refused(
+        saved,
+        "discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' "
+        "with route = bilateral, under flat and ftc alike",
+    )
+    refused(
+        january(),
+        "discount_curve_set is a collection of 1 curve, expected none with route = cleared; a "
+        "cleared quote discounts nothing",
+        curves=curves_from(DEC_31),
+    )
+    refused(
+        saved,
+        "discount_curve_key 'SOFR' names no curve of the collection, which holds 'FFOIS'; "
+        "expected a curve of that name",
+        curves=curve_set(curve_of((DEC_31, 1.0), ("2027-02-05", 0.99), name="FFOIS")),
+    )
+    # The curve starts on the calendar's valuation day, and covers every payment ahead.
+    refused(
+        saved,
+        "discount curve 'SOFR' starts on 2026-12-31, expected 2027-01-12, the valuation date; a "
+        "curve is never rebased",
+        JAN_12,
+        curves=curves_from(DEC_31),
+    )
+    refused(
+        saved,
+        "the payment of F27 on 2027-02-05 on SOFR is past the discount curve 'SOFR', which runs "
+        "from 2026-12-31 to 2027-01-29; expected every payment day after the valuation date "
+        "covered",
+        curves=curve_set(curve_of((DEC_31, 1.0), ("2027-01-29", 0.99))),
+    )
+
+
+def test_a_physical_request_is_refused_once_a_contract_has_expired() -> None:
+    saved = request(("F27", "G27"), (100_000.0, 80_000.0), physical(), ix=GAS)
+    live = lots(saved, "2026-12-29", "MMBTU")
+    assert live.codes == ("F27", "G27") and list(live.nominal_delta) == [10.0, 8.0]
+    refused(
+        saved,
+        "F27 expired 2026-12-29, before valuation date 2026-12-30; a physical fixed_float after "
+        "its expiry is not supported",
+        "2026-12-30",
+        "MMBTU",
+    )
+
+
+def test_lots_past_the_largest_number_are_refused_and_never_shown() -> None:
+    # A reporting lot smaller than the unit typed: 1e306 lots of a thousand barrels each are
+    # past the largest number of barrels.
+    small = an_index(
+        "SMALL",
+        OIL_CONTRACTS,
+        ("DOLLAR", "BBL"),
+        ("VOLUME", "BBL"),
+        (("BBL", 1.0), ("LOT", 1_000.0)),
+        "BBL",
+    )
+    refused(
+        request(("F27",), (1e306,), cleared(), ix=small),
+        "F27 has inf lots, expected a finite number of lots of BBL (1 BBL); its quantity of "
+        "1e+306 LOT outruns the largest number",
+        unit="LOT",
+    )
+    assert lots(january(quantity=1e306), unit="LOT").request == (1e306, 1e306)
+    refused(
+        request(("F27", "G27"), (1e308, 1e308), cleared(), ix=OIL),
+        "the request has inf lots in all, expected a finite number of lots of LOT (1000 BBL); "
+        "its components' lots, each finite, sum past the largest number",
+        unit="LOT",
+    )
+
+
+# --- through the seam --------------------------------------------------------------------------
+
+
+def test_the_issues_tables_through_the_seam_and_the_seams_refusals() -> None:
+    index, _ = seam_index(
+        "OIL",
+        list(OIL_CONTRACTS),
+        ["2027-01-01"],
+        [("LOT", 1_000.0), ("BBL", 1.0)],
+        ("VOLUME", "BBL"),
+    )
+    weekends = seam_key(ENTRY["_CreateHolidayCalendar"](a_name(), column([serial("2030-01-01")])))
+    fields = row(
+        "route",
+        "settlement_method",
+        "schedule_method",
+        "quantity_per",
+        "payment_day",
+        "payment_holiday_key",
+        "settlement_frequency",
+        "nearby",
+    )
+    plain_template = ENTRY["_CreateQuoteTemplate"](
+        "fixed_float",
+        fields,
+        row("cleared", "financial", "asian", "month", "+5bd", weekends, "monthly", 1.0),
+    )
+    otc_template = ENTRY["_CreateQuoteTemplate"](
+        "fixed_float",
+        row(
+            "route",
+            "settlement_method",
+            "schedule_method",
+            "quantity_per",
+            "payment_day",
+            "payment_holiday_key",
+            "discount_curve_key",
+            "settlement_frequency",
+            "nearby",
+        ),
+        row("bilateral", "financial", "asian", "month", "+5bd", weekends, "SOFR", "monthly", 1.0),
+    )
+    by_code = row("contract_code", "quantity")
+    ticket = cells_of(["F27", 100_000.0])
+    plain = ENTRY["_CreateRFQ"](plain_template, index, by_code, ticket)
+    saved = ENTRY["_CreateRFQ"](otc_template, index, by_code, ticket)
+    december = ENTRY["_CreateCalendar"](ENTRY["_CreateValuationDate"](serial(DEC_31), 0.5), index)
+    january_12 = ENTRY["_CreateCalendar"](ENTRY["_CreateValuationDate"](serial(JAN_12), 0.0), index)
+    sofr = ENTRY["_CreateDiscountCurve"](
+        "SOFR",
+        row("date", "discount_factor"),
+        cells_of([serial(JAN_12), 1.0], [serial("2027-02-05"), 0.99]),
+    )
+    rates = ENTRY["_CollectDiscountCurves"](cells_of([sofr]))
+    live = bridge.live_handles()
+    head = [["contract", "nominal_delta", "delta"], ["str", "float64", "float64"]]
+    assert spilled(ENTRY["_QuoteRisk"](plain, december, "BBL", bridge.MISSING)) == [
+        *head,
+        ["Request", 100.0, 100.0],
+        ["Live", 100.0, 100.0],
+        ["G27", 65.0, 65.0],
+        ["H27", 35.0, 35.0],
+    ]
+    table = spilled(ENTRY["_QuoteRisk"](saved, january_12, "BBL", rates))
+    assert table[:2] == head
+    assert [line[0] for line in table[2:]] == ["Request", "Live", "G27", "H27"]
+    assert [line[1] for line in table[2:]] == [100.0, 70.0, 35.0, 35.0]
+    assert [line[2] for line in table[2:]] == pytest.approx([99.0, 69.3, 34.65, 34.65], **CLOSE)
+    # The seam's refusals in signature order, each argument alone, then the library's with its
+    # prefix.
+    for args, text in (
+        ([None, december, "BBL", bridge.MISSING], "rfq is blank, expected rfq handle"),
+        ([bridge.MISSING, december, "BBL", bridge.MISSING], "rfq is missing, expected rfq handle"),
+        (
+            [plain_template, december, "BBL", bridge.MISSING],
+            f"rfq is quote template handle {plain_template!r}, expected rfq handle",
+        ),
+        ([plain, None, "BBL", bridge.MISSING], "calendar is blank, expected calendar handle"),
+        (
+            [plain, bridge.MISSING, "BBL", bridge.MISSING],
+            "calendar is missing, expected calendar handle",
+        ),
+        (
+            [plain, index, "BBL", bridge.MISSING],
+            f"calendar is index handle {index!r}, expected calendar handle",
+        ),
+        ([plain, december, None, bridge.MISSING], "quantity_unit is blank, expected text"),
+        (
+            [plain, december, bridge.MISSING, bridge.MISSING],
+            "quantity_unit is missing, expected text",
+        ),
+        (
+            [plain, december, 1_000.0, bridge.MISSING],
+            "quantity_unit is number 1000.0, expected text",
+        ),
+        (
+            [plain, december, "BBL", None],
+            "discount_curve_set is blank, expected discount curve set handle",
+        ),
+        (
+            [plain, december, "GAL", bridge.MISSING],
+            "ValueError: quantity_unit is 'GAL', expected one of the index's specifications: "
+            "'LOT', 'BBL'",
+        ),
+        (
+            [saved, january_12, "BBL", bridge.MISSING],
+            "ValueError: discount_curve_set is missing, expected a collection of discount curves "
+            "holding 'SOFR' with route = bilateral, under flat and ftc alike",
+        ),
+        (
+            [plain, december, "BBL", rates],
+            "ValueError: discount_curve_set is a collection of 1 curve, expected none with route "
+            "= cleared; a cleared quote discounts nothing",
+        ),
+    ):
+        assert ENTRY["_QuoteRisk"](*args) == f"#ERROR _QuoteRisk: {text}"
+    # Nothing is published and nothing retained.
+    assert bridge.live_handles() == live
