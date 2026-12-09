@@ -918,22 +918,22 @@ def test_the_days_of_a_period_come_out_as_a_whole_number() -> None:
         ("w28-w29", 516.0),
         ("f00-cAL99", 36_525.0),
     ):
-        assert bridge.call("util_TotalDays", [period]) == days
+        assert bridge.call("util_DayCount", [period]) == days
         first = cast(float, bridge.call("util_StartDate", [period, MISSING]))
         last = cast(float, bridge.call("util_EndDate", [period, MISSING]))
         assert last - first + 1 == days
-    assert isinstance(bridge.call("util_TotalDays", ["G28"]), float)
+    assert isinstance(bridge.call("util_DayCount", ["G28"]), float)
     forms = (
         "a contract or strip with two-digit years, such as F26, 1Q27, 1H27, CAL28, W29, S28 or "
         "F26-Z28"
     )
     for period in ("W8-W9", "Q1 27", "F26-", "F2026", "3H27", "BALZ26", "balcal26", "BAL"):
-        assert bridge.call("util_TotalDays", [period]) == (
-            f"#ERROR util_TotalDays: ValueError: period is {period!r}, expected {forms}"
+        assert bridge.call("util_DayCount", [period]) == (
+            f"#ERROR util_DayCount: ValueError: period is {period!r}, expected {forms}"
         )
     for period in ("Z28-F26", "CAL28-F28"):
-        assert bridge.call("util_TotalDays", [period]) == (
-            f"#ERROR util_TotalDays: ValueError: period is {period!r}, "
+        assert bridge.call("util_DayCount", [period]) == (
+            f"#ERROR util_DayCount: ValueError: period is {period!r}, "
             "expected range endpoints in chronological order"
         )
     for wrong, what in (
@@ -944,8 +944,8 @@ def test_the_days_of_a_period_come_out_as_a_whole_number() -> None:
         (True, "is boolean TRUE"),
         (Cells.from_rows([["F26"], ["G26"]]), "is 2x1 array"),
     ):
-        assert bridge.call("util_TotalDays", [wrong]) == (
-            f"#ERROR util_TotalDays: period {what}, expected text"
+        assert bridge.call("util_DayCount", [wrong]) == (
+            f"#ERROR util_DayCount: period {what}, expected text"
         )
     assert bridge.live_handles() == live
 

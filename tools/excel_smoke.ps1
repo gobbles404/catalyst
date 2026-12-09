@@ -545,26 +545,25 @@ $formulas = [ordered]@{
     '=util_StartDate("1H2027")' = "#ERROR util_StartDate: ValueError: period is '1H2027', expected a contract or strip with two-digit years, such as F26, 1Q27, 1H27, CAL28, W29, S28 or F26-Z28"
     '=util_EndDate("2H27-1H27")' = "#ERROR util_EndDate: ValueError: period is '2H27-1H27', expected range endpoints in chronological order"
     # A whole period's calendar days, issue 304, its first day and its last both counted: the
-    # issue's four, the first typed with the issue's own small t, which Excel reads as the
-    # function's name in either case; the schedule's own m26 at AE2, a winter, a summer and the
-    # whole horizon with its 25 leap days; the last day less the first and one more, the same
-    # number; a BAL prefix, which is no label here, a malformed label and a reversed range in
-    # the library's words; a number and a blank in the seam's.
-    '=util_totalDays("j28")' = "30"
-    '=util_TotalDays("J28-M28")' = "91"
-    '=util_TotalDays("G28")' = "29"
-    '=util_TotalDays("CAL28")' = "366"
-    "=util_TotalDays(AE2)" = "30"
-    '=util_TotalDays("W29")' = "151"
-    '=util_TotalDays("s28")' = "214"
-    '=util_TotalDays("f00-cAL99")' = "36525"
+    # issue's four; the schedule's own m26 at AE2, a winter, a summer and the whole horizon
+    # with its 25 leap days; the last day less the first and one more, the same number; a BAL
+    # prefix, which is no label here, a malformed label and a reversed range in the library's
+    # words; a number and a blank in the seam's.
+    '=util_DayCount("j28")' = "30"
+    '=util_DayCount("J28-M28")' = "91"
+    '=util_DayCount("G28")' = "29"
+    '=util_DayCount("CAL28")' = "366"
+    "=util_DayCount(AE2)" = "30"
+    '=util_DayCount("W29")' = "151"
+    '=util_DayCount("s28")' = "214"
+    '=util_DayCount("f00-cAL99")' = "36525"
     '=util_EndDate("J28-M28")-util_StartDate("J28-M28")+1' = "91"
-    '=util_TotalDays("W99")=util_EndDate("W99")-util_StartDate("W99")+1' = "TRUE"
-    '=util_TotalDays("BALZ26")' = "#ERROR util_TotalDays: ValueError: period is 'BALZ26', expected a contract or strip with two-digit years, such as F26, 1Q27, 1H27, CAL28, W29, S28 or F26-Z28"
-    '=util_TotalDays("W8-W9")' = "#ERROR util_TotalDays: ValueError: period is 'W8-W9', expected a contract or strip with two-digit years, such as F26, 1Q27, 1H27, CAL28, W29, S28 or F26-Z28"
-    '=util_TotalDays("Z28-F26")' = "#ERROR util_TotalDays: ValueError: period is 'Z28-F26', expected range endpoints in chronological order"
-    "=util_TotalDays(A1)" = "#ERROR util_TotalDays: period is number 1.0, expected text"
-    "=util_TotalDays(C2)" = "#ERROR util_TotalDays: period is blank, expected text"
+    '=util_DayCount("W99")=util_EndDate("W99")-util_StartDate("W99")+1' = "TRUE"
+    '=util_DayCount("BALZ26")' = "#ERROR util_DayCount: ValueError: period is 'BALZ26', expected a contract or strip with two-digit years, such as F26, 1Q27, 1H27, CAL28, W29, S28 or F26-Z28"
+    '=util_DayCount("W8-W9")' = "#ERROR util_DayCount: ValueError: period is 'W8-W9', expected a contract or strip with two-digit years, such as F26, 1Q27, 1H27, CAL28, W29, S28 or F26-Z28"
+    '=util_DayCount("Z28-F26")' = "#ERROR util_DayCount: ValueError: period is 'Z28-F26', expected range endpoints in chronological order"
+    "=util_DayCount(A1)" = "#ERROR util_DayCount: period is number 1.0, expected text"
+    "=util_DayCount(C2)" = "#ERROR util_DayCount: period is blank, expected text"
     # A key of several names, holiday-keys.md: A and B joined by a plus sign close the 12th, the
     # 13th and the 14th, the names in either order, and the Saturday's calendar a third name
     # that moves no weekday; from Friday the 9th +1bd is Thursday the 15th and +2bd Friday the

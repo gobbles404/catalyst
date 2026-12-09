@@ -185,7 +185,7 @@ def test_the_two_period_functions_explain_themselves() -> None:
 
 
 def test_the_count_of_days_explains_itself() -> None:
-    description, arguments, hidden = SPECS["util_TotalDays"]
+    description, arguments, hidden = SPECS["util_DayCount"]
     assert not hidden
     assert description == (
         "Gives the number of calendar days in a contract or strip, its first day and its last "

@@ -360,21 +360,21 @@ def test_a_periods_day_is_text_in_one_reading_and_a_date_out(
 def test_a_periods_days_are_text_in_one_reading_and_a_whole_number_out(
     call_profile: CallProfile, numpy_calls: CallProfile, period: str, labels: int
 ) -> None:
-    PATH["util_TotalDays"](period)
-    assert call_profile(lambda: PATH["util_TotalDays"](period)) == {
+    PATH["util_DayCount"](period)
+    assert call_profile(lambda: PATH["util_DayCount"](period)) == {
         "Registered.run": 1,
         "_arguments": 1,
         "_validate": 1,  # the label
         "_text": 1,
-        "util_TotalDays": 1,
-        "total_days": 1,
+        "util_DayCount": 1,
+        "day_count": 1,
         "period_months": 1,
         "_period_months": 1,
         "_label_months": labels,
         "_whole_out": 1,
         "_scalar": 1,
     }
-    assert numpy_calls(lambda: PATH["util_TotalDays"](period)) == {
+    assert numpy_calls(lambda: PATH["util_DayCount"](period)) == {
         "generic.astype": 3,  # each month to its first day, and the days between to a count
     }
 

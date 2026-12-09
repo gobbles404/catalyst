@@ -45,7 +45,7 @@ from catalyst.index_definitions.holiday_calendar import HolidayCalendar
 from catalyst.index_definitions.holiday_calendars import HolidayCalendars
 from catalyst.index_definitions.index import Index
 from catalyst.index_definitions.index_conventions import IndexConventions
-from catalyst.index_definitions.periods import end_date, start_date, total_days
+from catalyst.index_definitions.periods import day_count, end_date, start_date
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FLOAT_FLOAT, FieldType, Instrument
@@ -1425,7 +1425,7 @@ def util_EndDate(
 
 
 @excel_function
-def util_TotalDays(
+def util_DayCount(
     period: Annotated[
         str,
         "One contract or strip label, such as F26, 1Q27, 1H27, CAL28, W29, S28 or F26-Z28, typed "
@@ -1435,7 +1435,7 @@ def util_TotalDays(
     """Gives the number of calendar days in a contract or strip, its first day and its last both
     counted, weekends, holidays and leap days with them: 30 for J28, 29 for G28, 366 for CAL28
     and 91 for J28-M28."""
-    return total_days(period)
+    return day_count(period)
 
 
 @excel_function

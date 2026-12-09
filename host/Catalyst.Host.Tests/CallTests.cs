@@ -290,18 +290,18 @@ namespace Catalyst.Host.Tests
             yield return new object[] { "util_StartDate", new object[] { 46023.0, ExcelMissing.Value }, "#ERROR util_StartDate: period is number 46023.0, expected text" };
             yield return new object[] { "util_EndDate", new object[] { "", ExcelMissing.Value }, "#ERROR util_EndDate: period is empty text, expected text" };
             // A whole period's calendar days, issue 304: a label in, in any case, and the days it covers out as a whole number, its first day and its last both counted, the issue's four, a winter and the whole horizon with its 25 leap days. A BAL prefix is no label here, a malformed label and a reversed range are refused in the library's words, and anything but text in the seam's.
-            yield return new object[] { "util_TotalDays", new object[] { "j28" }, 30.0 };
-            yield return new object[] { "util_TotalDays", new object[] { "J28-M28" }, 91.0 };
-            yield return new object[] { "util_TotalDays", new object[] { "G28" }, 29.0 };
-            yield return new object[] { "util_TotalDays", new object[] { "CAL28" }, 366.0 };
-            yield return new object[] { "util_TotalDays", new object[] { "W29" }, 151.0 };
-            yield return new object[] { "util_TotalDays", new object[] { "f00-cAL99" }, 36525.0 };
-            yield return new object[] { "util_TotalDays", new object[] { "BALZ26" }, "#ERROR util_TotalDays: ValueError: period is 'BALZ26', expected a contract or strip with two-digit years, such as F26, 1Q27, 1H27, CAL28, W29, S28 or F26-Z28" };
-            yield return new object[] { "util_TotalDays", new object[] { "W8-W9" }, "#ERROR util_TotalDays: ValueError: period is 'W8-W9', expected a contract or strip with two-digit years, such as F26, 1Q27, 1H27, CAL28, W29, S28 or F26-Z28" };
-            yield return new object[] { "util_TotalDays", new object[] { "Z28-F26" }, "#ERROR util_TotalDays: ValueError: period is 'Z28-F26', expected range endpoints in chronological order" };
-            yield return new object[] { "util_TotalDays", new object[] { 46023.0 }, "#ERROR util_TotalDays: period is number 46023.0, expected text" };
-            yield return new object[] { "util_TotalDays", new object[] { ExcelEmpty.Value }, "#ERROR util_TotalDays: period is blank, expected text" };
-            yield return new object[] { "util_TotalDays", new object[] { ExcelMissing.Value }, "#ERROR util_TotalDays: period is missing, expected text" };
+            yield return new object[] { "util_DayCount", new object[] { "j28" }, 30.0 };
+            yield return new object[] { "util_DayCount", new object[] { "J28-M28" }, 91.0 };
+            yield return new object[] { "util_DayCount", new object[] { "G28" }, 29.0 };
+            yield return new object[] { "util_DayCount", new object[] { "CAL28" }, 366.0 };
+            yield return new object[] { "util_DayCount", new object[] { "W29" }, 151.0 };
+            yield return new object[] { "util_DayCount", new object[] { "f00-cAL99" }, 36525.0 };
+            yield return new object[] { "util_DayCount", new object[] { "BALZ26" }, "#ERROR util_DayCount: ValueError: period is 'BALZ26', expected a contract or strip with two-digit years, such as F26, 1Q27, 1H27, CAL28, W29, S28 or F26-Z28" };
+            yield return new object[] { "util_DayCount", new object[] { "W8-W9" }, "#ERROR util_DayCount: ValueError: period is 'W8-W9', expected a contract or strip with two-digit years, such as F26, 1Q27, 1H27, CAL28, W29, S28 or F26-Z28" };
+            yield return new object[] { "util_DayCount", new object[] { "Z28-F26" }, "#ERROR util_DayCount: ValueError: period is 'Z28-F26', expected range endpoints in chronological order" };
+            yield return new object[] { "util_DayCount", new object[] { 46023.0 }, "#ERROR util_DayCount: period is number 46023.0, expected text" };
+            yield return new object[] { "util_DayCount", new object[] { ExcelEmpty.Value }, "#ERROR util_DayCount: period is blank, expected text" };
+            yield return new object[] { "util_DayCount", new object[] { ExcelMissing.Value }, "#ERROR util_DayCount: period is missing, expected text" };
             // The balance of a period, date-helper-inputs.md: the second argument is a valuation-date handle since #173, so a raw date, a blank, a text and a fraction of a day fail in the seam's words whatever the label, a BAL label without one in the library's, and a malformed or reversed label under the prefix as any label does; the balances themselves are a fact below, their handles made at run time.
             yield return new object[] { "util_StartDate", new object[] { "BALZ26", ExcelMissing.Value }, "#ERROR util_StartDate: ValueError: valuation_date is missing, expected a valuation-date handle with 'BALZ26', whose day starts the balance of a period" };
             yield return new object[] { "util_EndDate", new object[] { "BALZ26", ExcelMissing.Value }, "#ERROR util_EndDate: ValueError: valuation_date is missing, expected a valuation-date handle with 'BALZ26', whose day starts the balance of a period" };

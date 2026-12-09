@@ -1,24 +1,24 @@
-# util_TotalDays
+# util_DayCount
 
-From [issue 304](https://github.com/gobbles404/catalyst/issues/304). Gives the number of calendar days in a contract or strip from its label, its first day and its last both counted: 30 for `J28`, 29 for `G28`, 366 for `CAL28` and 91 for `J28-M28`, April to June. A weekend, a holiday and a leap day are days like any other. Text in and one whole number out, no object made; it derives a count from a label, so it is no `util_Read*` function, as [conventions.md](../conventions.md) divides them. The label is read as [util_StartDate](start-date.md) and [util_EndDate](end-date.md) read it, by the grammar the first of those pages holds, and for every label it takes the count is the last day less the first and one more. The code is `src/catalyst/index_definitions/periods.py`, `total_days`, and `src/catalyst/excel/utilities.py`, the worksheet function.
+From [issue 304](https://github.com/gobbles404/catalyst/issues/304). Gives the number of calendar days in a contract or strip from its label, its first day and its last both counted: 30 for `J28`, 29 for `G28`, 366 for `CAL28` and 91 for `J28-M28`, April to June. A weekend, a holiday and a leap day are days like any other. Text in and one whole number out, no object made; it derives a count from a label, so it is no `util_Read*` function, as [conventions.md](../conventions.md) divides them. The label is read as [util_StartDate](start-date.md) and [util_EndDate](end-date.md) read it, by the grammar the first of those pages holds, and for every label it takes the count is the last day less the first and one more. The code is `src/catalyst/index_definitions/periods.py`, `day_count`, and `src/catalyst/excel/utilities.py`, the worksheet function.
 
 ## Worksheet contract
 
 ```python
-def util_TotalDays(period: str) -> int: ...
+def util_DayCount(period: str) -> int: ...
 ```
 
 | | A | B | C |
 |---|---|---|---|
-| 1 | j28 | `=util_TotalDays(A1)` shows `30` | April 2028 |
+| 1 | j28 | `=util_DayCount(A1)` shows `30` | April 2028 |
 | 2 | J28-M28 | `91` | April to June, 30 and 31 and 30 |
 | 3 | G28 | `29` | February of a leap year |
 | 4 | CAL28 | `366` | the leap year itself |
 | 5 | W29 | `151` | November 2029 to March 2030 |
-| 6 | Z28-F26 | `#ERROR util_TotalDays: ValueError: period is 'Z28-F26', expected range endpoints in chronological order` | the ends the wrong way round |
-| 7 | BALZ26 | `#ERROR util_TotalDays: ValueError: period is 'BALZ26', expected a contract or strip with two-digit years, such as F26, 1Q27, 1H27, CAL28, W29, S28 or F26-Z28` | a balance, which is no label here |
+| 6 | Z28-F26 | `#ERROR util_DayCount: ValueError: period is 'Z28-F26', expected range endpoints in chronological order` | the ends the wrong way round |
+| 7 | BALZ26 | `#ERROR util_DayCount: ValueError: period is 'BALZ26', expected a contract or strip with two-digit years, such as F26, 1Q27, 1H27, CAL28, W29, S28 or F26-Z28` | a balance, which is no label here |
 
-One argument, required: the label as text, typed in the formula, `=util_TotalDays("j28")`, or in a cell, which the seam checks as it checks any text scalar, as [inputs.md](../../seam/inputs.md) says, refusing a number, a blank, empty text and a range in its own words, `period is number 46023.0, expected text`. The result is a whole number, which goes out as a number, as [outputs.md](../../seam/outputs.md) says. Nothing is published and no object is made.
+One argument, required: the label as text, typed in the formula, `=util_DayCount("j28")`, or in a cell, which the seam checks as it checks any text scalar, as [inputs.md](../../seam/inputs.md) says, refusing a number, a blank, empty text and a range in its own words, `period is number 46023.0, expected text`. The result is a whole number, which goes out as a number, as [outputs.md](../../seam/outputs.md) says. Nothing is published and no object is made.
 
 ## Excel help
 

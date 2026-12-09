@@ -14,10 +14,10 @@ from catalyst.index_definitions.contract_codes import MONTH_LETTERS
 from catalyst.index_definitions.periods import (
     FORMS,
     balance_of,
+    day_count,
     end_date,
     period_months,
     start_date,
-    total_days,
 )
 
 
@@ -110,7 +110,7 @@ def test_a_periods_first_and_last_days_follow_its_label(period: str, first: str,
     assert start_date(period).dtype == np.dtype("datetime64[D]")
     assert end_date(period).dtype == np.dtype("datetime64[D]")
     # Its days, issue 304: the last day less the first and one more, both ends counted.
-    assert total_days(period) == int((day(last) - day(first)).astype(np.int64)) + 1
+    assert day_count(period) == int((day(last) - day(first)).astype(np.int64)) + 1
 
 
 # Q27 is August 2027, a month and not a quarter: a quarter always leads with its number.
@@ -207,7 +207,7 @@ def test_the_twelve_month_letters_are_the_twelve_months_in_either_case() -> None
 )
 def test_anything_but_the_forms_is_refused_naming_the_whole_expression(period: str) -> None:
     message = f"period is {period!r}, expected {FORMS}"
-    for read in (start_date, end_date, total_days):
+    for read in (start_date, end_date, day_count):
         with pytest.raises(ValueError) as failure:
             read(period)
         assert str(failure.value) == message
@@ -237,7 +237,7 @@ def test_anything_but_the_forms_is_refused_naming_the_whole_expression(period: s
     ],
 )
 def test_a_range_whose_right_end_starts_or_ends_before_the_left_is_refused(period: str) -> None:
-    for read in (start_date, end_date, total_days):
+    for read in (start_date, end_date, day_count):
         with pytest.raises(ValueError) as failure:
             read(period)
         assert str(failure.value) == (
@@ -583,8 +583,8 @@ def test_the_balance_of_any_month_from_any_day_ends_with_the_month_or_is_refused
     ],
 )
 def test_a_periods_days_are_counted_with_both_its_ends(period: str, days: int) -> None:
-    assert total_days(period) == days
-    assert isinstance(total_days(period), int)
+    assert day_count(period) == days
+    assert isinstance(day_count(period), int)
 
 
 @pytest.mark.parametrize("period", ["BALZ26", "balcal26", "BalX26-Z26", "BAL"])
@@ -592,7 +592,7 @@ def test_the_balance_of_a_period_is_no_label_for_its_days(period: str) -> None:
     # The days left in a period depend on a day, and the count takes none: the prefix is refused
     # as any other word, naming the forms. The two dates give a balance's first and last day.
     with pytest.raises(ValueError) as failure:
-        total_days(period)
+        day_count(period)
     assert str(failure.value) == f"period is {period!r}, expected {FORMS}"
 
 
@@ -618,8 +618,8 @@ def test_the_days_of_any_period_are_its_last_day_less_its_first_and_one_more(
         first, last = start_date(period), end_date(period)
     except ValueError as refusal:
         with pytest.raises(ValueError) as failure:
-            total_days(period)
+            day_count(period)
         assert str(failure.value) == str(refusal)
         return
-    assert total_days(period) == int((last - first).astype(np.int64)) + 1
-    assert total_days(period) >= 28
+    assert day_count(period) == int((last - first).astype(np.int64)) + 1
+    assert day_count(period) >= 28

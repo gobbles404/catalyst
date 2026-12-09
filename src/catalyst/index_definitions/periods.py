@@ -99,7 +99,7 @@ def end_date(period: str, as_of: np.datetime64 | None = None) -> np.datetime64:
     return last
 
 
-def total_days(period: str) -> int:
+def day_count(period: str) -> int:
     """The calendar days a whole period covers, its first day and its last both counted, issue
     304: the days from the first month's first day to the first day of the month after its
     last, one subtraction, which is the last day less the first and one more. Weekends and

@@ -634,7 +634,7 @@ def test_a_periods_day_costs_the_same_for_a_month_and_a_century(
 @pytest.mark.parametrize("period", ["F26", "F00-Z99", "w28-w29"])
 def test_a_periods_days_cost_the_same_for_a_month_and_a_century(period: str) -> None:
     live = bridge.live_handles()
-    assert least_peak(lambda: ENTRY["util_TotalDays"](period)) <= 2 * SLACK
+    assert least_peak(lambda: ENTRY["util_DayCount"](period)) <= 2 * SLACK
     assert bridge.live_handles() == live
 
 
