@@ -389,8 +389,8 @@ namespace Catalyst.Host.Tests
             yield return new object[] { "_QuoteRFQ", new object[] { "x:rfq:gas:9", "x:market:gas:9", "flat", ExcelMissing.Value }, "#ERROR _QuoteRFQ: rfq is text 'x:rfq:gas:9' naming no live object, expected rfq handle" };
             yield return new object[] { "_QuoteFTCPrices", new object[] { ExcelMissing.Value, "x:market:gas:9", 3.95, 2.0 }, "#ERROR _QuoteFTCPrices: rfq is missing, expected rfq handle" };
             yield return new object[] { "_QuoteFTCPrices", new object[] { "x:rfq:gas:9", "x:market:gas:9", 3.95, 2.0 }, "#ERROR _QuoteFTCPrices: rfq is text 'x:rfq:gas:9' naming no live object, expected rfq handle" };
-            yield return new object[] { "_QuoteMarketing", new object[] { ExcelMissing.Value, 0.02, ExcelMissing.Value }, "#ERROR _QuoteMarketing: rfq is missing, expected rfq handle" };
-            yield return new object[] { "_QuoteMarketing", new object[] { "x:rfq:gas:9", 0.02, ExcelMissing.Value }, "#ERROR _QuoteMarketing: rfq is text 'x:rfq:gas:9' naming no live object, expected rfq handle" };
+            yield return new object[] { "util_MarginValue", new object[] { ExcelMissing.Value, 0.02, ExcelMissing.Value }, "#ERROR util_MarginValue: rfq is missing, expected rfq handle" };
+            yield return new object[] { "util_MarginValue", new object[] { "x:rfq:gas:9", 0.02, ExcelMissing.Value }, "#ERROR util_MarginValue: rfq is text 'x:rfq:gas:9' naming no live object, expected rfq handle" };
             yield return new object[] { "_CreateTrades", new object[] { ExcelMissing.Value, ExcelMissing.Value, Row("quantity"), 1.0, ExcelMissing.Value }, "#ERROR _CreateTrades: template is missing, expected trade template handle" };
             yield return new object[] { "_CreateTrades", new object[] { "y:trade_template:9", "x:index:gas:9", Row("quantity"), 1.0, ExcelMissing.Value }, "#ERROR _CreateTrades: template is text 'y:trade_template:9' naming no live object, expected trade template handle" };
             // The valuation path: the handles left out, naming nothing or of another kind, in the seam's words; the batch itself is in the fact below.
@@ -977,7 +977,7 @@ namespace Catalyst.Host.Tests
         // H27, and priced on its two markets in either order, each matched to its leg by the request's own
         // index: (0.99 * 3.10 + 3 * 0.98 * 3.18) / 3.93 flat and 3.16 fit to curve. Its handle names both
         // indexes; its readback has the second leg's index, method and last observation beside the first's;
-        // its fit-to-curve prices are one outright price a month at 3.20; its marketing charges the quantity
+        // its fit-to-curve prices are one outright price a month at 3.20; its margin value charges the quantity
         // once; one index in a cell is the request it was; then the counts and the kinds refused.
         [Fact]
         public void a_request_on_a_pair_is_saved_once_and_priced_on_its_two_markets()
@@ -1013,7 +1013,7 @@ namespace Catalyst.Host.Tests
             Assert.Equal(3.14, (double)fitted[5, 3], 12);
             Assert.Equal(3.22, (double)fitted[6, 3], 12);
             Assert.Equal(0.0, (double)fitted[2, 1], 12);
-            Assert.Equal(0.02 * 3.93, (double)Seam.Call("_QuoteMarketing", saved, 0.02, rates), 12);
+            Assert.Equal(0.02 * 3.93, (double)Seam.Call("util_MarginValue", saved, 0.02, rates), 12);
             var alone = (string)Seam.Call("_CreateRFQ", outright, a, fields, rows);
             Assert.StartsWith(Pid + ":rfq:A:", alone);
             Assert.Equal(-1, Heading((object[,])Seam.Call("util_ReadHandle", alone), "second_index"));
@@ -1339,7 +1339,7 @@ namespace Catalyst.Host.Tests
             // their names by a minus sign, and priced on its two markets in either order, each matched to its
             // leg: (18.20 + 3 * 18.88) / 4 on one payment day. Its readback shows the second leg and the unit the
             // answer is in; its fit-to-curve prices at 15.00 are one spread price a row under that word; its
-            // marketing charges the quantity once; one index is refused as booking refuses it.
+            // margin value charges the quantity once; one index is refused as booking refuses it.
             var requestFields = Row("contract_code", "quantity");
             var requestRows = new object[,] { { "G27", 1.0 }, { "H27", 3.0 } };
             var saved = (string)Seam.Call("_CreateRFQ", cents, Column(rb, wti), requestFields, requestRows);
@@ -1357,7 +1357,7 @@ namespace Catalyst.Host.Tests
             Assert.Equal("spread_price", fitted[3, 3]);
             Assert.Equal(14.49, (double)fitted[5, 3], 12);
             Assert.Equal(15.17, (double)fitted[6, 3], 12);
-            Assert.Equal(0.02 * 4 * 0.95, (double)Seam.Call("_QuoteMarketing", barrels, 0.02, curves), 12);
+            Assert.Equal(0.02 * 4 * 0.95, (double)Seam.Call("util_MarginValue", barrels, 0.02, curves), 12);
             Assert.Equal("#ERROR _CreateRFQ: ValueError: indexes are 1, expected two with a float_float; a spread is the first index's price less the second's", Seam.Call("_CreateRFQ", monthly, rb, requestFields, requestRows));
             Assert.Equal("#ERROR _QuoteRFQ: ValueError: markets are 1, expected 2, one per index of the request", Seam.Call("_QuoteRFQ", saved, marketRb, "flat", curves));
             // Two rows of one crack book at one price: G27 at 42 * 2.0475 less 77.87 and H27 at 42 * 1.9875 less
@@ -2236,22 +2236,22 @@ namespace Catalyst.Host.Tests
             Assert.Equal("#ERROR _QuoteFTCPrices: price is text 'flat', expected number", Seam.Call("_QuoteFTCPrices", saved, market, "flat", 2.0));
             Assert.Equal("#ERROR _QuoteFTCPrices: decimals is missing, expected whole number", Seam.Call("_QuoteFTCPrices", saved, market, 52.63, ExcelMissing.Value));
             Assert.Equal($"#ERROR _QuoteFTCPrices: rfq is market handle '{market}', expected rfq handle", Seam.Call("_QuoteFTCPrices", market, market, 52.63, 2.0));
-            // The marketing value, issue 291, on the same saved requests and no market: two cents a unit
+            // The margin value, issue 291, on the same saved requests and no market: two cents a unit
             // on the 393,000 the flat quote divides by, 99,000 and 294,000 at the template's days; on
             // 392,750 at the request's own; and on the cleared calendar-day request's 11,500,000 as they
             // are, no collection taken. A blank rate is not a rate of nothing.
-            Assert.Equal(7860.0, (double)Seam.Call("_QuoteMarketing", saved, 0.02, rates), 9);
-            Assert.Equal(393000.0, (double)Seam.Call("_QuoteMarketing", saved, 1.0, rates), 9);
-            Assert.Equal(7855.0, (double)Seam.Call("_QuoteMarketing", dated, 0.02, rates), 9);
-            Assert.Equal(230000.0, (double)Seam.Call("_QuoteMarketing", daily, 0.02, ExcelMissing.Value), 9);
-            Assert.Equal(0.0, Seam.Call("_QuoteMarketing", saved, 0.0, rates));
-            Assert.Equal("#ERROR _QuoteMarketing: marketing_rate is blank, expected number", Seam.Call("_QuoteMarketing", saved, ExcelEmpty.Value, rates));
-            Assert.Equal("#ERROR _QuoteMarketing: marketing_rate is missing, expected number", Seam.Call("_QuoteMarketing", saved, ExcelMissing.Value, rates));
-            Assert.Equal("#ERROR _QuoteMarketing: marketing_rate is text '0.02', expected number", Seam.Call("_QuoteMarketing", saved, "0.02", rates));
-            Assert.Equal("#ERROR _QuoteMarketing: ValueError: marketing_rate is -0.02, expected a finite amount of zero or more", Seam.Call("_QuoteMarketing", saved, -0.02, rates));
-            Assert.Equal("#ERROR _QuoteMarketing: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral", Seam.Call("_QuoteMarketing", saved, 0.02, ExcelMissing.Value));
-            Assert.Equal("#ERROR _QuoteMarketing: ValueError: discount_curve_set is a collection of 1 curve, expected none with route = cleared; a cleared request discounts nothing", Seam.Call("_QuoteMarketing", daily, 0.02, rates));
-            Assert.Equal($"#ERROR _QuoteMarketing: rfq is market handle '{market}', expected rfq handle", Seam.Call("_QuoteMarketing", market, 0.02, rates));
+            Assert.Equal(7860.0, (double)Seam.Call("util_MarginValue", saved, 0.02, rates), 9);
+            Assert.Equal(393000.0, (double)Seam.Call("util_MarginValue", saved, 1.0, rates), 9);
+            Assert.Equal(7855.0, (double)Seam.Call("util_MarginValue", dated, 0.02, rates), 9);
+            Assert.Equal(230000.0, (double)Seam.Call("util_MarginValue", daily, 0.02, ExcelMissing.Value), 9);
+            Assert.Equal(0.0, Seam.Call("util_MarginValue", saved, 0.0, rates));
+            Assert.Equal("#ERROR util_MarginValue: margin_rate is blank, expected number", Seam.Call("util_MarginValue", saved, ExcelEmpty.Value, rates));
+            Assert.Equal("#ERROR util_MarginValue: margin_rate is missing, expected number", Seam.Call("util_MarginValue", saved, ExcelMissing.Value, rates));
+            Assert.Equal("#ERROR util_MarginValue: margin_rate is text '0.02', expected number", Seam.Call("util_MarginValue", saved, "0.02", rates));
+            Assert.Equal("#ERROR util_MarginValue: ValueError: margin_rate is -0.02, expected a finite amount of zero or more", Seam.Call("util_MarginValue", saved, -0.02, rates));
+            Assert.Equal("#ERROR util_MarginValue: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral", Seam.Call("util_MarginValue", saved, 0.02, ExcelMissing.Value));
+            Assert.Equal("#ERROR util_MarginValue: ValueError: discount_curve_set is a collection of 1 curve, expected none with route = cleared; a cleared request discounts nothing", Seam.Call("util_MarginValue", daily, 0.02, rates));
+            Assert.Equal($"#ERROR util_MarginValue: rfq is market handle '{market}', expected rfq handle", Seam.Call("util_MarginValue", market, 0.02, rates));
             var shown = (object[,])Seam.Call("util_ReadHandle", dated);
             Assert.Equal(4, shown.GetLength(0));
             Assert.Equal(15, shown.GetLength(1));  // nearby last, since nearby-selection.md

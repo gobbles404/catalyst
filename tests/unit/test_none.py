@@ -193,7 +193,7 @@ HEADERS = Cells.from_rows([["date", "product", "quantity", "cleared"]])
             "values is #NONE, expected one row of field values",
         ),
         # A handle of one kind, of any kind, and a vector of them.
-        ("_QuoteMarketing", [NONE, 0.02, MISSING], "rfq is #NONE, expected rfq handle"),
+        ("util_MarginValue", [NONE, 0.02, MISSING], "rfq is #NONE, expected rfq handle"),
         ("util_ReadHandle", [NONE], "handle is #NONE, expected a handle"),
         (
             "_CollectHolidayCalendars",
@@ -221,7 +221,7 @@ def test_no_function_takes_the_word_for_a_required_argument() -> None:
         if arguments and not arguments[0][0].startswith("[")
     }
     assert len(required) > 60
-    assert {"_CreateIndex", "_QuoteMarketing", "util_ReadHandle", "_EvaluateTrades"} <= set(
+    assert {"_CreateIndex", "util_MarginValue", "util_ReadHandle", "_EvaluateTrades"} <= set(
         required
     )
     for name, arguments in required.items():

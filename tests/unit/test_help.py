@@ -238,6 +238,34 @@ def test_the_bump_explains_itself() -> None:
     ]
 
 
+def test_the_margin_value_explains_itself() -> None:
+    description, arguments, hidden = SPECS["util_MarginValue"]
+    assert not hidden
+    assert description == (
+        "Gives what a margin per unit is worth today on a saved request, one number: the rate "
+        "times each month's quantity, a bilateral request's discounted from its own payment day "
+        "on the curve the template names. No market is read."
+    )
+    assert arguments == [
+        (
+            "rfq",
+            "The request handle: the cell showing _CreateRFQ's result, such as B5, or a name for "
+            "it.",
+        ),
+        (
+            "margin_rate",
+            "The margin per unit of the request's quantity, such as B7 or 0.02, zero or more; it "
+            "multiplies the quantity as the request's rows typed it, and no unit is converted.",
+        ),
+        (
+            "[discount_curve_set]",
+            "The collection handle for a bilateral request: the cell showing "
+            "_CollectDiscountCurves's result, such as I13, or a name for it, holding the curve "
+            "the template names; left out for a cleared request.",
+        ),
+    ]
+
+
 def test_the_word_for_nothing_explains_itself() -> None:
     description, arguments, hidden = SPECS["util_None"]
     assert not hidden
@@ -1192,35 +1220,6 @@ def test_the_fit_to_curve_prices_explain_themselves() -> None:
             "decimals",
             "The decimals a fixed price may hold, a whole number from 0 to 15, such as 2; each "
             "fixed price is rounded alone, as ROUND rounds.",
-        ),
-    ]
-
-
-def test_the_marketing_value_explains_itself() -> None:
-    description, arguments, hidden = SPECS["_QuoteMarketing"]
-    assert not hidden
-    assert description == (
-        "Quotes what a rate of marketing per unit is worth today on a saved request, one number: "
-        "the rate times each month's quantity, a bilateral request's discounted from its own "
-        "payment day on the curve the template names. No market is read."
-    )
-    assert arguments == [
-        (
-            "rfq",
-            "The request handle: the cell showing _CreateRFQ's result, such as B5, or a name for "
-            "it.",
-        ),
-        (
-            "marketing_rate",
-            "The marketing charged per unit of the request's quantity, such as B7 or 0.02, zero "
-            "or more; it multiplies the quantity as the request's rows typed it, and no unit is "
-            "converted.",
-        ),
-        (
-            "[discount_curve_set]",
-            "The collection handle for a bilateral request: the cell showing "
-            "_CollectDiscountCurves's result, such as I13, or a name for it, holding the curve "
-            "the template names; left out for a cleared request.",
         ),
     ]
 
