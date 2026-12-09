@@ -50,10 +50,6 @@ days = the first day of the month after the period's last
 
 The label is read once for two months, numpy's month unit, its first month and the month after its last, as [the reading](start-date.md#the-reading) says. Each becomes a day in one conversion, and the count is one subtraction, so February's length in a leap year, a winter's March in the year after and `W99`'s in the next century fall out of numpy with nothing counted by hand. No day between the two is made or walked: the work and the bytes are the same for one month and for `F00-Z99`, the hundred years two digits name, 36,525 days.
 
-## Tests
-
-The library's counts by hand, its refusals and the rule that the count is the last day less the first and one more, for any label and any range, are `tests/unit/test_periods.py`; the seam's texts are `tests/unit/test_utilities.py`; the help is pinned in `tests/unit/test_help.py`; the smoke rows are `tools/excel_smoke.ps1` and their replay `host/Catalyst.Host.Tests/CallTests.cs`; the kept examples are rows 4386 to 4399 of `workbooks/handles.xlsx`. What a call costs is pinned in `tests/performance/test_seam_budgets.py`, the functions run and the three numpy conversions, and `tests/performance/test_seam_allocation.py`, the bytes.
-
 ## Not here
 
 The days left in a period from a valuation day, a `BAL` label: the two date functions give its ends, and their difference its days. Business days, pricing days and the days a market is open: the [calendar](../calendar/calendar.md) holds every day of its schedule with whether it prices. The days of each month of a strip, as a column. The days between two dates the sheet already holds, which is a subtraction. Aliases, spaces and a year of four digits: refused, as [the grammar](start-date.md#the-grammar) says.
