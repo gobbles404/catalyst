@@ -626,6 +626,18 @@ def test_a_periods_day_costs_the_same_for_a_month_and_a_century(
     assert bridge.live_handles() == live
 
 
+# A whole period's days, issue 304, make two months, two days and their difference, and pay the
+# seam's way out for a whole number, which makes no array: measured 1,127 bytes on 2026-12-08
+# for one month and 1,200 for a range, the second label's reading, the whole century and two
+# winters alike, which twice the slack covers as it covers the two dates'; nothing grows with
+# the period, and nothing is published.
+@pytest.mark.parametrize("period", ["F26", "F00-Z99", "w28-w29"])
+def test_a_periods_days_cost_the_same_for_a_month_and_a_century(period: str) -> None:
+    live = bridge.live_handles()
+    assert least_peak(lambda: ENTRY["util_TotalDays"](period)) <= 2 * SLACK
+    assert bridge.live_handles() == live
+
+
 def gas_daily_month_columns(months: int) -> tuple[Cells, Cells, Cells]:
     """Codes and the first and last day of that many calendar months from January 2026, laid
     end to end, as the sheet sends them."""
