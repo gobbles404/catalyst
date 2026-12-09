@@ -8,7 +8,8 @@ of any of them, BALZ26, runs from the valuation day the desk supplies, or from t
 day when that is later, to the label's last day, since #173; a period that ended before the
 valuation day is refused. Text and a day in and one date out, no object and no handle here: the
 worksheet functions read the day off a valuation-date handle and pass it in. The letters are read
-in either case, by the owner's decision for these utilities.
+in either case, by the owner's decision for these utilities. A whole period's calendar days,
+issue 304, are counted from the same two months, both ends in the count.
 docs/library/utilities/start-date.md holds the grammar."""
 
 import numpy as np
@@ -96,6 +97,19 @@ def end_date(period: str, as_of: np.datetime64 | None = None) -> np.datetime64:
     if label is not None:
         _balance_from(as_of, first.astype("datetime64[D]"), last, period)
     return last
+
+
+def day_count(period: str) -> int:
+    """The calendar days a whole period covers, its first day and its last both counted, issue
+    304: the days from the first month's first day to the first day of the month after its
+    last, one subtraction, which is the last day less the first and one more. Weekends and
+    holidays are days like any other, and a February's own length and a leap day fall out of
+    numpy's month unit with nothing counted by hand. The label is read by period_months, whole
+    and with its refusals, so a BAL prefix is no label here: the days left in a period depend on
+    a day this takes none of, and are the two date functions' to give."""
+    first, after = period_months(period)
+    days = after.astype("datetime64[D]") - first.astype("datetime64[D]")
+    return int(days.astype(np.int64))
 
 
 def _balance_from(

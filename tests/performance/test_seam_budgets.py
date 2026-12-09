@@ -349,6 +349,36 @@ def test_a_periods_day_is_text_in_one_reading_and_a_date_out(
     }
 
 
+# A whole period's calendar days, issue 304: the text rule's one check, the function, the
+# library's reading of the whole expression, one label read or two, the two months as days and
+# their difference as a count, and the seam's way out for a whole number. No look for a BAL
+# prefix, no date made on the way out and no array: the same calls and the same three numpy
+# conversions whether the period is one month or the whole century.
+@pytest.mark.parametrize(
+    ("period", "labels"), [("F26", 1), ("F00-Z99", 2)], ids=["a month", "a century"]
+)
+def test_a_periods_days_are_text_in_one_reading_and_a_whole_number_out(
+    call_profile: CallProfile, numpy_calls: CallProfile, period: str, labels: int
+) -> None:
+    PATH["util_DayCount"](period)
+    assert call_profile(lambda: PATH["util_DayCount"](period)) == {
+        "Registered.run": 1,
+        "_arguments": 1,
+        "_validate": 1,  # the label
+        "_text": 1,
+        "util_DayCount": 1,
+        "day_count": 1,
+        "period_months": 1,
+        "_period_months": 1,
+        "_label_months": labels,
+        "_whole_out": 1,
+        "_scalar": 1,
+    }
+    assert numpy_calls(lambda: PATH["util_DayCount"](period)) == {
+        "generic.astype": 3,  # each month to its first day, and the days between to a count
+    }
+
+
 # A date shifted by an offset: the date checked as a number and as a date and the offset as text,
 # and since holiday-keys.md the key as text and the collection's handle resolved once where a key
 # is given, the key read and bound to the collection's calendar by the step every reader of a key

@@ -184,6 +184,23 @@ def test_the_two_period_functions_explain_themselves() -> None:
     assert arguments == [("period", line), ("[valuation_date]", valuation)]
 
 
+def test_the_count_of_days_explains_itself() -> None:
+    description, arguments, hidden = SPECS["util_DayCount"]
+    assert not hidden
+    assert description == (
+        "Gives the number of calendar days in a contract or strip, its first day and its last "
+        "both counted, weekends, holidays and leap days with them: 30 for J28, 29 for G28, 366 "
+        "for CAL28 and 91 for J28-M28."
+    )
+    assert arguments == [
+        (
+            "period",
+            "One contract or strip label, such as F26, 1Q27, 1H27, CAL28, W29, S28 or F26-Z28, "
+            "typed or in a cell such as A2.",
+        )
+    ]
+
+
 def test_the_date_shift_explains_itself() -> None:
     description, arguments, hidden = SPECS["util_ShiftDate"]
     assert not hidden

@@ -2,7 +2,8 @@
 winter, a summer and a range of two, their first and last calendar days, the letters in either
 case, and everything else refused naming the whole expression; and the balance of any of them from
 a valuation day, the later of that day and the label's first day to the label's last, a period that
-has ended refused."""
+has ended refused; and, issue 304, the calendar days a whole period covers, both ends counted, the
+last day less the first and one more for every label the two dates read."""
 
 import numpy as np
 import pytest
@@ -13,6 +14,7 @@ from catalyst.index_definitions.contract_codes import MONTH_LETTERS
 from catalyst.index_definitions.periods import (
     FORMS,
     balance_of,
+    day_count,
     end_date,
     period_months,
     start_date,
@@ -107,6 +109,8 @@ def test_a_periods_first_and_last_days_follow_its_label(period: str, first: str,
     assert span(period) == (first, last)
     assert start_date(period).dtype == np.dtype("datetime64[D]")
     assert end_date(period).dtype == np.dtype("datetime64[D]")
+    # Its days, issue 304: the last day less the first and one more, both ends counted.
+    assert day_count(period) == int((day(last) - day(first)).astype(np.int64)) + 1
 
 
 # Q27 is August 2027, a month and not a quarter: a quarter always leads with its number.
@@ -203,7 +207,7 @@ def test_the_twelve_month_letters_are_the_twelve_months_in_either_case() -> None
 )
 def test_anything_but_the_forms_is_refused_naming_the_whole_expression(period: str) -> None:
     message = f"period is {period!r}, expected {FORMS}"
-    for read in (start_date, end_date):
+    for read in (start_date, end_date, day_count):
         with pytest.raises(ValueError) as failure:
             read(period)
         assert str(failure.value) == message
@@ -233,7 +237,7 @@ def test_anything_but_the_forms_is_refused_naming_the_whole_expression(period: s
     ],
 )
 def test_a_range_whose_right_end_starts_or_ends_before_the_left_is_refused(period: str) -> None:
-    for read in (start_date, end_date):
+    for read in (start_date, end_date, day_count):
         with pytest.raises(ValueError) as failure:
             read(period)
         assert str(failure.value) == (
@@ -526,3 +530,96 @@ def test_the_balance_of_any_month_from_any_day_ends_with_the_month_or_is_refused
         for read in (start_date, end_date):
             with pytest.raises(ValueError, match="ended on"):
                 read(label, as_of)
+
+
+# --- the calendar days of a whole period --------------------------------------
+# Issue 304: the days a label covers, its first day and its last both counted, weekends, holidays
+# and leap days with them. Each count below is the months' lengths added by hand.
+
+
+@pytest.mark.parametrize(
+    ("period", "days"),
+    [
+        ("j28", 30),
+        ("J28-M28", 91),
+        ("G28", 29),
+        ("CAL28", 366),
+        ("G27", 28),
+        ("G00", 29),
+        ("F26", 31),
+        ("F26-F26", 31),
+        ("1q27", 90),
+        ("1Q28", 91),
+        ("1H27", 181),
+        ("2h27", 184),
+        ("cal27", 365),
+        ("W29", 151),
+        ("W99", 151),
+        ("S28", 214),
+        ("Z27-F28", 62),
+        ("w28-w29", 516),
+        ("f00-cAL99", 36_525),
+    ],
+    ids=[
+        "the issue's April, in lowercase",
+        "the issue's April to June, 30 and 31 and 30",
+        "the issue's February of a leap year",
+        "the issue's leap year",
+        "February without a leap day",
+        "February 2000, a leap year",
+        "a month of 31 days",
+        "a range of one month",
+        "a first quarter, 31 and 28 and 31",
+        "a first quarter with a leap day",
+        "a first half, 181",
+        "a second half, 184",
+        "a year without a leap day",
+        "a winter, 30 and 31 and 31 and 28 and 31",
+        "the last winter, 2100 being no leap year",
+        "a summer, April to October",
+        "a December and the January after, across the year end",
+        "two winters, the summer between them included",
+        "the whole horizon, a hundred years and their 25 leap days",
+    ],
+)
+def test_a_periods_days_are_counted_with_both_its_ends(period: str, days: int) -> None:
+    assert day_count(period) == days
+    assert isinstance(day_count(period), int)
+
+
+@pytest.mark.parametrize("period", ["BALZ26", "balcal26", "BalX26-Z26", "BAL"])
+def test_the_balance_of_a_period_is_no_label_for_its_days(period: str) -> None:
+    # The days left in a period depend on a day, and the count takes none: the prefix is refused
+    # as any other word, naming the forms. The two dates give a balance's first and last day.
+    with pytest.raises(ValueError) as failure:
+        day_count(period)
+    assert str(failure.value) == f"period is {period!r}, expected {FORMS}"
+
+
+def spelled(head: str, year: int, lower: bool) -> str:
+    return (head.lower() if lower else head) + f"{year:02d}"
+
+
+def a_label() -> st.SearchStrategy[str]:
+    """One label of any form, in capitals or lowercase, for any year two digits name."""
+    heads = st.sampled_from([*MONTH_LETTERS, "1Q", "2Q", "3Q", "4Q", "1H", "2H", "CAL", "W", "S"])
+    return st.builds(spelled, heads, st.integers(0, 99), st.booleans())
+
+
+# Any label, and any two joined by a hyphen: where the two dates read it, the days are the last
+# day less the first and one more, the issue's rule; where they refuse it, a range the wrong
+# way round, the count refuses it in the same words.
+@given(left=a_label(), right=st.none() | a_label())
+def test_the_days_of_any_period_are_its_last_day_less_its_first_and_one_more(
+    left: str, right: str | None
+) -> None:
+    period = left if right is None else f"{left}-{right}"
+    try:
+        first, last = start_date(period), end_date(period)
+    except ValueError as refusal:
+        with pytest.raises(ValueError) as failure:
+            day_count(period)
+        assert str(failure.value) == str(refusal)
+        return
+    assert day_count(period) == int((last - first).astype(np.int64)) + 1
+    assert day_count(period) >= 28

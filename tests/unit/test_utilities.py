@@ -899,6 +899,57 @@ def test_a_malformed_or_reversed_period_is_refused_by_both_readers_through_the_s
             )
 
 
+# The days of a whole period, issue 304: a label in and a whole number out, which is a number on
+# the sheet, each the months' lengths added by hand and the last day less the first and one more
+# through the same seam; the library's words for a label that is no form, a BAL prefix among
+# them, and for a range the wrong way round; the seam's for anything but text. Nothing is
+# published.
+def test_the_days_of_a_period_come_out_as_a_whole_number() -> None:
+    live = bridge.live_handles()
+    for period, days in (
+        ("j28", 30.0),
+        ("J28-M28", 91.0),
+        ("G28", 29.0),
+        ("CAL28", 366.0),
+        ("G27", 28.0),
+        ("W29", 151.0),
+        ("s28", 214.0),
+        ("1h27", 181.0),
+        ("w28-w29", 516.0),
+        ("f00-cAL99", 36_525.0),
+    ):
+        assert bridge.call("util_DayCount", [period]) == days
+        first = cast(float, bridge.call("util_StartDate", [period, MISSING]))
+        last = cast(float, bridge.call("util_EndDate", [period, MISSING]))
+        assert last - first + 1 == days
+    assert isinstance(bridge.call("util_DayCount", ["G28"]), float)
+    forms = (
+        "a contract or strip with two-digit years, such as F26, 1Q27, 1H27, CAL28, W29, S28 or "
+        "F26-Z28"
+    )
+    for period in ("W8-W9", "Q1 27", "F26-", "F2026", "3H27", "BALZ26", "balcal26", "BAL"):
+        assert bridge.call("util_DayCount", [period]) == (
+            f"#ERROR util_DayCount: ValueError: period is {period!r}, expected {forms}"
+        )
+    for period in ("Z28-F26", "CAL28-F28"):
+        assert bridge.call("util_DayCount", [period]) == (
+            f"#ERROR util_DayCount: ValueError: period is {period!r}, "
+            "expected range endpoints in chronological order"
+        )
+    for wrong, what in (
+        (MISSING, "is missing"),
+        (None, "is blank"),
+        ("", "is empty text"),
+        (46023.0, "is number 46023.0"),
+        (True, "is boolean TRUE"),
+        (Cells.from_rows([["F26"], ["G26"]]), "is 2x1 array"),
+    ):
+        assert bridge.call("util_DayCount", [wrong]) == (
+            f"#ERROR util_DayCount: period {what}, expected text"
+        )
+    assert bridge.live_handles() == live
+
+
 # The balance of a period, since #173 from a valuation-date handle beside the label: the ticket's
 # table as serials, the first day the later of the handle's day and the label's first, the last
 # day the label's, the fraction of the day read for nothing; an ordinary label with a handle
