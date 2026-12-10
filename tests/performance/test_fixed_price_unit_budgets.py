@@ -166,7 +166,7 @@ def test_a_mixed_batch_converts_once_per_unit_and_specification_whatever_the_row
         call_profile(lambda: encoded(omitted, omitted_days, UNITS, WorkCounter())),
     ) == {
         "_the_fixed_unit": 4,
-        "_the_sizes": 4,
+        "the_sizes": 4,
         "UnitConversions.factor": 16,
         "UnitConversions.category": 16,
     }

@@ -404,6 +404,10 @@ namespace Catalyst.Host.Tests
             yield return new object[] { "_QuoteFTCPrices", new object[] { "x:rfq:gas:9", "x:market:gas:9", 3.95, 2.0 }, "#ERROR _QuoteFTCPrices: rfq is text 'x:rfq:gas:9' naming no live object, expected rfq handle" };
             yield return new object[] { "util_MarginValue", new object[] { ExcelMissing.Value, 0.02, ExcelMissing.Value }, "#ERROR util_MarginValue: rfq is missing, expected rfq handle" };
             yield return new object[] { "util_MarginValue", new object[] { "x:rfq:gas:9", 0.02, ExcelMissing.Value }, "#ERROR util_MarginValue: rfq is text 'x:rfq:gas:9' naming no live object, expected rfq handle" };
+            // The lots by contract of a saved request, issue 305: the request first, checked before the calendar and the unit beside it.
+            yield return new object[] { "_QuoteRisk", new object[] { ExcelMissing.Value, "x", "BBL", ExcelMissing.Value }, "#ERROR _QuoteRisk: rfq is missing, expected rfq handle" };
+            yield return new object[] { "_QuoteRisk", new object[] { "x:rfq:gas:9", "x", "BBL", ExcelMissing.Value }, "#ERROR _QuoteRisk: rfq is text 'x:rfq:gas:9' naming no live object, expected rfq handle" };
+            yield return new object[] { "_QuoteRisk", new object[] { ExcelEmpty.Value, "x", "BBL", ExcelMissing.Value }, "#ERROR _QuoteRisk: rfq is blank, expected rfq handle" };
             yield return new object[] { "_CreateTrades", new object[] { ExcelMissing.Value, ExcelMissing.Value, Row("quantity"), 1.0, ExcelMissing.Value }, "#ERROR _CreateTrades: template is missing, expected trade template handle" };
             yield return new object[] { "_CreateTrades", new object[] { "y:trade_template:9", "x:index:gas:9", Row("quantity"), 1.0, ExcelMissing.Value }, "#ERROR _CreateTrades: template is text 'y:trade_template:9' naming no live object, expected trade template handle" };
             // The valuation path: the handles left out, naming nothing or of another kind, in the seam's words; the batch itself is in the fact below.
@@ -2265,6 +2269,43 @@ namespace Catalyst.Host.Tests
             Assert.Equal("#ERROR util_MarginValue: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral", Seam.Call("util_MarginValue", saved, 0.02, ExcelMissing.Value));
             Assert.Equal("#ERROR util_MarginValue: ValueError: discount_curve_set is a collection of 1 curve, expected none with route = cleared; a cleared request discounts nothing", Seam.Call("util_MarginValue", daily, 0.02, rates));
             Assert.Equal($"#ERROR util_MarginValue: rfq is market handle '{market}', expected rfq handle", Seam.Call("util_MarginValue", market, 0.02, rates));
+            // The lots by contract, issue 305, of the same saved request on the day's calendar and no
+            // market: a lot is 10,000 MMBTU and the quantities are typed in lots, so January's 100,000
+            // and February's 300,000 stand on their own contracts, 99,000 and 294,000 at the payments'
+            // factors; the Request row the whole request, the Live row the contracts' sum, the same
+            // while nothing has fixed. A cleared request's two columns are one.
+            var calendar = (string)Seam.Call("_CreateCalendar", date, index);
+            var lots = (object[,])Seam.Call("_QuoteRisk", saved, calendar, "NYMEX NG", rates);
+            Assert.Equal(6, lots.GetLength(0));
+            Assert.Equal(3, lots.GetLength(1));
+            Assert.Equal("contract", lots[0, 0]);
+            Assert.Equal("nominal_delta", lots[0, 1]);
+            Assert.Equal("delta", lots[0, 2]);
+            Assert.Equal("str", lots[1, 0]);
+            Assert.Equal("float64", lots[1, 1]);
+            Assert.Equal("float64", lots[1, 2]);
+            Assert.Equal("Request", lots[2, 0]);
+            Assert.Equal(400000.0, (double)lots[2, 1], 6);
+            Assert.Equal(393000.0, (double)lots[2, 2], 6);
+            Assert.Equal("Live", lots[3, 0]);
+            Assert.Equal(400000.0, (double)lots[3, 1], 6);
+            Assert.Equal(393000.0, (double)lots[3, 2], 6);
+            Assert.Equal("F27", lots[4, 0]);
+            Assert.Equal(100000.0, (double)lots[4, 1], 6);
+            Assert.Equal(99000.0, (double)lots[4, 2], 6);
+            Assert.Equal("G27", lots[5, 0]);
+            Assert.Equal(300000.0, (double)lots[5, 1], 6);
+            Assert.Equal(294000.0, (double)lots[5, 2], 6);
+            var plainLots = (object[,])Seam.Call("_QuoteRisk", daily, calendar, "NYMEX NG", ExcelMissing.Value);
+            Assert.Equal(11500000.0, (double)plainLots[2, 1], 6);
+            Assert.Equal(plainLots[4, 1], plainLots[4, 2]);
+            Assert.Equal(3100000.0, (double)plainLots[4, 1], 6);
+            Assert.Equal("#ERROR _QuoteRisk: ValueError: quantity_unit is 'MMBTU', expected one of the index's specifications: 'NYMEX NG'", Seam.Call("_QuoteRisk", saved, calendar, "MMBTU", rates));
+            Assert.Equal("#ERROR _QuoteRisk: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral, under flat and ftc alike", Seam.Call("_QuoteRisk", saved, calendar, "NYMEX NG", ExcelMissing.Value));
+            Assert.Equal("#ERROR _QuoteRisk: ValueError: discount_curve_set is a collection of 1 curve, expected none with route = cleared; a cleared quote discounts nothing", Seam.Call("_QuoteRisk", daily, calendar, "NYMEX NG", rates));
+            Assert.Equal($"#ERROR _QuoteRisk: calendar is market handle '{market}', expected calendar handle", Seam.Call("_QuoteRisk", saved, market, "NYMEX NG", rates));
+            Assert.Equal("#ERROR _QuoteRisk: quantity_unit is blank, expected text", Seam.Call("_QuoteRisk", saved, calendar, ExcelEmpty.Value, rates));
+            Assert.Equal("#ERROR _QuoteRisk: quantity_unit is missing, expected text", Seam.Call("_QuoteRisk", saved, calendar, ExcelMissing.Value, rates));
             var shown = (object[,])Seam.Call("util_ReadHandle", dated);
             Assert.Equal(4, shown.GetLength(0));
             Assert.Equal(15, shown.GetLength(1));  // nearby last, since nearby-selection.md

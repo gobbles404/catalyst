@@ -1082,7 +1082,7 @@ def component_prices(
             minlength=components,
         )
         if request.payment_date is None:
-            _not_expired(observations, is_fixed, calendar.valuation_date.as_of, request.component)
+            not_expired(observations, is_fixed, calendar.valuation_date.as_of, request.component)
         prices += (own,)
     return prices
 
@@ -1138,7 +1138,7 @@ def _the_prices(
     return prices
 
 
-def _not_expired(
+def not_expired(
     observations: Observations,
     is_fixed: NDArray[np.bool_],
     as_of: np.datetime64,
