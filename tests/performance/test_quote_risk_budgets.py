@@ -1,15 +1,16 @@
 """What the lots by contract of a saved request cost, issue 305: the curve bound and the factors
 read as a flat quote reads them, one per distinct payment day ahead, each observation's lots
 summed once, and no fixing and no live price read; the same functions once each for a month and
-for three years; the peak in the observations. The request is the months of 2027 to 2029 on a
-month-matching index valued on 16 June 2027, five payments made by then and thirty-one ahead,
-under the quote budgets' templates."""
+for three years; the peak in the observations, and not in the schedule's length. The request is
+the months of 2027 to 2029 on a month-matching index valued on 16 June 2027, five payments made
+by then and thirty-one ahead, under the quote budgets' templates."""
 
 from collections.abc import Callable
 
 import numpy as np
 import pytest
 from holiday_fixtures import closed_on, index_on
+from numpy.typing import NDArray
 from test_quote_budgets import BILATERAL, CLEARED, JUNE_16
 from test_rfq_budgets import PATH, a_ticket, counted, on_the_sheet, serial
 from test_seam_allocation import SLACK, least_peak
@@ -22,6 +23,7 @@ from catalyst.globals.unit_conversions import UNITS
 from catalyst.globals.valuation_date import valuation_date
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.futures_schedule import futures_schedule
+from catalyst.index_definitions.index import Index
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.quoting.rfq import Rfq, rfq
@@ -37,23 +39,47 @@ MONTH_ENDS = (
     np.arange("2027-02", "2030-02", dtype="datetime64[M]").astype("datetime64[D]")
     - np.timedelta64(1, "D")
 ).astype("datetime64[D]")
-LONG = index_on(
+
+
+def month_matching(name: str, codes: tuple[str, ...], expiries: NDArray[np.datetime64]) -> Index:
+    """An oil index of those contracts, open every weekday, in lots of 1,000 BBL with a barrel
+    beside them."""
+    return index_on(
+        name,
+        f"{name} index",
+        futures_schedule(codes, expiries, None),
+        index_conventions("DOLLAR", "BBL", "DOLLAR", "VOLUME", "BBL", UNITS),
+        contract_specifications(
+            ("LOT", "BBL"),
+            np.array([1_000.0, 1.0]),
+            ("BBL", "BBL"),
+            np.zeros(2),
+            np.zeros(2),
+            UNITS,
+        ),
+        closed_on(np.array([], dtype="datetime64[D]")),
+        "LOT",
+        UNITS,
+    )
+
+
+LONG = month_matching(
     "LONG",
-    "LONG index",
-    futures_schedule(
-        ("Z26", *CODES),
-        np.concatenate([np.array(["2026-12-31"], dtype="datetime64[D]"), MONTH_ENDS]),
-        None,
-    ),
-    index_conventions("DOLLAR", "BBL", "DOLLAR", "VOLUME", "BBL", UNITS),
-    contract_specifications(
-        ("LOT", "BBL"), np.array([1_000.0, 1.0]), ("BBL", "BBL"), np.zeros(2), np.zeros(2), UNITS
-    ),
-    closed_on(np.array([], dtype="datetime64[D]")),
-    "LOT",
-    UNITS,
+    ("Z26", *CODES),
+    np.concatenate([np.array(["2026-12-31"], dtype="datetime64[D]"), MONTH_ENDS]),
 )
 IN_JUNE = calendar(valuation_date(JUNE_16, 0.5), LONG)
+# The longest schedule two digits can name: a contract a month from F00 to Z99, 1,200 of them,
+# each expiring on its month's last day as LONG's do, so January 2027 is F27's there too.
+CENTURY = month_matching(
+    "CENTURY",
+    tuple(f"{LETTERS[m]}{year:02d}" for year in range(100) for m in range(12)),
+    (
+        np.arange("2000-02", "2100-02", dtype="datetime64[M]").astype("datetime64[D]")
+        - np.timedelta64(1, "D")
+    ).astype("datetime64[D]"),
+)
+CENTURY_IN_JUNE = calendar(valuation_date(JUNE_16, 0.5), CENTURY)
 RATES = collect_discount_curves(
     (
         discount_curve(
@@ -77,6 +103,7 @@ def made(n: int, template: QuoteTemplate = BILATERAL) -> Rfq:
 # The requests, made as the module loads, so that no measured call builds its own input.
 MONTH, YEAR, THREE_YEARS = made(1), made(12), made(36)
 PLAIN = made(36, CLEARED)
+MONTH_OF_A_CENTURY = rfq((CENTURY,), _TICKETS[1], BILATERAL, UNITS, WorkCounter())
 
 
 def test_three_years_read_the_curve_as_a_flat_quote_does_and_no_price() -> None:
@@ -117,6 +144,7 @@ LEDGER = {
     "DiscountCurve.start_date": 2,  # the day the curve starts on, and the factors' own read
     "DiscountCurve.max_date": 1,
     "calendar_rows": 1,
+    "_by_contract": 2,  # the two columns, each summed by contract under the request's figure
     "the_factors": 1,
     "factors_on": 1,
     "WorkCounter.__init__": 1,
@@ -149,6 +177,7 @@ def test_a_month_and_three_years_run_the_same_functions_once(call_profile: CallP
         "UnitConversions.category": 1,
         "the_curve": 1,
         "calendar_rows": 1,
+        "_by_contract": 1,  # the one column
         "WorkCounter.__init__": 1,
         "WorkCounter.hit": 1,
     }
@@ -168,6 +197,23 @@ def test_the_lots_allocate_by_their_observations(saved: Rfq, observations: int) 
     assert (
         least_peak(lambda: quote_risk(saved, IN_JUNE, "BBL", RATES, UNITS, WorkCounter()))
         <= 6_000 + 40 * observations + SLACK
+    )
+
+
+def test_a_month_on_a_schedule_of_a_century_allocates_as_on_three_years() -> None:
+    # Measured on 2026-12-09: 6,621 bytes on the 1,200 contracts, the month's own figure on
+    # LONG's 37. The request's one contract's code is read off the schedule's tuple, and
+    # nothing is the length of the schedule or of its calendar's 36,500 days. Copying the
+    # schedule's codes to look one up was 12,185.
+    assert len(CENTURY.schedule.codes) == 1_200
+    assert MONTH_OF_A_CENTURY.request.legs[0].observations.date.size == 21
+    assert (
+        least_peak(
+            lambda: quote_risk(
+                MONTH_OF_A_CENTURY, CENTURY_IN_JUNE, "BBL", RATES, UNITS, WorkCounter()
+            )
+        )
+        <= 6_000 + 40 * 21 + SLACK
     )
 
 

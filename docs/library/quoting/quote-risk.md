@@ -35,7 +35,7 @@ The same row under a bilateral template, on a calendar valued 12 January 2027 an
 
 The first three arguments are required. The request is the handle of [_CreateRFQ](rfq.md), which already holds each observation's day, its weight and the contract pricing it. The calendar is the handle of [_CreateCalendar](../calendar/calendar.md) over the request's index: its valuation day says which observations have fixed, and nothing else is asked of it. The unit is one of the index's [contract specifications](../index-definitions/contract-specifications.md) by its name, exactly as named there, as a booking's `quantity_unit` is: a request's quantities are numbers in a unit the request never names, so the lots need it. The collection is the one of [_CollectDiscountCurves](../globals/collect-discount-curves.md), given for a bilateral request and left out for a cleared one, as `_QuoteRFQ` takes it. There is no `pricing` word: `flat` and `ftc` change the fixed price, not the lots.
 
-The table has two heading rows, the names and the types; a `Request` row; a `Live` row; then one row per pricing contract in the schedule's order. `Request` is the whole request, the observations that have fixed included. `Live` is the sum of the contract rows under it. A contract whose days have all fixed keeps its row, at zero. Nothing is published and nothing retained.
+The table has two heading rows, the names and the types; a `Request` row; a `Live` row; then one row per pricing contract in the schedule's order. `Request` is the whole request, the observations that have fixed included. `Live` is the sum of the contract rows under it, and no row is more than the `Request` row of its column. A contract whose days have all fixed keeps its row, at zero. Nothing is published and nothing retained.
 
 ## Excel help
 
@@ -57,11 +57,14 @@ D_k     = 1 cleared; 1 bilateral with payment_k on or before the valuation day;
           curve(payment_k) bilateral otherwise
 Request = sum_k lots_k, and sum_k lots_k * D_k
 Live    = the contract rows summed
+no row more than the Request row of its column
 ```
 
-`q_k` is the request's own component quantity, [rfq.md](rfq.md#the-quantities-and-the-payment-days), a quantity per calendar day already multiplied by the component's days. Its size is the named specification's in the index's quote quantity unit, and the lot is the index's [reporting lot](../index-definitions/index.md), the one a booked batch's delta is counted in. The weights are the method's, an equal share each pricing day under `asian`. `D_k` is the factor a flat quote weighs the component by, read by the same step. On a cleared request the two columns are one.
+`q_k` is the request's own component quantity, [rfq.md](rfq.md#the-quantities-and-the-payment-days), a quantity per calendar day already multiplied by the component's days. Its size is the named specification's in the index's quote quantity unit, and the lot is the index's [reporting lot](../index-definitions/index.md), the one a booked batch's delta is counted in. The size over the lot is never formed on its own: a specification of 1e307 BBL counted in lots of one gallon is a ratio past the largest number, and 1e-10 of it is 4.2e298 lots all the same. The weights are the method's, an equal share each pricing day under `asian`. `D_k` is the factor a flat quote weighs the component by, read by the same step. On a cleared request the two columns are one.
 
-Why both summary rows. If 100 lots were requested and 30 have fixed, the nominal column shows `Request` 100 and `Live` 70. If 35 of the lots sit on one contract, a 10 cent move there moves the whole cleared quote by 3.5 cents, 35 / 100 x 10: the contract's lots over the `Request` row, and not over `Live`. The `delta` column is the one to read against a `flat` price and the `nominal_delta` column against an `ftc` price. A request of one row and one lot shows each contract's fraction of the price.
+The cap is for rounding. A live day's lots are its component's at a weight of one at most and a factor of one at most, so no row can truly pass the request's own figure. Each day's lots round, though, and a sum of them can come out a last digit over: on the same contracts counted in lots of one gallon, 42 gallons of January are 27.300000000000008 lots on G27 and 14.7 on H27, 42.00000000000001 together. `Live` shows 42, and at the largest number of lots, where that last digit would be infinity, it shows the request's lots.
+
+Why both summary rows. If 100 lots were requested and 30 have fixed, the nominal column shows `Request` 100 and `Live` 70. If 35 of the lots sit on one contract, a 10 cent move there moves the whole cleared quote by 3.5 cents, 35 / 100 x 10: the contract's lots over the `Request` row, and not over `Live`. The `delta` column is the one to read against a `flat` price and the `nominal_delta` column against an `ftc` price. To read a contract's weight in the price, divide its row by the `Request` row of the same column. The rows are those weights as they stand only when that `Request` figure is 1. One row `F27-G27` at one lot a month, on an index where each month is priced by its own contract, shows `Request` 2, `F27` 1 and `G27` 1: each contract is half the price, 1 / 2, and a 10 cent move in either moves the quote by 5 cents.
 
 What has fixed is the calendar's to say. No fixing and no quote is read, so a price moving does not recalculate the cell, and a corrected fixing changes the quote and leaves these lots as they were. A day is live through the valuation day itself, as the [calendar](../calendar/calendar.md) says, so G27 holds its last day's lots on its expiry day and none from the day after.
 
@@ -87,7 +90,7 @@ The market's checks are not among them: no market is taken.
 
 ## Work
 
-The function reports what it did in the quote's counters: the curve selected and the payment factors read, one per distinct payment day ahead, as a flat quote of the request reads them; and `lots_summed`, one per observation. A cleared request selects no curve and reads no factor. No fixing and no live price is read, and nothing of the request's periods, observations or payments is made again. The budgets under `tests/performance` pin the counts, the functions it runs once whatever the request, and the peak, which grows with the observations.
+The function reports what it did in the quote's counters: the curve selected and the payment factors read, one per distinct payment day ahead, as a flat quote of the request reads them; and `lots_summed`, one per observation. A cleared request selects no curve and reads no factor. No fixing and no live price is read, and nothing of the request's periods, observations or payments is made again. The budgets under `tests/performance` pin the counts, the functions it runs once whatever the request, and the peak, which grows with the observations and not with the length of the schedule.
 
 ## Not here
 

@@ -8,6 +8,7 @@ that contract, in lots of the index's reporting lot, and no price is read:
     delta    = the same sum with each lots_k times D_k
     D_k      = 1 cleared; 1 bilateral with payment_k on or before the valuation day;
                curve(payment_k) bilateral otherwise
+    no row more than the request's own figure in its column
 
 Which observations have fixed is the calendar's to say, the valuation day and nothing else: no
 fixing and no quote is read, so a price moving changes nothing here and a corrected fixing
@@ -17,10 +18,12 @@ payment factors, the curve's binding and a physical request's expiry are the quo
 request.py's; the specification a quantity is in and its size are a booking's,
 trades/resolution.py's and trades/encoding.py's. The same rows booked show these lots on their
 results to the last digit or two: a booking sums its exposures in the settlement currency and
-divides by the lot once, and here each component's lots are formed first, so that no sum
-outruns a number the request's own lots do not.
+divides by the lot once, and here each component's lots are formed first, the three numbers'
+exponents added apart from their fractions, so that a size and a lot far apart are never a
+ratio on their own, and no sum is shown past the request's own lots.
 docs/library/quoting/quote-risk.md is the page."""
 
+import math
 from dataclasses import dataclass
 from typing import Final
 
@@ -50,7 +53,7 @@ class RequestRisk:
     component's times its payment factor, zero on a contract whose days have all fixed; live,
     the two columns' sums; and request, the whole request's lots, the observations that have
     fixed included, plain and at the payment factors. Lots of the index's reporting lot, all
-    zero or more: a request takes no side."""
+    zero or more, a request taking no side, and none more than the request's in its column."""
 
     codes: tuple[str, ...]
     nominal_delta: NDArray[np.float64]
@@ -78,13 +81,15 @@ def quote_risk(
     the valuation day on the curve; and every number of lots finite.
 
     Then the sums: each component's quantity in lots, its size in the quote quantity unit over
-    the reporting lot's; each observation's share of them by its weight; the live
-    observations' summed by the contract pricing each, the nominal lots; and each live
-    observation's lots times its component's payment factor, summed the same way, the delta,
-    which on a cleared request is the nominal lots themselves. The request's own row is its
-    components' lots summed, whatever has fixed. Work: the curve selected and the factors
-    read, one per distinct payment day ahead, as a flat quote's; and the lots summed, one per
-    observation. No fixing and no live price is read."""
+    the reporting lot's, the three numbers' fractions multiplied and their exponents added, so
+    that lots which are an ordinary number are never lost to a size over a lot that is not;
+    each observation's share of them by its weight; the live observations' summed by the
+    contract pricing each, the nominal lots; and each live observation's lots times its
+    component's payment factor, summed the same way, the delta, which on a cleared request is
+    the nominal lots themselves. The request's own row is its components' lots summed,
+    whatever has fixed, and no other row is more than it, _by_contract's cap. Work: the curve
+    selected and the factors read, one per distinct payment day ahead, as a flat quote's; and
+    the lots summed, one per observation. No fixing and no live price is read."""
     saved = request.request
     if len(saved.legs) != 1:
         names = " and ".join([repr(leg.index.name) for leg in saved.legs])
@@ -115,8 +120,18 @@ def quote_risk(
     if pays is None:
         not_expired(observations, is_fixed, as_of, saved.component)
     contracts, place = np.unique(leg.references, return_inverse=True)
-    with np.errstate(over="ignore", invalid="ignore"):  # the two rules below are the judge
-        lots = saved.quantity * (float(size[row]) / lot.quote_quantity)
+    # The quantity times the size over the lot, each number split into its fraction, a half
+    # to one, and its exponent: the fractions multiply to an ordinary number and the exponents
+    # add, so a size of 1e307 over a lot of a forty-second is no ratio past the largest number
+    # on its way to a small quantity's lots. In the ordinary range the lots are the digits
+    # quantity * (size / lot) gives.
+    size_fraction, size_exponent = math.frexp(float(size[row]))
+    lot_fraction, lot_exponent = math.frexp(lot.quote_quantity)
+    fraction, exponent = np.frexp(saved.quantity)
+    with np.errstate(over="ignore"):  # the two rules below are the judge
+        lots = np.ldexp(
+            fraction * (size_fraction / lot_fraction), exponent + (size_exponent - lot_exponent)
+        )
         whole = float(lots.sum())
     outrun = ~np.isfinite(lots)
     if outrun.any():
@@ -131,24 +146,39 @@ def quote_risk(
             f"the request has {whole!r} lots in all, expected a finite number of {lot.words}; "
             "its components' lots, each finite, sum past the largest number"
         )
-    # Every sum below is of some of the components' lots, each at a weight and a factor of one
-    # at most, so none outruns the request's own.
     live = np.where(is_fixed, 0.0, lots[observations.component] * observations.weight)
-    nominal = np.bincount(place, weights=live, minlength=contracts.size)
-    unfixed = float(nominal.sum())
+    nominal, unfixed = _by_contract(place, live, contracts.size, whole)
     if curve is None or pays is None:
         # A cleared request discounts nothing: the delta is the nominal lots themselves, the
         # one array, as a cleared batch's results hold them.
         delta, whole_at, unfixed_at = nominal, whole, unfixed
     else:
         factor = the_factors(curve, saved.terms.key, pays, as_of, saved.component, counter)
-        delta = np.bincount(
-            place, weights=live * factor[observations.component], minlength=contracts.size
-        )
+        # Each lots_k * D_k is lots_k at most, summed in the order whole was: finite as it is.
         whole_at = float((lots * factor).sum())
-        unfixed_at = float(delta.sum())
+        delta, unfixed_at = _by_contract(
+            place, live * factor[observations.component], contracts.size, whole_at
+        )
     counter.hit(LOTS_SUMMED, observations.component.size)
     for column in (nominal, delta):
         column.setflags(write=False)
-    codes = tuple(np.array(leg.schedule.codes, dtype=object)[contracts])
+    # The request's own contracts' codes, read off the schedule's tuple one at a time: the
+    # schedule may hold a hundred years of them, and nothing here is the length of it.
+    rows: list[int] = contracts.tolist()
+    codes = tuple([leg.schedule.codes[r] for r in rows])
     return RequestRisk(codes, nominal, delta, (unfixed, unfixed_at), (whole, whole_at))
+
+
+def _by_contract(
+    place: NDArray[np.intp], lots: NDArray[np.float64], contracts: int, request: float
+) -> tuple[NDArray[np.float64], float]:
+    """The observations' lots summed by the contract pricing each, and those rows summed, none
+    more than the request's own figure in the column. A live observation's lots are its
+    component's at a weight of one at most and a factor of one at most, so in exact arithmetic
+    no row passes the request's. Each product rounds, though, so a sum can come out a last
+    digit over, 42.00000000000001 of 42, and at the top of the range that digit is past the
+    largest number: the request's figure is the most a row shows, the sums run with numpy's
+    flags down."""
+    with np.errstate(over="ignore"):
+        rows = np.minimum(np.bincount(place, weights=lots, minlength=contracts), request)
+        return rows, min(float(rows.sum()), request)

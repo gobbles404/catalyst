@@ -2,10 +2,12 @@
 under asian with a roll inside the month, before the month and six days in, and gas under
 lastday; the same rows booked showing the same lots on their results through the request's life;
 one contract's price raised by one moving the request's price by that contract's lots over the
-whole request's; the general rules; and the rules of meaning in the library's words and the
-seam's. docs/library/quoting/quote-risk.md is the page."""
+whole request's; the general rules; the ends of the range, a size far above its lot and the
+largest number of lots; and the rules of meaning in the library's words and the seam's.
+docs/library/quoting/quote-risk.md is the page."""
 
 import re
+import sys
 
 import numpy as np
 import pytest
@@ -76,9 +78,11 @@ def an_index(
     measure: tuple[str, str],
     lots: tuple[tuple[str, float], ...],
     reporting_lot: str | None,
+    lot_units: tuple[str, ...] | None = None,
 ) -> Index:
     """A futures index of those contracts, closed on weekends and New Year's Day 2027, with one
-    specification per name given, that many of the measure's unit a lot."""
+    specification per name given, that many of the measure's unit a lot, or of the units given,
+    one per specification."""
     return index_on(
         name,
         f"{name} index",
@@ -89,7 +93,7 @@ def an_index(
         contract_specifications(
             tuple(spec for spec, _ in lots),
             numbers(*(size for _, size in lots)),
-            (measure[1],) * len(lots),
+            (measure[1],) * len(lots) if lot_units is None else lot_units,
             numbers(*(0.0,) * len(lots)),
             numbers(*(0.0,) * len(lots)),
             UNITS,
@@ -129,7 +133,30 @@ GAS = an_index(
     (("NYMEX NG", 10_000.0), ("MMBTU", 1.0)),
     "NYMEX NG",
 )
+# The oil's days counted in lots of one gallon, a forty-second of the barrel prices are quoted
+# in, beside a specification of 1e307 barrels: the one's size over the other's is past the
+# largest number.
+FAR = an_index(
+    "FAR",
+    OIL_CONTRACTS,
+    ("DOLLAR", "BBL"),
+    ("VOLUME", "BBL"),
+    (("BIG", 1e307), ("GAL", 1.0)),
+    "GAL",
+    ("BBL", "GAL"),
+)
+# One contract a month, each expiring on its month's last weekday, so a month's days are all
+# its own contract's: February 2027's twenty are G27's.
+MONTHLY = an_index(
+    "MONTHLY",
+    (("Z26", "2026-12-31"), ("F27", "2027-01-29"), ("G27", "2027-02-26")),
+    ("DOLLAR", "BBL"),
+    ("VOLUME", "BBL"),
+    (("LOT", 1_000.0), ("BBL", 1.0)),
+    "LOT",
+)
 DEC_31, JAN_12 = "2026-12-31", "2027-01-12"
+TOP = sys.float_info.max
 
 
 def cleared(method: str = "asian", per: str = "month") -> QuoteTemplate:
@@ -213,6 +240,26 @@ def test_the_issues_gas_under_lastday() -> None:
     assert risk.codes == ("F27", "G27", "H27")
     assert list(risk.nominal_delta) == [10.0, 8.0, 6.0]
     assert risk.request == (24.0, 24.0) and risk.live == (24.0, 24.0)
+
+
+def test_one_strip_row_shows_lots_and_a_weight_is_a_row_over_the_requests() -> None:
+    # One row F27-G27 at one lot a month is two lots, one on each month's own contract. The
+    # rows are lots: each contract's weight in the price is its row over the Request row, one
+    # half, and that is what its price raised by one moves the quote by.
+    strip = request(("F27-G27",), (10_000.0,), cleared("lastday"), ix=GAS)
+    risk = lots(strip, "2026-12-01", "MMBTU")
+    assert risk.codes == ("F27", "G27")
+    assert list(risk.nominal_delta) == [1.0, 1.0]
+    assert risk.request == (2.0, 2.0) and risk.live == (2.0, 2.0)
+    base = [3.0, 3.1, 3.2]
+    before = quote_rfq((priced(GAS, "2026-12-01", 2.9, *base),), strip, "flat", None, WorkCounter())
+    for k in range(2):
+        bumped = list(base)
+        bumped[k] += 1.0
+        after = quote_rfq(
+            (priced(GAS, "2026-12-01", 2.9, *bumped),), strip, "flat", None, WorkCounter()
+        )
+        assert after - before == pytest.approx(0.5, **CLOSE)
 
 
 def test_a_contract_whose_days_have_all_fixed_stays_at_zero() -> None:
@@ -389,6 +436,12 @@ def test_any_quantities_before_anything_has_fixed(
     )
     assert paid.live[1] == pytest.approx(paid.request[1], rel=1e-12)
     assert (paid.delta <= paid.nominal_delta).all()
+    # No row is more than the request's own figure in its column, to the last digit.
+    for risk in (plain, doubled, turned, paid):
+        for rows, live, whole in zip(
+            (risk.nominal_delta, risk.delta), risk.live, risk.request, strict=True
+        ):
+            assert (rows <= live).all() and live <= whole
 
 
 def test_a_payment_on_or_before_the_valuation_day_counts_whole() -> None:
@@ -539,6 +592,62 @@ def test_lots_past_the_largest_number_are_refused_and_never_shown() -> None:
         "its components' lots, each finite, sum past the largest number",
         unit="LOT",
     )
+
+
+# --- the ends of the range ---------------------------------------------------------------------
+
+
+def test_a_size_far_above_its_lot_is_never_a_ratio_on_its_own() -> None:
+    # A specification of 1e307 BBL counted in lots of one gallon, 42 to the barrel: the size
+    # over the lot is 4.2e308, past the largest number, and 1e-10 of that specification is
+    # 4.2e298 lots all the same, thirteen days in twenty of them G27's.
+    risk = lots(request(("F27",), (1e-10,), cleared(), ix=FAR), unit="BIG")
+    assert risk.request == pytest.approx((4.2e298, 4.2e298), rel=1e-12)
+    assert risk.live == risk.request
+    assert risk.codes == ("G27", "H27")
+    assert risk.nominal_delta == pytest.approx([0.65 * 4.2e298, 0.35 * 4.2e298], rel=1e-12)
+    # A row of nothing beside it is nothing, and the request's lots are the first row's.
+    beside = lots(request(("F27", "G27"), (1e-10, 0.0), cleared(), ix=FAR), unit="BIG")
+    assert beside.request == risk.request
+    # Lots that are themselves past the largest number are refused as before, by the row.
+    refused(
+        request(("F27",), (1.0,), cleared(), ix=FAR),
+        "F27 has inf lots, expected a finite number of lots of GAL (1 GAL); its quantity of "
+        "1.0 BIG outruns the largest number",
+        unit="BIG",
+    )
+
+
+def test_no_row_is_more_than_the_requests_at_the_largest_number_of_lots() -> None:
+    # January at the largest number of lots, before any day has fixed. Each of the twenty
+    # days' lots rounds a last digit up, so G27's thirteen and H27's seven, each finite, sum
+    # past the largest number: Live is the request's own lots, and never infinite.
+    risk = lots(january(quantity=TOP), unit="LOT")
+    assert risk.request == (TOP, TOP) and risk.live == (TOP, TOP)
+    assert risk.nominal_delta == pytest.approx([0.65 * TOP, 0.35 * TOP], rel=1e-12)
+    assert risk.delta is risk.nominal_delta
+    # Bilateral at a factor of one the delta column is the same sum, capped the same; at
+    # 0.99 its Live is its Request, 0.99 of the largest number, and not a digit above it.
+    at_one = lots(january(otc(), TOP), unit="LOT", curves=curves_from(DEC_31, 1.0, 1.0))
+    assert at_one.request == (TOP, TOP) and at_one.live == (TOP, TOP)
+    assert list(at_one.delta) == list(risk.nominal_delta)
+    paid = lots(january(otc(), TOP), unit="LOT", curves=curves_from(DEC_31))
+    assert paid.request == pytest.approx((TOP, 0.99 * TOP), rel=1e-12)
+    assert paid.live == paid.request
+    # A month priced by one contract: its row alone would sum past the largest number.
+    alone = lots(request(("G27",), (TOP,), cleared(), ix=MONTHLY), unit="LOT")
+    assert alone.codes == ("G27",) and list(alone.nominal_delta) == [TOP]
+    assert alone.request == (TOP, TOP) and alone.live == (TOP, TOP)
+
+
+def test_no_row_is_a_last_digit_more_than_the_requests_in_the_ordinary_range() -> None:
+    # 42 gallons of January in lots of a gallon: the days' lots sum to 27.300000000000008 on
+    # G27 and 14.7 on H27, 42.00000000000001 together. Live shows the request's 42.
+    risk = lots(request(("F27",), (42.0,), cleared(), ix=FAR), unit="GAL")
+    assert risk.request == (42.0, 42.0)
+    assert list(risk.nominal_delta) == [27.300000000000008, 14.7]
+    assert float(risk.nominal_delta[0]) + float(risk.nominal_delta[1]) > 42.0
+    assert risk.live == (42.0, 42.0)
 
 
 # --- through the seam --------------------------------------------------------------------------
