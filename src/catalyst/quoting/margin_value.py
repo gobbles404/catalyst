@@ -41,8 +41,8 @@ def margin_value(
 ) -> float:
     """What a margin per unit is worth on a saved request, the rules in this order, the first
     failure being the message: the rate a finite amount of zero or more, the marketing
-    reserve's own rule; the collection supplied with a bilateral request and left out
-    with a cleared one, the template's key bound to the curve of that exact name; each
+    reserve's own rule; the collection supplied with a bilateral request, the template's key
+    bound to the curve of that exact name, and ignored with a cleared one, issue 316; each
     component's payment factor, one on a cleared request, a physical one among them, and on a
     bilateral one the curve's on the component's payment day, one for a day on or before the
     curve's first, the flat quote's own factors and its refusal of a day past the curve; the
@@ -89,17 +89,11 @@ def _the_curve(
     """The curve a bilateral request's margin is discounted on, bound from the collection by
     the template's key through the step every caller shares, curve_named, exactly, case and
     all, a key naming none refused in that step's one sentence; the collection required with a
-    bilateral request and refused with a cleared one, as the request's quote takes it. The
-    curve is held to no valuation day: its own first day is the day. Work: the curve selected."""
+    bilateral request and, since issue 316, accepted and ignored with a cleared one, nothing
+    of it read, as the request's quote takes it. The curve is held to no valuation day: its
+    own first day is the day. Work: the curve selected, none on a cleared request."""
     match terms.route:
         case Route.CLEARED:
-            if curve_set is not None:
-                held = len(curve_set.curves)
-                raise ValueError(
-                    f"discount_curve_set is a collection of {held} "
-                    f"{'curve' if held == 1 else 'curves'}, expected none with route = cleared; "
-                    "a cleared request discounts nothing"
-                )
             return None
         case Route.BILATERAL:
             key = cast(str, terms.key)  # bilateral: the terms' rule

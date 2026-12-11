@@ -1529,7 +1529,7 @@ def util_MarginValue(
         Handle[DiscountCurveSet] | None,
         "The collection handle for a bilateral request: the cell showing "
         "_CollectDiscountCurves's result, such as I13, or a name for it, holding the curve the "
-        "template names; left out for a cleared request.",
+        "template names; ignored for a cleared request, which may leave it out.",
     ] = None,
 ) -> float:
     """Gives what a margin per unit is worth today on a saved request, one number: the rate

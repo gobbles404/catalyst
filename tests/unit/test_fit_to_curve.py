@@ -333,11 +333,13 @@ def test_the_curve_is_taken_alike_and_a_fit_to_curve_price_reads_no_factor_of_it
                 curve_set(curve_of(("2027-01-04", 1.0), ("2027-04-01", 0.9))),
             ),
         )
-        refused(
-            "discount_curve_set is a collection of 1 curve, expected none with route = cleared; a "
-            "cleared quote discounts nothing",
-            lambda pricing=pricing: by_code(EXAMPLE, "F27-H27", financial(), pricing, RATES),
+        # A cleared quote given the collection reads none of it, issue 316: the price and the
+        # work of the quote with none, under ftc as under flat.
+        assert by_code(EXAMPLE, "F27-H27", financial(), pricing, RATES) == by_code(
+            EXAMPLE, "F27-H27", financial(), pricing
         )
+        assert counts_of(financial(), pricing, RATES) == counts_of(financial(), pricing, None)
+        assert "curves_selected" not in counts_of(financial(), pricing, RATES)
     # A curve stopping short of a late payment refuses the flat price, which reads a factor
     # there, and not the fit-to-curve one, which reads none.
     short = curve_set(curve_of((DEC_31, 1.0), ("2027-02-15", 0.99)))

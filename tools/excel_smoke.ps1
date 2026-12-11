@@ -413,6 +413,7 @@ $formulas = [ordered]@{
     "=_CreateTrades(XV22,XV5,XQ39:XV39,XQ40:XV41,ZU1)" = "#ERROR _CreateTrades: ValueError: nearby is missing, expected a value in the template or a column in the ticket"
     "=_CreateTrades(XV13,XV5,XQ39:XW39,XQ40:XW41,ZU1)" = "#ERROR _CreateTrades: ValueError: nearby is supplied by the template and by the ticket, expected by one of them"
     '=_QuoteByDates(XV51,XV17,XS34,XT34,"flat")' = "82.5"
+    '=_QuoteByDates(XV51,XV17,XS34,XT34,"flat",VN6)' = "82.5"
     '=_Quote(XV53,XV17,"N26","flat")'          = "#ERROR _Quote: ValueError: nearby of the quote is 2, expected 1 under schedule_method = lastday; the expiry-based methods take their own contract's days, and a later nearby is priced under asian"
     '=_QuoteByDates(XV52,XV17,XS34,XT34,"flat")' = "80.5"
     # The calendar: a creator over the valuation date in AA2, the futures schedule in AI1 and the
@@ -2548,7 +2549,11 @@ $formulas = [ordered]@{
     '=LEFT(_Quote(GP3,VA7,"F27","flat",VN6),41)' = "#ERROR _Quote: template is trade template"
     '=_Quote(VF3,VA7,"F27","flat",C2)' = "#ERROR _Quote: discount_curve_set is blank, expected discount curve set handle"
     '=_Quote(VF3,VA7,"F27","flat")' = "#ERROR _Quote: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral, under flat and ftc alike"
-    '=_Quote(VF7,VA7,"F27","flat",VN6)' = "#ERROR _Quote: ValueError: discount_curve_set is a collection of 1 curve, expected none with route = cleared; a cleared quote discounts nothing"
+    '=_Quote(VF7,VA7,"F27-G27","flat",VN6)-VP2' = "0"
+    '=_Quote(VF7,VA7,"F27-G27","ftc",VN6)-_Quote(VF7,VA7,"F27-G27","ftc")' = "0"
+    '=_Quote(VF7,VA7,"F27-G27","flat",util_None())-VP2' = "0"
+    '=_Quote(VF7,VA7,"F27-G27","flat",UQ5)-VP2' = "0"
+    '=_Quote(VF7,VA7,"F27-G27","flat",C2)' = "#ERROR _Quote: discount_curve_set is blank, expected discount curve set handle"
     '=_Quote(VF3,VA7,"F27","flat",UQ5)' = "#ERROR _Quote: ValueError: discount curve 'SOFR' starts on 2026-09-11, expected 2026-12-31, the valuation date; a curve is never rebased"
     '=_Quote(VF7,VA7,"CAL28","flat")' = "#ERROR _Quote: ValueError: contract_code is 'CAL28', expected months the index's schedule has a contract for; it has none for 2028-01"
     '=_CreateQuoteTemplate("fixed_float",FG1:FK1,FG2:FK2,ZU1)' = "#ERROR _CreateQuoteTemplate: ValueError: trade_id is a field of booking alone, expected one a quote template holds: schedule_method, route, settlement_method, discount_curve_key, quantity_per, second_schedule_method, payment_day, payment_holiday_key, settlement_frequency, nearby"
@@ -2986,7 +2991,10 @@ $formulas = [ordered]@{
     # calendar-day template VF7 in XD3, 3,100,000 and 8,400,000 a month; the readback's source and
     # dates; a date past the curve in XD4 refused when quoted; the columns, the codes, the
     # quantities, the template's kind and the collection refused in the seam's words and the
-    # library's.
+    # library's. Since issue 316 a cleared request given a collection reads none of it, so one
+    # formula naming the one cell of curves, VN6, fills down requests of both routes: the cleared
+    # XD3 the same number with it, without it and with util_None's word, under flat and ftc, and
+    # with curves of another day, UQ5, or holding no SOFR, which the bilateral XD1 is refused on.
     '=MID(XD1,FIND(":",XD1)+1,10)' = "rfq:STRIP:"
     '=TEXT(_QuoteRFQ(XD1,VA7,"flat",VN6),"0.0000")' = "52.4427"
     '=TEXT(_QuoteRFQ(XD2,VA7,"flat",VN6),"0.0000")' = "52.4570"
@@ -3013,7 +3021,16 @@ $formulas = [ordered]@{
     '=_QuoteRFQ(XD4,VA7,"flat",VN6)' = "#ERROR _QuoteRFQ: ValueError: the payment of G27 on 2027-03-08 on SOFR is past the discount curve 'SOFR', which runs from 2026-12-31 to 2027-03-01; expected every payment day after the valuation date covered"
     '=_QuoteRFQ(XD1,FM11,"flat",VN6)' = "#ERROR _QuoteRFQ: ValueError: market is over another index, 'TOY_GAS', expected the request's, 'STRIP'"
     '=_QuoteRFQ(XD1,VA7,"flat")'     = "#ERROR _QuoteRFQ: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral, under flat and ftc alike"
-    '=_QuoteRFQ(XD3,VA7,"flat",VN6)' = "#ERROR _QuoteRFQ: ValueError: discount_curve_set is a collection of 1 curve, expected none with route = cleared; a cleared quote discounts nothing"
+    '=TEXT(_QuoteRFQ(XD3,VA7,"flat",VN6),"0.0000")' = "51.9130"
+    '=_QuoteRFQ(XD3,VA7,"flat",VN6)=_QuoteRFQ(XD3,VA7,"flat")' = "TRUE"
+    '=_QuoteRFQ(XD3,VA7,"ftc",VN6)=_QuoteRFQ(XD3,VA7,"ftc")' = "TRUE"
+    '=_QuoteRFQ(XD3,VA7,"flat",util_None())=_QuoteRFQ(XD3,VA7,"flat")' = "TRUE"
+    '=_QuoteRFQ(XD3,VA7,"flat",UQ5)=_QuoteRFQ(XD3,VA7,"flat")' = "TRUE"
+    '=_QuoteRFQ(XD1,VA7,"flat",UQ5)' = "#ERROR _QuoteRFQ: ValueError: discount curve 'SOFR' starts on 2026-09-11, expected 2026-12-31, the valuation date; a curve is never rebased"
+    '=_QuoteRFQ(XD1,VA7,"ftc")' = "#ERROR _QuoteRFQ: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral, under flat and ftc alike"
+    '=_QuoteRFQ(XD1,VA7,"flat",_CollectDiscountCurves(_CreateDiscountCurve("FFOIS",VN1:VO1,VN2:VO4)))' = "#ERROR _QuoteRFQ: ValueError: discount_curve_key 'SOFR' names no curve of the collection, which holds 'FFOIS'; expected a curve of that name"
+    '=_QuoteRFQ(XD3,VA7,"flat",_CollectDiscountCurves(_CreateDiscountCurve("FFOIS",VN1:VO1,VN2:VO4)))=_QuoteRFQ(XD3,VA7,"flat")' = "TRUE"
+    '=_QuoteRFQ(XD3,VA7,"flat",C2)' = "#ERROR _QuoteRFQ: discount_curve_set is blank, expected discount curve set handle"
     '=LEFT(_QuoteRFQ(VF3,VA7,"flat",VN6),46)' = "#ERROR _QuoteRFQ: rfq is quote template handle"
     # The rows by dates, dated-quotes.md: the two windows in XD5, 11 January to 26 February at
     # 1650/35 paying 1 March at 0.98 and 1 to 12 February at 60 paying 15 February at 0.985,
@@ -3098,7 +3115,8 @@ $formulas = [ordered]@{
     '=TEXT(util_MarginValue(XD5,0.02,VN6),"0.000000")' = "7870.000000"
     '=util_MarginValue(XD4,0.02,VN6)' = "#ERROR util_MarginValue: ValueError: the payment of G27 on 2027-03-08 on SOFR is past the discount curve 'SOFR', which runs from 2026-12-31 to 2027-03-01; expected every payment day after the valuation date covered"
     '=util_MarginValue(XD1,0.02)' = "#ERROR util_MarginValue: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral"
-    '=util_MarginValue(XD3,0.02,VN6)' = "#ERROR util_MarginValue: ValueError: discount_curve_set is a collection of 1 curve, expected none with route = cleared; a cleared request discounts nothing"
+    '=util_MarginValue(XD3,0.02,VN6)' = "230000"
+    '=util_MarginValue(XD3,0.02,UQ5)' = "230000"
     '=util_MarginValue(XD1,-0.02,VN6)' = "#ERROR util_MarginValue: ValueError: margin_rate is -0.02, expected a finite amount of zero or more"
     '=util_MarginValue(XD1,"0.02",VN6)' = "#ERROR util_MarginValue: margin_rate is text '0.02', expected number"
     '=util_MarginValue(XD1)' = "#ERROR util_MarginValue: margin_rate is missing, expected number"

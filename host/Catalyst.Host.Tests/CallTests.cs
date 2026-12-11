@@ -2165,7 +2165,11 @@ namespace Catalyst.Host.Tests
             Assert.Equal($"#ERROR _Quote: ValueError: pricing is '{rates}', expected flat or ftc", Seam.Call("_Quote", otc, market, "F27", rates, ExcelMissing.Value));
             Assert.Equal("#ERROR _Quote: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral, under flat and ftc alike", Seam.Call("_Quote", otc, market, "F27", "ftc", ExcelMissing.Value));
             Assert.Equal("#ERROR _Quote: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral, under flat and ftc alike", Seam.Call("_Quote", otc, market, "F27", "flat", ExcelMissing.Value));
-            Assert.Equal("#ERROR _Quote: ValueError: discount_curve_set is a collection of 1 curve, expected none with route = cleared; a cleared quote discounts nothing", Seam.Call("_Quote", cleared, market, "F27", "flat", rates));
+            // Since issue 316 a cleared quote given the collection reads none of it: the price of the
+            // quote with none, under either pricing, and with util_None's word in its place.
+            Assert.Equal(Seam.Call("_Quote", cleared, market, "F27", "flat", ExcelMissing.Value), Seam.Call("_Quote", cleared, market, "F27", "flat", rates));
+            Assert.Equal(Seam.Call("_Quote", cleared, market, "F27", "ftc", ExcelMissing.Value), Seam.Call("_Quote", cleared, market, "F27", "ftc", rates));
+            Assert.Equal(Seam.Call("_Quote", cleared, market, "F27", "flat", ExcelMissing.Value), Seam.Call("_Quote", cleared, market, "F27", "flat", "#NONE"));
             Assert.Equal($"#ERROR _CreateTrades: template is quote template handle '{otc}', expected trade template handle", Trades(index, Row("quantity"), 1.0, otc));
         }
 
@@ -2211,6 +2215,15 @@ namespace Catalyst.Host.Tests
             Assert.Equal(20610000.0 / 393000.0, (double)Seam.Call("_QuoteRFQ", saved, market, "flat", rates), 12);
             Assert.Equal(20602500.0 / 392750.0, (double)Seam.Call("_QuoteRFQ", dated, market, "flat", rates), 12);
             Assert.Equal(597.0 / 11.5, (double)Seam.Call("_QuoteRFQ", daily, market, "flat", ExcelMissing.Value), 12);
+            // Since issue 316 the cleared request beside the collection the bilateral ones read, the one
+            // cell: the same price with it, without it and with util_None's word, under either pricing.
+            foreach (var pricing in new[] { "flat", "ftc" })
+            {
+                var alone = Seam.Call("_QuoteRFQ", daily, market, pricing, ExcelMissing.Value);
+                Assert.Equal(alone, Seam.Call("_QuoteRFQ", daily, market, pricing, rates));
+                Assert.Equal(alone, Seam.Call("_QuoteRFQ", daily, market, pricing, "#NONE"));
+            }
+            Assert.Equal("#ERROR _QuoteRFQ: discount_curve_set is blank, expected discount curve set handle", Seam.Call("_QuoteRFQ", daily, market, "flat", ExcelEmpty.Value));
             // Since fit-to-curve-price.md the same saved requests under ftc: the quantities alone, 21,000,000
             // over 400,000, whichever days they pay on; the cleared one the same under either.
             Assert.Equal(52.5, (double)Seam.Call("_QuoteRFQ", saved, market, "ftc", rates), 12);
@@ -2268,7 +2281,8 @@ namespace Catalyst.Host.Tests
             Assert.Equal("#ERROR util_MarginValue: margin_rate is text '0.02', expected number", Seam.Call("util_MarginValue", saved, "0.02", rates));
             Assert.Equal("#ERROR util_MarginValue: ValueError: margin_rate is -0.02, expected a finite amount of zero or more", Seam.Call("util_MarginValue", saved, -0.02, rates));
             Assert.Equal("#ERROR util_MarginValue: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral", Seam.Call("util_MarginValue", saved, 0.02, ExcelMissing.Value));
-            Assert.Equal("#ERROR util_MarginValue: ValueError: discount_curve_set is a collection of 1 curve, expected none with route = cleared; a cleared request discounts nothing", Seam.Call("util_MarginValue", daily, 0.02, rates));
+            // Since issue 316 a cleared request given the collection reads none of it.
+            Assert.Equal(Seam.Call("util_MarginValue", daily, 0.02, ExcelMissing.Value), Seam.Call("util_MarginValue", daily, 0.02, rates));
             Assert.Equal($"#ERROR util_MarginValue: rfq is market handle '{market}', expected rfq handle", Seam.Call("util_MarginValue", market, 0.02, rates));
             var shown = (object[,])Seam.Call("util_ReadHandle", dated);
             Assert.Equal(4, shown.GetLength(0));

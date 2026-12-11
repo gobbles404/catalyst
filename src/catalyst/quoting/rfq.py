@@ -271,12 +271,13 @@ def quote_rfq(
     flat or ftc, read once, the request the same under either and saved knowing neither; one
     market per index of the request, each over that index, the one object, a pair's two in
     either order and valued on one day, its_markets, before any data is gathered; the
-    collection is supplied for a bilateral request and left out for a cleared one, under
-    either pricing, the key bound to the curve of that exact name and the curve starting on
-    the valuation day; then the retained form priced on the markets by the quote's
-    calculation, nothing of the period, the observations or the payments made again. Work: the
-    curve selected, the fixings and live prices read and, under flat, the factors read, as a
-    quote's."""
+    collection is supplied for a bilateral request, under either pricing, the key bound to the
+    curve of that exact name and the curve starting on the valuation day, and since issue 316
+    ignored for a cleared one, which reads nothing of it, so that one formula naming one
+    collection serves requests of both routes; then the retained form priced on the markets
+    by the quote's calculation, nothing of the period, the observations or the payments made
+    again. Work: the curve selected, none on a cleared request, the fixings and live prices
+    read and, under flat, the factors read, as a quote's."""
     chosen = pricing_of(pricing)
     ordered = its_markets(markets, request)
     as_of = ordered[0].market_history.calendar.valuation_date.as_of

@@ -279,22 +279,17 @@ def test_the_collection_is_taken_as_the_requests_quote_takes_it() -> None:
         "discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' "
         "with route = bilateral",
     )
-    refused(
-        plain,
-        "discount_curve_set is a collection of 1 curve, expected none with route = cleared; a "
-        "cleared request discounts nothing",
-        curves=RATES,
-    )
     two = curve_set(
         curve_of((DEC_31, 1.0), ("2027-03-05", 0.9), name="FFOIS"),
         curve_of((DEC_31, 1.0), ("2027-03-05", 0.9), name="SONIA"),
     )
-    refused(
-        plain,
-        "discount_curve_set is a collection of 2 curves, expected none with route = cleared; a "
-        "cleared request discounts nothing",
-        curves=two,
-    )
+    # Since issue 316 a cleared request given a collection reads none of it, as its quote
+    # does: the 8,000 of the collection left out, whatever is given, no curve selected and no
+    # factor read.
+    for curves in (RATES, two):
+        counter = WorkCounter()
+        assert worth(plain, RATE, curves, counter) == worth(plain) == 8_000.0
+        assert counter.freeze().as_dict() == {"quantities_summed": 2}
     # The key is bound exactly, case and all, with no fallback to a collection's one curve.
     refused(
         bilateral,
@@ -457,9 +452,9 @@ def test_the_page_example_through_the_seam_and_the_seams_refusals() -> None:
         "#ERROR util_MarginValue: ValueError: discount_curve_set is missing, expected a "
         "collection of discount curves holding 'SOFR' with route = bilateral"
     )
-    assert ENTRY["util_MarginValue"](plain, 0.02, rates) == (
-        "#ERROR util_MarginValue: ValueError: discount_curve_set is a collection of 1 curve, "
-        "expected none with route = cleared; a cleared request discounts nothing"
+    # A cleared request beside the same collection: ignored, the number of the cell with none.
+    assert ENTRY["util_MarginValue"](plain, 0.02, rates) == ENTRY["util_MarginValue"](
+        plain, 0.02, bridge.MISSING
     )
     # Nothing is published and nothing retained.
     assert bridge.live_handles() == live

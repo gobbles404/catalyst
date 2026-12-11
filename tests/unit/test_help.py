@@ -278,7 +278,7 @@ def test_the_margin_value_explains_itself() -> None:
             "[discount_curve_set]",
             "The collection handle for a bilateral request: the cell showing "
             "_CollectDiscountCurves's result, such as I13, or a name for it, holding the curve "
-            "the template names; left out for a cleared request.",
+            "the template names; ignored for a cleared request, which may leave it out.",
         ),
     ]
 
@@ -896,7 +896,7 @@ def test_the_quote_explains_itself() -> None:
             "[discount_curve_set]",
             "The collection handle for a bilateral quote, under either pricing: the cell showing "
             "_CollectDiscountCurves's result, such as I13, or a name for it, holding the curve "
-            "the template names; left out for a cleared quote.",
+            "the template names; ignored for a cleared quote, which may leave it out.",
         ),
     ]
 
@@ -939,7 +939,7 @@ def test_the_quote_by_dates_explains_itself() -> None:
             "[discount_curve_set]",
             "The collection handle for a bilateral quote, under either pricing: the cell showing "
             "_CollectDiscountCurves's result, such as I13, or a name for it, holding the curve "
-            "the template names; left out for a cleared quote.",
+            "the template names; ignored for a cleared quote, which may leave it out.",
         ),
     ]
 
@@ -1203,7 +1203,8 @@ def test_the_request_quote_explains_itself() -> None:
             "[discount_curve_set]",
             "The collection handle for a bilateral request, under either pricing: the cell "
             "showing _CollectDiscountCurves's result, such as I13, or a name for it, holding the "
-            "curve the template names; left out for a cleared request.",
+            "curve the template names; ignored for a cleared request, which may leave it "
+            "out.",
         ),
     ]
 
