@@ -2981,7 +2981,8 @@ $formulas = [ordered]@{
     # A request for quote, rfq-quoting.md, on the quoting block's strip in UX5 and its market VA7,
     # January at 30 and February at 60: F27 at 100,000 and G27 at 300,000 in XA1:XB2, the
     # bilateral +1bd template VF3 paying 1 February at 0.99 and 1 March at 0.98 in XD1, the
-    # request's own 8 February, interpolated to 0.9875, and 1 March in XD2, the cleared
+    # request's own 8 February, interpolated to 0.9875, and 1 March in XD2, made since issue 317
+    # under the same terms with no payment day, the template XH10, the cleared
     # calendar-day template VF7 in XD3, 3,100,000 and 8,400,000 a month; the readback's source and
     # dates; a date past the curve in XD4 refused when quoted; the columns, the codes, the
     # quantities, the template's kind and the collection refused in the seam's words and the
@@ -3017,10 +3018,14 @@ $formulas = [ordered]@{
     # The rows by dates, dated-quotes.md: the two windows in XD5, 11 January to 26 February at
     # 1650/35 paying 1 March at 0.98 and 1 to 12 February at 60 paying 15 February at 0.985,
     # 22,350,000 over 393,500, the readback naming each by its dates; a strip row its two months;
-    # a booking header, a text quantity, a rule in the payment column, a month off the schedule,
-    # quantities of nothing or below zero, a date on a month's last observation, a ticket without
-    # a quantity, the dates reversed and a trade template refused in the seam's words and the
-    # library's.
+    # a booking header, a text quantity, a month off the schedule, quantities of nothing or below
+    # zero, a date on a month's last observation, a ticket without a quantity, the dates reversed
+    # and a trade template refused in the seam's words and the library's. Since issue 317 a
+    # request's payment day has one source: the day in the template and in the rows is refused
+    # naming both, and in neither naming both; under the template with none, XH10, a row's cell
+    # is a date or a rule, +2bd from Friday 29 January the 2nd of February beside a typed 8
+    # March, the template's own +1bd typed on both rows the template's price to the last digit,
+    # and a rule the grammar does not read refused by its row.
     '=TEXT(_QuoteRFQ(XD5,VA7,"flat",VN6),"0.000000")' = "56.797967"
     # The same saved requests under ftc, fit-to-curve-price.md: the quantities alone, 21,000,000
     # over 400,000, whichever days they pay on, so the request paying past the curve in XD4, which
@@ -3105,11 +3110,18 @@ $formulas = [ordered]@{
     '=_CreateRFQ(VF3,UX5,{"trade_id","quantity"},{1,100000})' = "#ERROR _CreateRFQ: ValueError: trade_id is a field of booking alone, expected one a request's rows hold: contract_code, start_date, end_date, quantity, payment_day"
     '=_CreateRFQ(VF3,UX5,{"contract_code","quantity","nearby"},{"F27",100000,2})' = "#ERROR _CreateRFQ: ValueError: nearby is a field of the quote template, expected one a request's rows hold: contract_code, start_date, end_date, quantity, payment_day; supply nearby on the quote template"
     '=_CreateRFQ(VF3,UX5,XE1:XF1,{"F27","ten"})' = "#ERROR _CreateRFQ: rows cell (1, 2) is text 'ten', expected number"
-    '=_CreateRFQ(VF3,UX5,XE1:XG1,{"F27",100000,"+2bd"})' = "#ERROR _CreateRFQ: ValueError: payment_day row 1 is '+2bd', expected a date; a request's rows pay on dates, and a rule is the template's to hold"
+    '=_CreateRFQ(VF3,UX5,XE1:XG1,{"F27",100000,"+2bd"})' = "#ERROR _CreateRFQ: ValueError: payment_day is '+1bd' in the quote template and a column of the request, expected it in one of the two; a request's payment day has one source, its template or its own rows"
+    '=_CreateRFQ(VF3,UX5,XE1:XG1,XA1:XC2)' = "#ERROR _CreateRFQ: ValueError: payment_day is '+1bd' in the quote template and a column of the request, expected it in one of the two; a request's payment day has one source, its template or its own rows"
+    '=_CreateRFQ(XH10,UX5,XE1:XF1,XA1:XB2)' = "#ERROR _CreateRFQ: ValueError: payment_day is missing, expected it in the quote template when settlement_method = financial, or a payment_day column in the request"
+    '=INDEX(util_ReadHandle(_CreateRFQ(XH10,UX5,XE1:XG1,{"F27",100000,"+2bd";"G27",300000,46454})),3,6)' = "request"
+    '=INDEX(util_ReadHandle(_CreateRFQ(XH10,UX5,XE1:XG1,{"F27",100000,"+2bd";"G27",300000,46454})),3,7)' = "46420"
+    '=INDEX(util_ReadHandle(_CreateRFQ(XH10,UX5,XE1:XG1,{"F27",100000,"+2bd";"G27",300000,46454})),4,7)' = "46454"
+    '=_QuoteRFQ(_CreateRFQ(XH10,UX5,XE1:XG1,{"F27",100000,"+1bd";"G27",300000,"+1bd"}),VA7,"flat",VN6)=_QuoteRFQ(XD1,VA7,"flat",VN6)' = "TRUE"
+    '=_CreateRFQ(XH10,UX5,XE1:XG1,{"F27",100000,"+2bd";"G27",300000,"2bd"})' = "#ERROR _CreateRFQ: ValueError: payment_day row 2 is '2bd', expected one or more of a sign, a whole count and bd, cd or em, such as +1bd, -1bd, +7cd, +0em or +3em+25cd-1bd+1bd"
     '=_CreateRFQ(VF3,UX5,XE1:XF1,{"H27",1})' = "#ERROR _CreateRFQ: ValueError: contract_code row 1 is 'H27', expected months the index's schedule has a contract for; it has none for 2027-03"
     '=_CreateRFQ(VF3,UX5,XE1:XF1,{"F27",0;"G27",0})' = "#ERROR _CreateRFQ: ValueError: quantity is zero on every row, expected at least one positive; a request of nothing has no price"
     '=_CreateRFQ(VF3,UX5,XE1:XF1,{"F27",1;"G27",-1})' = "#ERROR _CreateRFQ: ValueError: quantity row 2 is -1.0, expected a finite number of zero or more; a request is a weighted quote, not a spread or a net position"
-    '=_CreateRFQ(VF3,UX5,XE1:XG1,{"F27",100000,46416;"G27",300000,46447})' = "#ERROR _CreateRFQ: ValueError: F27 of row 1 pays on 2027-01-29, expected a day after its last observation, 2027-01-29, when its final price exists"
+    '=_CreateRFQ(XH10,UX5,XE1:XG1,{"F27",100000,46416;"G27",300000,46447})' = "#ERROR _CreateRFQ: ValueError: F27 of row 1 pays on 2027-01-29, expected a day after its last observation, 2027-01-29, when its final price exists"
     "=_CreateRFQ(XH8,UX5,XE3:XF3,XE4:XF5)" = "#ERROR _CreateRFQ: ValueError: quantity is missing, expected a column of the request, one per row"
     "=_CreateRFQ(XH8,UX5,XE3:XG3,{46444,46398,1})" = "#ERROR _CreateRFQ: ValueError: end_date row 1 is 2027-01-11, expected a day on or after start_date row 1, 2027-02-26"
     "=LEFT(_CreateRFQ(GP3,UX5,XE1:XF1,XA1:XB2),52)" = "#ERROR _CreateRFQ: template is trade template handle"
@@ -5029,15 +5041,19 @@ $cells = [ordered]@{
     "XA5" = "G27"; "XB5" = "300000"; "XC5" = "8-Mar-2027"
     "XE1" = "contract_code"; "XF1" = "quantity"; "XG1" = "payment_day"
     "XD1" = "=_CreateRFQ(VF3,UX5,XE1:XF1,XA1:XB2)"
-    "XD2" = "=_CreateRFQ(VF3,UX5,XE1:XG1,XA1:XC2)"
+    "XD2" = "=_CreateRFQ(XH10,UX5,XE1:XG1,XA1:XC2)"
     "XD3" = "=_CreateRFQ(VF7,UX5,XE1:XF1,XA1:XB2)"
-    "XD4" = "=_CreateRFQ(VF3,UX5,XE1:XG1,XA4:XC5)"
+    "XD4" = "=_CreateRFQ(XH10,UX5,XE1:XG1,XA4:XC5)"
     "XE3" = "start_date"; "XF3" = "end_date"; "XG3" = "quantity"; "XH3" = "payment_day"
     "XE4" = "11-Jan-2027"; "XF4" = "26-Feb-2027"; "XG4" = "100000"; "XH4" = "1-Mar-2027"
     "XE5" = "1-Feb-2027"; "XF5" = "12-Feb-2027"; "XG5" = "300000"; "XH5" = "15-Feb-2027"
     "XH7" = "bilateral"; "XI7" = "financial"; "XJ7" = "asian"; "XK7" = "period"; "XL7" = "+1bd"; "XM7" = "VE1"; "XN7" = "SOFR"; "XO7" = "onetime"
     "XH8" = '=_CreateQuoteTemplate("fixed_float",HSTACK(VF1:VM1,"nearby"),HSTACK(XH7:XO7,1),ZU1)'
-    "XD5" = "=_CreateRFQ(XH8,UX5,XE3:XH3,XE4:XH5)"
+    # Since issue 317 a request's payment day has one source: the windows' terms and the months'
+    # with no payment_day, XH9 and XH10, for the requests whose rows hold their own days.
+    "XH9" = '=_CreateQuoteTemplate("fixed_float",HSTACK(VF1:VI1,VK1:VM1,"nearby"),HSTACK(XH7:XK7,XM7:XO7,1),ZU1)'
+    "XH10" = '=_CreateQuoteTemplate("fixed_float",HSTACK(VF1:VI1,VK1:VM1,"nearby"),HSTACK(VF2:VI2,VK2:VM2,1),ZU1)'
+    "XD5" = "=_CreateRFQ(XH9,UX5,XE3:XH3,XE4:XH5)"
     # The word for nothing, issue 295: util_None's cell in ADA1 and the same word typed by hand
     # in ADA2; one _CreateIndex formula with every argument in its place, a futures index with
     # its key, its lot and its collection in ADA3, a Gas Daily index with the word in all three

@@ -146,8 +146,9 @@ class Terms:
     day is priced by counted from the day's prompt, held to the kernel's rules by the_nearby;
     for a financial settlement the payment day, since
     payment-day-date-or-rule.md a date as entered or a rule read whole with its text, the other
-    None, and both None for a request paying on its own dates under a template without one,
-    rfq-quoting.md, and the calendar; and the curve key on the bilateral route. Since issue 294
+    None, and both None for a request whose rows hold their own payment days, the template
+    then holding none, issue 317, and the calendar; and the curve key on the bilateral route.
+    Since issue 294
     the second index's method, read where the template holds one and None where it holds none;
     whether it must be there is the count of indexes', the_second_method. Since issue 280
     whether the template is a float_float's, a spread, the first index's price less the
@@ -253,7 +254,7 @@ def component_words(
 
 
 def the_terms(
-    template: QuoteTemplate, counter: WorkCounter, request_dates: bool | None = None
+    template: QuoteTemplate, counter: WorkCounter, request_days: bool | None = None
 ) -> Terms:
     """The template's terms, complete for a quote: each field the definition always requires of a
     quote present, the four codes read as their enums, the nearby as the whole number the
@@ -262,10 +263,12 @@ def the_terms(
     alone, and each conditional field present exactly when its condition holds, the condition
     the definition's own words; then the payment day for a financial settlement, a date as it is
     or a rule read whole, with its calendar, and the key for a bilateral route. For a request for
-    quote, rfq-quoting.md, request_dates says whether the request pays on its own dates: with
-    them the template's payment_day is read if held and not required, the calendar required
-    still; without them a missing payment_day is refused naming the request's column as the
-    other source. Work: the template's values, each read once."""
+    quote, rfq-quoting.md, request_days says whether the request's rows hold a payment_day
+    column, and since issue 317 a financial request's payment day has one source: with the
+    column the template holds no payment_day, one held refused naming both places, whether or
+    not the two agree, the calendar required still, since a row's rule counts on it; without
+    the column a missing payment_day is refused naming the request's column as the other
+    source. Work: the template's values, each read once."""
     values = template.values
     fields = template.instrument.fields
     for field in fields:
@@ -292,7 +295,7 @@ def the_terms(
             "settlement_method is 'physical', expected 'financial' with route = bilateral; a "
             "physical delivery has no payment to discount"
         )
-    _the_conditions(template, route, settlement, request_dates)
+    _the_conditions(template, route, settlement, request_days)
     counter.hit(TEMPLATE_FIELDS_READ, len(values))
     payment_day = rule_text = rule = payment_calendar = None
     if settlement is Settlement.FINANCIAL:
@@ -435,11 +438,12 @@ def the_pair(indexes: tuple[Index, ...], terms: Terms, what: str) -> bool:
 
 
 def _the_conditions(
-    template: QuoteTemplate, route: Route, settlement: Settlement, request_dates: bool | None
+    template: QuoteTemplate, route: Route, settlement: Settlement, request_days: bool | None
 ) -> None:
     """Each conditional field of a quote present exactly when its condition holds, the condition
-    the definition's own words over the route and the settlement; a request's own dates stand in
-    for the template's payment_day, and a request without them is told of that other source.
+    the definition's own words over the route and the settlement. A request's payment_day is
+    in one place, issue 317: its own column stands in for the template's field, the two
+    together are refused naming both, and a request with neither is told of both sources.
     The second index's method, whose condition is the count of indexes, is the_second_method's
     to hold where that count is known, as a batch's is its creation's."""
     values = template.values
@@ -456,11 +460,20 @@ def _the_conditions(
                     f"template unless {condition}"
                 )
             continue
-        if field.name in values or (field.name == "payment_day" and request_dates is True):
+        rowed = field.name == "payment_day" and request_days is True
+        if field.name in values:
+            if rowed:
+                raise ValueError(
+                    f"payment_day is {_shown(values[field.name])} in the quote template and a "
+                    "column of the request, expected it in one of the two; a request's payment "
+                    "day has one source, its template or its own rows"
+                )
+            continue
+        if rowed:
             continue
         other = (
             ", or a payment_day column in the request"
-            if field.name == "payment_day" and request_dates is False
+            if field.name == "payment_day" and request_days is False
             else ""
         )
         raise ValueError(

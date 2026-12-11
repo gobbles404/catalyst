@@ -4,8 +4,9 @@ period, makes no observation and shifts no payment, and reads the history, the l
 the factors as a quote does on every call; the readback prices nothing; the retained bytes are
 the request's own arrays; the peaks measured and pinned for a month and a year. The request is
 the quote budgets' CAL index valued in June, its twelve months of 2027 at quantities one to
-twelve under the ticket's bilateral template, paying +1bd or on the first day of each following
-month."""
+twelve under the ticket's bilateral template, paying +1bd, or under the same terms with no
+payment day in the template, issue 317, each row paying on the first day of the following month
+or by a +1bd of its own."""
 
 from collections.abc import Callable
 from types import MappingProxyType
@@ -80,6 +81,30 @@ _TICKETS = MappingProxyType(
 )
 
 
+# The same terms with no payment_day: the template of a request whose rows hold their own
+# payment days, since a request's payment day has one source, issue 317.
+ROWED = QuoteTemplate(
+    FIXED_FLOAT,
+    tuple([name for name in BILATERAL.names if name != "payment_day"]),
+    MappingProxyType({k: v for k, v in BILATERAL.values.items() if k != "payment_day"}),
+    BILATERAL.payment_calendar,
+)
+# The tickets whose rows pay by a rule of their own, the template's +1bd typed on every row.
+RULED = MappingProxyType(
+    {
+        n: a_ticket(
+            n,
+            {
+                "contract_code": CODES[:n],
+                "quantity": QUANTITIES[:n],
+                "payment_day": DatesOrTexts.of_texts(("+1bd",) * n),
+            },
+        )
+        for n in (1, 12)
+    }
+)
+
+
 def ticket_of(n: int, dated: bool) -> FieldValues:
     """The request's ticket of n months at quantities one to n, with the request's own payment
     days when dated."""
@@ -105,8 +130,10 @@ def counted(fn: Callable[[WorkCounter], object]) -> dict[str, int]:
 def test_creation_resolves_once_and_reads_no_market(n: int, observations: int) -> None:
     # The template's values once, the schedule's thirteen codes once, each month once, the
     # observations, the rule read and applied once over the months and a payment day a month;
-    # with the request's own dates no rule and no shift, the days taken as given. Nothing of a
-    # history, a price, a curve or a factor.
+    # with the request's own dates no rule and no shift, the days taken as given, and one
+    # value fewer in the template, which then holds no payment day; with the rows' own rule,
+    # the one text on every row, the rule read once and applied once over the months, as the
+    # template's is. Nothing of a history, a price, a curve or a factor.
     by_template = counted(lambda c: made(n, BILATERAL, None, c))
     assert by_template == {
         "months_resolved": n,
@@ -118,8 +145,15 @@ def test_creation_resolves_once_and_reads_no_market(n: int, observations: int) -
         "template_fields_read": 9,
         "ticket_codes_read": n,  # each distinct code of the rows, read once, since dated-quotes.md
     }
-    by_request = counted(lambda c: made(n, BILATERAL, DATES, c))
-    assert by_request == {**by_template, "payment_rules_read": 0, "payment_shifts": 0}
+    by_request = counted(lambda c: made(n, ROWED, DATES, c))
+    assert by_request == {
+        **by_template,
+        "payment_rules_read": 0,
+        "payment_shifts": 0,
+        "template_fields_read": 8,
+    }
+    by_rule = counted(lambda c: rfq((CAL,), RULED[n], ROWED, UNITS, c))
+    assert by_rule == {**by_template, "template_fields_read": 8}
 
 
 def test_quoting_a_saved_request_prices_and_resolves_nothing() -> None:
@@ -288,10 +322,26 @@ def test_creation_runs_the_resolution_once_and_nothing_of_the_pricing(
         "WorkCounter.__init__": 1,
         "WorkCounter.hit": 8,  # since dated-quotes.md the ticket's codes read beside the seven
     }
-    by_request = call_profile(lambda: made(12, BILATERAL, DATES, WorkCounter()))
-    shifted = ("the_payments", "shift_days", "_business_days_on")  # the rule's work, none
-    expected = {k: v for k, v in by_template.items() if k not in shifted}
-    assert by_request == {**expected, "_the_dates": 1, "FieldValues.dates_or_texts": 1}
+    by_request = call_profile(lambda: made(12, ROWED, DATES, WorkCounter()))
+    # The rule's work, none: the template holds no rule to read, and no day is shifted.
+    ruled = ("the_payments", "shift_days", "_business_days_on", "payment_rule_of", "read_offset")
+    expected = {k: v for k, v in by_template.items() if k not in ruled}
+    assert by_request == {**expected, "_the_payment_days": 1, "FieldValues.dates_or_texts": 1}
+    # The rows' own rule, one text on twelve rows: the step a booking's rows share, the rule
+    # read once for its first row and applied once over the twelve months.
+    by_rule = call_profile(lambda: rfq((CAL,), RULED[12], ROWED, UNITS, WorkCounter()))
+    assert by_rule == {
+        **by_request,
+        "the_ruled_days": 1,
+        "the_ruled_days.<locals>.<lambda>": 1,  # the distinct rule named for its first row
+        "the_ruled_days.<locals>.row_of": 2,  # the rule's first row, and its calendar's
+        "_distinct_texts": 2,  # the codes, and the rules
+        "_where": 13,  # the twelve codes' rows and the rule's
+        "payment_rule_of": 1,
+        "read_offset": 1,
+        "shift_days": 1,
+        "_business_days_on": 1,
+    }
 
 
 def test_the_readback_prices_nothing(call_profile: CallProfile) -> None:
@@ -475,6 +525,18 @@ def test_a_request_retains_its_arrays_and_allocates_within_its_observations(
     # it is MADE since issue 280, whose note has the readings that moved it.
     assert least_peak(lambda: made(n, BILATERAL, None, WorkCounter())) <= (
         MADE + 55 * observations + SLACK
+    )
+    # Since issue 317 the payment days may be the rows' own. Measured on 2026-12-10, the least
+    # of three: the rows' dates 8,110 bytes for the month and 22,428 for the year, beside the
+    # template's rule at 8,166 and 22,625, within the same bound; the rows' own rule 11,693
+    # and 23,560, some 3,500 above a month's, the working arrays of the step a booking's rows
+    # share, the_ruled_days, over the distinct rules and their calendars, which a year's own
+    # observations already stand above.
+    assert least_peak(lambda: made(n, ROWED, DATES, WorkCounter())) <= (
+        MADE + 55 * observations + SLACK
+    )
+    assert least_peak(lambda: rfq((CAL,), RULED[n], ROWED, UNITS, WorkCounter())) <= (
+        MADE + 2_500 + 55 * observations + SLACK
     )
     assert least_peak(lambda: quote_rfq((MARKET,), saved, "flat", RATES, WorkCounter())) <= (
         2_000 + 55 * observations + SLACK

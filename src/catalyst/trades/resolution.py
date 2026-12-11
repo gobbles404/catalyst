@@ -1167,8 +1167,13 @@ def _the_payment_terms(
             entered = fields.days_or_rules("payment_day")
             calendars = _the_calendars(fields, collection, counter)
             if not entered.is_date.any():
-                pays, rules_read, shifts = _the_ruled_days(
-                    entered.texts, None, anchors, occurrence, calendars, fields
+                pays, rules_read, shifts = the_ruled_days(
+                    entered.texts,
+                    None,
+                    anchors,
+                    occurrence,
+                    calendars,
+                    partial(fields.where, "payment_day"),
                 )
             else:
                 pays = np.empty(anchors.size, dtype="datetime64[D]")
@@ -1188,13 +1193,13 @@ def _the_payment_terms(
                 ruled = ~dated
                 rules_read = shifts = 0
                 if ruled.any():
-                    ruled_pays, rules_read, shifts = _the_ruled_days(
+                    ruled_pays, rules_read, shifts = the_ruled_days(
                         entered.texts,
                         np.flatnonzero(~entered.is_date),
                         anchors[ruled],
                         occurrence[ruled],
                         calendars,
-                        fields,
+                        partial(fields.where, "payment_day"),
                     )
                     pays[ruled] = ruled_pays
             counter.hit(PAYMENT_RULES_READ, rules_read)
@@ -1225,21 +1230,23 @@ def _the_calendars(
     return tuple([bound[int(k)] for k in by_key])
 
 
-def _the_ruled_days(
+def the_ruled_days(
     texts: tuple[str, ...],
     ruled_rows: NDArray[np.intp] | None,
     anchors: NDArray[np.datetime64],
     occurrence: NDArray[np.intp],
     calendars: tuple[HolidayCalendar, ...],
-    fields: _Fields,
+    where: Callable[[int], str],
 ) -> tuple[NDArray[np.datetime64], int, int]:
     """The payment days of the components whose rows entered a rule, the rules' instructions
     applied to the anchors given, in the components' order, with the distinct rules read and the
     instructions applied: texts, the ruled rows' rule texts in row order; ruled_rows, those rows,
     or None when every row of the batch entered a rule, the anchors and the occurrences then the
-    batch's own; calendars, every occurrence's. One group per rule and calendar paid together,
-    numbered rule-major, so the groups come in the order of the rules' first rows and then of
-    the calendars'."""
+    batch's own; calendars, every occurrence's; where, the words a refusal names a row's
+    payment_day by. One group per rule and calendar paid together, numbered rule-major, so the
+    groups come in the order of the rules' first rows and then of the calendars'. A booking's
+    rows and, since issue 317, a request's, whose every row pays on its template's one
+    calendar."""
     position = occurrence if ruled_rows is None else np.searchsorted(ruled_rows, occurrence)
 
     def row_of(at: int) -> int:
@@ -1248,7 +1255,7 @@ def _the_ruled_days(
     rules, by_rule = _distinct_texts(
         np.array(texts),
         None,
-        lambda i: fields.where("payment_day", row_of(int(i))),
+        lambda i: where(row_of(int(i))),
         payment_rule_of,
     )
     ids = np.fromiter(map(id, calendars), dtype=np.int64, count=len(calendars))
@@ -1277,7 +1284,7 @@ def _the_ruled_days(
         step = int(strayed_at[k])
         named = "" if len(rule) == 1 else f" at instruction {step + 1}, {rule[step].text!r}"
         raise ValueError(
-            f"{fields.where('payment_day', row_of(at))} is {texts[at]!r}, counted from "
+            f"{where(row_of(at))} is {texts[at]!r}, counted from "
             f"{anchors[k]} to {strayed_to[k]}{named}, expected a payment day within the "
             f"sheet's calendar, {SHEET_FIRST_DAY} to {SHEET_LAST_DAY}"
         )

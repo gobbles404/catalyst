@@ -18,7 +18,7 @@ from holiday_fixtures import index_on
 from test_bilateral_kernel import CLOSE, curve_of, curve_set
 from test_create_trades import a_ticket, seam_key, with_calendars
 from test_quote import a_template
-from test_rfq import HEADINGS, grid, under
+from test_rfq import HEADINGS, grid, rowed, under
 from test_trades import dates, day, history_on, numbers, quoted, waha_history
 from test_two_index import (
     BILATERAL,
@@ -77,7 +77,9 @@ def request(
     ends: Sequence[str] | None = None,
 ) -> Rfq:
     """The request from a ticket of the columns given, on the pair under the pair's template
-    unless told otherwise, the payment days typed as dates."""
+    unless told otherwise. `pays` is the request's own payment_day column, a date or a rule a
+    row, and the template is then taken without its own payment_day, test_rfq's rowed, since
+    a request's payment day has one source, issue 317."""
     columns: dict[str, list[object]] = {}
     if codes is not None:
         columns["contract_code"] = list(codes)
@@ -86,15 +88,13 @@ def request(
     if ends is not None:
         columns["end_date"] = [day(text) for text in ends]
     columns["quantity"] = list(quantities)
+    made = terms() if template is None else template
     if pays is not None:
-        columns["payment_day"] = [day(text) for text in pays]
-    return rfq(
-        indexes,
-        a_ticket(columns),
-        terms() if template is None else template,
-        UNITS,
-        counter or WorkCounter(),
-    )
+        columns["payment_day"] = [
+            day(text) if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text) else text for text in pays
+        ]
+        made = rowed(made)
+    return rfq(indexes, a_ticket(columns), made, UNITS, counter or WorkCounter())
 
 
 def price(
@@ -187,6 +187,18 @@ def test_the_requests_own_dates_stand_after_both_legs_last_observations() -> Non
         )
     alone = request(template=terms(second=None), pays=("2026-12-30", "2027-01-28"), indexes=(A,))
     assert price((a,), alone) == pytest.approx((0.95 * 4 + 3 * 0.85 * 6) / 3.50, **CLOSE)
+    # A row's rule counts from the later of its two legs' last observations, B's print, as
+    # the template's own +1bd does: 5 January and 2 February, the template's days and price.
+    ruled = request(pays=("+1bd", "+1bd"))
+    assert ruled.payment_source is PaymentSource.REQUEST
+    assert under(grid(ruled), "payment_date") == under(grid(request()), "payment_date")
+    assert under(grid(ruled), "payment_date") == [serial("2027-01-05"), serial("2027-02-02")]
+    assert price(pair, ruled) == price(pair, request())
+    # On A alone the same rule counts from A's own expiry, 29 December: the 30th.
+    assert under(
+        grid(request(template=terms(second=None), pays=("+1bd", "+1bd"), indexes=(A,))),
+        "payment_date",
+    )[0] == serial("2026-12-30")
 
 
 # --- the markets of a saved request ----------------------------------------------------------

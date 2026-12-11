@@ -189,12 +189,13 @@ def _CreateRFQ(
     rows: Annotated[
         FieldRows[QuoteTemplate],
         "The rows under the headers, such as A2:D4, each a contract month or two dates with its "
-        "quantity, and a payment date where that column is given.",
+        "quantity, and a payment date or rule where that column is given, the template then "
+        "holding no payment_day.",
     ],
 ) -> Handle[Rfq]:
     """Creates a request for quote on one index, or on two for the sum or spread of their prices,
     from a ticket's rows under a quote template, a month or two dates and a quantity per row,
-    paying on the template's days or the dates given, and shows its handle."""
+    paying by the template or each row's date or rule, and shows its handle."""
     return rfq(indexes, rows, template, UNITS, WorkCounter())
 
 

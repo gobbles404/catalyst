@@ -3,7 +3,8 @@ on the quote tests' strip, a month-matching asian index valued on 31 December 20
 at 1.00 and February at 1.20, paying +5bd on the weekend calendar or on the request's own dates;
 the quantities' meaning under both bases; equality with _Quote on the whole strip; the rows'
 order, repeats and zeros; the market's states through the request's reuse; a trade booked at the
-price marking zero; the precedence of the request's dates over the template's day; the rows by
+price marking zero; the payment day from one place, issue 317, the template or the request's own
+rows, a date or a rule on each, never both; the rows by
 dates, a window per row under onetime and its months under monthly, a one-row window against
 _QuoteByDates, windows weighed by quantity and factor against the booked portfolio; the rules in
 the seam's words and the library's. docs/library/quoting/rfq.md is the page."""
@@ -16,9 +17,9 @@ from typing import Any
 
 import numpy as np
 import pytest
-from holiday_fixtures import a_name
+from holiday_fixtures import a_name, closed_on
 from test_bilateral_kernel import CLOSE, curve_of, curve_set
-from test_create_trades import a_ticket, bound_calendar, created, key_of, seam_key
+from test_create_trades import a_ticket, created, key_of, seam_key
 from test_quote import (
     DEC_31,
     STRIP,
@@ -127,6 +128,16 @@ def onetime(per: str = "period", route: str = "bilateral", pay: str | None = Non
     return a_template(**{**dict(base.values), "settlement_frequency": "onetime"})
 
 
+def rowed(template: QuoteTemplate) -> QuoteTemplate:
+    """The template without a payment_day of its own, every other term as it was, the payment
+    calendar among them: the template of a request whose rows hold their own payment days,
+    since a request's payment day has one source, issue 317."""
+    values = {name: value for name, value in template.values.items() if name != "payment_day"}
+    return QuoteTemplate(
+        template.instrument, tuple(values), MappingProxyType(values), template.payment_calendar
+    )
+
+
 def request(
     codes: Sequence[str | None] | None = CODES,
     quantities: Sequence[float] = QUANTITIES,
@@ -138,7 +149,9 @@ def request(
     ends: Sequence[str | None] | None = None,
 ) -> Rfq:
     """The request from a ticket of the columns given, a None in a period column a cell the row
-    left unsupplied, the payment days typed as dates."""
+    left unsupplied. `pays` is the request's own payment_day column, each row a date, typed as
+    one, or any other text as the cell holds it, a rule; the template is then taken without
+    its own payment_day, rowed, since a request's payment day has one source."""
     columns: dict[str, list[object]] = {}
     if codes is not None:
         columns["contract_code"] = list(codes)
@@ -147,15 +160,13 @@ def request(
     if ends is not None:
         columns["end_date"] = [None if text is None else day(text) for text in ends]
     columns["quantity"] = list(quantities)
+    made = cleared() if template is None else template
     if pays is not None:
-        columns["payment_day"] = [day(text) for text in pays]
-    return rfq(
-        (ix,),
-        a_ticket(columns),
-        cleared() if template is None else template,
-        UNITS,
-        counter or WorkCounter(),
-    )
+        columns["payment_day"] = [
+            day(text) if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text) else text for text in pays
+        ]
+        made = rowed(made)
+    return rfq((ix,), a_ticket(columns), made, UNITS, counter or WorkCounter())
 
 
 def price(
@@ -226,8 +237,8 @@ def test_the_tickets_cases_by_hand() -> None:
     assert price(MARKET, request(pays=EXPLICIT)) == pytest.approx(CLEARED_PRICE, **CLOSE)
     # Bilateral on the template's +5bd, 5 February and 5 March at 0.99 and 0.97.
     assert price(MARKET, request(template=otc()), RATES) == pytest.approx(DEFAULT_PRICE, **CLOSE)
-    # Bilateral on the request's own dates, 8 February and 8 March at 0.98 and 0.96, the
-    # template's +5bd standing but unused.
+    # Bilateral on the request's own dates, 8 February and 8 March at 0.98 and 0.96, under the
+    # same terms with no payment day in the template.
     explicit = request(template=otc(), pays=EXPLICIT)
     assert price(MARKET, explicit, RATES) == pytest.approx(EXPLICIT_PRICE, **CLOSE)
     # Both payments deferred to 8 March: one factor on every month cancels.
@@ -458,84 +469,54 @@ def test_a_trade_booked_at_the_request_price_marks_zero_with_every_payment_ahead
         )
 
 
-# --- the request's dates against the template's day ----------------------------------------------
+# --- one source for the payment day, issue 317 ---------------------------------------------------
 
 
-def no_payment_day(route: str = "cleared") -> QuoteTemplate:
-    values: dict[str, object] = {
-        "route": route,
-        "settlement_method": "financial",
-        "schedule_method": "asian",
-        "quantity_per": "month",
-        "settlement_frequency": "monthly",
-        "nearby": 1.0,
-        "payment_holiday_key": key_of(WEEKENDS_ONLY),
-    }
-    if route == "bilateral":
-        values["discount_curve_key"] = "SOFR"
-    return QuoteTemplate(
-        FIXED_FLOAT, tuple(values), MappingProxyType(values), bound_calendar(values)
+def both_sources(template: QuoteTemplate, days: Sequence[object]) -> str:
+    """What a request whose template and rows both hold a payment_day is refused as."""
+    ticket = a_ticket(
+        {"contract_code": list(CODES), "quantity": [1.0, 3.0], "payment_day": list(days)}
     )
+    with pytest.raises(ValueError) as twice:
+        rfq((STRIP,), ticket, template, UNITS, WorkCounter())
+    return str(twice.value)
 
 
-def test_the_requests_dates_take_precedence_and_stand_in_for_a_missing_day() -> None:
-    # A template without a payment day serves a request with dates, and refuses one without,
-    # naming both sources.
-    dated = request(template=no_payment_day("bilateral"), pays=EXPLICIT)
-    assert price(MARKET, dated, RATES) == pytest.approx(EXPLICIT_PRICE, **CLOSE)
-    assert dated.request.terms.payment_day is None and dated.request.terms.payment_rule is None
+def paid_on(saved: Rfq) -> list[object]:
+    return under(grid(saved), "payment_date")
+
+
+def test_a_requests_payment_day_has_one_source() -> None:
+    # The template's alone: its rule on each month. The request's alone: each row's own day,
+    # the template holding none and its calendar still bound.
+    by_template = request(template=otc())
+    assert by_template.payment_source is PaymentSource.TEMPLATE
+    by_rows = request(template=otc(), pays=EXPLICIT)
+    assert by_rows.payment_source is PaymentSource.REQUEST
+    assert price(MARKET, by_rows, RATES) == pytest.approx(EXPLICIT_PRICE, **CLOSE)
+    terms = by_rows.request.terms
+    assert terms.payment_day is None and terms.payment_rule is None
+    assert terms.payment_calendar is WEEKENDS_ONLY
+    # Both: refused naming both places, whether or not the two agree; the same rule twice, a
+    # rule and other dates, the same date twice.
+    for template, held, days in (
+        (otc(), "'+5bd'", ["+5bd", "+5bd"]),
+        (otc(), "'+5bd'", [day(EXPLICIT[0]), day(EXPLICIT[1])]),
+        (otc(day="2027-03-08"), "2027-03-08", [day("2027-03-08"), day("2027-03-08")]),
+    ):
+        assert both_sources(template, days) == (
+            f"payment_day is {held} in the quote template and a column of the request, expected "
+            "it in one of the two; a request's payment day has one source, its template or its "
+            "own rows"
+        )
+    # Neither: refused naming the two places it may be.
     refused(
         "payment_day is missing, expected it in the quote template when settlement_method = "
         "financial, or a payment_day column in the request",
-        template=no_payment_day(),
+        template=rowed(cleared()),
     )
-    # A template's date that February's last observation outruns serves a request with dates.
-    on_feb_15 = otc(day="2027-02-15")
-    refused(
-        "G27 of row 2 pays on 2027-02-15, expected a day after its last observation, "
-        "2027-02-26, when its final price exists",
-        template=on_feb_15,
-    )
-    assert price(MARKET, request(template=on_feb_15, pays=EXPLICIT), RATES) == pytest.approx(
-        EXPLICIT_PRICE, **CLOSE
-    )
-    # A weekend date is kept exactly, never rolled: Saturday 6 February reads the curve's factor
-    # on that day, and the readback shows it.
-    saturday = request(template=otc(), pays=("2027-02-06", "2027-03-08"))
-    assert under(grid(saturday), "payment_date")[0] == serial("2027-02-06")
-    factor = float(factors_on(SOFR, dates("2027-02-06"))[0])
-    assert 0.98 < factor < 0.99
-    assert price(MARKET, saturday, RATES) == pytest.approx(
-        (100_000 * factor * 1.0 + 300_000 * 0.96 * 1.2) / (100_000 * factor + 300_000 * 0.96),
-        **CLOSE,
-    )
-    # Dates on or before the last observation are refused, by the month and its row.
-    refused(
-        "F27 of row 1 pays on 2027-01-29, expected a day after its last observation, "
-        "2027-01-29, when its final price exists",
-        template=otc(),
-        pays=("2027-01-29", "2027-03-08"),
-    )
-    # A rule in the column is refused by its row: a request's rows pay on dates.
-    with pytest.raises(ValueError) as ruled:
-        rfq(
-            (STRIP,),
-            a_ticket(
-                {
-                    "contract_code": ["F27", "G27"],
-                    "quantity": [1.0, 1.0],
-                    "payment_day": [day("2027-02-08"), "+5bd"],
-                }
-            ),
-            otc(),
-            UNITS,
-            WorkCounter(),
-        )
-    assert str(ruled.value) == (
-        "payment_day row 2 is '+5bd', expected a date; a request's rows pay on dates, and a rule "
-        "is the template's to hold"
-    )
-    # A physical request takes no dates; it pays on no day and reads back dashes.
+    # A physical request takes no payment day from either place; it pays on no day and reads
+    # back dashes.
     refused(
         "payment_day is supplied, expected none with settlement_method = physical; a physical "
         "delivery pays on no day",
@@ -551,6 +532,147 @@ def test_the_requests_dates_take_precedence_and_stand_in_for_a_missing_day() -> 
     assert price(MARKET, request(CODES, (1.0, 1.0), physical())) == pytest.approx(
         quote_on(MARKET, "F27-G27", physical()), **CLOSE
     )
+
+
+def test_a_row_pays_on_its_own_date_or_its_own_rule() -> None:
+    # The issue's two rows: January at 1 paying +5bd, counted from Friday 29 January, and
+    # February at 3 on the date typed, 8 March.
+    mixed = request(CODES, (1.0, 3.0), otc(), ("+5bd", "2027-03-08"))
+    assert paid_on(mixed) == [serial("2027-02-05"), serial("2027-03-08")]
+    assert under(grid(mixed), "payment_source") == ["request", "request"]
+    assert price(MARKET, mixed, RATES) == pytest.approx(
+        (0.99 * 1.0 + 3 * 0.96 * 1.2) / (0.99 + 3 * 0.96), **CLOSE
+    )
+    # February's date replaced by the rule in place: 5 March, January as it was, and the
+    # request is the one the template's own +5bd makes, to the last digit.
+    ruled = request(CODES, (1.0, 3.0), otc(), ("+5bd", "+5bd"))
+    by_template = request(CODES, (1.0, 3.0), otc())
+    assert paid_on(ruled) == [serial("2027-02-05"), serial("2027-03-05")]
+    assert paid_on(ruled) == paid_on(by_template)
+    assert price(MARKET, ruled, RATES) == price(MARKET, by_template, RATES)
+    assert under(grid(by_template), "payment_source") == ["template", "template"]
+    # One strip row: its rule is each month's, counted from that month's own last observation;
+    # a date typed on it is every month's day.
+    assert paid_on(request(("F27-G27",), (1.0,), otc(), ("+5bd",))) == [
+        serial("2027-02-05"),
+        serial("2027-03-05"),
+    ]
+    assert paid_on(request(("F27-G27",), (1.0,), otc(), ("2027-03-08",))) == [
+        serial("2027-03-08"),
+        serial("2027-03-08"),
+    ]
+    # A window under onetime: the rule counts once, from the window's final observation.
+    assert paid_on(windows((7.0,), pays=("+5bd",), spans=(WINDOW,))) == [serial("2027-03-05")]
+    # A weekend date is kept exactly, never rolled: Saturday 6 February reads the curve's factor
+    # on that day, and the readback shows it.
+    saturday = request(template=otc(), pays=("2027-02-06", "2027-03-08"))
+    assert paid_on(saturday)[0] == serial("2027-02-06")
+    factor = float(factors_on(SOFR, dates("2027-02-06"))[0])
+    assert 0.98 < factor < 0.99
+    assert price(MARKET, saturday, RATES) == pytest.approx(
+        (100_000 * factor * 1.0 + 300_000 * 0.96 * 1.2) / (100_000 * factor + 300_000 * 0.96),
+        **CLOSE,
+    )
+
+
+def test_a_rows_rule_counts_on_the_templates_payment_calendar() -> None:
+    # Monday 1 February 2027 a payment holiday: +5bd from Friday 29 January is Monday the 8th,
+    # where the weekend calendar gave Friday the 5th; a date typed as the 5th stays the 5th.
+    closed = closed_on(dates("2027-02-01"))
+    template = bilateral(lag="+5bd", payment_calendar=closed)
+    by_rule = request(CODES, (1.0, 3.0), template, ("+5bd", "2027-03-08"))
+    assert paid_on(by_rule) == [serial("2027-02-08"), serial("2027-03-08")]
+    assert by_rule.request.terms.payment_calendar is closed
+    by_date = request(CODES, (1.0, 3.0), template, ("2027-02-05", "2027-03-08"))
+    assert paid_on(by_date) == [serial("2027-02-05"), serial("2027-03-08")]
+    # The template's own rule on that calendar makes the same day.
+    assert paid_on(request(CODES, (1.0, 3.0), template))[0] == serial("2027-02-08")
+    # A compound rule in the rows is the template's compound rule: a month end on, two
+    # business days back and a day on, 26 February and 30 March.
+    compound = "+1em-2bd+1cd"
+    in_rows = request(CODES, (1.0, 3.0), template, (compound, compound))
+    in_template = request(CODES, (1.0, 3.0), bilateral(lag=compound, payment_calendar=closed))
+    assert paid_on(in_rows) == paid_on(in_template)
+    assert paid_on(in_rows) == [serial("2027-02-26"), serial("2027-03-30")]
+
+
+def test_a_rows_payment_day_is_refused_by_its_row() -> None:
+    # A text the rule grammar does not read, by the first such row from the top.
+    forms = (
+        "expected one or more of a sign, a whole count and bd, cd or em, such as +1bd, -1bd, "
+        "+7cd, +0em or +3em+25cd-1bd+1bd"
+    )
+    refused(f"payment_day row 2 is '5bd', {forms}", template=otc(), pays=("+5bd", "5bd"))
+    refused(f"payment_day row 1 is 'net 30', {forms}", template=otc(), pays=("net 30", "also bad"))
+    # A rule that lands on or before the last observation, and a date that does: the month and
+    # its row, as the template's own day is refused.
+    refused(
+        "F27 of row 1 pays on 2027-01-29, expected a day after its last observation, "
+        "2027-01-29, when its final price exists",
+        template=otc(),
+        pays=("+0bd", "+5bd"),
+    )
+    refused(
+        "G27 of row 2 pays on 2027-02-25, expected a day after its last observation, "
+        "2027-02-26, when its final price exists",
+        template=otc(),
+        pays=("+5bd", "-1bd"),
+    )
+    refused(
+        "F27 of row 1 pays on 2027-01-29, expected a day after its last observation, "
+        "2027-01-29, when its final price exists",
+        template=otc(),
+        pays=("2027-01-29", "2027-03-08"),
+    )
+    # A date before a strip row's last month ends is refused by that month.
+    refused(
+        "G27 of row 1 pays on 2027-02-08, expected a day after its last observation, "
+        "2027-02-26, when its final price exists",
+        codes=("F27-G27",),
+        quantities=(1.0,),
+        template=otc(),
+        pays=("2027-02-08",),
+    )
+    # A rule that counts out of the sheet's calendar, by its row.
+    refused(
+        "payment_day row 2 is '+9999999cd', counted from 2027-02-26 to 29406-03-23, expected a "
+        "payment day within the sheet's calendar, 1900-03-01 to 9999-12-31",
+        template=otc(),
+        pays=("+5bd", "+9999999cd"),
+    )
+    # The template's date that February's last observation outruns is refused as it was.
+    refused(
+        "G27 of row 2 pays on 2027-02-15, expected a day after its last observation, "
+        "2027-02-26, when its final price exists",
+        template=otc(day="2027-02-15"),
+    )
+
+
+def test_the_rows_rules_are_read_once_each_and_applied_once_over_their_months() -> None:
+    # Six months of rows under three rules and a date: each distinct rule read once and each
+    # of its instructions applied once over every month it pays, whatever the rows; a column
+    # of dates reads no rule and shifts nothing.
+    codes, pays = (
+        ("F27", "G27", "F27", "G27", "F27", "G27"),
+        (
+            "+5bd",
+            "+5bd",
+            "+1em-2bd+1cd",
+            "2027-03-08",
+            "+5bd",
+            "+3cd",
+        ),
+    )
+    counter = WorkCounter()
+    request(codes, (1.0,) * 6, otc(), pays, counter=counter)
+    counts = counter.freeze().as_dict()
+    assert (counts["payment_rules_read"], counts["payment_shifts"]) == (3, 5)
+    assert counts["payment_days_made"] == 6
+    counter = WorkCounter()
+    request(template=otc(), pays=EXPLICIT, counter=counter)
+    counts = counter.freeze().as_dict()
+    assert (counts["payment_rules_read"], counts["payment_shifts"]) == (0, 0)
+    assert counts["payment_days_made"] == 2
 
 
 # --- the rows by dates, dated-quotes.md ---------------------------------------------------------
@@ -996,10 +1118,26 @@ def test_the_page_example_through_the_seam_and_the_seams_refusals() -> None:
         ),
         row("cleared", "financial", "asian", "month", "+5bd", weekends, "monthly", 1.0),
     )
+    # The same terms with no payment_day, for the requests whose rows hold their own.
+    rowed_fields = row(
+        "route",
+        "settlement_method",
+        "schedule_method",
+        "quantity_per",
+        "payment_holiday_key",
+        "discount_curve_key",
+        "settlement_frequency",
+        "nearby",
+    )
+    rowed_template = ENTRY["_CreateQuoteTemplate"](
+        "fixed_float",
+        rowed_fields,
+        row("bilateral", "financial", "asian", "month", weekends, "SOFR", "monthly", 1.0),
+    )
     onetime_template = ENTRY["_CreateQuoteTemplate"](
         "fixed_float",
-        fields,
-        row("bilateral", "financial", "asian", "period", "+5bd", weekends, "SOFR", "onetime", 1.0),
+        rowed_fields,
+        row("bilateral", "financial", "asian", "period", weekends, "SOFR", "onetime", 1.0),
     )
     sofr = ENTRY["_CreateDiscountCurve"](
         "SOFR",
@@ -1019,13 +1157,25 @@ def test_the_page_example_through_the_seam_and_the_seams_refusals() -> None:
     assert re.fullmatch(rf"{os.getpid()}:rfq:SEAM:\d+", str(saved))
     with_days = row("contract_code", "quantity", "payment_day")
     dated = ENTRY["_CreateRFQ"](
-        otc_template,
+        rowed_template,
         ix,
         with_days,
         cells_of(
             ["F27", 100_000.0, serial("2027-02-08")], ["G27", 300_000.0, serial("2027-03-08")]
         ),
     )
+    # A rule in a row's cell beside a date in the next: +5bd from 29 January, and 8 March.
+    ruled = ENTRY["_CreateRFQ"](
+        rowed_template,
+        ix,
+        with_days,
+        cells_of(["F27", 1.0, "+5bd"], ["G27", 3.0, serial("2027-03-08")]),
+    )
+    paid = spilled(ENTRY["util_ReadHandle"](ruled))
+    assert [line[5:7] for line in paid[2:]] == [
+        ["request", serial("2027-02-05")],
+        ["request", serial("2027-03-08")],
+    ]
     assert ENTRY["_QuoteRFQ"](saved, market, "flat", rates) == pytest.approx(DEFAULT_PRICE, **CLOSE)
     assert ENTRY["_QuoteRFQ"](dated, market, "flat", rates) == pytest.approx(
         EXPLICIT_PRICE, **CLOSE
@@ -1110,9 +1260,26 @@ def test_the_page_example_through_the_seam_and_the_seams_refusals() -> None:
         "#ERROR _CreateRFQ: ValueError: trade_id is a field of booking alone, expected one a "
         "request's rows hold: contract_code, start_date, end_date, quantity, payment_day"
     )
+    # The payment day in both places is refused naming both, a rule the grammar does not read
+    # by its row, and a blank cell of the column in the seam's words, by the cell.
     assert ENTRY["_CreateRFQ"](otc_template, ix, with_days, cells_of(["F27", 1.0, "+5bd"])) == (
-        "#ERROR _CreateRFQ: ValueError: payment_day row 1 is '+5bd', expected a date; a request's "
-        "rows pay on dates, and a rule is the template's to hold"
+        "#ERROR _CreateRFQ: ValueError: payment_day is '+5bd' in the quote template and a column "
+        "of the request, expected it in one of the two; a request's payment day has one source, "
+        "its template or its own rows"
+    )
+    assert ENTRY["_CreateRFQ"](
+        rowed_template, ix, with_days, cells_of(["F27", 1.0, "+5bd"], ["G27", 3.0, "5 days"])
+    ) == (
+        "#ERROR _CreateRFQ: ValueError: payment_day row 2 is '5 days', expected one or more of "
+        "a sign, a whole count and bd, cd or em, such as +1bd, -1bd, +7cd, +0em or "
+        "+3em+25cd-1bd+1bd"
+    )
+    assert ENTRY["_CreateRFQ"](
+        rowed_template, ix, with_days, cells_of(["F27", 1.0, "+5bd"], ["G27", 3.0, None])
+    ) == ("#ERROR _CreateRFQ: rows cell (2, 3) is blank, expected date or text")
+    assert ENTRY["_CreateRFQ"](rowed_template, ix, by_code, ticket) == (
+        "#ERROR _CreateRFQ: ValueError: payment_day is missing, expected it in the quote "
+        "template when settlement_method = financial, or a payment_day column in the request"
     )
     assert ENTRY["_QuoteRFQ"](saved, market, "flat", bridge.MISSING) == (
         "#ERROR _QuoteRFQ: ValueError: discount_curve_set is missing, expected a collection of "
