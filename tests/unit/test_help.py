@@ -1144,7 +1144,7 @@ def test_the_request_creator_explains_itself() -> None:
     assert description == (
         "Creates a request for quote on one index, or on two for the sum or spread of their "
         "prices, from a ticket's rows under a quote template, a month or two dates and a quantity "
-        "per row, paying on the template's days or the dates given, and shows its handle."
+        "per row, paying by the template or each row's date or rule, and shows its handle."
     )
     assert arguments == [
         (
@@ -1167,7 +1167,8 @@ def test_the_request_creator_explains_itself() -> None:
         (
             "rows",
             "The rows under the headers, such as A2:D4, each a contract month or two dates with "
-            "its quantity, and a payment date where that column is given.",
+            "its quantity, and a payment date or rule where that column is given, the template "
+            "then holding no payment_day.",
         ),
     ]
 

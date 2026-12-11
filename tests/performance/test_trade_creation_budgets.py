@@ -193,7 +193,7 @@ def test_a_dated_row_reads_no_rule_and_a_mixed_ticket_counts_its_rules_alone(
     counts = counter.freeze().as_dict()
     assert (counts["payment_rules_read"], counts["payment_shifts"]) == (0, 0)
     profile = call_profile(lambda: resolved((GAS,), ticket, dated, WorkCounter(), CALENDARS))
-    assert "_the_ruled_days" not in profile and "shift_days" not in profile
+    assert "the_ruled_days" not in profile and "shift_days" not in profile
     assert profile["payments_after_observations"] == 1
     ruled = trade_template(
         one_row({k: v for k, v in TEMPLATE_FIELDS.items() if k != "payment_day"})
@@ -216,7 +216,7 @@ def test_a_dated_row_reads_no_rule_and_a_mixed_ticket_counts_its_rules_alone(
     counts = counter.freeze().as_dict()
     assert (counts["payment_rules_read"], counts["payment_shifts"]) == (1, 1)
     profile = call_profile(lambda: resolved((GAS,), mixed, ruled, WorkCounter(), CALENDARS))
-    assert (profile["_the_ruled_days"], profile["shift_days"]) == (1, 1)
+    assert (profile["the_ruled_days"], profile["shift_days"]) == (1, 1)
     assert profile["payments_after_observations"] == 1
 
 
@@ -301,9 +301,9 @@ def resolution_ledger(distinct: int) -> dict[str, int]:
         "_Fields.days_or_rules": 1,  # the payment days read once, dates or rules, since
         # payment-day-date-or-rule.md
         "DatesOrTexts.of_texts": 1,  # the template's one rule on every row
-        "_the_ruled_days": 1,  # every row by a rule: the path as it was, over every component
-        "_the_ruled_days.<locals>.<lambda>": 1,  # the distinct rule named for its first row
-        "_the_ruled_days.<locals>.row_of": 2,  # the rule's first row, and its calendar's
+        "the_ruled_days": 1,  # every row by a rule: the path as it was, over every component
+        "the_ruled_days.<locals>.<lambda>": 1,  # the distinct rule named for its first row
+        "the_ruled_days.<locals>.row_of": 2,  # the rule's first row, and its calendar's
         "schedule_method_of": 1,
         "route_of": 1,
         "settlement_of": 1,

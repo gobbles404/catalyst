@@ -1946,7 +1946,9 @@ $pairs = {
 # A request for quote, rfq-quoting.md, on the chain's index: the quotes group's cleared template
 # in D26, the two months n26 and q26 at one and three in K30:L31 with the request's own payment
 # days beside them in M30:M31; the request on the template's +1bd in D33 and on its own days in
-# D36, each quoted on the chain's market, 72.625 with n26 at 72.1 and q26 at 72.8, a number and
+# D36, under the same terms with no payment day, the template in D40, since a request's payment
+# day has one source, issue 317; each quoted on the chain's market, 72.625 with n26 at 72.1 and
+# q26 at 72.8, a number and
 # no handle, the readbacks reading a quantity and the payment source. A quote tick remakes the
 # vector and the market and reprices both requests, which stand; a changed quantity remakes
 # both requests and the old two are released; a code naming nothing fails the requests at their
@@ -1969,7 +1971,8 @@ $rfq = {
     Put $state $sheet "D33" "=_CreateRFQ(D26,D5,K29:L29,K30:L31)"
     Put $state $sheet "D34" '=_QuoteRFQ(D33,D11,"flat")'
     Put $state $sheet "D35" "=INDEX(util_ReadHandle(D33),4,5)"
-    Put $state $sheet "D36" "=_CreateRFQ(D26,D5,K29:M29,K30:M31)"
+    Put $state $sheet "D40" '=_CreateQuoteTemplate("fixed_float",HSTACK(K26:N26,P26:Q26,"nearby"),HSTACK(K27:N27,P27:Q27,1),E13)'
+    Put $state $sheet "D36" "=_CreateRFQ(D40,D5,K29:M29,K30:M31)"
     Put $state $sheet "D37" '=_QuoteRFQ(D36,D11,"flat")'
     Put $state $sheet "D38" "=INDEX(util_ReadHandle(D36),3,6)"
     $id = Id $state
@@ -1981,24 +1984,24 @@ $rfq = {
     Check "and the dated request the same, no factor on a cleared route" ((Text $state $sheet "D37") -eq "72.625") (Text $state $sheet "D37")
     Check "the readback reads q26's quantity, 3" ((Text $state $sheet "D35") -eq "3") (Text $state $sheet "D35")
     Check "and the dated request's payment source, the request's" ((Text $state $sheet "D38") -eq "request") (Text $state $sheet "D38")
-    $c = Settle $state $sheet { param($c) $c.Live -eq ($ChainCreators + 5) }
-    Check "the chain, the payment calendar, its collection, the template and the two requests: seventeen live, seventeen published, the quotes publishing nothing" ($c.Live -eq 17 -and $c.Published -eq 17 -and $c.Released -eq 0) $c.Text
+    $c = Settle $state $sheet { param($c) $c.Live -eq ($ChainCreators + 6) }
+    Check "the chain, the payment calendar, its collection, the two templates and the two requests: eighteen live, eighteen published, the quotes publishing nothing" ($c.Live -eq 18 -and $c.Published -eq 18 -and $c.Released -eq 0) $c.Text
 
     # A quote tick: the vector and the market publish anew, the old two released; both requests
     # stand and reprice, 72.975 with n26 at 73.5.
     Put $state $sheet "A10" "73.5"
     Check "a tick leaves the request's handle as it was" ((Text $state $sheet "D33") -eq $saved) (Text $state $sheet "D33")
     Check "and reprices it, 72.975" ((Text $state $sheet "D34") -eq "72.975" -and (Text $state $sheet "D37") -eq "72.975") ((Text $state $sheet "D34") + " " + (Text $state $sheet "D37"))
-    $c = Settle $state $sheet { param($c) $c.Live -eq 17 -and $c.Released -ge 2 }
-    Check "the old vector and market released, two more published" ($c.Live -eq 17 -and $c.Published -eq 19 -and $c.Released -eq 2) $c.Text
+    $c = Settle $state $sheet { param($c) $c.Live -eq 18 -and $c.Released -ge 2 }
+    Check "the old vector and market released, two more published" ($c.Live -eq 18 -and $c.Published -eq 20 -and $c.Released -eq 2) $c.Text
 
     # A changed quantity: both requests publish anew and the old two are released; the price
     # follows, 73.15 at one of each.
     Put $state $sheet "L31" "1"
     Check "a changed quantity gives the request a new handle" ((Text $state $sheet "D33") -ne $saved -and (Text $state $sheet "D33").StartsWith("${id}:rfq:WTI NYMEX:")) (Text $state $sheet "D33")
     Check "and the price follows, 73.15" ((Text $state $sheet "D34") -eq "73.15" -and (Text $state $sheet "D35") -eq "1") ((Text $state $sheet "D34") + " " + (Text $state $sheet "D35"))
-    $c = Settle $state $sheet { param($c) $c.Live -eq 17 -and $c.Released -ge 4 }
-    Check "the old two requests released, two more published" ($c.Live -eq 17 -and $c.Published -eq 21 -and $c.Released -eq 4) $c.Text
+    $c = Settle $state $sheet { param($c) $c.Live -eq 18 -and $c.Released -ge 4 }
+    Check "the old two requests released, two more published" ($c.Live -eq 18 -and $c.Published -eq 22 -and $c.Released -eq 4) $c.Text
 
     # A code naming no month fails both requests at the row and the quotes as their consumers, the
     # reads showing #REF!; typed back, both publish anew and the price again.
@@ -2007,12 +2010,12 @@ $rfq = {
     Check "a code naming no month fails the request in the library's words" ($failed -eq "#ERROR _CreateRFQ: ValueError: contract_code row 1 is 'x', expected a contract or strip with two-digit years, such as F26, 1Q27, 1H27, CAL28, W29, S28 or F26-Z28") $failed
     Check "and the quote as its consumer, the creator's text carried once" ((Text $state $sheet "D34") -eq "#ERROR _QuoteRFQ: rfq is the creator's failure, expected rfq handle: $failed") (Text $state $sheet "D34")
     Check "and the read shows #REF!, no number" ((Text $state $sheet "D35") -eq "#REF!") (Text $state $sheet "D35")
-    $c = Settle $state $sheet { param($c) $c.Live -eq 15 }
-    Check "the two requests released, fifteen live, nothing published" ($c.Live -eq 15 -and $c.Published -eq 21 -and $c.Released -eq 6) $c.Text
+    $c = Settle $state $sheet { param($c) $c.Live -eq 16 }
+    Check "the two requests released, sixteen live, nothing published" ($c.Live -eq 16 -and $c.Published -eq 22 -and $c.Released -eq 6) $c.Text
     Put $state $sheet "K30" "n26"
     Check "the code typed back rebuilds the request and the price, 73.15" ((Text $state $sheet "D33").StartsWith("${id}:rfq:WTI NYMEX:") -and (Text $state $sheet "D34") -eq "73.15") ((Text $state $sheet "D33") + " " + (Text $state $sheet "D34"))
-    $c = Settle $state $sheet { param($c) $c.Live -eq 17 }
-    Check "seventeen live again, two more published" ($c.Live -eq 17 -and $c.Published -eq 23 -and $c.Released -eq 6) $c.Text
+    $c = Settle $state $sheet { param($c) $c.Live -eq 18 }
+    Check "eighteen live again, two more published" ($c.Live -eq 18 -and $c.Published -eq 24 -and $c.Released -eq 6) $c.Text
 
     # A payment day on n26's expiry fails the dated request alone, by the month and its row;
     # the day after, typed back, rebuilds it.
@@ -2020,12 +2023,12 @@ $rfq = {
     Put $state $sheet "M30" "22-Jun-2026"
     Check "a payment day on the month's last observation fails the dated request by its row" ((Text $state $sheet "D36") -eq "#ERROR _CreateRFQ: ValueError: n26 of row 1 pays on 2026-06-22, expected a day after its last observation, 2026-06-22, when its final price exists") (Text $state $sheet "D36")
     Check "while the request on the template's day stands" ((Text $state $sheet "D34") -eq "73.15") (Text $state $sheet "D34")
-    $c = Settle $state $sheet { param($c) $c.Live -eq 16 }
-    Check "the dated request released, sixteen live" ($c.Live -eq 16 -and $c.Published -eq 23 -and $c.Released -eq 7) $c.Text
+    $c = Settle $state $sheet { param($c) $c.Live -eq 17 }
+    Check "the dated request released, seventeen live" ($c.Live -eq 17 -and $c.Published -eq 24 -and $c.Released -eq 7) $c.Text
     Put $state $sheet "M30" "1-Jul-2026"
     Check "the day typed back rebuilds the dated request and its price" ((Text $state $sheet "D36") -ne $dated -and (Text $state $sheet "D36").StartsWith("${id}:rfq:WTI NYMEX:") -and (Text $state $sheet "D37") -eq "73.15") ((Text $state $sheet "D36") + " " + (Text $state $sheet "D37"))
-    $c = Settle $state $sheet { param($c) $c.Live -eq 17 }
-    Check "seventeen live, one more published, no misses, no disposal errors" ($c.Live -eq 17 -and $c.Published -eq 24 -and $c.Released -eq 7 -and $c.Misses -eq 0 -and $c.DisposalErrors -eq 0) $c.Text
+    $c = Settle $state $sheet { param($c) $c.Live -eq 18 }
+    Check "eighteen live, one more published, no misses, no disposal errors" ($c.Live -eq 18 -and $c.Published -eq 25 -and $c.Released -eq 7 -and $c.Misses -eq 0 -and $c.DisposalErrors -eq 0) $c.Text
     Close-Book $state $book
 }
 

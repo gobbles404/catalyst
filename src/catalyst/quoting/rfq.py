@@ -3,12 +3,13 @@ schedule for quoting, one index, or since issue 294 a pair whose prices add, or 
 280 a spread, the first index's price less the second's under a float_float's template, and
 one quote template's terms over a ticket's rows, each row a
 contract month or a strip by its code or the days between two dates, with its quantity, and
-either the template's payment days or a column of the request's own dates, which takes
-precedence over the template's day for this request alone. Created once: each row's period
+its payment days from one place, since issue 317: the template's day or rule, or a column of
+the request's own, a date or a rule on each row, and never both. Created once: each row's period
 chosen and resolved by the booking's own rule, a component per calendar month under monthly and
 the row's whole period as one window under onetime, the quantities read and formed by the
 template's basis, the observations made by the template's method with their pricing references,
-the payment days made from the template or taken from the request, exactly and never shifted,
+the payment days made from the template or from the request's rows, a date exactly and never
+shifted and a rule counted from each component's last observation on the template's calendar,
 and the request's pricing form retained, request.py's, with no history, price, factor or
 valuation day. Priced on any market over the request's exact index, a pair on two, one over
 each of its indexes in either order, by the quote's own
@@ -19,7 +20,8 @@ payment days, and nothing priced. docs/library/quoting/rfq.md is the page."""
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import Final, assert_never
+from functools import partial
+from typing import Final, assert_never, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -27,6 +29,7 @@ from numpy.typing import NDArray
 from catalyst.globals.discount_curve_set import DiscountCurveSet
 from catalyst.globals.unit_conversions import UnitConversions
 from catalyst.index_definitions.contract_codes import schedule_months
+from catalyst.index_definitions.holiday_calendar import HolidayCalendar
 from catalyst.index_definitions.index import Index
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.fields import FieldValues
@@ -63,6 +66,7 @@ from catalyst.trades.resolution import (
     TICKET_CODES_READ,
     LegSchedule,
     resolve_periods,
+    the_ruled_days,
 )
 from catalyst.trades.schedule_methods import METHODS
 from catalyst.trades.terms import (
@@ -73,13 +77,15 @@ from catalyst.trades.terms import (
 )
 
 # The fields a request's rows hold, of the fixed_float's definition and bound by its headers as a
-# ticket's are: a period by code or by two dates, a quantity, and a payment day per row.
+# ticket's are: a period by code or by two dates, a quantity, and a payment day per row, a date
+# or a rule.
 REQUEST_FIELDS: Final = ("contract_code", "start_date", "end_date", "quantity", "payment_day")
 
 
 class PaymentSource(Enum):
-    """Where a financial request's payment days came from: the template's day or rule applied
-    to each component, or the request's own column taken exactly."""
+    """Where a financial request's payment days came from, one place and never two, issue
+    317: the template's day or rule applied to each component, or the request's own column,
+    each row's date taken exactly or its rule applied to each of its components."""
 
     TEMPLATE = "template"
     REQUEST = "request"
@@ -118,8 +124,10 @@ def rfq(
 ) -> Rfq:
     """The one way to make an Rfq, the rules in this order, the first failure being the message:
     the ticket's headers among the five fields a request's rows hold, a quantity on every row and
-    one row at least; the template holds every term a completed quote requires, a missing
-    payment_day stood in for by the request's dates and otherwise refused naming both sources;
+    one row at least; the template holds every term a completed quote requires, and a financial
+    request's payment_day is in one place, since issue 317, the template or the request's
+    column: in both it is refused naming both, whether or not they agree, and in neither,
+    naming both sources;
     one index or two, the template's second method with two and none with one, and two indexes a
     pair by the batch's rules, the_pair, since issue 294, the first index the first leg's,
     and under a float_float's template, since issue 280, exactly two, a spread, the first
@@ -134,23 +142,25 @@ def rfq(
     its first day; each quantity finite and zero or more, one at least positive, and under
     calday its product with each component's days finite; each leg's observations by its own
     method and their pricing references by the pipeline's rules; the payment days, the
-    template's date or rule on each component, or the request's dates exactly, a date on every
-    row and never shifted, a row's date on each of its components, each after its component's
+    template's date or rule on each component, or the request's own, a date or a rule on
+    every row, _the_payment_days: a row's date on each of its components exactly and never shifted,
+    a row's rule counted from each of its components' last observation on the template's
+    payment calendar, as the template's own rule is; either way each after its component's
     last observation, on a pair the later of the two legs'. Work: the template's values read,
     each schedule's codes read, the ticket's distinct codes read, the months or the windows
-    resolved and the observations made, once per leg, the payment
-    rule read and applied or none for the request's dates, and the payment days made, once
-    whatever the legs; no market, fixing or factor is read."""
+    resolved and the observations made, once per leg, the payment rules read, the template's
+    one or the rows' distinct ones, none for a date, their instructions applied, and the
+    payment days made, once whatever the legs; no market, fixing or factor is read."""
     _the_fields(ticket)
-    dated = ticket.has("payment_day")
-    terms = the_terms(template, counter, dated)
+    rowed = ticket.has("payment_day")  # the request's rows hold the payment days, issue 317
+    terms = the_terms(template, counter, rowed)
     paired = the_pair(indexes, terms, "indexes")
     index = indexes[0]
     the_frequency(terms, index.kind, "the request", indexes[1].kind if paired else None)
     the_nearby(terms, index.kind, "the request", paired)
     sides = the_sides(indexes, terms)
     coefficients = the_coefficients(indexes, terms, units)
-    if dated and terms.settlement is Settlement.PHYSICAL:
+    if rowed and terms.settlement is Settlement.PHYSICAL:
         raise ValueError(
             "payment_day is supplied, expected none with settlement_method = physical; a "
             "physical delivery pays on no day"
@@ -235,15 +245,15 @@ def rfq(
         references.setflags(write=False)
         legs.append(Leg(leg_index, schedule, contract, observations, references, coefficients[k]))
     seen = tuple([leg.observations for leg in legs])
-    if not dated:
+    if not rowed:
         pays = the_payments(terms, seen, components, component, counter)
         source = None if pays is None else PaymentSource.TEMPLATE
     else:
-        pays = _the_dates(ticket)[occurrence]
-        counter.hit(PAYMENT_RULES_READ, 0)
-        counter.hit(PAYMENT_SHIFTS, 0)
-        counter.hit(PAYMENT_DAYS_MADE, components)
-        payments_after_observations(pays, the_anchors(seen, components), component)
+        anchors = the_anchors(seen, components)
+        # Financial, so the template bound its payment calendar: the terms' rule.
+        calendar = cast(HolidayCalendar, terms.payment_calendar)
+        pays = _the_payment_days(ticket, occurrence, anchors, calendar, counter)
+        payments_after_observations(pays, anchors, component)
         pays.setflags(write=False)
         source = PaymentSource.REQUEST
     request = Request(tuple(legs), terms, period, component_quantity, pays)
@@ -422,16 +432,39 @@ def _the_component_quantities(
             assert_never(quantity_per)
 
 
-def _the_dates(ticket: FieldValues) -> NDArray[np.datetime64]:
-    """The request's own payment days, a date on every row: the column as the seam typed it, a
-    date or a text per cell, a text, which would be a rule, refused by its first row, since a
-    request's rows pay on dates and a rule is the template's to hold; copied once."""
+def _the_payment_days(
+    ticket: FieldValues,
+    occurrence: NDArray[np.intp],
+    anchors: NDArray[np.datetime64],
+    calendar: HolidayCalendar,
+    counter: WorkCounter,
+) -> NDArray[np.datetime64]:
+    """Each component's payment day from the request's own column, since issue 317 a date or
+    a rule on every row, the column as the seam typed it: a row's date is the day of each of
+    its components, as entered and never shifted; a row's rule is counted from each of its
+    components' anchors on the template's payment calendar, instruction by instruction, as
+    the template's own rule is and by the step a booking's rows share, the_ruled_days, each
+    distinct rule read once, the first row from the top that breaks the grammar named, and a
+    day outside the sheet's calendar refused by its row. Work: the distinct rules read and
+    their instructions applied, none of either for a column of dates, and the payment days
+    made."""
     entered = ticket.dates_or_texts("payment_day")
+    dated = entered.is_date[occurrence]
+    pays = np.empty(occurrence.size, dtype="datetime64[D]")
+    dated_rows = np.flatnonzero(entered.is_date)
+    pays[dated] = entered.dates[np.searchsorted(dated_rows, occurrence[dated])]
+    rules_read = shifts = 0
     if not entered.is_date.all():
-        k = int(np.flatnonzero(~entered.is_date)[0])
-        text = entered.texts[int(np.count_nonzero(~entered.is_date[:k]))]
-        raise ValueError(
-            f"payment_day row {k + 1} is {text!r}, expected a date; a request's rows pay on "
-            "dates, and a rule is the template's to hold"
+        ruled = ~dated
+        pays[ruled], rules_read, shifts = the_ruled_days(
+            entered.texts,
+            np.flatnonzero(~entered.is_date),
+            anchors[ruled],
+            occurrence[ruled],
+            (calendar,) * ticket.rows,
+            partial(_where, "payment_day"),
         )
-    return np.array(entered.dates, dtype="datetime64[D]")
+    counter.hit(PAYMENT_RULES_READ, rules_read)
+    counter.hit(PAYMENT_SHIFTS, shifts)
+    counter.hit(PAYMENT_DAYS_MADE, occurrence.size)
+    return pays
