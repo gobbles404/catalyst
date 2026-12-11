@@ -500,19 +500,16 @@ def the_curve(
     key, by the step every caller shares since shared-curve-binding.md, curve_named, exactly,
     case and all, no fallback to the first curve, a collection of one included, a key naming
     none refused in that step's one sentence, and starting on the valuation day, never rebased;
-    the collection is required with a bilateral quote and refused with a cleared one, which
-    discounts nothing. Since fit-to-curve-price.md it is taken the same way under either
-    pricing, so one formula serves both: a flat price
+    the collection is required with a bilateral quote. A cleared quote discounts nothing and
+    reads none of it: since issue 316 a collection given beside a cleared route is accepted
+    and ignored, no key bound, no curve held to the valuation day and no factor read, whatever
+    it holds, so that one formula naming one collection serves a sheet of both routes; it may
+    as well be left out. Since fit-to-curve-price.md a bilateral quote takes it the same way
+    under either pricing, so one formula serves both: a flat price
     discounts on it, its coverage checked once the payment days are known, and a fit-to-curve
     price reads no factor of it. No other curve of the collection is read."""
     match terms.route:
         case Route.CLEARED:
-            if curve_set is not None:
-                raise ValueError(
-                    f"discount_curve_set is a collection of {len(curve_set.curves)} "
-                    f"{'curve' if len(curve_set.curves) == 1 else 'curves'}, expected none with "
-                    "route = cleared; a cleared quote discounts nothing"
-                )
             return None
         case Route.BILATERAL:
             key = cast(str, terms.key)  # bilateral: the terms' rule

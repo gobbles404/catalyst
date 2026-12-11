@@ -712,7 +712,7 @@ def test_the_templates_terms_are_complete_and_agree_before_anything_is_priced() 
         "payment_holiday_key is 'WEEKENDS_ONLY', expected none in the quote template "
         "unless settlement_method = financial",
     )
-    # The collection: required with a bilateral quote, refused with a cleared one.
+    # The collection: required with a bilateral quote, and ignored with a cleared one.
     refused(
         m,
         "F27",
@@ -720,21 +720,24 @@ def test_the_templates_terms_are_complete_and_agree_before_anything_is_priced() 
         "discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' "
         "with route = bilateral, under flat and ftc alike",
     )
+    # Since issue 316 a cleared quote given a collection reads none of it: the quote's own
+    # price, to the last digit, whatever the collection holds, one curve or two, or a curve
+    # of another day that stops before the payment, which a bilateral quote would refuse on
+    # both counts; no curve is selected and no factor read.
+    alone = quote_on(m, "F27", financial())
+    stale = curve_set(curve_of(("2027-01-04", 1.0), ("2027-01-15", 0.5)))
+    for curves in (RATES, curve_set(SOFR, FFOIS), stale):
+        counter = WorkCounter()
+        assert quote_on(m, "F27", financial(), curves, counter) == alone
+        counts = counter.freeze().as_dict()
+        assert "curves_selected" not in counts and "payment_factors_read" not in counts
     refused(
         m,
         "F27",
-        financial(),
-        "discount_curve_set is a collection of 1 curve, expected none with route = cleared; a "
-        "cleared quote discounts nothing",
-        RATES,
-    )
-    refused(
-        m,
-        "F27",
-        financial(),
-        "discount_curve_set is a collection of 2 curves, expected none with route = cleared; a "
-        "cleared quote discounts nothing",
-        curve_set(SOFR, FFOIS),
+        bilateral(),
+        "discount curve 'SOFR' starts on 2027-01-04, expected 2026-12-31, the valuation date; a "
+        "curve is never rebased",
+        stale,
     )
 
 

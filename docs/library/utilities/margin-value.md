@@ -21,7 +21,7 @@ The request of [rfq.md](../quoting/rfq.md)'s example, January at 100,000 and Feb
 | 3 | G27 | 300000 | `=_QuoteRFQ(C2, propane_market, "flat", rates)` shows 1.1492307692307693 |
 | 4 | margin | 0.02 | `=util_MarginValue(C2, B4, rates)` shows 7800 |
 
-The first two arguments are required. The request is the handle of [_CreateRFQ](../quoting/rfq.md): its rows give the components and their quantities, and its quote template the route, the payment days and the name of the curve. The rate is one number for the whole request, the margin per unit of quantity, zero or more. The collection is the one of [_CollectDiscountCurves](../globals/collect-discount-curves.md), given for a bilateral request and left out for a cleared one, as `_QuoteRFQ` takes it: the request holds the curve's name alone, the template's `discount_curve_key`, and the curve of that exact name is picked out of the collection on each call, so the day's curves value a request made once. No market is taken: a margin reads no price, and the valuation day is the curve's own first day, a curve starting there and never rebased.
+The first two arguments are required. The request is the handle of [_CreateRFQ](../quoting/rfq.md): its rows give the components and their quantities, and its quote template the route, the payment days and the name of the curve. The rate is one number for the whole request, the margin per unit of quantity, zero or more. The collection is the one of [_CollectDiscountCurves](../globals/collect-discount-curves.md), given for a bilateral request and ignored for a cleared one, which may leave it out, as `_QuoteRFQ` takes it, [quote.md](../quoting/quote.md): the request holds the curve's name alone, the template's `discount_curve_key`, and the curve of that exact name is picked out of the collection on each call, so the day's curves value a request made once. No market is taken: a margin reads no price, and the valuation day is the curve's own first day, a curve starting there and never rebased.
 
 The cell shows one number. Nothing is published and nothing retained.
 
@@ -32,7 +32,7 @@ The cell shows one number. Nothing is published and nothing retained.
 | Function | Gives what a margin per unit is worth today on a saved request, one number: the rate times each month's quantity, a bilateral request's discounted from its own payment day on the curve the template names. No market is read. |
 | rfq | The request handle: the cell showing _CreateRFQ's result, such as B5, or a name for it. |
 | margin_rate | The margin per unit of the request's quantity, such as B7 or 0.02, zero or more; it multiplies the quantity as the request's rows typed it, and no unit is converted. |
-| [discount_curve_set] | The collection handle for a bilateral request: the cell showing _CollectDiscountCurves's result, such as I13, or a name for it, holding the curve the template names; left out for a cleared request. |
+| [discount_curve_set] | The collection handle for a bilateral request: the cell showing _CollectDiscountCurves's result, such as I13, or a name for it, holding the curve the template names; ignored for a cleared request, which may leave it out. |
 
 ## The value
 
@@ -50,7 +50,7 @@ The example's request under each form a request takes, at a rate of 0.02 on a cu
 | The request | Quantity times factor | The cell |
 |---|---:|---:|
 | F27 100,000 and G27 300,000, bilateral, paying `+5bd` | 99,000 + 291,000 | 7800 |
-| the same rows cleared, no collection given | 100,000 + 300,000 | 8000 |
+| the same rows cleared, the collection given or left out | 100,000 + 300,000 | 8000 |
 | one strip row `F27-G27`, 100,000 a month | 99,000 + 97,000 | 3920 |
 | the same strip at 1,000 a calendar day, 31,000 and 28,000 | 30,690 + 27,160 | 1157 |
 | the first rows on the request's own dates, 8 February and 8 March | 98,000 + 288,000 | 7720 |
@@ -69,7 +69,7 @@ The rules in this order, the first failure being the cell's text after `#ERROR u
 | Check | Refused as |
 |---|---|
 | the rate a finite amount of zero or more, [the marketing reserve](../trades/report-reserves.md)'s own rule | `margin_rate is -0.02, expected a finite amount of zero or more` |
-| the collection given with a bilateral request and left out with a cleared one | `discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral`; `discount_curve_set is a collection of 1 curve, expected none with route = cleared; a cleared request discounts nothing` |
+| the collection given with a bilateral request; a cleared one ignores it, nothing of it checked | `discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral` |
 | the template's key names a curve of the collection, exactly, case and all, the step every caller binds a key by | `discount_curve_key 'SOFR' names no curve of the collection, which holds 'FFOIS' and 'SONIA'; expected a curve of that name` |
 | every payment day after the curve's first day is on the curve, a flat quote's own check, [quote.md](../quoting/quote.md) | `the payment of G27 on 2027-03-05 on SOFR is past the discount curve 'SOFR', which runs from 2026-12-31 to 2027-02-05; expected every payment day after the valuation date covered` |
 | the quantities at their factors come to a finite quantity | `the request has inf of quantity in all, expected a finite quantity; the components' quantities, each finite, come to more than the largest number at their payment factors` |

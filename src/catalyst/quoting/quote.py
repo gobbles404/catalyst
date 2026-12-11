@@ -80,9 +80,10 @@ def quote(
     months and _QuoteByDates prices a window, and its basis month or calday, the kernel's rule;
     one market or two, the template's second method with two and none with one, and two
     markets a pair by the batch's rules, the_pair, valued on one day;
-    the collection is supplied for a bilateral quote and left out for a cleared one, under
-    either pricing, the key bound to the curve of that exact name and the curve starting on the
-    valuation day; the market's index takes the terms, a futures index the four methods and a
+    the collection is supplied for a bilateral quote, under either pricing, the key bound to
+    the curve of that exact name and the curve starting on the valuation day, and ignored for
+    a cleared one, issue 316; the market's index takes the terms, a futures index the four
+    methods and a
     published index asian, or lastday on a month of one print, with a financial settlement, a
     physical settlement lastday alone; the
     period, a label or since balance-of-period-quotes.md the balance of one from the valuation

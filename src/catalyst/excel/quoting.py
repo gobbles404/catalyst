@@ -110,7 +110,7 @@ def _Quote(
         Handle[DiscountCurveSet] | None,
         "The collection handle for a bilateral quote, under either pricing: the cell showing "
         "_CollectDiscountCurves's result, such as I13, or a name for it, holding the curve the "
-        "template names; left out for a cleared quote.",
+        "template names; ignored for a cleared quote, which may leave it out.",
     ] = None,
 ) -> float:
     """Quotes one price, flat or fit to curve, for a contract or strip on a market, or on two for
@@ -150,7 +150,7 @@ def _QuoteByDates(
         Handle[DiscountCurveSet] | None,
         "The collection handle for a bilateral quote, under either pricing: the cell showing "
         "_CollectDiscountCurves's result, such as I13, or a name for it, holding the curve the "
-        "template names; left out for a cleared quote.",
+        "template names; ignored for a cleared quote, which may leave it out.",
     ] = None,
 ) -> float:
     """Quotes one price, flat or fit to curve, from start_date to end_date on a market, or on two
@@ -221,7 +221,7 @@ def _QuoteRFQ(
         Handle[DiscountCurveSet] | None,
         "The collection handle for a bilateral request, under either pricing: the cell showing "
         "_CollectDiscountCurves's result, such as I13, or a name for it, holding the curve the "
-        "template names; left out for a cleared request.",
+        "template names; ignored for a cleared request, which may leave it out.",
     ] = None,
 ) -> float:
     """Quotes one price, flat or fit to curve, for a saved request on its market, or two for a

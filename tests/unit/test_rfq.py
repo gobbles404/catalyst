@@ -1031,12 +1031,19 @@ def test_the_template_the_index_and_the_market_refuse_as_a_quote_does() -> None:
         "discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' "
         "with route = bilateral, under flat and ftc alike",
     )
+    # A bilateral request without its collection is refused under ftc as under flat.
+    with pytest.raises(ValueError) as left_out:
+        quote_rfq((MARKET,), saved, "ftc", None, WorkCounter())
+    assert str(left_out.value) == (
+        "discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' "
+        "with route = bilateral, under flat and ftc alike"
+    )
     refused_price(
         MARKET,
-        request(),
-        "discount_curve_set is a collection of 1 curve, expected none with route = cleared; a "
-        "cleared quote discounts nothing",
-        RATES,
+        saved,
+        "discount_curve_key 'SOFR' names no curve of the collection, which holds 'FFOIS'; "
+        "expected a curve of that name",
+        curve_set(curve_of((DEC_31, 1.0), ("2027-03-08", 0.9), name="FFOIS")),
     )
     short = curve_set(curve_of((DEC_31, 1.0), ("2027-02-05", 0.99), ("2027-03-05", 0.97)))
     refused_price(
@@ -1067,6 +1074,41 @@ def test_the_template_the_index_and_the_market_refuse_as_a_quote_does() -> None:
         "F27 expired 2027-01-29, before valuation date 2027-02-02; a physical fixed_float after "
         "its expiry is not supported",
     )
+
+
+def test_a_cleared_request_takes_a_collection_and_reads_none_of_it() -> None:
+    # Issue 316, so that one formula naming one collection fills down a sheet of both routes:
+    # the cleared two months at 1.15 with the collection left out, with the ticket's own, and
+    # with one of another day that stops before the last payment, which a bilateral request
+    # is refused on, under flat and under ftc; no curve selected and no factor read.
+    stale = curve_set(curve_of(("2027-01-04", 1.0), ("2027-02-01", 0.5)))
+    plain = request()
+    for pricing in ("flat", "ftc"):
+        alone = quote_rfq((MARKET,), plain, pricing, None, WorkCounter())
+        assert alone == pytest.approx(CLEARED_PRICE, **CLOSE)
+        for curves in (RATES, stale):
+            counter = WorkCounter()
+            assert quote_rfq((MARKET,), plain, pricing, curves, counter) == alone
+            counts = counter.freeze().as_dict()
+            assert "curves_selected" not in counts and "payment_factors_read" not in counts
+            assert counts == counted_quote(plain, pricing, None)
+    # The same collection beside a bilateral request keyed to SOFR prices it, and the stale
+    # one is refused there as it always was.
+    bilateral_request = request(template=otc())
+    assert price(MARKET, bilateral_request, RATES) == pytest.approx(DEFAULT_PRICE, **CLOSE)
+    refused_price(
+        MARKET,
+        bilateral_request,
+        "discount curve 'SOFR' starts on 2027-01-04, expected 2026-12-31, the valuation date; a "
+        "curve is never rebased",
+        stale,
+    )
+
+
+def counted_quote(saved: Rfq, pricing: str, curves: DiscountCurveSet | None) -> dict[str, int]:
+    counter = WorkCounter()
+    quote_rfq((MARKET,), saved, pricing, curves, counter)
+    return counter.freeze().as_dict()
 
 
 # --- the sheet ---------------------------------------------------------------------------------
@@ -1183,6 +1225,22 @@ def test_the_page_example_through_the_seam_and_the_seams_refusals() -> None:
     one_cell = ENTRY["_CreateRFQ"](cleared_template, ix, by_code, cells_of(["G27", 5.0]))
     assert ENTRY["_QuoteRFQ"](one_cell, market, "flat", bridge.MISSING) == pytest.approx(
         1.2, **CLOSE
+    )
+    # Issue 316: the cleared two months with the collection left out, with util_None's word
+    # in its place and with the collection the bilateral request beside it reads, the same
+    # cell: one price under each pricing, and the bilateral request priced on that cell too.
+    both = ENTRY["_CreateRFQ"](cleared_template, ix, by_code, ticket)
+    for pricing in ("flat", "ftc"):
+        left_out = ENTRY["_QuoteRFQ"](both, market, pricing, bridge.MISSING)
+        assert left_out == pytest.approx(CLEARED_PRICE, **CLOSE)
+        assert ENTRY["_QuoteRFQ"](both, market, pricing, "#NONE") == left_out
+        assert ENTRY["_QuoteRFQ"](both, market, pricing, rates) == left_out
+    assert ENTRY["_QuoteRFQ"](both, market, "flat", None) == (
+        "#ERROR _QuoteRFQ: discount_curve_set is blank, expected discount curve set handle"
+    )
+    assert ENTRY["_QuoteRFQ"](both, market, "flat", market) == (
+        f"#ERROR _QuoteRFQ: discount_curve_set is market handle {market!r}, expected discount "
+        "curve set handle"
     )
     by_dates = row("start_date", "end_date", "quantity", "payment_day")
     windowed = ENTRY["_CreateRFQ"](
