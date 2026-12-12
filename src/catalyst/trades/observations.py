@@ -113,6 +113,18 @@ def observations(
     return Observations(*columns)
 
 
+def last_days(observations: Observations, components: int) -> NDArray[np.datetime64]:
+    """Each component's last observation day, the anchor its payment counts from and the day
+    its payment group is told by: the observations
+    are in component order, each component's days increasing and every component holding at
+    least one, so the last of each sits just before the first of the next, however many a
+    method gives; one search over the components for the position after each."""
+    after = np.searchsorted(
+        observations.component, np.arange(components, dtype=np.intp), side="right"
+    )
+    return observations.date[after - 1]
+
+
 def observed(
     method: NDArray[np.intp],
     index: Index,

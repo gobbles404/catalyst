@@ -50,14 +50,13 @@ from catalyst.market.market import Market
 from catalyst.quoting.template import QuoteTemplate
 from catalyst.trades.encoding import observation_references
 from catalyst.trades.evaluation import CURVES_SELECTED, LIVE_PRICES_READ, PAYMENT_FACTORS_READ
-from catalyst.trades.observations import Observations, observed
+from catalyst.trades.observations import Observations, last_days, observed
 from catalyst.trades.preparation import FIXINGS_READ, calendar_rows
 from catalyst.trades.resolution import (
     PAYMENT_RULES_READ,
     PAYMENT_SHIFTS,
     SCHEDULE_CODES_READ,
     contract_days,
-    last_days,
     schedule_rows,
     window_rows,
 )

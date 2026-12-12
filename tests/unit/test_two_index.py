@@ -896,6 +896,54 @@ def test_a_prepared_pair_settles_a_group_only_when_both_legs_have_fixed() -> Non
     assert market.market_history is prep.legs[0].history
 
 
+def test_rows_of_a_pair_paying_one_day_are_cash_by_the_later_of_their_legs_final_prices() -> None:
+    # A and C expire alike, F27 on Tuesday 29 December 2026, and four rows pay that day. Under
+    # lastday a leg's final price is that day's settle, under penultimate Monday's. A row's last
+    # observation is the later of its two legs': Monday's for the second row alone, which is
+    # cash on the 29th; the other three, one leg or both still live that day, are an estimate
+    # and cash the day after. Review of #320: the four were one payment group, cash only when
+    # all of it had fixed, and a row told by its first leg alone would leave the fourth with
+    # the second.
+    c = futures("C", 10_000.0, 0.0, 0.0)
+    template = {
+        **{k: v for k, v in BILATERAL.items() if not k.endswith("schedule_method")},
+        "payment_day": day("2026-12-29"),
+    }
+    rows: dict[str, list[object]] = {
+        "trade_id": [1, 2, 3, 4],
+        "trade_date": ["2026-12-15"] * 4,
+        "contract_code": ["F27"] * 4,
+        "quantity": [10_000] * 4,
+        "fixed_price": [3.00] * 4,
+        "schedule_method": ["lastday", "penultimate", "lastday", "penultimate"],
+        "second_schedule_method": ["lastday", "penultimate", "penultimate", "lastday"],
+    }
+
+    def on(as_of: str, ticket: Mapping[str, list[object]]) -> tuple[PreparedTrades, TradeResults]:
+        batch = booked(template, ticket, (A, c))
+        hist_a, hist_c = history_on(A, as_of, {"F27": 3.55}), history_on(c, as_of, {"F27": 3.45})
+        prep = prepared_trades(batch.encoded, (hist_a, hist_c), WorkCounter())
+        markets = (quoted(hist_a, 3.50, 3.60, 3.70), quoted(hist_c, 3.40, 3.50, 3.60))
+        curve = curve_set(curve_of((as_of, 1.0), ("2027-06-30", 0.98)))
+        return prep, trade_results(prep, markets, WorkCounter(), curve)
+
+    singles = [{k: [v[i]] for k, v in rows.items()} for i in range(4)]
+    for as_of, settled, mark, cash in (
+        # Monday's settles are 3.00 on both: the second row is 3.00 and 3.00 less 3.00, 30,000
+        # of cash; the rest live at 3.50 on A and 3.40 on C where a leg has not fixed.
+        ("2026-12-29", [True, False], 39_000.0 + 35_000.0 + 34_000.0, 30_000.0),
+        # The day after, the 29th's settles in, 3.55 and 3.45: all four are cash.
+        ("2026-12-30", [True, True], 0.0, 30_000.0 + 40_000.0 + 35_500.0 + 34_500.0),
+    ):
+        prep, whole = on(as_of, rows)
+        alone = [on(as_of, single)[1] for single in singles]
+        assert prep.is_settled.tolist() == settled
+        assert whole.mark == pytest.approx(sum(one.mark for one in alone), **CLOSE)
+        assert whole.cash == pytest.approx(sum(one.cash for one in alone), **CLOSE)
+        assert whole.mark == pytest.approx(mark, **CLOSE)
+        assert whole.cash == pytest.approx(cash, **CLOSE)
+
+
 # --- the pair's report and its collection --------------------------------------------------------
 
 

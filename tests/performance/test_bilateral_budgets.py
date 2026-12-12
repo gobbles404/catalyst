@@ -521,6 +521,12 @@ def test_the_encoding_of_a_bilateral_batch_makes_its_payment_axes_once(
     # The cleared encoding's functions and, beside them, the axes once and the one union.
     cleared = call_profile(lambda: encoded(terms, (observed_of(terms),), UNITS, WorkCounter()))
     assert cleared["_the_payment_axes"] == 1 and cleared["_the_union"] == 1
+    # And, since the review of issue 290, which components pay on the day of their last
+    # observation asked once, the leg's last observation days read once for it: a group is the
+    # components that become cash together. Here none pays on that day, and the groups are one
+    # a contract as they were.
+    assert cleared["_paid_on_the_last_observation"] == 1 and cleared["last_days"] == 1
+    assert counter.freeze().as_dict()["encoded_groups"] == contracts
     assert cleared["WorkCounter.hit"] == 6
 
 

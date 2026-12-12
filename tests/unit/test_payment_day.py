@@ -575,17 +575,20 @@ AFTER = (
 @pytest.fixture(scope="module")
 def aup() -> dict[str, Any]:
     """The index on the sheet with its weekend-only payment calendar, and a bilateral and a
-    cleared template in lots of one."""
+    cleared template in lots of one, and the bilateral one again leaving the schedule method to
+    each row."""
     index, calendar = seam_index("AUP", AUP_CONTRACTS, SEAM_HOLIDAYS, [("LOT", 1.0)])
     key = seam_key(calendar)
     fields = {**BILATERAL, "quantity_unit": "LOT", "payment_holiday_key": key}
     cleared_fields = {**CLEARED, "quantity_unit": "LOT", "payment_holiday_key": key}
+    by_row = {k: v for k, v in fields.items() if k != "schedule_method"}
     return {
         "index": index,
         "key": key,
         "bilateral": ENTRY["_CreateTradeTemplate"](
             "fixed_float", row(*fields), row(*fields.values())
         ),
+        "by_row": ENTRY["_CreateTradeTemplate"]("fixed_float", row(*by_row), row(*by_row.values())),
         "cleared": ENTRY["_CreateTradeTemplate"](
             "fixed_float", row(*cleared_fields), row(*cleared_fields.values())
         ),
@@ -619,11 +622,11 @@ def aup_on(
     as_of: str,
     curve: object,
     *quotes: float,
-    final: float | None = None,
+    settles: dict[str, float] | None = None,
 ) -> tuple[str, str]:
-    """The batch prepared and evaluated on that day: the two handles."""
-    settles = {} if final is None else {MAY_4: final}
-    history = a_history(aup["index"], "2027-04-03", as_of, SEAM_HOLIDAYS, settles)
+    """The batch prepared and evaluated on that day, the settles given standing on their days:
+    the two handles."""
+    history = a_history(aup["index"], "2027-04-03", as_of, SEAM_HOLIDAYS, settles or {})
     market = a_market(history, "AUP", *quotes)
     prepared = str(ENTRY["_PrepareTrades"](trades, history))
     return prepared, str(ENTRY["_EvaluateTrades"](prepared, market, curve))
@@ -682,7 +685,7 @@ def test_the_issues_two_rows_through_the_day_their_final_price_is_set(
     # Wednesday 5 May, the price fixed at 107: both rows are cash at the final price, seven
     # each and no estimate at 110, counted once; no mark and no risk of any kind is left.
     curve = a_curve((MAY_5, 1.0), (MAY_6, 0.999))
-    prepared, results = aup_on(aup, trades, MAY_5, curve, 111.0, final=107.0)
+    prepared, results = aup_on(aup, trades, MAY_5, curve, 111.0, settles={MAY_4: 107.0})
     assert values_of(results) == (0.0, pytest.approx(14.0, **CLOSE))
     assert read_column(prepared, "is_settled") == [1.0, 1.0]
     assert all(value == 0.0 for line in by_day(results).values() for value in line)
@@ -764,6 +767,75 @@ def test_the_same_day_rule_is_the_routes_for_a_batch_a_quote_and_a_request(
         template(payment_day="+0bd"), index, row("contract_code", "quantity"), rows(["J27", 1.0])
     )
     assert read_column(by_template, "payment_date") == [serial(MAY_4)]
+
+
+def aup_by_row(aup: dict[str, Any], *each: tuple[str, object]) -> object:
+    """A batch of one lot of J27 bought at 100 for each schedule method and payment day given,
+    the method the row's own."""
+    lines = [
+        [float(k + 1), serial("2027-04-01"), "J27", 1.0, 100.0, pay, method]
+        for k, (method, pay) in enumerate(each)
+    ]
+    return ENTRY["_CreateTrades"](
+        aup["by_row"], aup["index"], row(*HEADERS, "schedule_method"), rows(*lines)
+    )
+
+
+@pytest.mark.parametrize(
+    "pays", [(serial(MAY_4), serial(MAY_4)), ("+1bd", "+0bd")], ids=["by a date", "by a rule"]
+)
+def test_two_trades_paying_one_day_are_each_cash_by_their_own_final_price(
+    aup: dict[str, Any], pays: tuple[object, object]
+) -> None:
+    # Both rows pay on Tuesday 4 May, on one curve. The penultimate row's final price is
+    # Monday's settle, 107; the lastday row's is Tuesday's, 108, live at 110 until it is set.
+    # On the 4th the first is cash, seven, and the second an estimate, ten, as each is when
+    # valued alone: a row whose price is still live keeps no other row out of cash. Review of
+    # #320: the two were one payment group, which is cash only when all of it has fixed.
+    early, late = ("penultimate", pays[0]), ("lastday", pays[1])
+    days: list[tuple[str, object, dict[str, float], tuple[float, ...], tuple[float, float]]] = [
+        (MAY_3, a_curve((MAY_3, 1.0), (MAY_4, 0.999)), {}, (110.0, 111.0), (2 * 9.99, 0.0)),
+        (MAY_4, a_curve((MAY_4, 1.0), (MAY_5, 0.999)), {MAY_3: 107.0}, (110.0, 111.0), (10.0, 7.0)),
+        (
+            MAY_5,
+            a_curve((MAY_5, 1.0), (MAY_6, 0.999)),
+            {MAY_3: 107.0, MAY_4: 108.0},
+            (111.0,),
+            (0.0, 15.0),
+        ),
+    ]
+    for order in ((early, late), (late, early)):
+        together = aup_by_row(aup, *order)
+        apart = [aup_by_row(aup, each) for each in order]
+        assert read_column(together, "payment_date") == [serial(MAY_4), serial(MAY_4)]
+        for as_of, curve, settles, quotes, (mark, cash) in days:
+            prepared, results = aup_on(aup, together, as_of, curve, *quotes, settles=settles)
+            alone = [
+                values_of(aup_on(aup, one, as_of, curve, *quotes, settles=settles)[1])
+                for one in apart
+            ]
+            whole = values_of(results)
+            assert whole[0] == pytest.approx(alone[0][0] + alone[1][0], **CLOSE), as_of
+            assert whole[1] == pytest.approx(alone[0][1] + alone[1][1], **CLOSE), as_of
+            assert whole == (pytest.approx(mark, **CLOSE), pytest.approx(cash, **CLOSE)), as_of
+            # Two payments of the one day, the one whose price is final before it first.
+            settled = {MAY_3: [0.0, 0.0], MAY_4: [1.0, 0.0], MAY_5: [1.0, 1.0]}[as_of]
+            assert read_column(prepared, "is_settled") == settled
+            live = {MAY_3: 2.0, MAY_4: 1.0, MAY_5: 0.0}[as_of]
+            assert by_day(results)["Total"][0] == live
+
+
+def test_rows_alike_in_their_final_price_and_payment_day_are_one_payment(
+    aup: dict[str, Any],
+) -> None:
+    # Where every row paying a day has its final price on that day, or every one before it, the
+    # rows are one payment as they were: a payment is split only where its rows would become
+    # cash on different days.
+    curve = a_curve((MAY_4, 1.0), (MAY_5, 0.999))
+    for method, settled in (("lastday", [0.0]), ("penultimate", [1.0])):
+        both = aup_by_row(aup, (method, serial(MAY_4)), (method, serial(MAY_4)))
+        prepared, _ = aup_on(aup, both, MAY_4, curve, 110.0, 111.0, settles={MAY_3: 107.0})
+        assert read_column(prepared, "is_settled") == settled
 
 
 def test_a_published_print_on_its_payment_day_is_live_and_cash_the_day_after() -> None:
