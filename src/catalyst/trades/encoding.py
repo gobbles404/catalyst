@@ -401,9 +401,10 @@ def encoded(
     being the preparation's since #186; a cleared batch, whose DV01 has no dated axis, makes none
     of this and its ledger stands.
 
-    For a financial settlement, each group pays after its last observation, else its contract and
-    its two days are named, since a payment before the last settle exists would have nothing to
-    pay. For a physical settlement, since expired-physical-cash.md, the contracts that hold no
+    For a financial settlement, each group pays after its last observation, or since issue 290
+    on it with a bilateral route, else its contract and its two days are named, since a payment
+    before the last settle exists would have nothing to pay. For a physical settlement, since
+    expired-physical-cash.md, the contracts that hold no
     position are found, _the_closed_groups, the component quantities summed by group and
     quantity unit as the whole counts they are, a group and unit holding 2^53 or more in all
     refused, since a number adds whole counts exactly only below it, for the preparation to
@@ -1352,12 +1353,13 @@ def _payments_after_observations(
 ) -> None:
     """A financial settlement's rule, the kernel's one owner of it since
     payment-day-date-or-rule.md, applied here to the groups: each group pays after its last
-    observation, the day its final price exists; the first group paying on or before it is
-    refused by its label and the two days. The slots stand in group order and by day, so each
-    group's last slot is its last observation, and every group has one, every component
-    observing at least once."""
+    observation, the day its final price exists, or since issue 290 on that day with a
+    bilateral route; the first group paying too early for the batch's route is refused by its
+    label and the two days. The slots stand in group order and by day, so each group's last
+    slot is its last observation, and every group has one, every component observing at least
+    once."""
     last = np.ones(slot_group.size, dtype=np.bool_)
     last[:-1] = slot_group[1:] != slot_group[:-1]
     payments_after_observations(
-        payment_date, slot_date[last], lambda g: group_label(terms, leg, heads, g)
+        payment_date, slot_date[last], lambda g: group_label(terms, leg, heads, g), terms.route
     )

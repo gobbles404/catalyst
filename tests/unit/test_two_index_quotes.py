@@ -574,13 +574,21 @@ def test_the_period_the_payments_and_the_prices_are_asked_of_both_legs() -> None
         "contract_code is 'K27', expected months the schedule of index 'A' has a contract for; "
         "it has none for 2027-05"
     )
-    # A dated payment stands after both legs' last observations: 4 January is after A's
-    # expiry, 29 December, and is the day B prints, so the pair refuses what A alone takes.
-    jan_4 = terms(on="2027-01-04")
-    assert refused(pair, "F27", jan_4) == (
+    # A dated payment is held to the later of both legs' last observations: A expires 29
+    # December and B prints 4 January. Cleared, the pair refuses 4 January, which A alone
+    # takes. Bilateral, since issue 290, the pair takes the day B prints, and refuses a day
+    # between the two, which A alone takes.
+    assert refused(pair, "F27", terms("cleared", on="2027-01-04"), None) == (
         "F27 pays on 2027-01-04, expected a day after its last observation, 2027-01-04, when its "
         "final price exists"
     )
+    assert price(pair, "F27", terms(on="2027-01-04")) == pytest.approx(3.0, **CLOSE)
+    assert refused(pair, "F27", terms(on="2026-12-30")) == (
+        "F27 pays on 2026-12-30, expected its last observation, 2027-01-04, or a day after it; "
+        "with route = bilateral a payment may fall on the day its final price exists and never "
+        "before it"
+    )
+    assert price((a,), "F27", terms(second=None, on="2026-12-30")) == pytest.approx(4.0, **CLOSE)
     assert price((a,), "F27", terms(second=None, on="2027-01-04")) == pytest.approx(4.0, **CLOSE)
     assert price(pair, "F27", terms(on="2027-01-05")) == pytest.approx(3.0, **CLOSE)
     # Each market answers for its own leg's prices: B quoted for F27 alone has none for G27.

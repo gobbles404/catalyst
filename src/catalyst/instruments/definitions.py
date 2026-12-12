@@ -306,7 +306,8 @@ FIXED_FLOAT = Instrument(
             "entered, never rolled, after the row's last observation; a rule is applied in order "
             "from each component's last observation day, business days on the payment calendar: "
             "the expiry under lastday on a futures index, the last publication date on a "
-            "published one; the payment must be after it; +1bd for PHH, +2bd for Waha",
+            "published one; the payment must be after it, or with a bilateral route on it or "
+            "after it; +1bd for PHH, +2bd for Waha",
             quote_allowed=True,
             quote_required_when="settlement_method = financial",
         ),

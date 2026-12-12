@@ -192,8 +192,9 @@ def payment_rule_of(where: str, text: str) -> tuple[Instruction, ...]:
     in its words, since #181: one or more of a sign, a whole count of at most seven significant
     digits and bd, cd or em in either case, nothing between or after. Zero and negative counts are
     steps like any other; the day the rule makes is held to the sheet's calendar where it is made
-    and after each component's last observation by the kernel, so a rule that pays on or before
-    the final price is refused there, not here."""
+    and to each component's last observation by the kernel, by the route since issue 290, so a
+    rule that pays before the final price, or on its day with a cleared route, is refused there,
+    not here."""
     return read_offset(where, text)
 
 

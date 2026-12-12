@@ -1,9 +1,10 @@
 """The payment day of a financial fixed_float, payment-day-date-or-rule.md: one field,
 `payment_day`, holding a date or a rule, told apart by type at the seam. First the kernel's
-one rule that a payment falls after the last observation it pays for, the owner the encoding
-and the quote both
+one rule that a payment falls after the last observation it pays for, or since issue 290 on
+that day with a bilateral route, the owner the encoding and the quote both
 call; then the field through the resolution, the seam, the readbacks, the valuation on the sheet
-and the quote, on the ticket's synthetic index and its numbers by hand."""
+and the quote, on the ticket's synthetic index and its numbers by hand; and the issue's two
+rows, one paying on its final price's day and one the day after, through that day."""
 
 from typing import Any, cast
 
@@ -25,13 +26,23 @@ from test_create_trades import (
 from test_create_trades import an_index as kernel_index
 from test_field_values import ENTRY as PROBES
 from test_field_values import bound
-from test_quote import DEC_31, STRIP, WEEKENDS_ONLY, bilateral, counts_of, priced, quote_on
+from test_quote import (
+    DEC_31,
+    STRIP,
+    WEEKENDS_ONLY,
+    bilateral,
+    counts_of,
+    financial,
+    priced,
+    quote_on,
+)
 from test_quote import refused as quote_refused
 from test_trade_valuation import ENTRY, a_history, a_market, curves_of, row, rows, serial, spilled
 from test_trade_valuation import an_index as seam_index
-from test_trades import bounds_of, ids, numbers, observed_of, picks, spec
+from test_trades import bounds_of, ids, numbers, observed_of, picks, spec, waha_history
 
 from catalyst.excel import bridge
+from catalyst.globals.payments import factors_on
 from catalyst.globals.unit_conversions import UNITS
 from catalyst.index_definitions.holiday_calendar import holiday_calendar
 from catalyst.instrumentation.work_counts import WorkCounter
@@ -61,15 +72,38 @@ def days(*texts: str) -> NDArray[np.datetime64]:
 # --- the kernel's one rule --------------------------------------------------------------------
 
 
+BEFORE = (
+    "{who} pays on {day}, expected its last observation, {last}, or a day after it; with route "
+    "= bilateral a payment may fall on the day its final price exists and never before it"
+)
+
+
 def test_payments_after_their_observations_pass_in_silence() -> None:
+    for route in (Route.CLEARED, Route.BILATERAL):
+        payments_after_observations(
+            days("2027-02-02", "2027-03-02"),
+            days("2027-01-29", "2027-02-24"),
+            lambda k: f"item {k}",
+            route,
+        )
+    # Since issue 290 a bilateral payment on the day of its last observation passes too.
     payments_after_observations(
-        days("2027-02-02", "2027-03-02"), days("2027-01-29", "2027-02-24"), lambda k: f"item {k}"
+        days("2027-01-29", "2027-03-02"),
+        days("2027-01-29", "2027-02-24"),
+        lambda k: f"item {k}",
+        Route.BILATERAL,
     )
 
 
-def test_the_first_payment_on_or_before_its_observation_is_named_in_the_callers_words() -> None:
-    # The first early item in the caller's order is the one named, equality refused as a day
-    # before is, with both days.
+def test_the_first_payment_too_early_for_its_route_is_named_in_the_callers_words() -> None:
+    # Cleared: the first early item in the caller's order is the one named, equality refused
+    # as a day before is, with both days.
+    pays = days("2027-02-02", "2027-02-24", "2027-03-01")
+    observed = days("2027-01-29", "2027-02-24", "2027-03-29")
+
+    def name(k: int) -> str:
+        return ("F27", "G27", "H27")[k]
+
     with pytest.raises(
         ValueError,
         match=(
@@ -77,11 +111,12 @@ def test_the_first_payment_on_or_before_its_observation_is_named_in_the_callers_
             r"when its final price exists$"
         ),
     ):
-        payments_after_observations(
-            days("2027-02-02", "2027-02-24", "2027-03-01"),
-            days("2027-01-29", "2027-02-24", "2027-03-29"),
-            lambda k: ("F27", "G27", "H27")[k],
-        )
+        payments_after_observations(pays, observed, name, Route.CLEARED)
+    # Bilateral, issue 290: G27's payment on its observation's day stands, and the first
+    # before its observation is the one named, with both days and the boundary.
+    with pytest.raises(ValueError) as early:
+        payments_after_observations(pays, observed, name, Route.BILATERAL)
+    assert str(early.value) == BEFORE.format(who="H27", day="2027-03-01", last="2027-03-29")
 
 
 # --- the ticket's synthetic index -----------------------------------------------------------------
@@ -200,7 +235,7 @@ def test_a_date_on_or_before_the_rows_last_observation_is_refused_by_the_row() -
         "{last}, when its final price exists"
     )
     for day in ("2027-01-29", "2027-01-28"):
-        message = refused(SYN, two_rows(np.datetime64(day, "D"), "+2bd"), BILATERAL)
+        message = refused(SYN, two_rows(np.datetime64(day, "D"), "+2bd"), CLEARED)
         assert message == expected.format(day=day, last="2027-01-29")
     # A strip's last observation is its final month's, so a date before the strip's end names
     # that day, not the first month it fails.
@@ -211,9 +246,30 @@ def test_a_date_on_or_before_the_rows_last_observation_is_refused_by_the_row() -
     assert refused(SYN, ticket, CLEARED) == expected.format(day="2027-02-25", last="2027-12-31")
     # The second row is named by its own number and trade.
     ticket = two_rows("+2bd", np.datetime64("2027-01-29", "D"))
-    assert refused(SYN, ticket, BILATERAL) == (
+    assert refused(SYN, ticket, CLEARED) == (
         "trade 1002 at row 2 pays on 2027-01-29, expected a day after its last observation, "
         "2027-01-29, when its final price exists"
+    )
+    # Bilateral, issue 290: the day of the last observation stands as entered, by a date and
+    # by a rule of nothing, and is its own group, apart from the day after; the day before is
+    # refused by the row in the route's words.
+    on_the_day = np.datetime64("2027-01-29", "D")
+    batch, _ = created(SYN, two_rows(on_the_day, "+0bd"), BILATERAL)
+    assert batch.resolved.payment is not None
+    np.testing.assert_array_equal(batch.resolved.payment.date, [on_the_day, on_the_day])
+    apart, _ = created(SYN, two_rows(on_the_day, np.datetime64("2027-02-01", "D")), BILATERAL)
+    assert apart.encoded.payment_date is not None
+    np.testing.assert_array_equal(apart.encoded.payment_date, days("2027-01-29", "2027-02-01"))
+    assert refused(SYN, two_rows(np.datetime64("2027-01-28", "D"), "+2bd"), BILATERAL) == (
+        BEFORE.format(who="trade 1001 at row 1", day="2027-01-28", last="2027-01-29")
+    )
+    # A rule that counts back is refused by its contract, the kernel's words for a group.
+    assert refused(SYN, two_rows("-1bd", "+2bd"), BILATERAL) == (
+        BEFORE.format(who="F27", day="2027-01-28", last="2027-01-29")
+    )
+    assert refused(SYN, two_rows("+0bd", "+2bd"), CLEARED) == (
+        "F27 pays on 2027-01-29, expected a day after its last observation, 2027-01-29, when "
+        "its final price exists"
     )
 
 
@@ -274,11 +330,27 @@ def test_the_anchor_is_each_rows_last_observation_on_any_index_and_under_any_met
     np.testing.assert_array_equal(batch.resolved.payment.date, days("2026-12-02"))
     assert batch.resolved.payment.calendar == (WAHA_PAYS,)
     assert counter.freeze().as_dict()["payment_rules_read"] == 0
-    asian = {**BILATERAL, "schedule_method": "asian"}
+    asian = {**CLEARED, "schedule_method": "asian"}
     assert refused(SYN, two_rows(np.datetime64("2027-01-29", "D"), "+2bd"), asian) == (
         "trade 1001 at row 1 pays on 2027-01-29, expected a day after its last observation, "
         "2027-01-29, when its final price exists"
     )
+    # A published month's publication day, bilateral: the day stands since issue 290, and the
+    # day before is refused.
+    waha = {
+        **{k: v for k, v in template.items() if k != "clearing_house"},
+        "route": "bilateral",
+        "counterparty": "ACME Trading",
+        "discount_curve_key": "SOFR",
+    }
+    printed, _ = created(
+        WAHA, {**WAHA_TICKET, "payment_day": [np.datetime64("2026-12-01", "D")]}, waha
+    )
+    assert printed.resolved.payment is not None
+    np.testing.assert_array_equal(printed.resolved.payment.date, days("2026-12-01"))
+    assert refused(
+        WAHA, {**WAHA_TICKET, "payment_day": [np.datetime64("2026-11-30", "D")]}, waha
+    ) == BEFORE.format(who="trade 1001 at row 1", day="2026-11-30", last="2026-12-01")
     batch, _ = created(SYN, two_rows(np.datetime64("2027-02-01", "D"), "+2bd"), asian)
     assert batch.resolved.payment is not None
     np.testing.assert_array_equal(batch.resolved.payment.date, days("2027-02-01", "2027-02-02"))
@@ -487,10 +559,248 @@ def test_a_template_reads_back_its_day_or_its_rule(syn: dict[str, Any]) -> None:
     )
 
 
+# --- a bilateral payment on its last observation, issue 290 ---------------------------------------
+
+# The issue's J27: its final price is set on Tuesday 4 May 2027, after the April it is the
+# contract of. Two rows of one lot bought at 100, bilateral, one paying on the 4th and one on
+# the 5th; the live price is 110 and the final price 107, so that cash is told from an estimate.
+AUP_CONTRACTS = [("H27", "2027-04-02"), ("J27", "2027-05-04"), ("K27", "2027-06-02")]
+MAY_3, MAY_4, MAY_5, MAY_6 = "2027-05-03", "2027-05-04", "2027-05-05", "2027-05-06"
+AFTER = (
+    "{who} pays on {day}, expected a day after its last observation, {last}, when its final "
+    "price exists"
+)
+
+
+@pytest.fixture(scope="module")
+def aup() -> dict[str, Any]:
+    """The index on the sheet with its weekend-only payment calendar, and a bilateral and a
+    cleared template in lots of one."""
+    index, calendar = seam_index("AUP", AUP_CONTRACTS, SEAM_HOLIDAYS, [("LOT", 1.0)])
+    key = seam_key(calendar)
+    fields = {**BILATERAL, "quantity_unit": "LOT", "payment_holiday_key": key}
+    cleared_fields = {**CLEARED, "quantity_unit": "LOT", "payment_holiday_key": key}
+    return {
+        "index": index,
+        "key": key,
+        "bilateral": ENTRY["_CreateTradeTemplate"](
+            "fixed_float", row(*fields), row(*fields.values())
+        ),
+        "cleared": ENTRY["_CreateTradeTemplate"](
+            "fixed_float", row(*cleared_fields), row(*cleared_fields.values())
+        ),
+    }
+
+
+def aup_rows(*payment: object) -> bridge.Cells:
+    """A row of one lot of J27 bought at 100 for each payment day given."""
+    return rows(
+        *[
+            [float(k + 1), serial("2027-04-01"), "J27", 1.0, 100.0, pay]
+            for k, pay in enumerate(payment)
+        ]
+    )
+
+
+def aup_batch(aup: dict[str, Any], template: str, *payment: object) -> object:
+    return ENTRY["_CreateTrades"](aup[template], aup["index"], row(*HEADERS), aup_rows(*payment))
+
+
+def aup_market(aup: dict[str, Any], as_of: str, *quotes: float, final: float | None = None) -> str:
+    settles = {} if final is None else {MAY_4: final}
+    return a_market(
+        a_history(aup["index"], "2027-04-03", as_of, SEAM_HOLIDAYS, settles), "AUP", *quotes
+    )
+
+
+def aup_on(
+    aup: dict[str, Any],
+    trades: object,
+    as_of: str,
+    curve: object,
+    *quotes: float,
+    final: float | None = None,
+) -> tuple[str, str]:
+    """The batch prepared and evaluated on that day: the two handles."""
+    settles = {} if final is None else {MAY_4: final}
+    history = a_history(aup["index"], "2027-04-03", as_of, SEAM_HOLIDAYS, settles)
+    market = a_market(history, "AUP", *quotes)
+    prepared = str(ENTRY["_PrepareTrades"](trades, history))
+    return prepared, str(ENTRY["_EvaluateTrades"](prepared, market, curve))
+
+
+def by_day(results: str) -> dict[object, list[float]]:
+    """The risk report by day, the view the issue names: under each period, the Total among
+    them, its nominal delta, delta, DV01 and cross-gamma."""
+    table = spilled(ENTRY["_ReportRisk"](results, "all", "day"))
+    return {line[0]: cast(list[float], line[1:]) for line in table[3:]}
+
+
+def read_column(handle: object, name: str) -> list[object]:
+    table = spilled(ENTRY["util_ReadHandle"](handle))
+    at = table[0].index(name)
+    return [line[at] for line in table[2:]]
+
+
+def test_the_issues_two_rows_through_the_day_their_final_price_is_set(
+    aup: dict[str, Any],
+) -> None:
+    trades = aup_batch(aup, "bilateral", serial(MAY_4), serial(MAY_5))
+    # Two payments, each on the day entered: the same-day one neither rolled to the 5th nor
+    # joined to the one that pays then.
+    assert read_column(trades, "payment_date") == [serial(MAY_4), serial(MAY_5)]
+    # Monday 3 May: both live at 110 against 100, ten each, at the 4th's factor and the 5th's.
+    curve = a_curve((MAY_3, 1.0), (MAY_4, 0.999), (MAY_5, 0.998))
+    _, results = aup_on(aup, trades, MAY_3, curve, 110.0, 111.0)
+    assert values_of(results) == (pytest.approx(9.99 + 9.98, **CLOSE), 0.0)
+    risk = by_day(results)
+    assert risk["Total"][:2] == [2.0, pytest.approx(0.999 + 0.998, **CLOSE)]
+    assert risk[serial(MAY_4)][2] == pytest.approx(-1 / 365 * 9.99 / 10_000, **CLOSE)
+    assert risk[serial(MAY_5)][2] == pytest.approx(-2 / 365 * 9.98 / 10_000, **CLOSE)
+    # Tuesday 4 May, the day itself, the price still live: neither row is cash. The row paying
+    # today is an estimate at a factor of one, with no time left for a rate to act on, a DV01
+    # of zero and never minus zero; its lot is still live. The other is discounted a day more.
+    curve = a_curve((MAY_4, 1.0), (MAY_5, 0.999))
+    prepared, results = aup_on(aup, trades, MAY_4, curve, 110.0, 111.0)
+    assert values_of(results) == (pytest.approx(10.0 + 9.99, **CLOSE), 0.0)
+    assert read_column(prepared, "is_settled") == [0.0, 0.0]
+    assert read_column(results, "payment_factor") == [1.0, 0.999]
+    assert read_column(results, "group_npv") == [
+        pytest.approx(10.0, **CLOSE),
+        pytest.approx(9.99, **CLOSE),
+    ]
+    group_dv01 = cast(list[float], read_column(results, "group_dv01"))
+    assert group_dv01[0] == 0.0 and not np.signbit(group_dv01[0])
+    assert group_dv01[1] == pytest.approx(-1 / 365 * 9.99 / 10_000, **CLOSE)
+    risk = by_day(results)
+    assert risk["Total"][:2] == [2.0, pytest.approx(1.0 + 0.999, **CLOSE)]
+    on_the_day = risk[serial(MAY_4)]
+    assert on_the_day[2] == 0.0 and not np.signbit(on_the_day[2])
+    assert risk[serial(MAY_5)][2] == pytest.approx(-1 / 365 * 9.99 / 10_000, **CLOSE)
+    # The cross-gamma is the 5th's lot alone: the lot paying today moves with no rate.
+    assert risk["Total"][3] == pytest.approx(-0.0001 / 365 * 0.999, **CLOSE)
+    # Wednesday 5 May, the price fixed at 107: both rows are cash at the final price, seven
+    # each and no estimate at 110, counted once; no mark and no risk of any kind is left.
+    curve = a_curve((MAY_5, 1.0), (MAY_6, 0.999))
+    prepared, results = aup_on(aup, trades, MAY_5, curve, 111.0, final=107.0)
+    assert values_of(results) == (0.0, pytest.approx(14.0, **CLOSE))
+    assert read_column(prepared, "is_settled") == [1.0, 1.0]
+    assert all(value == 0.0 for line in by_day(results).values() for value in line)
+    # The day's estimate was never cash: on the 4th the same batch showed none, above.
+
+
+def test_the_same_day_rule_is_the_routes_for_a_batch_a_quote_and_a_request(
+    aup: dict[str, Any],
+) -> None:
+    index = aup["index"]
+    # A rule of nothing is the day itself, as the date is.
+    ruled = aup_batch(aup, "bilateral", "+0bd", serial(MAY_4))
+    assert read_column(ruled, "payment_date") == [serial(MAY_4), serial(MAY_4)]
+    # The day before is refused on either route, by the trade, with both days and the boundary.
+    assert aup_batch(aup, "bilateral", serial(MAY_3)) == (
+        "#ERROR _CreateTrades: ValueError: "
+        + BEFORE.format(who="trade 1 at row 1", day=MAY_3, last=MAY_4)
+    )
+    assert aup_batch(aup, "bilateral", "-1bd") == (
+        "#ERROR _CreateTrades: ValueError: " + BEFORE.format(who="J27", day=MAY_3, last=MAY_4)
+    )
+    # Cleared is as it was: the day itself refused, by a date and by a rule.
+    assert aup_batch(aup, "cleared", serial(MAY_4)) == (
+        "#ERROR _CreateTrades: ValueError: "
+        + AFTER.format(who="trade 1 at row 1", day=MAY_4, last=MAY_4)
+    )
+    assert aup_batch(aup, "cleared", "+0bd") == (
+        "#ERROR _CreateTrades: ValueError: " + AFTER.format(who="J27", day=MAY_4, last=MAY_4)
+    )
+    assert isinstance(aup_batch(aup, "cleared", serial(MAY_5)), str)
+    assert str(aup_batch(aup, "cleared", serial(MAY_5))).split(":")[1] == "trades"
+    # A quote under the same terms: +0bd pays on the 4th, bilateral, and is refused cleared.
+    market = aup_market(aup, MAY_3, 110.0, 111.0)
+    rates = a_curve((MAY_3, 1.0), (MAY_4, 0.999), (MAY_5, 0.998))
+    terms: dict[str, object] = {
+        "route": "bilateral",
+        "settlement_method": "financial",
+        "schedule_method": "lastday",
+        "quantity_per": "month",
+        "settlement_frequency": "monthly",
+        "nearby": 1.0,
+        "payment_holiday_key": aup["key"],
+        "discount_curve_key": "SOFR",
+    }
+
+    def template(**changed: object) -> object:
+        fields = {k: v for k, v in {**terms, **changed}.items() if v is not None}
+        return ENTRY["_CreateQuoteTemplate"]("fixed_float", row(*fields), row(*fields.values()))
+
+    quote = ENTRY["_Quote"]
+    assert quote(template(payment_day="+0bd"), market, "J27", "flat", rates) == pytest.approx(110.0)
+    assert quote(template(payment_day=serial(MAY_4)), market, "J27", "ftc", rates) == (
+        pytest.approx(110.0)
+    )
+    assert quote(template(payment_day=serial(MAY_3)), market, "J27", "flat", rates) == (
+        "#ERROR _Quote: ValueError: " + BEFORE.format(who="J27", day=MAY_3, last=MAY_4)
+    )
+    cleared = template(route="cleared", discount_curve_key=None, payment_day="+0bd")
+    assert quote(cleared, market, "J27", "flat", bridge.MISSING) == (
+        "#ERROR _Quote: ValueError: " + AFTER.format(who="J27", day=MAY_4, last=MAY_4)
+    )
+    # A request whose rows hold their days, a date and a rule of nothing: both the 4th.
+    create, price = bridge.entry("_CreateRFQ"), bridge.entry("_QuoteRFQ")
+    headers = row("contract_code", "quantity", "payment_day")
+    saved = create(
+        template(), index, headers, rows(["J27", 1.0, serial(MAY_4)], ["J27", 3.0, "+0bd"])
+    )
+    assert read_column(saved, "payment_date") == [serial(MAY_4), serial(MAY_4)]
+    assert price(saved, market, "flat", rates) == pytest.approx(110.0)
+    assert create(template(), index, headers, rows(["J27", 1.0, serial(MAY_3)])) == (
+        "#ERROR _CreateRFQ: ValueError: " + BEFORE.format(who="J27 of row 1", day=MAY_3, last=MAY_4)
+    )
+    plain = template(route="cleared", discount_curve_key=None)
+    assert create(plain, index, headers, rows(["J27", 1.0, serial(MAY_4)])) == (
+        "#ERROR _CreateRFQ: ValueError: " + AFTER.format(who="J27 of row 1", day=MAY_4, last=MAY_4)
+    )
+    # The request by the template's own +0bd is the same.
+    by_template = create(
+        template(payment_day="+0bd"), index, row("contract_code", "quantity"), rows(["J27", 1.0])
+    )
+    assert read_column(by_template, "payment_date") == [serial(MAY_4)]
+
+
+def test_a_published_print_on_its_payment_day_is_live_and_cash_the_day_after() -> None:
+    # A month of one print, bilateral, paying on the publication day, 1 December 2026: on the
+    # day the print is still live and the payment an estimate, no cash; the day after, with
+    # the print in the history, it is cash, 2,500 MMBtu at -0.45 against -0.50.
+    waha = {
+        **{k: v for k, v in WAHA_TEMPLATE.items() if k not in ("clearing_house", "payment_day")},
+        "route": "bilateral",
+        "counterparty": "ACME Trading",
+        "discount_curve_key": "SOFR",
+    }
+    batch, _ = created(
+        WAHA, {**WAHA_TICKET, "payment_day": [np.datetime64("2026-12-01", "D")]}, waha
+    )
+    on_the_day = prepared_trades(
+        batch.encoded, (waha_history("2026-12-01", {"X26": -0.40}, WAHA),), WorkCounter()
+    )
+    assert not on_the_day.is_settled.any() and on_the_day.cash == 0.0
+    after = prepared_trades(
+        batch.encoded,
+        (waha_history("2026-12-02", {"X26": -0.40, "Z26": -0.45}, WAHA),),
+        WorkCounter(),
+    )
+    assert after.is_settled.all() and after.cash == pytest.approx(125.0, **CLOSE)
+
+
 # --- the quote ------------------------------------------------------------------------------------
 
 MAR_15 = "2027-03-15"
-RATES_MAR = curve_set(curve_of((DEC_31, 1.0), (MAR_15, 0.98)))
+SOFR_MAR = curve_of((DEC_31, 1.0), (MAR_15, 0.98))
+RATES_MAR = curve_set(SOFR_MAR)
+
+
+def factor_on(text: str) -> float:
+    """The March curve's factor on a day, read as the quote reads it."""
+    return float(factors_on(SOFR_MAR, days(text))[0])
 
 
 def test_a_dated_quote_template_prices_the_strip_on_one_factor_that_cancels() -> None:
@@ -545,9 +855,23 @@ def test_a_dated_quote_template_prices_the_strip_on_one_factor_that_cancels() ->
         m,
         "G27",
         bilateral(day="2027-02-20"),
-        "G27 pays on 2027-02-20, expected a day after its last observation, 2027-02-26, when its "
-        "final price exists",
+        BEFORE.format(who="G27", day="2027-02-20", last="2027-02-26"),
         RATES_MAR,
+    )
+    # Since issue 290 a bilateral quote may pay on its last observation's day, by a date or by
+    # a rule of nothing; a cleared one is refused there as it was.
+    assert quote_on(m, "G27", bilateral(day="2027-02-26"), RATES_MAR) == pytest.approx(60.0)
+    assert quote_on(m, "F27-G27", bilateral(lag="+0bd"), RATES_MAR) == pytest.approx(
+        (30.0 * factor_on("2027-01-29") + 60.0 * factor_on("2027-02-26"))
+        / (factor_on("2027-01-29") + factor_on("2027-02-26")),
+        **CLOSE,
+    )
+    quote_refused(
+        m,
+        "G27",
+        financial(lag="+0bd"),
+        "G27 pays on 2027-02-26, expected a day after its last observation, 2027-02-26, when its "
+        "final price exists",
     )
 
 

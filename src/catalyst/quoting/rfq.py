@@ -146,7 +146,8 @@ def rfq(
     every row, _the_payment_days: a row's date on each of its components exactly and never shifted,
     a row's rule counted from each of its components' last observation on the template's
     payment calendar, as the template's own rule is; either way each after its component's
-    last observation, on a pair the later of the two legs'. Work: the template's values read,
+    last observation, on a pair the later of the two legs', or since issue 290 on that day
+    with a bilateral route. Work: the template's values read,
     each schedule's codes read, the ticket's distinct codes read, the months or the windows
     resolved and the observations made, once per leg, the payment rules read, the template's
     one or the rows' distinct ones, none for a date, their instructions applied, and the
@@ -253,7 +254,7 @@ def rfq(
         # Financial, so the template bound its payment calendar: the terms' rule.
         calendar = cast(HolidayCalendar, terms.payment_calendar)
         pays = _the_payment_days(ticket, occurrence, anchors, calendar, counter)
-        payments_after_observations(pays, anchors, component)
+        payments_after_observations(pays, anchors, component, terms.route)
         pays.setflags(write=False)
         source = PaymentSource.REQUEST
     request = Request(tuple(legs), terms, period, component_quantity, pays)

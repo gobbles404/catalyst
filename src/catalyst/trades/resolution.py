@@ -389,7 +389,9 @@ def resolved(
             periods.window,
         )
         legs = (observations, second_observations)
-    payment = _the_payments(settlement, fields, legs, occurrence, trade_ids, counter, calendars)
+    payment = _the_payments(
+        route, settlement, fields, legs, occurrence, trade_ids, counter, calendars
+    )
     counter.hit(RESOLVED_OCCURRENCES, fields.rows)
     counter.hit(RESOLVED_COMPONENTS, int(occurrence.size))
     terms = resolved_trades(
@@ -1064,6 +1066,7 @@ def _the_second_leg(
 
 
 def _the_payments(
+    route: Route,
     settlement: Settlement,
     fields: _Fields,
     legs: tuple[Observations, ...],
@@ -1081,7 +1084,7 @@ def _the_payments(
     for observations in legs[1:]:
         anchors = np.maximum(anchors, last_days(observations, occurrence.size))
     return _the_payment_terms(
-        settlement, fields, anchors, occurrence, trade_ids, counter, collection
+        route, settlement, fields, anchors, occurrence, trade_ids, counter, collection
     )
 
 
@@ -1126,6 +1129,7 @@ def last_days(observations: Observations, components: int) -> NDArray[np.datetim
 
 
 def _the_payment_terms(
+    route: Route,
     settlement: Settlement,
     fields: _Fields,
     anchors: NDArray[np.datetime64],
@@ -1138,8 +1142,9 @@ def _the_payment_terms(
     payment_day, a date or a rule text, with its payment calendar, retained, and each component's
     payment day. Since payment-day-date-or-rule.md a row that entered a date pays every one of its
     components on that day as entered, never rolled, and the day must fall after the row's last
-    observation, the latest of its components' anchors, the first row from the top whose day does
-    not refused by its trade, its day and that observation through the kernel's one rule; a row
+    observation, the latest of its components' anchors, or since issue 290 on it with a
+    bilateral route, the first row from the top whose day does not refused by its trade, its
+    day and that observation through the kernel's one rule; a row
     that entered a rule has it applied to each of its components' anchors instruction by
     instruction, since #181: the anchor its last observation day on every index, the one day under
     lastday and penultimate, the third under last3day and the month's last pricing day under asian
@@ -1153,7 +1158,8 @@ def _the_payment_terms(
     one outside could reach no cell: the first component, in ticket order, whose rule leaves it is
     refused naming its rule, with the row when the ticket gave it, the anchor, the day reached and
     the instruction that reached it when the rule has more than one, representability and no term
-    of business; the kernel then holds every final day after its group's last observation. None
+    of business; the kernel then holds every final day to its group's last observation by the
+    route, after it cleared and on or after it bilateral. None
     for a physical settlement. A batch whose rows all entered a rule takes the path it took before
     the dates, over every component at once; one with a dated row shifts the ruled components
     alone.
@@ -1189,6 +1195,7 @@ def _the_payment_terms(
                     entered.dates,
                     last[dated_rows].astype("datetime64[D]"),
                     lambda i: named_trade(trade_ids, int(dated_rows[i])),
+                    route,
                 )
                 ruled = ~dated
                 rules_read = shifts = 0

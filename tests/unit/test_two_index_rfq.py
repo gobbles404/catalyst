@@ -179,12 +179,20 @@ def test_the_requests_own_dates_stand_after_both_legs_last_observations() -> Non
     assert moved.payment_source is PaymentSource.REQUEST
     assert price(pair, moved) == pytest.approx((0.85 * 3 + 3 * 0.80 * 4) / 3.25, **CLOSE)
     # A date after A's expiry, 29 December, and not after B's print, 4 January, is refused on
-    # the pair, by the later day; A alone takes it.
+    # the pair cleared, by the later day; A alone takes it. Bilateral, since issue 290, the
+    # day B prints stands and a day before it is refused.
     for early in ("2026-12-30", "2027-01-04"):
-        assert refused(pays=(early, "2027-02-02")) == (
+        assert refused(template=terms("cleared"), pays=(early, "2027-02-02")) == (
             f"F27 of row 1 pays on {early}, expected a day after its last observation, "
             "2027-01-04, when its final price exists"
         )
+    assert refused(pays=("2026-12-30", "2027-02-02")) == (
+        "F27 of row 1 pays on 2026-12-30, expected its last observation, 2027-01-04, or a day "
+        "after it; with route = bilateral a payment may fall on the day its final price exists "
+        "and never before it"
+    )
+    on_the_print = request(pays=("2027-01-04", "+0bd"))
+    assert under(grid(on_the_print), "payment_date") == [serial("2027-01-04"), serial("2027-02-01")]
     alone = request(template=terms(second=None), pays=("2026-12-30", "2027-01-28"), indexes=(A,))
     assert price((a,), alone) == pytest.approx((0.95 * 4 + 3 * 0.85 * 6) / 3.50, **CLOSE)
     # A row's rule counts from the later of its two legs' last observations, B's print, as

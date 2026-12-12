@@ -354,12 +354,22 @@ def test_the_curve_is_taken_alike_and_a_fit_to_curve_price_reads_no_factor_of_it
     )
     saved = the_example(template)
     assert by_request(EXAMPLE, saved, "ftc", short) == pytest.approx(FTC, **CLOSE)
-    # The payment terms stand under ftc as they do on a cleared quote, the request made the same
-    # whatever the pricing: a payment on its month's last observation is refused all the same.
+    # The payment terms stand under ftc as they do under flat, the request made the same
+    # whatever the pricing: a bilateral payment before its month's last observation is refused
+    # all the same, and since issue 290 one on that day stands, its price the month's own.
+    refused(
+        "F27 pays on 2027-01-28, expected its last observation, 2027-01-29, or a day after it; "
+        "with route = bilateral a payment may fall on the day its final price exists and never "
+        "before it",
+        lambda: by_code(EXAMPLE, "F27", bilateral(day="2027-01-28"), "ftc", RATES),
+    )
+    assert by_code(EXAMPLE, "F27", bilateral(day="2027-01-29"), "ftc", RATES) == by_code(
+        EXAMPLE, "F27", bilateral(), "ftc", RATES
+    )
     refused(
         "F27 pays on 2027-01-29, expected a day after its last observation, 2027-01-29, when its "
         "final price exists",
-        lambda: by_code(EXAMPLE, "F27", bilateral(day="2027-01-29"), "ftc", RATES),
+        lambda: by_code(EXAMPLE, "F27", financial(day="2027-01-29"), "ftc"),
     )
 
 

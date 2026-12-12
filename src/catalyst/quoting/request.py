@@ -733,7 +733,8 @@ def the_request(
     pricing reference by the pipeline's rules, a component named by its code or its two dates.
     Then what the legs share: each component's quantity, one or its calendar days; and a
     financial quote's payment days from the template, after each component's last observation
-    on every leg. Work: the observations made, and the payments' as the_payments reports it."""
+    on every leg, or on it with a bilateral route. Work: the observations made, and the
+    payments' as the_payments reports it."""
     n = period.first.size
     naming, first_contract = sides[0][1].codes, contracts[0]
 
@@ -813,7 +814,8 @@ def the_payments(
     or each month's rule applied to its last observation day, the expiry under lastday on a
     futures index and the last publication date on a published one, instruction by instruction
     on the payment calendar, within the sheet's calendar; either way after each month's last
-    observation, when the month's final price exists, the kernel's own rule for it, so a dated
+    observation, when the month's final price exists, or since issue 290 on that day with a
+    bilateral route, the kernel's own rule for it, payments_after_observations, so a dated
     template serves any request whose last observation falls before its date; None for a
     physical settlement, which pays on no day. `legs` is each leg's observations: with two the
     anchor is the later of the two legs' last observation days, since issue 294 as a booked
@@ -828,7 +830,7 @@ def the_payments(
         counter.hit(PAYMENT_RULES_READ, 0)
         counter.hit(PAYMENT_SHIFTS, 0)
         counter.hit(PAYMENT_DAYS_MADE, components)
-        payments_after_observations(pays, anchors, component)
+        payments_after_observations(pays, anchors, component, terms.route)
         return pays
     rule = cast(tuple[Instruction, ...], terms.payment_rule)  # financial: the terms' rule
     shifted = shift_days(anchors, rule, terms.payment_calendar)
@@ -846,7 +848,7 @@ def the_payments(
             f"{SHEET_FIRST_DAY} to {SHEET_LAST_DAY}"
         )
     pays = shifted.days
-    payments_after_observations(pays, anchors, component)
+    payments_after_observations(pays, anchors, component, terms.route)
     return pays
 
 
@@ -854,7 +856,7 @@ def the_anchors(legs: tuple[Observations, ...], components: int) -> NDArray[np.d
     """Each component's payment anchor, the day its final price exists: its last observation
     day, and with two legs the later of the two legs' last observation days, as a booked
     pair's is, one day both legs pay from. A template's rule counts from it, and a date, the
-    template's or a request's own, stands after it."""
+    template's or a request's own, stands after it, or on it with a bilateral route."""
     anchors = last_days(legs[0], components)
     for observations in legs[1:]:
         anchors = np.maximum(anchors, last_days(observations, components))

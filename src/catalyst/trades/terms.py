@@ -1522,20 +1522,40 @@ def payments_after_observations(
     payment_date: NDArray[np.datetime64],
     last_observed: NDArray[np.datetime64],
     where: Callable[[int], str],
+    route: Route,
 ) -> None:
-    """A financial settlement's rule, one owner since payment-day-date-or-rule.md: each payment
-    falls after the last observation it pays for, the day its final price exists, since a
-    payment on or before it would have nothing to pay; the first on or before it, in the
-    caller's order, is refused in the caller's words for its position, a group's contract in
-    the encoding and a month's code in a quote, with the two days. The two arrays stand
-    aligned, one payment day and one last observation per item."""
-    early = payment_date <= last_observed
-    if early.any():
-        k = int(early.argmax())
-        raise ValueError(
-            f"{where(k)} pays on {payment_date[k]}, expected a day after its last observation, "
-            f"{last_observed[k]}, when its final price exists"
-        )
+    """A financial settlement's rule, one owner since payment-day-date-or-rule.md, and since
+    issue 290 by the route, for a batch, a quote and a request alike: no payment falls before
+    the last observation it pays for, the day its final price exists, since it would have
+    nothing to pay. A cleared payment falls after that day. A bilateral payment may fall on
+    the day itself, the term the two parties agreed, the payment day kept as entered and
+    never moved to the day after; whether it is cash is the preparation's cutoff, every
+    observation fixed and the payment day reached, so a payment due on a day whose price is
+    still live is an estimate at a factor of one and no cash. The first payment breaking its
+    route's rule, in the caller's order, is refused in the caller's words for its position, a
+    group's contract in the encoding and a month's code in a quote, with the two days and the
+    boundary its route sets. The two arrays stand aligned, one payment day and one last
+    observation per item."""
+    match route:
+        case Route.CLEARED:
+            early = payment_date <= last_observed
+            if early.any():
+                k = int(early.argmax())
+                raise ValueError(
+                    f"{where(k)} pays on {payment_date[k]}, expected a day after its last "
+                    f"observation, {last_observed[k]}, when its final price exists"
+                )
+        case Route.BILATERAL:
+            early = payment_date < last_observed
+            if early.any():
+                k = int(early.argmax())
+                raise ValueError(
+                    f"{where(k)} pays on {payment_date[k]}, expected its last observation, "
+                    f"{last_observed[k]}, or a day after it; with route = bilateral a payment "
+                    "may fall on the day its final price exists and never before it"
+                )
+        case _:
+            assert_never(route)
 
 
 def marketing_reserves(

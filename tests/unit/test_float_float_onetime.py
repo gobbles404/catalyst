@@ -176,10 +176,15 @@ def test_the_window_pays_once_counted_from_the_later_legs_last_pricing_day() -> 
     turned = booked({**ONETIME, "payment_day": "+2bd"}, WINDOW, (WTI, RB))
     assert turned.resolved.payment is not None
     np.testing.assert_array_equal(turned.resolved.payment.date, dates("2027-02-12"))
-    # A stated date on or before that last day is refused, as for any row.
-    assert refused({**ONETIME, "payment_day": day("2027-02-10")}, WINDOW, (RB, WTI)) == (
-        "trade 1 at row 1 pays on 2027-02-10, expected a day after its last observation, "
-        "2027-02-10, when its final price exists"
+    # A spread is bilateral, so since issue 290 a stated date on that last day stands, as
+    # entered; a date before it is refused, as for any row.
+    on_the_day = booked({**ONETIME, "payment_day": day("2027-02-10")}, WINDOW, (RB, WTI))
+    assert on_the_day.resolved.payment is not None
+    np.testing.assert_array_equal(on_the_day.resolved.payment.date, dates("2027-02-10"))
+    assert refused({**ONETIME, "payment_day": day("2027-02-09")}, WINDOW, (RB, WTI)) == (
+        "trade 1 at row 1 pays on 2027-02-09, expected its last observation, 2027-02-10, or a "
+        "day after it; with route = bilateral a payment may fall on the day its final price "
+        "exists and never before it"
     )
 
 
