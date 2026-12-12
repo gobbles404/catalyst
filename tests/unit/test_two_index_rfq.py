@@ -17,7 +17,7 @@ import pytest
 from holiday_fixtures import index_on
 from test_bilateral_kernel import CLOSE, curve_of, curve_set
 from test_create_trades import a_ticket, seam_key, with_calendars
-from test_quote import a_template
+from test_quote import a_template, united
 from test_rfq import HEADINGS, grid, rowed, under
 from test_trades import dates, day, history_on, numbers, quoted, waha_history
 from test_two_index import (
@@ -75,11 +75,15 @@ def request(
     counter: WorkCounter | None = None,
     starts: Sequence[str] | None = None,
     ends: Sequence[str] | None = None,
+    curves: DiscountCurveSet | None = RATES,
 ) -> Rfq:
     """The request from a ticket of the columns given, on the pair under the pair's template
     unless told otherwise. `pays` is the request's own payment_day column, a date or a rule a
     row, and the template is then taken without its own payment_day, test_rfq's rowed, since
-    a request's payment day has one source, issue 317."""
+    a request's payment day has one source, issue 317. Since issue 321 the template names
+    `MMBTU` as its quantity unit unless it names its own, one MMBTU on both indexes where
+    their `LOT`s differ, and the request is made beside the pair's collection unless another
+    is given."""
     columns: dict[str, list[object]] = {}
     if codes is not None:
         columns["contract_code"] = list(codes)
@@ -94,17 +98,17 @@ def request(
             day(text) if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text) else text for text in pays
         ]
         made = rowed(made)
-    return rfq(indexes, a_ticket(columns), made, UNITS, counter or WorkCounter())
+    made = united(made, "MMBTU")
+    return rfq(indexes, a_ticket(columns), made, curves, UNITS, counter or WorkCounter())
 
 
 def price(
     on: tuple[Market, ...],
     saved: Rfq,
-    curves: DiscountCurveSet | None = RATES,
     pricing: str = "flat",
     counter: WorkCounter | None = None,
 ) -> float:
-    return quote_rfq(on, saved, pricing, curves, counter or WorkCounter())
+    return quote_rfq(on, saved, pricing, counter or WorkCounter())
 
 
 def refused(**made: Any) -> str:
@@ -113,11 +117,9 @@ def refused(**made: Any) -> str:
     return str(refusal.value)
 
 
-def refused_price(
-    on: tuple[Market, ...], saved: Rfq, curves: DiscountCurveSet | None = RATES
-) -> str:
+def refused_price(on: tuple[Market, ...], saved: Rfq) -> str:
     with pytest.raises(ValueError) as refusal:
-        price(on, saved, curves)
+        price(on, saved)
     return str(refusal.value)
 
 
@@ -132,7 +134,7 @@ def test_the_issues_example_by_hand_on_the_markets_in_either_order() -> None:
     # Cleared, nothing is discounted and the two pricings agree.
     cleared = request(template=terms("cleared"))
     for pricing in ("flat", "ftc"):
-        assert price(pair, cleared, None, pricing) == pytest.approx(FTC, **CLOSE)
+        assert price(pair, cleared, pricing) == pytest.approx(FTC, **CLOSE)
     # Per calendar day the rows weigh 31 and 3 * 28.
     daily = request(template=terms(per="calday"))
     assert price(pair, daily) == pytest.approx(352.5 / 95.1, **CLOSE)
@@ -147,26 +149,31 @@ def test_the_issues_example_by_hand_on_the_markets_in_either_order() -> None:
 
 
 def test_the_request_is_saved_once_and_priced_on_each_days_markets() -> None:
-    # The request holds no market: on 30 December A's F27 has settled 3.55 and B's is live at
-    # -0.40, 3.15 at 0.99; G27 is 3.60 and -0.42, 3.18 at 0.98.
+    # The request holds no market, and since issue 321 it holds its curve, which starts on
+    # its day: the rows made beside 30 December's curve are priced on that day's markets. On
+    # 30 December A's F27 has settled 3.55 and B's is live at -0.40, 3.15 at 0.99; G27 is
+    # 3.60 and -0.42, 3.18 at 0.98.
     saved = request()
     assert price(markets(), saved) == pytest.approx(FLAT, **CLOSE)
     dec_30 = "2026-12-30"
     rates = curve_set(curve_of((dec_30, 1.0), ("2027-01-05", 0.99), ("2027-02-02", 0.98)))
+    rolled = request(curves=rates)
     later = markets(dec_30, (3.60, 3.70), (-0.40, -0.42), {"F27": 3.55})
-    assert price(later, saved, rates) == pytest.approx(
-        (0.99 * 3.15 + 3 * 0.98 * 3.18) / 3.93, **CLOSE
-    )
-    # A's fixing corrected to 3.60, then B's G27 quote ticked to -0.50: each moves its own leg.
+    assert price(later, rolled) == pytest.approx((0.99 * 3.15 + 3 * 0.98 * 3.18) / 3.93, **CLOSE)
+    # A's fixing corrected to 3.60, then B's G27 quote ticked to -0.50: each moves its own leg,
+    # the one request priced on each.
     corrected = markets(dec_30, (3.60, 3.70), (-0.40, -0.42), {"F27": 3.60})
-    assert price(corrected, saved, rates) == pytest.approx(
+    assert price(corrected, rolled) == pytest.approx(
         (0.99 * 3.20 + 3 * 0.98 * 3.18) / 3.93, **CLOSE
     )
     ticked = markets(dec_30, (3.60, 3.70), (-0.40, -0.50), {"F27": 3.55})
-    assert price(ticked, saved, rates) == pytest.approx(
-        (0.99 * 3.15 + 3 * 0.98 * 3.10) / 3.93, **CLOSE
-    )
+    assert price(ticked, rolled) == pytest.approx((0.99 * 3.15 + 3 * 0.98 * 3.10) / 3.93, **CLOSE)
     assert price(markets(), saved) == pytest.approx(FLAT, **CLOSE)  # the request unchanged
+    # The first day's request on the later day's markets is held to its own curve's day.
+    assert refused_price(later, saved) == (
+        "discount curve 'SOFR' starts on 2026-12-15, expected 2026-12-30, the valuation date; "
+        "a curve is never rebased"
+    )
 
 
 def test_the_requests_own_dates_stand_after_both_legs_last_observations() -> None:
@@ -455,10 +462,10 @@ def test_a_row_whose_two_legs_sum_past_the_largest_number_still_prices() -> None
     pair = markets(quotes_a=(big, 0.0), quotes_b=(big, 0.0))
     equal = request(quantities=(1.0, 1.0), template=terms("cleared"))
     for pricing in ("flat", "ftc"):
-        assert price(pair, equal, None, pricing) == big
-    assert price(pair[::-1], equal, None) == big
+        assert price(pair, equal, pricing) == big
+    assert price(pair[::-1], equal) == big
     heavier = request(quantities=(3.0, 1.0), template=terms("cleared"))
-    assert price(pair, heavier, None) == pytest.approx(2 * (0.75 * big), **CLOSE)
+    assert price(pair, heavier) == pytest.approx(2 * (0.75 * big), **CLOSE)
     # Bilateral, F27 weighs 0.90 of 1.70.
     assert price(pair, request(quantities=(1.0, 1.0))) == pytest.approx(
         2 * (0.9 / 1.7 * big), **CLOSE
@@ -481,8 +488,8 @@ def test_a_fit_to_curve_price_rounds_as_the_sheet_does_where_two_large_legs_near
     # 0.1250000000000009, which moved both rows a hair down and rounded them to 0.12.
     pair = markets(quotes_a=(5.125, 5.125), quotes_b=(-5.0, -5.0))
     saved = request(quantities=(1.0, 4.0), template=terms("cleared"))
-    assert price(pair, saved, None, "ftc") == 0.125
-    assert price(pair, saved, None) == 0.125
+    assert price(pair, saved, "ftc") == 0.125
+    assert price(pair, saved) == 0.125
     assert price(pair, request(quantities=(1.0, 4.0))) == pytest.approx(0.125, **CLOSE)
     for on in (pair, pair[::-1]):
         fitted = ftc_prices(on, saved, 0.125, 2, WorkCounter())
@@ -509,12 +516,95 @@ def test_the_margin_charges_the_quantity_once_whatever_the_legs() -> None:
     # Two cents a unit on one of F27 at 0.90 and three of G27 at 0.80: 0.02 * 3.3, the number
     # a request on B alone gives, which pays on the same two days.
     saved = request()
-    assert margin_value(saved, 0.02, RATES, WorkCounter()) == pytest.approx(0.066, **CLOSE)
+    assert margin_value(saved, 0.02, WorkCounter()) == pytest.approx(0.066, **CLOSE)
     alone = request(template=terms(second=None), indexes=(B,))
-    assert margin_value(alone, 0.02, RATES, WorkCounter()) == pytest.approx(0.066, **CLOSE)
-    assert margin_value(request(template=terms("cleared")), 0.02, None, WorkCounter()) == (
+    assert margin_value(alone, 0.02, WorkCounter()) == pytest.approx(0.066, **CLOSE)
+    assert margin_value(request(template=terms("cleared")), 0.02, WorkCounter()) == (
         pytest.approx(0.08, **CLOSE)
     )
+
+
+# --- the quantity unit, issue 321 ----------------------------------------------------------------
+
+
+def test_one_volume_in_two_units_is_one_request_to_every_reader() -> None:
+    # A's lot is 10,000 MMBTU: 100,000 MMBTU and 10 lots are one volume. The request keeps the
+    # unit its template names and what one of it is in the index's quote unit; the readback
+    # shows the number entered, its unit and the volume; the price, which no scale moves, is
+    # the same. A margin is per entered unit, so one rate is worth 10,000 times more on the
+    # request typed in MMBTU.
+    a, _ = markets()
+    outright = terms("cleared", second=None)
+    in_lots = terms("cleared", second=None, quantity_unit="LOT")
+    by_mmbtu = request(("F27",), (100_000.0,), outright, indexes=(A,))
+    by_lot = request(("F27",), (10.0,), in_lots, indexes=(A,))
+    assert (by_mmbtu.quantity_unit, by_mmbtu.quote_size) == ("MMBTU", (1.0,))
+    assert (by_lot.quantity_unit, by_lot.quote_size) == ("LOT", (10_000.0,))
+    for saved, unit, entered in ((by_mmbtu, "MMBTU", 100_000.0), (by_lot, "LOT", 10.0)):
+        table = grid(saved)
+        assert table[0] == HEADINGS
+        assert under(table, "quantity") == [entered]
+        assert under(table, "quantity_unit") == [unit]
+        assert under(table, "quote_quantity") == [100_000.0]
+    assert price((a,), by_mmbtu) == price((a,), by_lot) == 4.0
+    assert margin_value(by_mmbtu, 0.02, WorkCounter()) == 2_000.0
+    assert margin_value(by_lot, 0.02, WorkCounter()) == pytest.approx(0.2, **CLOSE)
+
+
+def test_a_unit_is_one_amount_on_both_indexes_of_a_pair_or_there_is_no_request() -> None:
+    # A's LOT is 10,000 MMBTU and B's 2,500: a lot entered once would be two amounts, refused
+    # as a booking refuses it, where an MMBTU is one on both and each leg keeps what one is
+    # in its own quote unit.
+    assert refused(template=terms(quantity_unit="LOT")) == (
+        "quantity_unit 'LOT' is 10000.0 MMBTU on index 'A' and 2500.0 MMBTU on index 'B', "
+        "expected one quantity per entered unit on both legs"
+    )
+    saved = request()
+    assert (saved.quantity_unit, saved.quote_size) == ("MMBTU", (1.0, 1.0))
+    assert under(grid(saved), "quote_quantity") == [1.0, 3.0]
+    # Two lots alike are one amount: A beside a second futures index of 10,000 a lot.
+    c = futures("C", 10_000.0, 0.0, 0.0)
+    alike = request(template=terms(quantity_unit="LOT"), indexes=(A, c))
+    assert alike.quote_size == (10_000.0, 10_000.0)
+    assert under(grid(alike), "quote_quantity") == [10_000.0, 30_000.0]
+    # The name is each index's own, exactly: one the second index does not define is refused
+    # by that index's names, and on one index by the index's.
+    assert refused(template=terms(quantity_unit="THERM10")) == (
+        "quantity_unit is 'THERM10', expected one of the specifications of index 'B': 'LOT', "
+        "'MMBTU'"
+    )
+    assert refused(template=terms(second=None, quantity_unit="lot"), indexes=(A,)) == (
+        "quantity_unit is 'lot', expected one of the index's specifications: 'LOT', 'MMBTU', "
+        "'THERM10'"
+    )
+    # A template that names no unit makes no request, though it quotes.
+    assert quoted_price(markets(), "F27", terms()) == pytest.approx(3.0, **CLOSE)
+    with pytest.raises(ValueError) as unnamed:
+        rfq(
+            (A, B),
+            a_ticket({"contract_code": ["F27"], "quantity": [1.0]}),
+            terms(),
+            RATES,
+            UNITS,
+            WorkCounter(),
+        )
+    assert str(unnamed.value) == (
+        "quantity_unit is missing, expected it in the quote template of a request for quote: "
+        "the unit the request's quantities are in, a specification of the index"
+    )
+
+
+def test_a_volume_past_the_largest_number_is_refused_when_the_request_is_made() -> None:
+    # A count that is a finite number of lots and no finite number of MMBTU means nothing to a
+    # reader of the request's volume, as a booking's quote quantity is held finite: refused by
+    # its row. The same count typed in MMBTU is a finite volume, and a request.
+    in_lots = terms("cleared", second=None, quantity_unit="LOT")
+    assert refused(codes=("F27",), quantities=(1e305,), template=in_lots, indexes=(A,)) == (
+        "F27 of row 1 has inf MMBTU on index 'A', expected a finite quantity; its 1e+305 LOT "
+        "times the 10000.0 MMBTU of one outruns the largest number"
+    )
+    typed = request(("F27",), (1e305,), terms("cleared", second=None), indexes=(A,))
+    assert under(grid(typed), "quote_quantity") == [1e305]
 
 
 # --- an equivalent pair of trades ----------------------------------------------------------------
@@ -558,7 +648,9 @@ def test_creation_reads_each_legs_schedule_once_and_a_quote_reads_only_prices_an
     counter = WorkCounter()
     saved = request(counter=counter)
     assert counter.freeze().as_dict() == {
-        "template_fields_read": 10,
+        "template_fields_read": 11,  # the quantity unit among them, issue 321
+        "units_resolved": 2,  # the unit named and sized on each index
+        "curves_selected": 1,  # the request's own, kept
         "schedule_codes_read": 6 + 5,
         "ticket_codes_read": 2,
         "months_resolved": 2 + 2,
@@ -569,8 +661,7 @@ def test_creation_reads_each_legs_schedule_once_and_a_quote_reads_only_prices_an
     }
     counter = WorkCounter()
     price(markets(), saved, counter=counter)
-    assert counter.freeze().as_dict() == {
-        "curves_selected": 1,
+    assert counter.freeze().as_dict() == {  # no curve selected: the request holds it
         "fixings_read": 0,
         "live_prices_read": 2 + 2,
         "payment_factors_read": 2,
@@ -625,6 +716,7 @@ def sheet() -> dict[str, Any]:
         "nearby",
         "payment_day",
         "payment_holiday_key",
+        "quantity_unit",
     )
     values = (
         "bilateral",
@@ -636,6 +728,7 @@ def sheet() -> dict[str, Any]:
         1.0,
         "+1bd",
         weekends,
+        "NYMEX NG",
     )
     create = ENTRY["_CreateQuoteTemplate"]
     made["pair"] = create(
@@ -667,19 +760,21 @@ def test_the_sheet_saves_a_pairs_request_and_prices_it_on_two_markets(
     a, b = sheet["a"], sheet["b"]
     market_a, market_b, rates = sheet["market_a"], sheet["market_b"], sheet["rates"]
     flat = (0.99 * 3.10 + 3 * 0.98 * 3.18) / 3.93
-    saved = ENTRY["_CreateRFQ"](sheet["pair"], down(a, b), sheet["fields"], sheet["ticket"])
+    saved = ENTRY["_CreateRFQ"](sheet["pair"], down(a, b), sheet["fields"], sheet["ticket"], rates)
     assert re.fullmatch(rf"{PID}:rfq:A\+B:\d+", str(saved))
     quote_ = ENTRY["_QuoteRFQ"]
-    assert quote_(saved, down(market_a, market_b), "flat", rates) == pytest.approx(flat, **CLOSE)
-    assert quote_(saved, across(market_b, market_a), "flat", rates) == pytest.approx(flat, **CLOSE)
-    assert quote_(saved, down(market_a, market_b), "ftc", rates) == pytest.approx(3.16, **CLOSE)
+    assert quote_(saved, down(market_a, market_b), "flat") == pytest.approx(flat, **CLOSE)
+    assert quote_(saved, across(market_b, market_a), "flat") == pytest.approx(flat, **CLOSE)
+    assert quote_(saved, down(market_a, market_b), "ftc") == pytest.approx(3.16, **CLOSE)
     # The indexes in a row are the same request; B's first is the pair the other way round,
     # which under one method on both legs prices the same.
-    in_a_row = ENTRY["_CreateRFQ"](sheet["pair"], across(a, b), sheet["fields"], sheet["ticket"])
+    in_a_row = ENTRY["_CreateRFQ"](
+        sheet["pair"], across(a, b), sheet["fields"], sheet["ticket"], rates
+    )
     assert re.fullmatch(rf"{PID}:rfq:A\+B:\d+", str(in_a_row))
-    turned = ENTRY["_CreateRFQ"](sheet["pair"], down(b, a), sheet["fields"], sheet["ticket"])
+    turned = ENTRY["_CreateRFQ"](sheet["pair"], down(b, a), sheet["fields"], sheet["ticket"], rates)
     assert re.fullmatch(rf"{PID}:rfq:B\+A:\d+", str(turned))
-    assert quote_(turned, down(market_a, market_b), "flat", rates) == pytest.approx(flat, **CLOSE)
+    assert quote_(turned, down(market_a, market_b), "flat") == pytest.approx(flat, **CLOSE)
     # The readback, the fit-to-curve prices at 3.20 and a margin of two cents.
     table = spilled(ENTRY["util_ReadHandle"](saved))
     assert table[0][-4:] == [
@@ -694,7 +789,7 @@ def test_the_sheet_saves_a_pairs_request_and_prices_it_on_two_markets(
     assert fitted[5] == ["G27", 1.0, pytest.approx(3.10, **CLOSE), 3.14]
     assert fitted[6] == ["H27", 3.0, pytest.approx(3.18, **CLOSE), 3.22]
     assert fitted[1][:2] == ["average_fixed_price", 3.2] and fitted[2][:2] == ["difference", 0.0]
-    assert ENTRY["util_MarginValue"](saved, 0.02, rates) == pytest.approx(0.02 * 3.93, **CLOSE)
+    assert ENTRY["util_MarginValue"](saved, 0.02) == pytest.approx(0.02 * 3.93, **CLOSE)
     # Both legs at 9.5e307 for G27 and at nothing for H27, one of each: the cell shows
     # twice 0.99 / 1.97 of 9.5e307, G27's two prices never summed.
     big = 9.5e307
@@ -703,12 +798,16 @@ def test_the_sheet_saves_a_pairs_request_and_prices_it_on_two_markets(
         sheet["hist_b"], SEAM["_CreatePriceVector"]("B", down(-0.38, big, 0.0))
     )
     equal = ENTRY["_CreateRFQ"](
-        sheet["pair"], down(a, b), sheet["fields"], Cells.from_rows([["G27", 1.0], ["H27", 1.0]])
+        sheet["pair"],
+        down(a, b),
+        sheet["fields"],
+        Cells.from_rows([["G27", 1.0], ["H27", 1.0]]),
+        rates,
     )
-    assert quote_(equal, down(big_a, big_b), "flat", rates) == pytest.approx(
+    assert quote_(equal, down(big_a, big_b), "flat") == pytest.approx(
         2 * (0.99 / 1.97 * big), **CLOSE
     )
-    assert quote_(equal, down(big_b, big_a), "ftc", rates) == big
+    assert quote_(equal, down(big_b, big_a), "ftc") == big
     # One of G27 and four of H27 at 5.125 and -5.000 on both: the request quotes 0.125 to
     # the last digit, and agreed there its fixed prices round to 0.13 as the sheet rounds.
     near_a = SEAM["_CreateMarket"](
@@ -718,16 +817,20 @@ def test_the_sheet_saves_a_pairs_request_and_prices_it_on_two_markets(
         sheet["hist_b"], SEAM["_CreatePriceVector"]("B", down(-0.38, -5.0, -5.0))
     )
     one_and_four = ENTRY["_CreateRFQ"](
-        sheet["pair"], down(a, b), sheet["fields"], Cells.from_rows([["G27", 1.0], ["H27", 4.0]])
+        sheet["pair"],
+        down(a, b),
+        sheet["fields"],
+        Cells.from_rows([["G27", 1.0], ["H27", 4.0]]),
+        rates,
     )
-    assert quote_(one_and_four, down(near_a, near_b), "ftc", rates) == 0.125
+    assert quote_(one_and_four, down(near_a, near_b), "ftc") == 0.125
     rounded = spilled(ENTRY["_QuoteFTCPrices"](one_and_four, down(near_a, near_b), 0.125, 2.0))
     assert rounded[5] == ["G27", 1.0, 0.125, 0.13]
     assert rounded[6] == ["H27", 4.0, 0.125, 0.13]
     # One index in a cell is the request it always was.
-    alone = ENTRY["_CreateRFQ"](sheet["outright"], a, sheet["fields"], sheet["ticket"])
+    alone = ENTRY["_CreateRFQ"](sheet["outright"], a, sheet["fields"], sheet["ticket"], rates)
     assert re.fullmatch(rf"{PID}:rfq:A:\d+", str(alone))
-    assert quote_(alone, market_a, "ftc", rates) == pytest.approx((3.50 + 3 * 3.60) / 4, **CLOSE)
+    assert quote_(alone, market_a, "ftc") == pytest.approx((3.50 + 3 * 3.60) / 4, **CLOSE)
 
 
 def test_the_sheet_refuses_a_pairs_request_in_the_seams_words_and_the_librarys(
@@ -737,45 +840,45 @@ def test_the_sheet_refuses_a_pairs_request_in_the_seams_words_and_the_librarys(
     market_a, market_b, rates = sheet["market_a"], sheet["market_b"], sheet["rates"]
     create, quote_, prices = ENTRY["_CreateRFQ"], ENTRY["_QuoteRFQ"], ENTRY["_QuoteFTCPrices"]
     pair = sheet["pair"]
-    assert create(pair, Cells.from_rows([[a, b], [a, b]]), fields, ticket) == (
+    assert create(pair, Cells.from_rows([[a, b], [a, b]]), fields, ticket, rates) == (
         "#ERROR _CreateRFQ: indexes is 2x2 array, expected one cell, one row or one column of "
         "index handles"
     )
-    assert create(pair, down(a, None), fields, ticket) == (
+    assert create(pair, down(a, None), fields, ticket, rates) == (
         "#ERROR _CreateRFQ: indexes cell (2, 1) is blank, expected index handle"
     )
-    assert create(pair, across(a, market_b), fields, ticket) == (
+    assert create(pair, across(a, market_b), fields, ticket, rates) == (
         f"#ERROR _CreateRFQ: indexes cell (1, 2) is market handle {market_b!r}, expected index "
         "handle"
     )
-    assert create(pair, bridge.MISSING, fields, ticket) == (
+    assert create(pair, bridge.MISSING, fields, ticket, rates) == (
         "#ERROR _CreateRFQ: indexes is missing, expected index handles in a cell, a row or a column"
     )
-    assert create(pair, a, fields, ticket) == (
+    assert create(pair, a, fields, ticket, rates) == (
         "#ERROR _CreateRFQ: ValueError: second_schedule_method is 'lastday', expected none in "
         "the quote template unless two indexes"
     )
-    assert create(sheet["outright"], down(a, b), fields, ticket) == (
+    assert create(sheet["outright"], down(a, b), fields, ticket, rates) == (
         "#ERROR _CreateRFQ: ValueError: second_schedule_method is missing, expected it in the "
         "quote template with two indexes"
     )
-    assert create(pair, down(a, a), fields, ticket) == (
+    assert create(pair, down(a, a), fields, ticket, rates) == (
         "#ERROR _CreateRFQ: ValueError: index 2 is index 1, 'A', again, expected two distinct "
         "indexes; a pair of one index is outside this version"
     )
-    saved = create(pair, down(a, b), fields, ticket)
-    assert quote_(saved, market_a, "flat", rates) == (
+    saved = create(pair, down(a, b), fields, ticket, rates)
+    assert quote_(saved, market_a, "flat") == (
         "#ERROR _QuoteRFQ: ValueError: markets are 1, expected 2, one per index of the request"
     )
-    assert quote_(saved, down(market_a, market_a), "flat", rates) == (
+    assert quote_(saved, down(market_a, market_a), "flat") == (
         "#ERROR _QuoteRFQ: ValueError: market 2 is over index 'A' as market 1 is, expected one "
         "market per index of the request"
     )
-    assert quote_(saved, down(market_a, sheet["hist_b"]), "flat", rates) == (
+    assert quote_(saved, down(market_a, sheet["hist_b"]), "flat") == (
         f"#ERROR _QuoteRFQ: markets cell (2, 1) is market history handle {sheet['hist_b']!r}, "
         "expected market handle"
     )
-    assert quote_(saved, None, "flat", rates) == (
+    assert quote_(saved, None, "flat") == (
         "#ERROR _QuoteRFQ: markets is blank, expected market handles in a cell, a row or a column"
     )
     assert prices(saved, market_b, 3.20, 2.0) == (

@@ -118,6 +118,18 @@ def a_template(**values: object) -> QuoteTemplate:
     )
 
 
+def united(template: QuoteTemplate, unit: str) -> QuoteTemplate:
+    """The template holding that quantity unit beside every term it held, as the template of a
+    request for quote must since issue 321; one that names a unit already is given back as it
+    is, so a test that types its own keeps it."""
+    if "quantity_unit" in template.values:
+        return template
+    values = {**template.values, "quantity_unit": unit}
+    return QuoteTemplate(
+        template.instrument, tuple(values), MappingProxyType(values), template.payment_calendar
+    )
+
+
 def financial(
     route: str = "cleared",
     method: str = "asian",

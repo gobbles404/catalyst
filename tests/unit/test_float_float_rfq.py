@@ -35,9 +35,10 @@ from test_float_float_quotes import (
     two_crudes,
 )
 from test_float_float_quotes import dated as quoted_by_dates
-from test_float_float_units import CRACK, HO, RB, WTI
+from test_float_float_units import CRACK, HO, RB, WTI, an_index
 from test_float_float_units import booked as booked_crack
 from test_float_float_units import valued as the_batch_valued
+from test_quote import united
 from test_rfq import HEADINGS, grid, under
 from test_trades import day, quoted, waha_history
 from test_two_index import AS_OF, PAY, SEAM, A, B, across, down, serial, spilled
@@ -93,9 +94,13 @@ def request(
     starts: Sequence[str] | None = None,
     ends: Sequence[str] | None = None,
     counter: WorkCounter | None = None,
+    curves: DiscountCurveSet | None = RATES,
 ) -> Rfq:
     """The request from a ticket of the columns given, on NTO less PAN in dollars an MMBTU
-    paying a business day after each print unless told otherwise."""
+    paying a business day after each print unless told otherwise. Since issue 321 the
+    template names the first index's `LOT` as its quantity unit unless it names its own, one
+    amount on both indexes of every pair here, and the request is made beside the gas
+    pair's collection unless another is given, keeping its curve of it."""
     columns: dict[str, list[object]] = {}
     if codes is not None:
         columns["contract_code"] = list(codes)
@@ -104,10 +109,12 @@ def request(
     if ends is not None:
         columns["end_date"] = [day(text) for text in ends]
     columns["quantity"] = list(quantities)
+    made = spread(GAS, pays="+1bd") if template is None else template
     return rfq(
         indexes,
         a_ticket(columns, FLOAT_FLOAT),
-        spread(GAS, pays="+1bd") if template is None else template,
+        united(made, indexes[0].specifications.names[0]),
+        curves,
         UNITS,
         counter or WorkCounter(),
     )
@@ -116,11 +123,10 @@ def request(
 def price(
     pair: tuple[Market, ...],
     saved: Rfq,
-    curves: DiscountCurveSet | None = RATES,
     pricing: str = "flat",
     counter: WorkCounter | None = None,
 ) -> float:
-    return quote_rfq(pair, saved, pricing, curves, counter or WorkCounter())
+    return quote_rfq(pair, saved, pricing, counter or WorkCounter())
 
 
 def refused(**made: Any) -> str:
@@ -158,12 +164,15 @@ def test_the_request_is_saved_once_and_priced_on_each_days_markets() -> None:
     assert price(gas(quotes_pan=(-0.40, -0.46)), saved) == pytest.approx(
         (0.90 * 0.15 + 3 * 0.80 * 0.26) / 3.3, **CLOSE
     )
-    # Another curve moves the flat price and leaves the fit-to-curve one, which reads none.
+    # Another curve is another request, issue 321: it moves the flat price and leaves the
+    # fit-to-curve one, which reads none.
     steeper = curve_set(curve_of((DEC_15, 1.0), ("2027-01-05", 0.80), ("2027-02-02", 0.60)))
-    assert price(gas(), saved, steeper) == pytest.approx(
+    steep = request(curves=steeper)
+    assert price(gas(), steep) == pytest.approx(
         (0.80 * 0.15 + 3 * 0.60 * 0.25) / (0.80 + 1.80), **CLOSE
     )
-    assert price(gas(), saved, steeper, "ftc") == pytest.approx(FTC, **CLOSE)
+    assert price(gas(), steep, "ftc") == pytest.approx(FTC, **CLOSE)
+    assert price(gas(), saved) == pytest.approx(FLAT, **CLOSE)  # the first keeps its own
     # Monday 11 January 2027: F27 printed -0.26 and -0.41 on the 4th, 0.15 apart, and paid on
     # the 5th, so it stays in the price at a factor of one, the full-period convention; G27
     # is live, 0.25 apart, at 0.98. A corrected print moves the row it is in.
@@ -171,11 +180,10 @@ def test_the_request_is_saved_once_and_priced_on_each_days_markets() -> None:
     rates = curve_set(curve_of((jan_11, 1.0), ("2027-02-02", 0.98)))
     printed = ({"Z26": -0.20, "F27": -0.26}, {"Z26": -0.35, "F27": -0.41})
     later = gas(jan_11, (-0.20, -0.22), (-0.45, -0.47), printed)
-    assert price(later, saved, rates) == pytest.approx(
-        (0.15 + 3 * 0.98 * 0.25) / (1 + 3 * 0.98), **CLOSE
-    )
+    rolled = request(curves=rates)  # the rows beside that day's curve
+    assert price(later, rolled) == pytest.approx((0.15 + 3 * 0.98 * 0.25) / (1 + 3 * 0.98), **CLOSE)
     corrected = ({"Z26": -0.20, "F27": -0.25}, printed[1])
-    assert price(gas(jan_11, (-0.20, -0.22), (-0.45, -0.47), corrected), saved, rates) == (
+    assert price(gas(jan_11, (-0.20, -0.22), (-0.45, -0.47), corrected), rolled) == (
         pytest.approx((0.16 + 3 * 0.98 * 0.25) / (1 + 3 * 0.98), **CLOSE)
     )
 
@@ -189,6 +197,8 @@ CRACK_FTC = (18.20 + 3 * 18.88) / 4  # 18.71
 
 
 def a_crack(unit: tuple[str, str] = ("DOLLAR", "BBL"), **made: Any) -> Rfq:
+    """The crack's request, made beside the curve its two months pay on."""
+    made.setdefault("curves", BY_MONTH)
     return request((RB, WTI), ("G27", "H27"), template=spread(unit, pays="+1bd"), **made)
 
 
@@ -198,15 +208,15 @@ def test_a_crack_keeps_what_each_legs_price_is_multiplied_by() -> None:
     assert saved.request.descriptor == "RB-WTI"
     # RB a gallon restated a barrel, and WTI, already a barrel, taken away.
     assert [leg.coefficient for leg in saved.request.legs] == [42.0, -1.0]
-    assert price(pair, saved, BY_MONTH) == pytest.approx(CRACK_FLAT, **CLOSE)
-    assert price(pair, saved, BY_MONTH, "ftc") == pytest.approx(18.71, **CLOSE)
-    assert price((wti, rb), saved, BY_MONTH) == pytest.approx(CRACK_FLAT, **CLOSE)
+    assert price(pair, saved) == pytest.approx(CRACK_FLAT, **CLOSE)
+    assert price(pair, saved, "ftc") == pytest.approx(18.71, **CLOSE)
+    assert price((wti, rb), saved) == pytest.approx(CRACK_FLAT, **CLOSE)
     # The same request answered in cents a gallon: each price 100 / 42 of its dollars a barrel.
     cents = a_crack(("CENT", "GAL"))
     assert [leg.coefficient for leg in cents.request.legs] == pytest.approx(
         [100.0, -100 / 42], **CLOSE
     )
-    assert price(pair, cents, BY_MONTH) == pytest.approx(100 * CRACK_FLAT / 42, **CLOSE)
+    assert price(pair, cents) == pytest.approx(100 * CRACK_FLAT / 42, **CLOSE)
     # A request on one index and a fixed_float's pair keep ones, their prices as they are.
     assert [leg.coefficient for leg in a_pairs_request().request.legs] == [1.0, 1.0]
 
@@ -220,10 +230,11 @@ def test_a_row_of_dates_is_a_window_under_onetime() -> None:
         a_window(),
         starts=("2027-01-20",),
         ends=("2027-02-10",),
+        curves=ONE_PAYMENT,
     )
-    assert price(the_window(), saved, ONE_PAYMENT) == pytest.approx(18.65, **CLOSE)
+    assert price(the_window(), saved) == pytest.approx(18.65, **CLOSE)
     # The number _QuoteByDates gives the same two dates.
-    assert price(the_window(), saved, ONE_PAYMENT) == pytest.approx(
+    assert price(the_window(), saved) == pytest.approx(
         quoted_by_dates(the_window(), "2027-01-20", "2027-02-10", a_window()), **CLOSE
     )
     # A published index settles month by month.
@@ -360,9 +371,9 @@ def test_two_large_prices_a_little_apart_round_as_the_sheet_does() -> None:
     # A row whose own spread is past the largest number still prices: equal rows, 9.5e307
     # less -9.5e307 in the first and nothing in the second, on one payment day.
     big = 9.5e307
-    equal = request((RB, HO), quantities=(1.0, 1.0), template=spread(IN_GALLONS))
     a_year_on = curve_set(curve_of((DEC_15, 1.0), (PAY, 0.95)))
-    assert price(on(RB, HO, (big, 0.0), (-big, 0.0), DEC_15), equal, a_year_on) == big
+    equal = request((RB, HO), quantities=(1.0, 1.0), template=spread(IN_GALLONS), curves=a_year_on)
+    assert price(on(RB, HO, (big, 0.0), (-big, 0.0), DEC_15), equal) == big
 
 
 def test_two_rows_of_one_crack_book_at_one_price() -> None:
@@ -374,9 +385,9 @@ def test_two_rows_of_one_crack_book_at_one_price() -> None:
     # row's spread a hair off a number of few digits is settled on it.
     assert 42 * 2.0475 - 77.87 < 8.125 < 42 * 1.9875 - 75.35
     pair = on(RB, WTI, (2.0475, 1.9875), (77.87, 75.35))
-    saved = request((RB, WTI), ("G27", "H27"), (1.0, 1.0), spread())
+    saved = request((RB, WTI), ("G27", "H27"), (1.0, 1.0), spread(), curves=ONE_PAYMENT)
     for pricing in ("flat", "ftc"):
-        assert price(pair, saved, ONE_PAYMENT, pricing) == 8.125
+        assert price(pair, saved, pricing) == 8.125
     for on_markets in (pair, pair[::-1]):
         fitted = ftc_prices(on_markets, saved, 8.125, 2, WorkCounter())
         assert fitted.curve_price.tolist() == [8.125, 8.125]
@@ -399,10 +410,10 @@ def test_two_averaged_rows_of_one_crack_book_at_one_price() -> None:
     # reached, and booked 8.12 beside February's 8.13 with no difference shown.
     pair = flat_crack()
     averaged = spread(method="asian", second="asian")
-    saved = request((LONG_RB, LONG_WTI), ("G27", "H27"), (1.0, 1.0), averaged)
+    saved = request((LONG_RB, LONG_WTI), ("G27", "H27"), (1.0, 1.0), averaged, curves=ONE_PAYMENT)
     assert [leg.observations.date.size for leg in saved.request.legs] == [20 + 23] * 2
     for pricing in ("flat", "ftc"):
-        assert price(pair, saved, ONE_PAYMENT, pricing) == 8.125
+        assert price(pair, saved, pricing) == 8.125
     for on_markets in (pair, pair[::-1]):
         fitted = ftc_prices(on_markets, saved, 8.125, 2, WorkCounter())
         assert fitted.curve_price.tolist() == [8.125, 8.125]
@@ -449,27 +460,55 @@ def test_a_request_on_a_spread_that_fits_prices_where_its_restated_leg_does_not(
     # spread is 8.56e307, which fits, on a saved request as on a quote.
     fits = 2 * (21 * 4.3e306 - 0.5 * 9.5e307)
     pair = on(RB, WTI, (4.3e306, 0.0), (9.5e307, 0.0))
-    one = request((RB, WTI), ("G27",), (1.0,), spread())
+    one = request((RB, WTI), ("G27",), (1.0,), spread(), curves=ONE_PAYMENT)
     for pricing in ("flat", "ftc"):
-        assert price(pair, one, ONE_PAYMENT, pricing) == fits
-    two = request((RB, WTI), ("G27", "H27"), (1.0, 1.0), spread())
-    assert price(pair, two, ONE_PAYMENT) == fits / 2
-    assert price(pair[::-1], two, ONE_PAYMENT) == fits / 2
+        assert price(pair, one, pricing) == fits
+    two = request((RB, WTI), ("G27", "H27"), (1.0, 1.0), spread(), curves=ONE_PAYMENT)
+    assert price(pair, two) == fits / 2
+    assert price(pair[::-1], two) == fits / 2
     # Two legs alike at 4e306 a gallon are nothing apart in cents a gallon, where each leg
     # in cents is past the largest number and so is half of it.
     alike = on(RB, HO, (4e306, 4e306), (4e306, 4e306))
-    in_cents = request((RB, HO), ("G27", "H27"), (1.0, 1.0), spread(("CENT", "GAL")))
+    in_cents = request(
+        (RB, HO), ("G27", "H27"), (1.0, 1.0), spread(("CENT", "GAL")), curves=ONE_PAYMENT
+    )
     for pricing in ("flat", "ftc"):
-        assert price(alike, in_cents, ONE_PAYMENT, pricing) == 0.0
+        assert price(alike, in_cents, pricing) == 0.0
 
 
 def test_the_margin_charges_the_quantity_once_as_any_requests() -> None:
     # Two cents a unit on one of F27 at 0.90 and three of G27 at 0.80: 0.02 * 3.3, what a
     # fixed_float's request paying on the same two days gives. No market is read.
-    assert margin_value(request(), 0.02, RATES, WorkCounter()) == pytest.approx(0.066, **CLOSE)
-    assert margin_value(a_pairs_request(), 0.02, RATES, WorkCounter()) == pytest.approx(
-        0.066, **CLOSE
+    assert margin_value(request(), 0.02, WorkCounter()) == pytest.approx(0.066, **CLOSE)
+    assert margin_value(a_pairs_request(), 0.02, WorkCounter()) == pytest.approx(0.066, **CLOSE)
+
+
+# --- the quantity unit, issue 321 ----------------------------------------------------------------
+
+
+def test_a_spreads_unit_is_one_amount_on_both_indexes_in_the_unit_it_answers_in() -> None:
+    # The crack by the barrel: a barrel is 42 gallons on RB, quoted by the gallon, and one
+    # barrel on WTI, so 1,000 BBL is 42,000 GAL of the first leg, the readback's volume. By
+    # the lot, 42,000 GAL on RB and 1,000 BBL on WTI are one amount too.
+    by_barrel = a_crack(quantities=(1_000.0, 3_000.0))
+    assert (by_barrel.quantity_unit, by_barrel.quote_size) == ("LOT", (42_000.0, 1_000.0))
+    barrels = spread(pays="+1bd", quantity_unit="BBL")
+    typed = request((RB, WTI), ("G27", "H27"), (1_000.0, 3_000.0), barrels, curves=BY_MONTH)
+    assert (typed.quantity_unit, typed.quote_size) == ("BBL", (42.0, 1.0))
+    assert under(grid(typed), "quantity_unit") == ["BBL", "BBL"]
+    assert under(grid(typed), "quote_quantity") == [42_000.0, 126_000.0]
+    assert price(crack(), typed) == pytest.approx(CRACK_FLAT, **CLOSE)
+    # A lot of WTI half the size is another amount than RB's, compared in the barrels the
+    # spread answers in, and refused as a booked spread refuses it.
+    half = an_index("WTI", ("DOLLAR", "BBL"), (500.0, "BBL"))
+    assert refused(indexes=(RB, half), codes=("G27",), quantities=(1.0,), template=spread()) == (
+        "quantity_unit 'LOT' is 1000.0 BBL on index 'RB' and 500.0 BBL on index 'WTI', expected "
+        "one quantity per entered unit on both legs"
     )
+    # The same pair by the barrel is one amount, whatever the lots.
+    assert request(
+        (RB, half), ("G27",), (1.0,), spread(quantity_unit="BBL"), curves=ONE_PAYMENT
+    ).quote_size == (42.0, 1.0)
 
 
 # --- the booked spread ---------------------------------------------------------------------------
@@ -477,7 +516,7 @@ def test_the_margin_charges_the_quantity_once_as_any_requests() -> None:
 
 def test_the_crack_booked_at_the_requests_flat_price_marks_zero() -> None:
     saved = a_crack(quantities=(1_000.0, 3_000.0))
-    flat = price(crack(), saved, BY_MONTH)
+    flat = price(crack(), saved)
     assert flat == pytest.approx(CRACK_FLAT, **CLOSE)
 
     def mark(first: float, second: float) -> float:
@@ -518,8 +557,7 @@ def test_a_spreads_request_is_a_pairs_work_and_two_template_fields_more() -> Non
     # fit-to-curve prices eight and a rounding a row.
     counter = WorkCounter()
     price(gas(), request(), counter=counter)
-    assert counter.freeze().as_dict() == {
-        "curves_selected": 1,
+    assert counter.freeze().as_dict() == {  # no curve selected: the request holds its own
         "fixings_read": 0,
         "live_prices_read": 2 + 2,
         "payment_factors_read": 2,
@@ -556,8 +594,16 @@ PID = os.getpid()
 def sheet() -> dict[str, Any]:
     """The crack's sheet of the quote tests, a template paying a business day after each
     expiry, a curve of 0.90 on 28 January and 0.80 on 25 February, and the request's rows,
-    one of G27 and three of H27."""
+    one of G27 and three of H27. Every template here names `BBL` as its quantity unit, a
+    barrel on both indexes, since a request's template must, issue 321."""
     made = the_cracks_sheet()
+    quoted_template = made["template"]
+
+    def template(**changed: object) -> object:
+        return quoted_template(**{"quantity_unit": "BBL", **changed})
+
+    made["template"] = template
+    made["monthly"] = template()
     made["by rule"] = made["template"](payment_day="+1bd")
     made["by rule, cents"] = made["template"](
         payment_day="+1bd", spread_price_currency_unit="CENT", spread_price_quantity_unit="GAL"
@@ -585,20 +631,20 @@ def test_the_sheet_saves_a_spreads_request_and_prices_it_on_two_markets(
 ) -> None:
     rb, wti = sheet["rb"], sheet["wti"]
     market_rb, market_wti, rates = sheet["market_rb"], sheet["market_wti"], sheet["rates"]
-    saved = ENTRY["_CreateRFQ"](sheet["by rule"], down(rb, wti), sheet["fields"], sheet["ticket"])
+    saved = ENTRY["_CreateRFQ"](
+        sheet["by rule"], down(rb, wti), sheet["fields"], sheet["ticket"], rates
+    )
     assert re.fullmatch(rf"{PID}:rfq:RB-WTI:\d+", str(saved))
     quote_ = ENTRY["_QuoteRFQ"]
-    assert quote_(saved, down(market_rb, market_wti), "flat", rates) == pytest.approx(
+    assert quote_(saved, down(market_rb, market_wti), "flat") == pytest.approx(CRACK_FLAT, **CLOSE)
+    assert quote_(saved, across(market_wti, market_rb), "flat") == pytest.approx(
         CRACK_FLAT, **CLOSE
     )
-    assert quote_(saved, across(market_wti, market_rb), "flat", rates) == pytest.approx(
-        CRACK_FLAT, **CLOSE
-    )
-    assert quote_(saved, down(market_rb, market_wti), "ftc", rates) == pytest.approx(18.71, **CLOSE)
+    assert quote_(saved, down(market_rb, market_wti), "ftc") == pytest.approx(18.71, **CLOSE)
     in_cents = ENTRY["_CreateRFQ"](
-        sheet["by rule, cents"], down(rb, wti), sheet["fields"], sheet["ticket"]
+        sheet["by rule, cents"], down(rb, wti), sheet["fields"], sheet["ticket"], sheet["rates"]
     )
-    assert quote_(in_cents, down(market_rb, market_wti), "flat", rates) == pytest.approx(
+    assert quote_(in_cents, down(market_rb, market_wti), "flat") == pytest.approx(
         100 * CRACK_FLAT / 42, **CLOSE
     )
     # The readback: the second leg, and the unit the request answers in.
@@ -618,7 +664,7 @@ def test_the_sheet_saves_a_spreads_request_and_prices_it_on_two_markets(
     assert [line[0] for line in table[5:]] == ["G27", "H27"]
     assert [line[3] for line in table[5:]] == [14.49, 15.17]
     # A margin of two cents: 0.02 * (0.90 + 3 * 0.80).
-    assert ENTRY["util_MarginValue"](saved, 0.02, rates) == pytest.approx(0.066, **CLOSE)
+    assert ENTRY["util_MarginValue"](saved, 0.02) == pytest.approx(0.066, **CLOSE)
 
 
 def test_the_sheet_books_two_rows_of_one_crack_at_one_price(sheet: dict[str, Any]) -> None:
@@ -639,6 +685,7 @@ def test_the_sheet_books_two_rows_of_one_crack_at_one_price(sheet: dict[str, Any
         down(sheet["rb"], sheet["wti"]),
         sheet["fields"],
         Cells.from_rows([["G27", 1.0], ["H27", 1.0]]),
+        sheet["curves"],
     )
     table = spilled(ENTRY["_QuoteFTCPrices"](saved, markets_at, 8.125, 2))
     assert [line[0] for line in table[5:]] == ["G27", "H27"]
@@ -646,7 +693,7 @@ def test_the_sheet_books_two_rows_of_one_crack_at_one_price(sheet: dict[str, Any
     assert [line[3] for line in table[5:]] == [8.13, 8.13]
     assert (table[0][1], table[1][1]) == (8.125, 8.13)
     assert table[2][1] == pytest.approx(0.005, **CLOSE)
-    assert ENTRY["_QuoteRFQ"](saved, markets_at, "ftc", sheet["curves"]) == 8.125
+    assert ENTRY["_QuoteRFQ"](saved, markets_at, "ftc") == 8.125
 
 
 def test_the_sheet_books_the_second_reviews_rows_at_one_price(sheet: dict[str, Any]) -> None:
@@ -657,7 +704,9 @@ def test_the_sheet_books_the_second_reviews_rows_at_one_price(sheet: dict[str, A
     # check half a cent, where the spill gave 8.13 and 8.12 and no difference.
     rows = Cells.from_rows([["G27", 1.0], ["H27", 1.0]])
     longer = the_cracks_sheet(later=(("J27", "2027-03-29"), ("K27", "2027-04-28")))
-    averaged = longer["template"](schedule_method="asian", second_schedule_method="asian")
+    averaged = longer["template"](
+        schedule_method="asian", second_schedule_method="asian", quantity_unit="BBL"
+    )
     flat = down(
         SEAM["_CreateMarket"](
             longer["hist_rb"], SEAM["_CreatePriceVector"]("RB", down(*(2.0025,) * 4))
@@ -666,7 +715,9 @@ def test_the_sheet_books_the_second_reviews_rows_at_one_price(sheet: dict[str, A
             longer["hist_wti"], SEAM["_CreatePriceVector"]("WTI", down(*(75.98,) * 4))
         ),
     )
-    saved = ENTRY["_CreateRFQ"](averaged, down(longer["rb"], longer["wti"]), sheet["fields"], rows)
+    saved = ENTRY["_CreateRFQ"](
+        averaged, down(longer["rb"], longer["wti"]), sheet["fields"], rows, longer["curves"]
+    )
     table = spilled(ENTRY["_QuoteFTCPrices"](saved, flat, 8.125, 2))
     assert [line[0] for line in table[5:]] == ["G27", "H27"]
     assert [line[2] for line in table[5:]] == [8.125, 8.125]
@@ -685,7 +736,9 @@ def test_the_sheet_books_the_second_reviews_rows_at_one_price(sheet: dict[str, A
             sheet["hist_brent"], SEAM["_CreatePriceVector"]("BRENT", down(41.0, 39.0))
         ),
     )
-    saved = ENTRY["_CreateRFQ"](gallons, down(sheet["wti"], sheet["brent"]), sheet["fields"], rows)
+    saved = ENTRY["_CreateRFQ"](
+        gallons, down(sheet["wti"], sheet["brent"]), sheet["fields"], rows, sheet["curves"]
+    )
     table = spilled(ENTRY["_QuoteFTCPrices"](saved, crudes, 0.025, 2))
     assert [line[3] for line in table[5:]] == [0.03, 0.03]
     assert (table[0][1], table[1][1]) == (0.025, 0.03)
@@ -697,12 +750,12 @@ def test_the_sheet_refuses_a_spreads_request_in_the_librarys_words(
 ) -> None:
     rb, wti, rates = sheet["rb"], sheet["wti"], sheet["rates"]
     create, quote_ = ENTRY["_CreateRFQ"], ENTRY["_QuoteRFQ"]
-    assert create(sheet["by rule"], rb, sheet["fields"], sheet["ticket"]) == (
+    assert create(sheet["by rule"], rb, sheet["fields"], sheet["ticket"], rates) == (
         "#ERROR _CreateRFQ: ValueError: indexes are 1, expected two with a float_float; a spread "
         "is the first index's price less the second's"
     )
     assert create(
-        sheet["template"](route="cleared"), down(rb, wti), sheet["fields"], sheet["ticket"]
+        sheet["template"](route="cleared"), down(rb, wti), sheet["fields"], sheet["ticket"], rates
     ) == (
         "#ERROR _CreateRFQ: ValueError: route is 'cleared', expected 'bilateral' on a "
         "float_float; a cleared spread is not built"
@@ -712,12 +765,13 @@ def test_the_sheet_refuses_a_spreads_request_in_the_librarys_words(
         down(rb, wti),
         sheet["fields"],
         sheet["ticket"],
+        rates,
     ) == (
         "#ERROR _CreateRFQ: ValueError: spread_price_quantity_unit is 'MMBTU', expected a VOLUME "
         "unit, GAL, BBL, L or M3"
     )
-    saved = create(sheet["by rule"], down(rb, wti), sheet["fields"], sheet["ticket"])
-    assert quote_(saved, sheet["market_rb"], "flat", rates) == (
+    saved = create(sheet["by rule"], down(rb, wti), sheet["fields"], sheet["ticket"], rates)
+    assert quote_(saved, sheet["market_rb"], "flat") == (
         "#ERROR _QuoteRFQ: ValueError: markets are 1, expected 2, one per index of the request"
     )
     # A booking field among the request's headers is refused as on any request.
@@ -726,6 +780,7 @@ def test_the_sheet_refuses_a_spreads_request_in_the_librarys_words(
         down(rb, wti),
         across("contract_code", "quantity", "spread_price"),
         Cells.from_rows([["G27", 1.0, 15.0]]),
+        rates,
     ) == (
         "#ERROR _CreateRFQ: ValueError: spread_price is a field of booking alone, expected one a "
         "request's rows hold: contract_code, start_date, end_date, quantity, payment_day"

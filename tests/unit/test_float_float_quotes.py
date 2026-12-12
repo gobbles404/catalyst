@@ -847,10 +847,12 @@ def the_cracks_sheet(later: tuple[tuple[str, str], ...] = ()) -> dict[str, Any]:
     }
 
     def template(**changed: object) -> object:
+        # A field beyond the quote's own, a request's quantity_unit, follows them.
+        named = (*FIELDS, *(name for name in changed if name not in FIELDS))
         return ENTRY["_CreateQuoteTemplate"](
             "float_float",
-            across(*FIELDS),
-            across(*({**values, **changed}[name] for name in FIELDS)),
+            across(*named),
+            across(*({**values, **changed}[name] for name in named)),
         )
 
     cells["template"] = template

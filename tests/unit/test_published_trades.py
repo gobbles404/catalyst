@@ -501,10 +501,17 @@ QUOTE_FIELDS = (
 )
 
 
-def a_quote_template(diesel: dict[str, Any], method: str = "asian") -> object:
+def a_quote_template(
+    diesel: dict[str, Any], method: str = "asian", unit: str | None = None
+) -> object:
+    """The index's cleared quote template; with a unit, a request's, which must name the unit
+    its quantities are in, issue 321."""
     values = ("cleared", "financial", method, "month", "+5bd", seam_key(diesel["pays"]))
+    fields, values = (*QUOTE_FIELDS,), (*values, "monthly", 1.0)
+    if unit is not None:
+        fields, values = (*fields, "quantity_unit"), (*values, unit)
     return bridge.entry("_CreateQuoteTemplate")(
-        "fixed_float", row(*QUOTE_FIELDS), row(*values, "monthly", 1.0), seam_calendars()
+        "fixed_float", row(*fields), row(*values), seam_calendars()
     )
 
 
@@ -552,16 +559,15 @@ def test_a_quote_and_the_same_trade_booked_agree(diesel: dict[str, Any]) -> None
 def test_a_request_for_quote_prices_each_month_on_its_own_prints(diesel: dict[str, Any]) -> None:
     market = market_on(diesel, "2026-09-16", SEPTEMBER)
     rfq = ENTRY["_CreateRFQ"](
-        a_quote_template(diesel),
+        a_quote_template(diesel, unit="gal"),
         diesel["index"],
         row("contract_code", "quantity"),
         rows(["U26", 40_000.0], ["V26", 40_000.0]),
+        bridge.MISSING,
     )
     assert str(rfq).startswith(f"{PID}:rfq:{DIESEL}:")
     for pricing in ("flat", "ftc"):
-        assert ENTRY["_QuoteRFQ"](rfq, market, pricing, bridge.MISSING) == pytest.approx(
-            (3.30 + 3.65) / 2
-        )
+        assert ENTRY["_QuoteRFQ"](rfq, market, pricing) == pytest.approx((3.30 + 3.65) / 2)
     prices = spilled(ENTRY["_QuoteFTCPrices"](rfq, market, 3.50, 4.0))
     numbers = [cell for line in prices for cell in line if isinstance(cell, float)]
     assert any(cell == pytest.approx(3.325) for cell in numbers)  # September, moved by 0.025

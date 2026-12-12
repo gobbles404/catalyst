@@ -11,13 +11,19 @@ template's basis, the observations made by the template's method with their pric
 the payment days made from the template or from the request's rows, a date exactly and never
 shifted and a rule counted from each component's last observation on the template's calendar,
 and the request's pricing form retained, request.py's, with no history, price, factor or
-valuation day. Priced on any market over the request's exact index, a pair on two, one over
+valuation day. Since issue 321 two things more are bound when it is made, so that every
+reader of a saved request reads one meaning: the unit its quantities are in, the template's
+quantity_unit, a specification of each index and one amount on both of a pair's, a booking's
+rules; and a bilateral request's discount curve, selected from the collection by the
+template's key and kept, so that a rate scenario is another request and a price tick reuses
+the saved one. Priced on any market over the request's exact index, a pair on two, one over
 each of its indexes in either order, by the quote's own
 calculation, each component at its quantity, the market supplying the day, the history and the
 quotes on each call, and since fit-to-curve-price.md the caller the pricing, flat or ftc, one
 saved request serving both. Read back with its entered and resolved facts and the source of its
 payment days, and nothing priced. docs/library/quoting/rfq.md is the page."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
 from functools import partial
@@ -26,7 +32,9 @@ from typing import Final, assert_never, cast
 import numpy as np
 from numpy.typing import NDArray
 
-from catalyst.globals.discount_curve_set import DiscountCurveSet
+from catalyst.globals.discount_curve import DiscountCurve
+from catalyst.globals.discount_curve_set import DiscountCurveSet, curve_named, no_curve_named
+from catalyst.globals.payments import curve_starts_on
 from catalyst.globals.unit_conversions import UnitConversions
 from catalyst.index_definitions.contract_codes import schedule_months
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
@@ -42,13 +50,13 @@ from catalyst.quoting.request import (
     Leg,
     Period,
     Request,
+    Terms,
     component_words,
     on_one_day,
     priced,
     pricing_of,
     the_anchors,
     the_coefficients,
-    the_curve,
     the_frequency,
     the_nearby,
     the_pair,
@@ -57,7 +65,8 @@ from catalyst.quoting.request import (
     the_terms,
 )
 from catalyst.quoting.template import QuoteTemplate
-from catalyst.trades.encoding import observation_references
+from catalyst.trades.encoding import UNIT_ROUNDOFF, observation_references, the_sizes
+from catalyst.trades.evaluation import CURVES_SELECTED
 from catalyst.trades.observations import observed
 from catalyst.trades.resolution import (
     PAYMENT_RULES_READ,
@@ -66,11 +75,15 @@ from catalyst.trades.resolution import (
     TICKET_CODES_READ,
     LegSchedule,
     resolve_periods,
+    specification_words,
     the_ruled_days,
+    the_specification,
 )
 from catalyst.trades.schedule_methods import METHODS
 from catalyst.trades.terms import (
+    PriceUnit,
     QuantityPer,
+    Route,
     Settlement,
     SettlementFrequency,
     payments_after_observations,
@@ -80,6 +93,8 @@ from catalyst.trades.terms import (
 # ticket's are: a period by code or by two dates, a quantity, and a payment day per row, a date
 # or a rule.
 REQUEST_FIELDS: Final = ("contract_code", "start_date", "end_date", "quantity", "payment_day")
+# The quantity unit named on each index and its size formed, one per index, issue 321.
+UNITS_RESOLVED: Final = "units_resolved"
 
 
 class PaymentSource(Enum):
@@ -97,14 +112,20 @@ class Rfq:
     reference; rows, how many the ticket held; occurrence[k] the entered row component k came
     from, in row order, a row one component or since dated-quotes.md a month each of the months
     it spans; quantity[i] the row's entered quantity, finite and zero or more, at least one
-    positive, in one common unit the caller chose; component_quantity[k] the quantity the
+    positive, in the request's quantity unit; component_quantity[k] the quantity the
     template's basis gives the component, the row's per month or per period and the row's times
     the component's calendar days per calendar day, formed once; the payment source, the
     template's or the request's, None for a physical request, which pays on no day; and the
     pricing form, its legs, one per index, each its index, its rows of that index's schedule,
     its observations and their references, with the terms, the period, the
     quantities and the payment days, which every quote of the request reads and nothing
-    rebuilds."""
+    rebuilds. And since issue 321 what its quantities mean and what discounts them, bound
+    once when it was made: quantity_unit, the template's, the name of a specification of
+    each index; quote_size[k], what one entered unit is of leg k's index in that index's
+    own quote quantity unit, 10,000 for a lot of 10,000 MMBTU and 42 for a barrel on an
+    index quoted by the gallon, the two legs' one amount by a booking's rule; and curve, a
+    bilateral request's discount curve, the one the collection held under the template's
+    key when the request was made, by reference, None on the cleared route."""
 
     template: QuoteTemplate
     rows: int
@@ -113,12 +134,16 @@ class Rfq:
     component_quantity: NDArray[np.float64]
     payment_source: PaymentSource | None
     request: Request
+    quantity_unit: str
+    quote_size: tuple[float, ...]
+    curve: DiscountCurve | None
 
 
 def rfq(
     indexes: tuple[Index, ...],
     ticket: FieldValues,
     template: QuoteTemplate,
+    curve_set: DiscountCurveSet | None,
     units: UnitConversions,
     counter: WorkCounter,
 ) -> Rfq:
@@ -132,7 +157,11 @@ def rfq(
     pair by the batch's rules, the_pair, since issue 294, the first index the first leg's,
     and under a float_float's template, since issue 280, exactly two, a spread, the first
     index's price less the second's, each leg keeping what its price is multiplied by to
-    restate it in the unit the template types, the_coefficients;
+    restate it in the unit the template types, the_coefficients; since issue 321 the
+    quantity unit, which a request's template must hold, a specification of each index and
+    one amount on both of a pair's, _the_unit, and a bilateral request's curve, the
+    collection required and the template's key bound to the curve of that exact name, which
+    the request keeps, a cleared request's collection ignored, _the_curve;
     the frequency with the terms it stands under, the kernel's rule, since dated-quotes.md a
     onetime request as a onetime booking; each index takes the terms as a quote's market would,
     the second its own method; a
@@ -147,11 +176,13 @@ def rfq(
     a row's rule counted from each of its components' last observation on the template's
     payment calendar, as the template's own rule is; either way each after its component's
     last observation, on a pair the later of the two legs', or since issue 290 on that day
-    with a bilateral route. Work: the template's values read,
+    with a bilateral route. Work: the template's values read, the units resolved, one per
+    index, the curve selected, one on a bilateral request and none on a cleared one,
     each schedule's codes read, the ticket's distinct codes read, the months or the windows
     resolved and the observations made, once per leg, the payment rules read, the template's
     one or the rows' distinct ones, none for a date, their instructions applied, and the
-    payment days made, once whatever the legs; no market, fixing or factor is read."""
+    payment days made, once whatever the legs; no market, fixing or factor is read, and no
+    day of the curve."""
     _the_fields(ticket)
     rowed = ticket.has("payment_day")  # the request's rows hold the payment days, issue 317
     terms = the_terms(template, counter, rowed)
@@ -161,6 +192,8 @@ def rfq(
     the_nearby(terms, index.kind, "the request", paired)
     sides = the_sides(indexes, terms)
     coefficients = the_coefficients(indexes, terms, units)
+    quantity_unit, quote_size = _the_unit(indexes, terms, units, counter)
+    curve = _the_curve(terms, curve_set, counter)
     if rowed and terms.settlement is Settlement.PHYSICAL:
         raise ValueError(
             "payment_day is supplied, expected none with settlement_method = physical; a "
@@ -208,6 +241,7 @@ def rfq(
         words = component_words(naming, first_contract, period, k)
         return f"{words} of row {int(occurrence[k]) + 1}"
 
+    _the_quote_quantities(component_quantity, indexes, quantity_unit, quote_size, component)
     legs: list[Leg] = []
     for k in range(len(sides)):
         leg_index, schedule, _, chosen, field = sides[k]
@@ -258,31 +292,150 @@ def rfq(
         pays.setflags(write=False)
         source = PaymentSource.REQUEST
     request = Request(tuple(legs), terms, period, component_quantity, pays)
-    return Rfq(template, n, occurrence, quantity, component_quantity, source, request)
+    return Rfq(
+        template,
+        n,
+        occurrence,
+        quantity,
+        component_quantity,
+        source,
+        request,
+        quantity_unit,
+        quote_size,
+        curve,
+    )
+
+
+def _the_unit(
+    indexes: tuple[Index, ...], terms: Terms, units: UnitConversions, counter: WorkCounter
+) -> tuple[str, tuple[float, ...]]:
+    """The unit a request's quantities are in and what one of it is on each index, issue 321,
+    resolved once by a booking's rules, the first failure being the message: the template's
+    quantity_unit, which a request requires though a quote reads none; the specification of
+    that exact name on each index, the_specification, an index's own names the choices; its
+    size in that index's quote quantity unit, the_sizes, finite; and on two indexes the
+    pair's quantity rule, one entered unit one amount on both, the two sizes compared in one
+    unit, a fixed_float pair's shared quote quantity unit and a spread's answer's, to
+    UNIT_ROUNDOFF, relative: a `LOT` of 10,000 MMBTU on one index and 2,500 on the other is
+    refused, an `MMBTU` of one on both is one amount, and so is a barrel of 42 gallons on an
+    index quoted by the gallon beside a barrel on one quoted by the barrel. An index without
+    a reporting lot is sized like any other: a price needs none. Work: the units resolved,
+    one per index."""
+    name = terms.quantity_unit
+    if name is None:
+        raise ValueError(
+            "quantity_unit is missing, expected it in the quote template of a request for "
+            "quote: the unit the request's quantities are in, a specification of the index"
+        )
+    paired = len(indexes) == 2
+    rows: list[NDArray[np.intp]] = []
+    sizes: list[float] = []
+    for index in indexes:
+        row = the_specification(index, "quantity_unit", name, specification_words(index, paired))
+        chosen = np.array([row], dtype=np.intp)
+        rows.append(chosen)
+        sizes.append(
+            float(the_sizes(index, chosen, index.conventions.quote_quantity_unit, units)[row])
+        )
+    counter.hit(UNITS_RESOLVED, len(indexes))
+    if paired:
+        first, second = sizes
+        common = indexes[0].conventions.quote_quantity_unit  # a pair quotes in one unit
+        if terms.spread:
+            common = cast(PriceUnit, terms.price_unit).quantity_unit  # the terms' rule
+            first, second = [
+                float(the_sizes(index, chosen, common, units)[int(chosen[0])])
+                for index, chosen in zip(indexes, rows, strict=True)
+            ]
+        if not np.isclose(second, first, rtol=UNIT_ROUNDOFF, atol=0.0):
+            raise ValueError(
+                f"quantity_unit {name!r} is {first!r} {common} on index {indexes[0].name!r} "
+                f"and {second!r} {common} on index {indexes[1].name!r}, expected one quantity "
+                "per entered unit on both legs"
+            )
+    return name, tuple(sizes)
+
+
+def _the_quote_quantities(
+    component_quantity: NDArray[np.float64],
+    indexes: tuple[Index, ...],
+    unit: str,
+    sizes: tuple[float, ...],
+    component: Callable[[int], str],
+) -> None:
+    """Each component's quantity is a finite number of each index's quote quantity unit, issue
+    321: its quantity in the request's unit times what one of that unit is on the index, as a
+    booking's quote quantity is formed and held finite, the first that is not refused by its
+    component, since a finite quantity times a lot's size can outrun the largest number and a
+    request of no finite volume means nothing to a reader of it. Formed to be judged and not
+    kept: a reader forms it again from the two numbers the request holds."""
+    for index, size in zip(indexes, sizes, strict=True):
+        with np.errstate(over="ignore"):  # the overflow is this rule's to catch, below
+            held = component_quantity * size
+        outrun = ~np.isfinite(held)
+        if outrun.any():
+            k = int(outrun.argmax())
+            quote_unit = index.conventions.quote_quantity_unit
+            raise ValueError(
+                f"{component(k)} has {float(held[k])!r} {quote_unit} on index {index.name!r}, "
+                f"expected a finite quantity; its {float(component_quantity[k])!r} {unit} times "
+                f"the {size!r} {quote_unit} of one outruns the largest number"
+            )
+
+
+def _the_curve(
+    terms: Terms, curve_set: DiscountCurveSet | None, counter: WorkCounter
+) -> DiscountCurve | None:
+    """The curve a bilateral request is discounted on, bound once when the request is made,
+    issue 321: the collection required with a bilateral route and the template's key bound
+    to the curve of that exact name by the step every caller shares, curve_named, case and
+    all, a key naming none refused in that step's one sentence; with a cleared route the
+    collection is accepted and ignored, nothing of it read, issue 316, so that one formula
+    naming one collection makes requests of both routes. No day is asked of the curve here,
+    a request holding no valuation day: a reader that knows the day holds the curve to it,
+    quote_rfq to its markets', and a margin's day is the curve's own first. No other curve
+    of the collection is read. Work: the curve selected, none on a cleared request."""
+    match terms.route:
+        case Route.CLEARED:
+            return None
+        case Route.BILATERAL:
+            key = cast(str, terms.key)  # bilateral: the terms' rule
+            if curve_set is None:
+                raise ValueError(
+                    "discount_curve_set is missing, expected a collection of discount curves "
+                    f"holding {key!r} with route = bilateral"
+                )
+            curve = curve_named(curve_set, key)  # the rule every caller binds a key by
+            if curve is None:
+                raise no_curve_named(curve_set, key)
+            counter.hit(CURVES_SELECTED, 1)
+            return curve
+        case _:
+            assert_never(terms.route)
 
 
 def quote_rfq(
     markets: tuple[Market, ...],
     request: Rfq,
     pricing: str,
-    curve_set: DiscountCurveSet | None,
     counter: WorkCounter,
 ) -> float:
     """The price of a saved request on its markets: since fit-to-curve-price.md the pricing is
     flat or ftc, read once, the request the same under either and saved knowing neither; one
     market per index of the request, each over that index, the one object, a pair's two in
-    either order and valued on one day, its_markets, before any data is gathered; the
-    collection is supplied for a bilateral request, under either pricing, the key bound to the
-    curve of that exact name and the curve starting on the valuation day, and since issue 316
-    ignored for a cleared one, which reads nothing of it, so that one formula naming one
-    collection serves requests of both routes; then the retained form priced on the markets
-    by the quote's calculation, nothing of the period, the observations or the payments made
-    again. Work: the curve selected, none on a cleared request, the fixings and live prices
-    read and, under flat, the factors read, as a quote's."""
+    either order and valued on one day, its_markets, before any data is gathered; a bilateral
+    request's own curve, bound when the request was made, issue 321, held to the markets'
+    valuation day, the day it starts on and never rebased, under either pricing, so that a
+    request made on yesterday's curve is refused today and not priced on it; a cleared
+    request holds none; then the retained form priced on the markets by the quote's
+    calculation, nothing of the period, the observations or the payments made again and no
+    curve selected. Work: the fixings and live prices read and, under flat, the factors
+    read, as a quote's."""
     chosen = pricing_of(pricing)
     ordered = its_markets(markets, request)
-    as_of = ordered[0].market_history.calendar.valuation_date.as_of
-    curve = the_curve(request.request.terms, curve_set, as_of, counter)
+    curve = request.curve
+    if curve is not None:
+        curve_starts_on(curve, ordered[0].market_history.calendar.valuation_date.as_of)
     return priced(request.request, ordered, curve, chosen, counter)
 
 

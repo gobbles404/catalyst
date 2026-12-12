@@ -13,11 +13,11 @@ def _QuoteFTCPrices(
 ) -> MixedArray: ...
 ```
 
-Three months at 4.50, 4.30 and 3.00, the same quantity each, agreed at 3.95 with two decimals allowed; the request in B5, the market in a cell named `gas_market` and the collection of curves in `rates`:
+Three months at 4.50, 4.30 and 3.00, the same quantity each, agreed at 3.95 with two decimals allowed; the request in B5 and the market in a cell named `gas_market`:
 
 | | A | B | C | D |
 |---|---|---|---|---|
-| 6 | quote | `=_QuoteRFQ(B5, gas_market, "ftc", rates)` shows 3.9333 | | |
+| 6 | quote | `=_QuoteRFQ(B5, gas_market, "ftc")` shows 3.9333 | | |
 | 7 | agreed | 3.95 | | |
 | 9 | `=_QuoteFTCPrices(B5, gas_market, B7, 2)` spills from here: `agreed_price` | 3.95 | - | - |
 | 10 | `average_fixed_price` | 3.95333333333333 | - | - |
@@ -81,7 +81,7 @@ The rules in this order, the first failure being the cell's text after `#ERROR _
 | the market's own rules, as the request's quote meets them: a day before the calendar, a contract beyond the market's coverage, a physical request's contract expired, [quote.md](quote.md) | `F27 expired 2027-01-29, before valuation date 2027-02-01; a physical fixed_float after its expiry is not supported` |
 | every component's price, moved, is a finite number | `price is 1e+308, expected a price the request's own can be moved to; F27 at 1e+308, moved by the price less the fit-to-curve quote of 0.0, outruns the largest number` |
 
-The collection's checks are not among them: no collection is taken, so a request whose payments run past its curve, which a flat quote refuses, is priced as any.
+The curve's checks are not among them: no factor is read and no day of the request's curve asked, so a request whose payments run past its curve, or whose curve starts on another day than the market's, which a flat quote refuses, is priced as any.
 
 ## Work
 

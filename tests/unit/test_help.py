@@ -261,7 +261,7 @@ def test_the_margin_value_explains_itself() -> None:
     assert description == (
         "Gives what a margin per unit is worth today on a saved request, one number: the rate "
         "times each month's quantity, a bilateral request's discounted from its own payment day "
-        "on the curve the template names. No market is read."
+        "on the curve the request keeps. No market is read."
     )
     assert arguments == [
         (
@@ -273,12 +273,6 @@ def test_the_margin_value_explains_itself() -> None:
             "margin_rate",
             "The margin per unit of the request's quantity, such as B7 or 0.02, zero or more; it "
             "multiplies the quantity as the request's rows typed it, and no unit is converted.",
-        ),
-        (
-            "[discount_curve_set]",
-            "The collection handle for a bilateral request: the cell showing "
-            "_CollectDiscountCurves's result, such as I13, or a name for it, holding the curve "
-            "the template names; ignored for a cleared request, which may leave it out.",
         ),
     ]
 
@@ -1144,13 +1138,14 @@ def test_the_request_creator_explains_itself() -> None:
     assert description == (
         "Creates a request for quote on one index, or on two for the sum or spread of their "
         "prices, from a ticket's rows under a quote template, a month or two dates and a quantity "
-        "per row, paying by the template or each row's date or rule, and shows its handle."
+        "in its unit per row, keeping a bilateral request's curve, and shows its handle."
     )
     assert arguments == [
         (
             "template",
             "The quote-template handle: the cell showing _CreateQuoteTemplate's result, such as "
-            "B3, or a name for it, which supplies the request's terms and its frequency.",
+            "B3, or a name for it, which supplies the request's terms, its frequency and its "
+            "quantity_unit, the unit every row's quantity is in.",
         ),
         (
             "indexes",
@@ -1170,6 +1165,13 @@ def test_the_request_creator_explains_itself() -> None:
             "its quantity, and a payment date or rule where that column is given, the template "
             "then holding no payment_day.",
         ),
+        (
+            "[discount_curve_set]",
+            "The collection handle for a bilateral request: the cell showing "
+            "_CollectDiscountCurves's result, such as I13, or a name for it, holding the curve "
+            "the template names, which the request keeps; ignored for a cleared request, which "
+            "may leave it out.",
+        ),
     ]
 
 
@@ -1179,7 +1181,7 @@ def test_the_request_quote_explains_itself() -> None:
     assert description == (
         "Quotes one price, flat or fit to curve, for a saved request on its market, or two for a "
         "pair or spread, each month at its quantity: fixings for observations passed, the day's "
-        "quotes for the rest, a flat bilateral price discounted on each month's day."
+        "quotes for the rest, a flat bilateral price discounted on the request's curve."
     )
     assert arguments == [
         (
@@ -1198,13 +1200,6 @@ def test_the_request_quote_explains_itself() -> None:
             "The price to quote, flat or ftc: flat is one fixed price for the request, each "
             "component weighed by its quantity and its payment's discount factor; ftc, fit to "
             "curve, is the components' own prices averaged by quantity alone.",
-        ),
-        (
-            "[discount_curve_set]",
-            "The collection handle for a bilateral request, under either pricing: the cell "
-            "showing _CollectDiscountCurves's result, such as I13, or a name for it, holding the "
-            "curve the template names; ignored for a cleared request, which may leave it "
-            "out.",
         ),
     ]
 

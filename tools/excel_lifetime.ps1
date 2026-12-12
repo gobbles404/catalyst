@@ -1944,7 +1944,7 @@ $pairs = {
 
 # --- rfq ------------------------------------------------------------------------------------------
 # A request for quote, rfq-quoting.md, on the chain's index: the quotes group's cleared template
-# in D26, the two months n26 and q26 at one and three in K30:L31 with the request's own payment
+# in D26, naming NYMEX, the index's lot, as its quantity unit since issue 321, the two months n26 and q26 at one and three in K30:L31 with the request's own payment
 # days beside them in M30:M31; the request on the template's +1bd in D33 and on its own days in
 # D36, under the same terms with no payment day, the template in D40, since a request's payment
 # day has one source, issue 317; each quoted on the chain's market, 72.625 with n26 at 72.1 and
@@ -1966,12 +1966,12 @@ $rfq = {
     Put $state $sheet "K27" "cleared"; Put $state $sheet "L27" "financial"; Put $state $sheet "M27" "lastday"; Put $state $sheet "N27" "month"; Put $state $sheet "O27" "+1bd"; Put $state $sheet "P27" "PAYS"; Put $state $sheet "Q27" "monthly"
     Put $state $sheet "K30" "n26"; Put $state $sheet "L30" "1"; Put $state $sheet "M30" "1-Jul-2026"
     Put $state $sheet "K31" "q26"; Put $state $sheet "L31" "3"; Put $state $sheet "M31" "1-Aug-2026"
-    Put $state $sheet "D26" '=_CreateQuoteTemplate("fixed_float",HSTACK(K26:Q26,"nearby"),HSTACK(K27:Q27,1),E13)'
+    Put $state $sheet "D26" '=_CreateQuoteTemplate("fixed_float",HSTACK(K26:Q26,"nearby","quantity_unit"),HSTACK(K27:Q27,1,"NYMEX"),E13)'
     Put $state $sheet "K29" "contract_code"; Put $state $sheet "L29" "quantity"; Put $state $sheet "M29" "payment_day"
     Put $state $sheet "D33" "=_CreateRFQ(D26,D5,K29:L29,K30:L31)"
     Put $state $sheet "D34" '=_QuoteRFQ(D33,D11,"flat")'
     Put $state $sheet "D35" "=INDEX(util_ReadHandle(D33),4,5)"
-    Put $state $sheet "D40" '=_CreateQuoteTemplate("fixed_float",HSTACK(K26:N26,P26:Q26,"nearby"),HSTACK(K27:N27,P27:Q27,1),E13)'
+    Put $state $sheet "D40" '=_CreateQuoteTemplate("fixed_float",HSTACK(K26:N26,P26:Q26,"nearby","quantity_unit"),HSTACK(K27:N27,P27:Q27,1,"NYMEX"),E13)'
     Put $state $sheet "D36" "=_CreateRFQ(D40,D5,K29:M29,K30:M31)"
     Put $state $sheet "D37" '=_QuoteRFQ(D36,D11,"flat")'
     Put $state $sheet "D38" "=INDEX(util_ReadHandle(D36),3,6)"

@@ -151,7 +151,7 @@ def test_a_spread_runs_a_pairs_functions_and_its_own_two_rules(
         # and the spread price's coefficient: each leg's selected specification restated in the
         # spread price's quantity unit, one factor each, and the currency factor.
         "_the_spread_coefficient": 1,
-        "_the_sizes": 2,
+        "the_sizes": 2,
         "UnitConversions.factor": 3,
         "UnitConversions.category": 3,
     }

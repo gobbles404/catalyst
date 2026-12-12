@@ -465,7 +465,12 @@ def rfq_table(obj: Rfq) -> MixedArray:
     `schedule_method`, `route`, `settlement_method`, `quote_unit`, the unit the request's
     price is in, its index's or since issue 280 on a spread the unit its template types,
     `discount_curve_key`, a dash
-    on the cleared route, `settlement_frequency` and, since nearby-selection.md, `nearby`. A
+    on the cleared route, and since issue 321 the name of the curve the request keeps, the
+    key being bound to the curve of that exact name when the request is made,
+    `settlement_frequency`, since nearby-selection.md `nearby`, and since issue 321
+    `quantity_unit`, the unit the rows' quantities are in, and `quote_quantity`, the
+    component's quantity as a number of the first index's quote quantity unit, 100,000 for
+    10 of a lot of 10,000, the word a booking's readback has for it. A
     request on a pair of indexes, since issue 294, has four columns more after those, which a
     request on one index has not: `second_index` and `second_schedule_method`, the second
     leg's, and `last_observation` and `second_last_observation`, each leg's last observation
@@ -529,6 +534,9 @@ def rfq_table(obj: Rfq) -> MixedArray:
             _words_on("discount_curve_key", on_every("-" if terms.key is None else terms.key)),
             _words_on("settlement_frequency", on_every(terms.frequency.value)),
             _numbers_on("nearby", np.full(n, float(terms.nearby)), every, "int64"),
+            _words_on("quantity_unit", on_every(obj.quantity_unit)),
+            # Finite: the request's own rule when it was made, _the_quote_quantities.
+            _numbers_on("quote_quantity", obj.component_quantity * obj.quote_size[0], every),
             *pair,
         ]
     )
@@ -1526,17 +1534,11 @@ def util_MarginValue(
         "The margin per unit of the request's quantity, such as B7 or 0.02, zero or more; it "
         "multiplies the quantity as the request's rows typed it, and no unit is converted.",
     ],
-    discount_curve_set: Annotated[
-        Handle[DiscountCurveSet] | None,
-        "The collection handle for a bilateral request: the cell showing "
-        "_CollectDiscountCurves's result, such as I13, or a name for it, holding the curve the "
-        "template names; ignored for a cleared request, which may leave it out.",
-    ] = None,
 ) -> float:
     """Gives what a margin per unit is worth today on a saved request, one number: the rate
     times each month's quantity, a bilateral request's discounted from its own payment day on
-    the curve the template names. No market is read."""
-    return margin_value(rfq, margin_rate, discount_curve_set, WorkCounter())
+    the curve the request keeps. No market is read."""
+    return margin_value(rfq, margin_rate, WorkCounter())
 
 
 @excel_function

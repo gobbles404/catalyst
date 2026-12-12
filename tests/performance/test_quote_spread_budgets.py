@@ -207,7 +207,10 @@ def test_the_seam_quotes_a_spread_resolving_three_handles_and_publishing_nothing
         "_resolve_each": 1,  # the markets, a cell, a row or a column of them
         "_Quote": 1,
         **ledger_of(2),
-        "_text": 5 + LEDGER["_text"],  # each handle cell's text, the codes' and the pricing's
+        # Each handle cell's text, the codes' and the pricing's; and one value more of the
+        # terms, the quantity unit the request's sheet types on its template since issue
+        # 321, read into the terms once and by nothing a quote prices with.
+        "_text": 5 + LEDGER["_text"] + 1,
         "month_and_year": 2 * 3,  # this sheet's schedule lists three codes, read once a code
         "_number_out": 1,  # the spread sent as a number
         "_scalar": 1,

@@ -1888,7 +1888,7 @@ $formulas = [ordered]@{
     "=_CreateTrades(ABB9,ABB3,HSTACK(ABD12:ABI12,ABK12),HSTACK(ABD13:ABI13,ABK13),ZU1)" = "#ERROR _CreateTrades: ValueError: fixed_price_currency_unit is missing, expected a value in the template or a column in the ticket beside fixed_price_quantity_unit; a fixed price's unit is both fields, or neither for the index's quote units"
     '=_CreateTradeTemplate("fixed_float",HSTACK(ABD9:ABL9,"fixed_price_unit"),HSTACK(ABD10:ABL10,"DOLLAR/MT"))' = "#ERROR _CreateTradeTemplate: fields cell (1, 10) is text 'fixed_price_unit', expected a field of fixed_float: trade_id, trade_date, contract_code, start_date, end_date, schedule_method, route, settlement_method, clearing_house, counterparty, discount_curve_key, broker, quantity, quantity_unit, quantity_per, fixed_price, second_schedule_method, payment_day, payment_holiday_key, marketing_reserve, cva_reserve, settlement_frequency, nearby, fixed_price_currency_unit, fixed_price_quantity_unit"
     '=_CreateTrades(ABB9,ABB3,HSTACK(ABD12:ABI12,"fixed_price_unit"),HSTACK(ABD13:ABI13,"DOLLAR/MT"),ZU1)' = "#ERROR _CreateTrades: fields cell (1, 7) is text 'fixed_price_unit', expected a field of fixed_float: trade_id, trade_date, contract_code, start_date, end_date, schedule_method, route, settlement_method, clearing_house, counterparty, discount_curve_key, broker, quantity, quantity_unit, quantity_per, fixed_price, second_schedule_method, payment_day, payment_holiday_key, marketing_reserve, cva_reserve, settlement_frequency, nearby, fixed_price_currency_unit, fixed_price_quantity_unit"
-    '=_CreateQuoteTemplate("fixed_float",HSTACK(XQ47:XX47,"fixed_price_quantity_unit"),HSTACK(XQ50:XX50,"MT"),ZU1)' = "#ERROR _CreateQuoteTemplate: ValueError: fixed_price_quantity_unit is a field of booking alone, expected one a quote template holds: schedule_method, route, settlement_method, discount_curve_key, quantity_per, second_schedule_method, payment_day, payment_holiday_key, settlement_frequency, nearby"
+    '=_CreateQuoteTemplate("fixed_float",HSTACK(XQ47:XX47,"fixed_price_quantity_unit"),HSTACK(XQ50:XX50,"MT"),ZU1)' = "#ERROR _CreateQuoteTemplate: ValueError: fixed_price_quantity_unit is a field of booking alone, expected one a quote template holds: schedule_method, route, settlement_method, discount_curve_key, quantity_unit, quantity_per, second_schedule_method, payment_day, payment_holiday_key, settlement_frequency, nearby"
     # The Gas Daily schedule: a creator over three contract months, their codes and the first and
     # last day of gas of each, in DG to DI, and over the first row alone, read back through
     # util_ReadHandle; a first-date column one row long and a last-date column one row short, the
@@ -2562,7 +2562,7 @@ $formulas = [ordered]@{
     '=_Quote(VF7,VA7,"F27-G27","flat")-VP2' = "0"
     '=MID(VF3,FIND(":",VF3)+1,15)' = "quote_template:"
     "=ROWS(util_ReadHandle(VF3))" = "3"
-    "=COLUMNS(util_ReadHandle(VF3))" = "10"
+    "=COLUMNS(util_ReadHandle(VF3))" = "11"
     "=INDEX(util_ReadHandle(VF3),1,1)" = "instrument"
     "=INDEX(util_ReadHandle(VF3),3,1)" = "fixed_float"
     "=INDEX(util_ReadHandle(VF3),3,7)" = "VE1"
@@ -2577,7 +2577,7 @@ $formulas = [ordered]@{
     '=_Quote(VF7,VA7,"F27-G27","flat",C2)' = "#ERROR _Quote: discount_curve_set is blank, expected discount curve set handle"
     '=_Quote(VF3,VA7,"F27","flat",UQ5)' = "#ERROR _Quote: ValueError: discount curve 'SOFR' starts on 2026-09-11, expected 2026-12-31, the valuation date; a curve is never rebased"
     '=_Quote(VF7,VA7,"CAL28","flat")' = "#ERROR _Quote: ValueError: contract_code is 'CAL28', expected months the index's schedule has a contract for; it has none for 2028-01"
-    '=_CreateQuoteTemplate("fixed_float",FG1:FK1,FG2:FK2,ZU1)' = "#ERROR _CreateQuoteTemplate: ValueError: trade_id is a field of booking alone, expected one a quote template holds: schedule_method, route, settlement_method, discount_curve_key, quantity_per, second_schedule_method, payment_day, payment_holiday_key, settlement_frequency, nearby"
+    '=_CreateQuoteTemplate("fixed_float",FG1:FK1,FG2:FK2,ZU1)' = "#ERROR _CreateQuoteTemplate: ValueError: trade_id is a field of booking alone, expected one a quote template holds: schedule_method, route, settlement_method, discount_curve_key, quantity_unit, quantity_per, second_schedule_method, payment_day, payment_holiday_key, settlement_frequency, nearby"
     '=_CreateQuoteTemplate("cashflow",UH1:UL1,UH2:UL2,ZU1)' = "#ERROR _CreateQuoteTemplate: ValueError: instrument is 'cashflow', expected one a quote prices: 'fixed_float', 'float_float'"
     '=_CreateQuoteTemplate("fixed_float",VF1:VM1,VF6:VM6,ZU1)' = "#ERROR _CreateQuoteTemplate: values cell (1, 8) is blank, expected text"
     "=LEFT(_CreateTrades(VF7,UX5,FG1:FK1,FG2:FK2,ZU1),55)" = "#ERROR _CreateTrades: template is quote template handle"
@@ -2807,7 +2807,7 @@ $formulas = [ordered]@{
     "=_CreateTrades(WJ39,WJ5:WJ6,WL10:WP10,WL11:WP11,ZU1)" = "#ERROR _CreateTrades: ValueError: route is 'cleared', expected 'bilateral' on a float_float; a cleared spread is not built"
     # Since issue 280 a quote prices a spread: its quote template is made, AEB1 below, and a
     # booking field in one is refused as a fixed_float's is.
-    '=_CreateQuoteTemplate("float_float","spread_price",3.8,ZU1)' = "#ERROR _CreateQuoteTemplate: ValueError: spread_price is a field of booking alone, expected one a quote template holds: schedule_method, route, settlement_method, discount_curve_key, quantity_per, spread_price_currency_unit, spread_price_quantity_unit, second_schedule_method, payment_day, payment_holiday_key, settlement_frequency, nearby"
+    '=_CreateQuoteTemplate("float_float","spread_price",3.8,ZU1)' = "#ERROR _CreateQuoteTemplate: ValueError: spread_price is a field of booking alone, expected one a quote template holds: schedule_method, route, settlement_method, discount_curve_key, quantity_unit, quantity_per, spread_price_currency_unit, spread_price_quantity_unit, second_schedule_method, payment_day, payment_holiday_key, settlement_frequency, nearby"
     # A crack, float-float-units.md: RB in DOLLAR per GAL with a LOT of 42,000 GAL less WTI in DOLLAR
     # per BBL with a LOT of 1,000 BBL, 1,000 BBL of G27 at a spread price of 15.00 typed in DOLLAR
     # per BBL, in YJ20, prepared in YJ21 and valued in YJ22 on the pair's SOFR at 0.95: 88,200
@@ -2950,19 +2950,20 @@ $formulas = [ordered]@{
     # under that word, each moved 5.60 down; a margin charges the quantity once, 0.02 * 4 at
     # 0.95; one index and one market are refused by name.
     '=MID(AEB6,FIND(":",AEB6)+1,11)' = "rfq:RB-WTI:"
-    '=TEXT(_QuoteRFQ(AEB6,YJ18:YK18,"flat",WJ20),"0.000000000000")' = "20.600000000000"
-    '=TEXT(_QuoteRFQ(AEB6,HSTACK(YK18,YJ18),"ftc",WJ20),"0.000000000000")' = "20.600000000000"
-    '=TEXT(_QuoteRFQ(AEB7,YJ18:YK18,"flat",WJ20),"0.000000000000")' = "49.047619047619"
+    '=TEXT(_QuoteRFQ(AEB6,YJ18:YK18,"flat"),"0.000000000000")' = "20.600000000000"
+    '=TEXT(_QuoteRFQ(AEB6,HSTACK(YK18,YJ18),"ftc"),"0.000000000000")' = "20.600000000000"
+    '=TEXT(_QuoteRFQ(AEB7,YJ18:YK18,"flat"),"0.000000000000")' = "49.047619047619"
     "=INDEX(util_ReadHandle(AEB7),3,12)" = "CENT per GAL"
-    "=INDEX(util_ReadHandle(AEB7),1,16)" = "second_index"
-    "=INDEX(util_ReadHandle(AEB7),3,16)" = "WTI"
+    "=INDEX(util_ReadHandle(AEB7),1,18)" = "second_index"
+    "=INDEX(util_ReadHandle(AEB7),3,18)" = "WTI"
+    '=INDEX(util_ReadHandle(AEB7),3,16)&" "&INDEX(util_ReadHandle(AEB7),3,17)&" "&INDEX(util_ReadHandle(AEB7),4,17)' = "BBL 42 126"
     "=INDEX(_QuoteFTCPrices(AEB6,YJ18:YK18,15,2),2,1)" = "average_spread_price"
     "=INDEX(_QuoteFTCPrices(AEB6,YJ18:YK18,15,2),4,4)" = "spread_price"
     '=TEXT(INDEX(_QuoteFTCPrices(AEB6,YJ18:YK18,15,2),6,4),"0.00")' = "12.60"
     '=TEXT(INDEX(_QuoteFTCPrices(AEB6,YJ18:YK18,15,2),7,4),"0.00")' = "15.80"
-    '=TEXT(util_MarginValue(AEB6,0.02,WJ20),"0.000000000000")' = "0.076000000000"
-    "=_CreateRFQ(AEB1,YJ7,ADC9:ADD9,ADC10:ADD11)" = "#ERROR _CreateRFQ: ValueError: indexes are 1, expected two with a float_float; a spread is the first index's price less the second's"
-    '=_QuoteRFQ(AEB6,YJ18,"flat",WJ20)' = "#ERROR _QuoteRFQ: ValueError: markets are 1, expected 2, one per index of the request"
+    '=TEXT(util_MarginValue(AEB6,0.02),"0.000000000000")' = "0.076000000000"
+    "=_CreateRFQ(AEB1,YJ7,ADC9:ADD9,ADC10:ADD11,WJ20)" = "#ERROR _CreateRFQ: ValueError: indexes are 1, expected two with a float_float; a spread is the first index's price less the second's"
+    '=_QuoteRFQ(AEB6,YJ18,"flat")' = "#ERROR _QuoteRFQ: ValueError: markets are 1, expected 2, one per index of the request"
     # Two rows of one crack book at one price, from the review of #301: G27 at 42 * 2.0475 less
     # 77.87 and H27 at 42 * 1.9875 less 75.35 are both 8.125, and the cell shows 8.125 for
     # each, no hair under or over. Agreed at 8.125 with two decimals both rows book at 8.13 and
@@ -3012,16 +3013,25 @@ $formulas = [ordered]@{
     # calendar-day template VF7 in XD3, 3,100,000 and 8,400,000 a month; the readback's source and
     # dates; a date past the curve in XD4 refused when quoted; the columns, the codes, the
     # quantities, the template's kind and the collection refused in the seam's words and the
-    # library's. Since issue 316 a cleared request given a collection reads none of it, so one
-    # formula naming the one cell of curves, VN6, fills down requests of both routes: the cleared
-    # XD3 the same number with it, without it and with util_None's word, under flat and ftc, and
-    # with curves of another day, UQ5, or holding no SOFR, which the bilateral XD1 is refused on.
+    # library's. Since issue 321 the collection is the request's to take when it is made, and
+    # since issue 316 a cleared request given one reads none of it, so one formula naming the
+    # one cell of curves, VN6, makes requests of both routes: the cleared rows made beside it,
+    # beside none, XD3, and beside util_None's word price alike, under flat and ftc, and so
+    # beside curves of another day, UQ5, or holding no SOFR, which a bilateral request is
+    # refused on, when it is priced and when it is made. A request's template names the unit
+    # its quantities are in, UNIT on this index, read back with each row's quantity in the
+    # index's quote unit; a template naming none, or a unit the index lacks, makes no request.
     '=MID(XD1,FIND(":",XD1)+1,10)' = "rfq:STRIP:"
-    '=TEXT(_QuoteRFQ(XD1,VA7,"flat",VN6),"0.0000")' = "52.4427"
-    '=TEXT(_QuoteRFQ(XD2,VA7,"flat",VN6),"0.0000")' = "52.4570"
+    '=TEXT(_QuoteRFQ(XD1,VA7,"flat"),"0.0000")' = "52.4427"
+    '=TEXT(_QuoteRFQ(XD2,VA7,"flat"),"0.0000")' = "52.4570"
     '=TEXT(_QuoteRFQ(XD3,VA7,"flat"),"0.0000")'     = "51.9130"
     "=ROWS(util_ReadHandle(XD1))"        = "4"
-    "=COLUMNS(util_ReadHandle(XD1))"     = "15"
+    "=COLUMNS(util_ReadHandle(XD1))"     = "17"
+    '=INDEX(util_ReadHandle(XD1),1,16)&" "&INDEX(util_ReadHandle(XD1),3,16)' = "quantity_unit UNIT"
+    '=INDEX(util_ReadHandle(XD1),1,17)&" "&INDEX(util_ReadHandle(XD1),3,17)&" "&INDEX(util_ReadHandle(XD1),4,17)' = "quote_quantity 100000 300000"
+    '=INDEX(util_ReadHandle(VF3),1,11)&" "&INDEX(util_ReadHandle(VF3),3,11)' = "quantity_unit UNIT"
+    '=_CreateRFQ(VP5,UX5,XE1:XF1,XA1:XB2)' = "#ERROR _CreateRFQ: ValueError: quantity_unit is missing, expected it in the quote template of a request for quote: the unit the request's quantities are in, a specification of the index"
+    '=_CreateRFQ(_CreateQuoteTemplate("fixed_float",HSTACK(VF5:VL5,"nearby","quantity_unit"),HSTACK(VF6:VL6,1,"LOT"),ZU1),UX5,XE1:XF1,XA1:XB2)' = "#ERROR _CreateRFQ: ValueError: quantity_unit is 'LOT', expected one of the index's specifications: 'UNIT'"
     "=INDEX(util_ReadHandle(XD1),1,1)"   = "row"
     "=INDEX(util_ReadHandle(XD1),1,2)"   = "period"
     "=INDEX(util_ReadHandle(XD1),3,14)"  = "monthly"
@@ -3039,20 +3049,22 @@ $formulas = [ordered]@{
     "=INDEX(util_ReadHandle(XD3),3,5)"   = "3100000"
     "=INDEX(util_ReadHandle(XD3),4,5)"   = "8400000"
     "=INDEX(util_ReadHandle(XD3),3,13)"  = "-"
-    '=_QuoteRFQ(XD4,VA7,"flat",VN6)' = "#ERROR _QuoteRFQ: ValueError: the payment of G27 on 2027-03-08 on SOFR is past the discount curve 'SOFR', which runs from 2026-12-31 to 2027-03-01; expected every payment day after the valuation date covered"
-    '=_QuoteRFQ(XD1,FM11,"flat",VN6)' = "#ERROR _QuoteRFQ: ValueError: market is over another index, 'TOY_GAS', expected the request's, 'STRIP'"
-    '=_QuoteRFQ(XD1,VA7,"flat")'     = "#ERROR _QuoteRFQ: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral, under flat and ftc alike"
-    '=TEXT(_QuoteRFQ(XD3,VA7,"flat",VN6),"0.0000")' = "51.9130"
-    '=_QuoteRFQ(XD3,VA7,"flat",VN6)=_QuoteRFQ(XD3,VA7,"flat")' = "TRUE"
-    '=_QuoteRFQ(XD3,VA7,"ftc",VN6)=_QuoteRFQ(XD3,VA7,"ftc")' = "TRUE"
-    '=_QuoteRFQ(XD3,VA7,"flat",util_None())=_QuoteRFQ(XD3,VA7,"flat")' = "TRUE"
-    '=_QuoteRFQ(XD3,VA7,"flat",UQ5)=_QuoteRFQ(XD3,VA7,"flat")' = "TRUE"
-    '=_QuoteRFQ(XD1,VA7,"flat",UQ5)' = "#ERROR _QuoteRFQ: ValueError: discount curve 'SOFR' starts on 2026-09-11, expected 2026-12-31, the valuation date; a curve is never rebased"
-    '=_QuoteRFQ(XD1,VA7,"ftc")' = "#ERROR _QuoteRFQ: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral, under flat and ftc alike"
-    '=_QuoteRFQ(XD1,VA7,"flat",_CollectDiscountCurves(_CreateDiscountCurve("FFOIS",VN1:VO1,VN2:VO4)))' = "#ERROR _QuoteRFQ: ValueError: discount_curve_key 'SOFR' names no curve of the collection, which holds 'FFOIS'; expected a curve of that name"
-    '=_QuoteRFQ(XD3,VA7,"flat",_CollectDiscountCurves(_CreateDiscountCurve("FFOIS",VN1:VO1,VN2:VO4)))=_QuoteRFQ(XD3,VA7,"flat")' = "TRUE"
-    '=_QuoteRFQ(XD3,VA7,"flat",C2)' = "#ERROR _QuoteRFQ: discount_curve_set is blank, expected discount curve set handle"
-    '=LEFT(_QuoteRFQ(VF3,VA7,"flat",VN6),46)' = "#ERROR _QuoteRFQ: rfq is quote template handle"
+    '=_QuoteRFQ(XD4,VA7,"flat")' = "#ERROR _QuoteRFQ: ValueError: the payment of G27 on 2027-03-08 on SOFR is past the discount curve 'SOFR', which runs from 2026-12-31 to 2027-03-01; expected every payment day after the valuation date covered"
+    '=_QuoteRFQ(XD1,FM11,"flat")' = "#ERROR _QuoteRFQ: ValueError: market is over another index, 'TOY_GAS', expected the request's, 'STRIP'"
+    '=_CreateRFQ(VF3,UX5,XE1:XF1,XA1:XB2)' = "#ERROR _CreateRFQ: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral"
+    '=_CreateRFQ(VF3,UX5,XE1:XF1,XA1:XB2,util_None())' = "#ERROR _CreateRFQ: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral"
+    '=TEXT(_QuoteRFQ(_CreateRFQ(VF7,UX5,XE1:XF1,XA1:XB2,VN6),VA7,"flat"),"0.0000")' = "51.9130"
+    '=_QuoteRFQ(_CreateRFQ(VF7,UX5,XE1:XF1,XA1:XB2,VN6),VA7,"flat")=_QuoteRFQ(XD3,VA7,"flat")' = "TRUE"
+    '=_QuoteRFQ(_CreateRFQ(VF7,UX5,XE1:XF1,XA1:XB2,VN6),VA7,"ftc")=_QuoteRFQ(XD3,VA7,"ftc")' = "TRUE"
+    '=_QuoteRFQ(_CreateRFQ(VF7,UX5,XE1:XF1,XA1:XB2,util_None()),VA7,"flat")=_QuoteRFQ(XD3,VA7,"flat")' = "TRUE"
+    '=_QuoteRFQ(_CreateRFQ(VF7,UX5,XE1:XF1,XA1:XB2,UQ5),VA7,"flat")=_QuoteRFQ(XD3,VA7,"flat")' = "TRUE"
+    '=_QuoteRFQ(_CreateRFQ(VF3,UX5,XE1:XF1,XA1:XB2,UQ5),VA7,"flat")' = "#ERROR _QuoteRFQ: ValueError: discount curve 'SOFR' starts on 2026-09-11, expected 2026-12-31, the valuation date; a curve is never rebased"
+    '=_QuoteRFQ(_CreateRFQ(VF3,UX5,XE1:XF1,XA1:XB2,UQ5),VA7,"ftc")' = "#ERROR _QuoteRFQ: ValueError: discount curve 'SOFR' starts on 2026-09-11, expected 2026-12-31, the valuation date; a curve is never rebased"
+    '=_CreateRFQ(VF3,UX5,XE1:XF1,XA1:XB2,_CollectDiscountCurves(_CreateDiscountCurve("FFOIS",VN1:VO1,VN2:VO4)))' = "#ERROR _CreateRFQ: ValueError: discount_curve_key 'SOFR' names no curve of the collection, which holds 'FFOIS'; expected a curve of that name"
+    '=_QuoteRFQ(_CreateRFQ(VF7,UX5,XE1:XF1,XA1:XB2,_CollectDiscountCurves(_CreateDiscountCurve("FFOIS",VN1:VO1,VN2:VO4))),VA7,"flat")=_QuoteRFQ(XD3,VA7,"flat")' = "TRUE"
+    '=_CreateRFQ(VF7,UX5,XE1:XF1,XA1:XB2,C2)' = "#ERROR _CreateRFQ: discount_curve_set is blank, expected discount curve set handle"
+    '=LEFT(_CreateRFQ(VF7,UX5,XE1:XF1,XA1:XB2,VA7),54)' = "#ERROR _CreateRFQ: discount_curve_set is market handle"
+    '=LEFT(_QuoteRFQ(VF3,VA7,"flat"),46)' = "#ERROR _QuoteRFQ: rfq is quote template handle"
     # The rows by dates, dated-quotes.md: the two windows in XD5, 11 January to 26 February at
     # 1650/35 paying 1 March at 0.98 and 1 to 12 February at 60 paying 15 February at 0.985,
     # 22,350,000 over 393,500, the readback naming each by its dates; a strip row its two months;
@@ -3064,17 +3076,17 @@ $formulas = [ordered]@{
     # is a date or a rule, +2bd from Friday 29 January the 2nd of February beside a typed 8
     # March, the template's own +1bd typed on both rows the template's price to the last digit,
     # and a rule the grammar does not read refused by its row.
-    '=TEXT(_QuoteRFQ(XD5,VA7,"flat",VN6),"0.000000")' = "56.797967"
+    '=TEXT(_QuoteRFQ(XD5,VA7,"flat"),"0.000000")' = "56.797967"
     # The same saved requests under ftc, fit-to-curve-price.md: the quantities alone, 21,000,000
     # over 400,000, whichever days they pay on, so the request paying past the curve in XD4, which
     # the flat price refuses, is priced too; the cleared one the same under either; the windows
     # by quantity alone, 100,000 at 1650/35 and 300,000 at 60 over 400,000.
-    '=TEXT(_QuoteRFQ(XD1,VA7,"ftc",VN6),"0.000000000000")' = "52.500000000000"
-    '=TEXT(_QuoteRFQ(XD2,VA7,"ftc",VN6),"0.000000000000")' = "52.500000000000"
-    '=TEXT(_QuoteRFQ(XD4,VA7,"ftc",VN6),"0.000000000000")' = "52.500000000000"
+    '=TEXT(_QuoteRFQ(XD1,VA7,"ftc"),"0.000000000000")' = "52.500000000000"
+    '=TEXT(_QuoteRFQ(XD2,VA7,"ftc"),"0.000000000000")' = "52.500000000000"
+    '=TEXT(_QuoteRFQ(XD4,VA7,"ftc"),"0.000000000000")' = "52.500000000000"
     '=_QuoteRFQ(XD3,VA7,"ftc")-_QuoteRFQ(XD3,VA7,"flat")' = "0"
-    '=TEXT(_QuoteRFQ(XD5,VA7,"ftc",VN6),"0.000000")' = "56.785714"
-    '=_QuoteRFQ(XD1,VA7,"both",VN6)' = "#ERROR _QuoteRFQ: ValueError: pricing is 'both', expected flat or ftc"
+    '=TEXT(_QuoteRFQ(XD5,VA7,"ftc"),"0.000000")' = "56.785714"
+    '=_QuoteRFQ(XD1,VA7,"both")' = "#ERROR _QuoteRFQ: ValueError: pricing is 'both', expected flat or ftc"
     '=_QuoteRFQ(XD1,VA7)' = "#ERROR _QuoteRFQ: pricing is missing, expected text"
     # The months' fixed prices from one agreed price, ftc-monthly-prices.md, on the same saved
     # requests: agreed at 52.63 against the quote of 52.5 each month takes 13 cents, 30.13 and
@@ -3104,13 +3116,13 @@ $formulas = [ordered]@{
     '=INDEX(_QuoteFTCPrices(XD1,VA7,52.505,2),6,4)' = "30.01"
     '=INDEX(_QuoteFTCPrices(XD1,VA7,52.505,2),7,4)' = "60.01"
     '=ROUND(30+52.505-52.5,2)&" "&ROUND(60+52.505-52.5,2)' = "30.01 60.01"
-    '=INDEX(_QuoteFTCPrices(XD1,VA7,52.505,2),6,4)=ROUND(INDEX(_QuoteFTCPrices(XD1,VA7,52.505,2),6,3)+52.505-_QuoteRFQ(XD1,VA7,"ftc",VN6),2)' = "TRUE"
-    '=INDEX(_QuoteFTCPrices(XD1,VA7,52.635,2),7,4)=ROUND(INDEX(_QuoteFTCPrices(XD1,VA7,52.635,2),7,3)+52.635-_QuoteRFQ(XD1,VA7,"ftc",VN6),2)' = "TRUE"
+    '=INDEX(_QuoteFTCPrices(XD1,VA7,52.505,2),6,4)=ROUND(INDEX(_QuoteFTCPrices(XD1,VA7,52.505,2),6,3)+52.505-_QuoteRFQ(XD1,VA7,"ftc"),2)' = "TRUE"
+    '=INDEX(_QuoteFTCPrices(XD1,VA7,52.635,2),7,4)=ROUND(INDEX(_QuoteFTCPrices(XD1,VA7,52.635,2),7,3)+52.635-_QuoteRFQ(XD1,VA7,"ftc"),2)' = "TRUE"
     '=INDEX(_QuoteFTCPrices(XD1,VA7,-52.505,2),6,4)' = "-75.01"
     '=INDEX(_QuoteFTCPrices(XD1,VA7,-52.505,2),7,4)' = "-45.01"
     '=ROUND(30-52.505-52.5,2)&" "&ROUND(60-52.505-52.5,2)' = "-75.01 -45.01"
-    '=INDEX(_QuoteFTCPrices(XD1,VA7,_QuoteRFQ(XD1,VA7,"ftc",VN6),2),3,2)' = "0"
-    '=INDEX(_QuoteFTCPrices(XD1,VA7,_QuoteRFQ(XD1,VA7,"ftc",VN6),2),6,4)&" "&INDEX(_QuoteFTCPrices(XD1,VA7,_QuoteRFQ(XD1,VA7,"ftc",VN6),2),7,4)' = "30 60"
+    '=INDEX(_QuoteFTCPrices(XD1,VA7,_QuoteRFQ(XD1,VA7,"ftc"),2),3,2)' = "0"
+    '=INDEX(_QuoteFTCPrices(XD1,VA7,_QuoteRFQ(XD1,VA7,"ftc"),2),6,4)&" "&INDEX(_QuoteFTCPrices(XD1,VA7,_QuoteRFQ(XD1,VA7,"ftc"),2),7,4)' = "30 60"
     '=INDEX(_QuoteFTCPrices(XD4,VA7,52.63,1),7,4)' = "60.1"
     '=INDEX(_QuoteFTCPrices(XD3,VA7,52,0),6,2)&" "&INDEX(_QuoteFTCPrices(XD3,VA7,52,0),7,2)' = "3100000 8400000"
     '=INDEX(_QuoteFTCPrices(XD5,VA7,56.79,2),6,1)' = "2027-01-11 to 2027-02-26"
@@ -3125,47 +3137,47 @@ $formulas = [ordered]@{
     # and at a rate of one that sum itself; on 392,750 at the request's own dates; on the cleared
     # calendar-day request's 11,500,000 as they are, no collection given; on the windows' 98,000
     # and 295,500. The request paying past the curve is refused as its flat quote is; a rate
-    # left out, typed as text or below zero, and the collection, in the seam's words and the
-    # library's.
-    '=util_MarginValue(XD1,0.02,VN6)' = "7860"
-    '=util_MarginValue(XD1,1,VN6)' = "393000"
-    '=util_MarginValue(XD1,0.005,VN6)' = "1965"
-    '=util_MarginValue(XD1,0,VN6)' = "0"
-    '=TEXT(util_MarginValue(XD2,0.02,VN6),"0.000000")' = "7855.000000"
+    # left out, typed as text or below zero, in the seam's words and the library's. Since
+    # issue 321 the margin takes no collection: the curve is the request's own, and a cleared
+    # request made beside any collection is worth what the one made beside none is.
+    '=util_MarginValue(XD1,0.02)' = "7860"
+    '=util_MarginValue(XD1,1)' = "393000"
+    '=util_MarginValue(XD1,0.005)' = "1965"
+    '=util_MarginValue(XD1,0)' = "0"
+    '=TEXT(util_MarginValue(XD2,0.02),"0.000000")' = "7855.000000"
     '=util_MarginValue(XD3,0.02)' = "230000"
-    '=TEXT(util_MarginValue(XD5,0.02,VN6),"0.000000")' = "7870.000000"
-    '=util_MarginValue(XD4,0.02,VN6)' = "#ERROR util_MarginValue: ValueError: the payment of G27 on 2027-03-08 on SOFR is past the discount curve 'SOFR', which runs from 2026-12-31 to 2027-03-01; expected every payment day after the valuation date covered"
-    '=util_MarginValue(XD1,0.02)' = "#ERROR util_MarginValue: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral"
-    '=util_MarginValue(XD3,0.02,VN6)' = "230000"
-    '=util_MarginValue(XD3,0.02,UQ5)' = "230000"
-    '=util_MarginValue(XD1,-0.02,VN6)' = "#ERROR util_MarginValue: ValueError: margin_rate is -0.02, expected a finite amount of zero or more"
-    '=util_MarginValue(XD1,"0.02",VN6)' = "#ERROR util_MarginValue: margin_rate is text '0.02', expected number"
+    '=TEXT(util_MarginValue(XD5,0.02),"0.000000")' = "7870.000000"
+    '=util_MarginValue(XD4,0.02)' = "#ERROR util_MarginValue: ValueError: the payment of G27 on 2027-03-08 on SOFR is past the discount curve 'SOFR', which runs from 2026-12-31 to 2027-03-01; expected every payment day after the valuation date covered"
+    '=util_MarginValue(_CreateRFQ(VF7,UX5,XE1:XF1,XA1:XB2,VN6),0.02)' = "230000"
+    '=util_MarginValue(_CreateRFQ(VF7,UX5,XE1:XF1,XA1:XB2,UQ5),0.02)' = "230000"
+    '=util_MarginValue(XD1,-0.02)' = "#ERROR util_MarginValue: ValueError: margin_rate is -0.02, expected a finite amount of zero or more"
+    '=util_MarginValue(XD1,"0.02")' = "#ERROR util_MarginValue: margin_rate is text '0.02', expected number"
     '=util_MarginValue(XD1)' = "#ERROR util_MarginValue: margin_rate is missing, expected number"
-    '=LEFT(util_MarginValue(VF3,0.02,VN6),53)' = "#ERROR util_MarginValue: rfq is quote template handle"
+    '=LEFT(util_MarginValue(VF3,0.02),53)' = "#ERROR util_MarginValue: rfq is quote template handle"
     "=INDEX(util_ReadHandle(XD5),3,2)"   = "2027-01-11 to 2027-02-26"
     "=INDEX(util_ReadHandle(XD5),4,2)"   = "2027-02-01 to 2027-02-12"
     "=INDEX(util_ReadHandle(XD5),4,14)"  = "onetime"
-    '=INDEX(util_ReadHandle(_CreateRFQ(VF3,UX5,XE1:XF1,{"F27-G27",7})),4,2)' = "G27"
-    '=_CreateRFQ(VF3,UX5,{"trade_id","quantity"},{1,100000})' = "#ERROR _CreateRFQ: ValueError: trade_id is a field of booking alone, expected one a request's rows hold: contract_code, start_date, end_date, quantity, payment_day"
-    '=_CreateRFQ(VF3,UX5,{"contract_code","quantity","nearby"},{"F27",100000,2})' = "#ERROR _CreateRFQ: ValueError: nearby is a field of the quote template, expected one a request's rows hold: contract_code, start_date, end_date, quantity, payment_day; supply nearby on the quote template"
-    '=_CreateRFQ(VF3,UX5,XE1:XF1,{"F27","ten"})' = "#ERROR _CreateRFQ: rows cell (1, 2) is text 'ten', expected number"
-    '=_CreateRFQ(VF3,UX5,XE1:XG1,{"F27",100000,"+2bd"})' = "#ERROR _CreateRFQ: ValueError: payment_day is '+1bd' in the quote template and a column of the request, expected it in one of the two; a request's payment day has one source, its template or its own rows"
-    '=_CreateRFQ(VF3,UX5,XE1:XG1,XA1:XC2)' = "#ERROR _CreateRFQ: ValueError: payment_day is '+1bd' in the quote template and a column of the request, expected it in one of the two; a request's payment day has one source, its template or its own rows"
-    '=_CreateRFQ(XH10,UX5,XE1:XF1,XA1:XB2)' = "#ERROR _CreateRFQ: ValueError: payment_day is missing, expected it in the quote template when settlement_method = financial, or a payment_day column in the request"
-    '=INDEX(util_ReadHandle(_CreateRFQ(XH10,UX5,XE1:XG1,{"F27",100000,"+2bd";"G27",300000,46454})),3,6)' = "request"
-    '=INDEX(util_ReadHandle(_CreateRFQ(XH10,UX5,XE1:XG1,{"F27",100000,"+2bd";"G27",300000,46454})),3,7)' = "46420"
-    '=INDEX(util_ReadHandle(_CreateRFQ(XH10,UX5,XE1:XG1,{"F27",100000,"+2bd";"G27",300000,46454})),4,7)' = "46454"
-    '=_QuoteRFQ(_CreateRFQ(XH10,UX5,XE1:XG1,{"F27",100000,"+1bd";"G27",300000,"+1bd"}),VA7,"flat",VN6)=_QuoteRFQ(XD1,VA7,"flat",VN6)' = "TRUE"
-    '=_CreateRFQ(XH10,UX5,XE1:XG1,{"F27",100000,"+2bd";"G27",300000,"2bd"})' = "#ERROR _CreateRFQ: ValueError: payment_day row 2 is '2bd', expected one or more of a sign, a whole count and bd, cd or em, such as +1bd, -1bd, +7cd, +0em or +3em+25cd-1bd+1bd"
-    '=_CreateRFQ(VF3,UX5,XE1:XF1,{"H27",1})' = "#ERROR _CreateRFQ: ValueError: contract_code row 1 is 'H27', expected months the index's schedule has a contract for; it has none for 2027-03"
-    '=_CreateRFQ(VF3,UX5,XE1:XF1,{"F27",0;"G27",0})' = "#ERROR _CreateRFQ: ValueError: quantity is zero on every row, expected at least one positive; a request of nothing has no price"
-    '=_CreateRFQ(VF3,UX5,XE1:XF1,{"F27",1;"G27",-1})' = "#ERROR _CreateRFQ: ValueError: quantity row 2 is -1.0, expected a finite number of zero or more; a request is a weighted quote, not a spread or a net position"
-    '=_CreateRFQ(XH10,UX5,XE1:XG1,{"F27",100000,46415;"G27",300000,46447})' = "#ERROR _CreateRFQ: ValueError: F27 of row 1 pays on 2027-01-28, expected its last observation, 2027-01-29, or a day after it; with route = bilateral a payment may fall on the day its final price exists and never before it"
-    '=INDEX(util_ReadHandle(_CreateRFQ(XH10,UX5,XE1:XG1,{"F27",100000,46416;"G27",300000,"+0bd"})),3,7)' = "46416"
-    '=INDEX(util_ReadHandle(_CreateRFQ(XH10,UX5,XE1:XG1,{"F27",100000,46416;"G27",300000,"+0bd"})),4,7)' = "46444"
-    "=_CreateRFQ(XH8,UX5,XE3:XF3,XE4:XF5)" = "#ERROR _CreateRFQ: ValueError: quantity is missing, expected a column of the request, one per row"
-    "=_CreateRFQ(XH8,UX5,XE3:XG3,{46444,46398,1})" = "#ERROR _CreateRFQ: ValueError: end_date row 1 is 2027-01-11, expected a day on or after start_date row 1, 2027-02-26"
-    "=LEFT(_CreateRFQ(GP3,UX5,XE1:XF1,XA1:XB2),52)" = "#ERROR _CreateRFQ: template is trade template handle"
+    '=INDEX(util_ReadHandle(_CreateRFQ(VF3,UX5,XE1:XF1,{"F27-G27",7},VN6)),4,2)' = "G27"
+    '=_CreateRFQ(VF3,UX5,{"trade_id","quantity"},{1,100000},VN6)' = "#ERROR _CreateRFQ: ValueError: trade_id is a field of booking alone, expected one a request's rows hold: contract_code, start_date, end_date, quantity, payment_day"
+    '=_CreateRFQ(VF3,UX5,{"contract_code","quantity","nearby"},{"F27",100000,2},VN6)' = "#ERROR _CreateRFQ: ValueError: nearby is a field of the quote template, expected one a request's rows hold: contract_code, start_date, end_date, quantity, payment_day; supply nearby on the quote template"
+    '=_CreateRFQ(VF3,UX5,XE1:XF1,{"F27","ten"},VN6)' = "#ERROR _CreateRFQ: rows cell (1, 2) is text 'ten', expected number"
+    '=_CreateRFQ(VF3,UX5,XE1:XG1,{"F27",100000,"+2bd"},VN6)' = "#ERROR _CreateRFQ: ValueError: payment_day is '+1bd' in the quote template and a column of the request, expected it in one of the two; a request's payment day has one source, its template or its own rows"
+    '=_CreateRFQ(VF3,UX5,XE1:XG1,XA1:XC2,VN6)' = "#ERROR _CreateRFQ: ValueError: payment_day is '+1bd' in the quote template and a column of the request, expected it in one of the two; a request's payment day has one source, its template or its own rows"
+    '=_CreateRFQ(XH10,UX5,XE1:XF1,XA1:XB2,VN6)' = "#ERROR _CreateRFQ: ValueError: payment_day is missing, expected it in the quote template when settlement_method = financial, or a payment_day column in the request"
+    '=INDEX(util_ReadHandle(_CreateRFQ(XH10,UX5,XE1:XG1,{"F27",100000,"+2bd";"G27",300000,46454},VN6)),3,6)' = "request"
+    '=INDEX(util_ReadHandle(_CreateRFQ(XH10,UX5,XE1:XG1,{"F27",100000,"+2bd";"G27",300000,46454},VN6)),3,7)' = "46420"
+    '=INDEX(util_ReadHandle(_CreateRFQ(XH10,UX5,XE1:XG1,{"F27",100000,"+2bd";"G27",300000,46454},VN6)),4,7)' = "46454"
+    '=_QuoteRFQ(_CreateRFQ(XH10,UX5,XE1:XG1,{"F27",100000,"+1bd";"G27",300000,"+1bd"},VN6),VA7,"flat")=_QuoteRFQ(XD1,VA7,"flat")' = "TRUE"
+    '=_CreateRFQ(XH10,UX5,XE1:XG1,{"F27",100000,"+2bd";"G27",300000,"2bd"},VN6)' = "#ERROR _CreateRFQ: ValueError: payment_day row 2 is '2bd', expected one or more of a sign, a whole count and bd, cd or em, such as +1bd, -1bd, +7cd, +0em or +3em+25cd-1bd+1bd"
+    '=_CreateRFQ(VF3,UX5,XE1:XF1,{"H27",1},VN6)' = "#ERROR _CreateRFQ: ValueError: contract_code row 1 is 'H27', expected months the index's schedule has a contract for; it has none for 2027-03"
+    '=_CreateRFQ(VF3,UX5,XE1:XF1,{"F27",0;"G27",0},VN6)' = "#ERROR _CreateRFQ: ValueError: quantity is zero on every row, expected at least one positive; a request of nothing has no price"
+    '=_CreateRFQ(VF3,UX5,XE1:XF1,{"F27",1;"G27",-1},VN6)' = "#ERROR _CreateRFQ: ValueError: quantity row 2 is -1.0, expected a finite number of zero or more; a request is a weighted quote, not a spread or a net position"
+    '=_CreateRFQ(XH10,UX5,XE1:XG1,{"F27",100000,46415;"G27",300000,46447},VN6)' = "#ERROR _CreateRFQ: ValueError: F27 of row 1 pays on 2027-01-28, expected its last observation, 2027-01-29, or a day after it; with route = bilateral a payment may fall on the day its final price exists and never before it"
+    '=INDEX(util_ReadHandle(_CreateRFQ(XH10,UX5,XE1:XG1,{"F27",100000,46416;"G27",300000,"+0bd"},VN6)),3,7)' = "46416"
+    '=INDEX(util_ReadHandle(_CreateRFQ(XH10,UX5,XE1:XG1,{"F27",100000,46416;"G27",300000,"+0bd"},VN6)),4,7)' = "46444"
+    "=_CreateRFQ(XH8,UX5,XE3:XF3,XE4:XF5,VN6)" = "#ERROR _CreateRFQ: ValueError: quantity is missing, expected a column of the request, one per row"
+    "=_CreateRFQ(XH8,UX5,XE3:XG3,{46444,46398,1},VN6)" = "#ERROR _CreateRFQ: ValueError: end_date row 1 is 2027-01-11, expected a day on or after start_date row 1, 2027-02-26"
+    "=LEFT(_CreateRFQ(GP3,UX5,XE1:XF1,XA1:XB2,VN6),52)" = "#ERROR _CreateRFQ: template is trade template handle"
     # The word for nothing, issue 295: util_None shows #NONE, text in its own cell ADA1 and text
     # where it is typed by hand, ADA2. One _CreateIndex formula with every argument in its place
     # makes the futures index of ADA3 from a key, a lot and the collection, and the Gas Daily
@@ -3199,7 +3211,7 @@ $formulas = [ordered]@{
     '=util_StartDate("F26",ADA1)'         = "46023"
     '=util_StartDate("BALZ26",ADA1)'      = "#ERROR util_StartDate: ValueError: valuation_date is missing, expected a valuation-date handle with 'BALZ26', whose day starts the balance of a period"
     "=util_ReadHandle(ADA1)"              = "#ERROR util_ReadHandle: handle is #NONE, expected a handle"
-    "=util_MarginValue(XD3,0.02,ADA1)"    = "230000"
+    "=util_MarginValue(_CreateRFQ(VF7,UX5,XE1:XF1,XA1:XB2,ADA1),0.02)" = "230000"
     "=util_MarginValue(ADA1,0.02)"        = "#ERROR util_MarginValue: rfq is #NONE, expected rfq handle"
     "=util_MarginValue(XD3,ADA1)"         = "#ERROR util_MarginValue: margin_rate is #NONE, expected number"
     # One cell is the whole argument however it is referred to, ADA1:ADA1 as ADA1, since Excel
@@ -3244,31 +3256,32 @@ $formulas = [ordered]@{
     # fit-to-curve prices at 3.20 are one outright price a month; its margin value charges the
     # quantity once. Then the counts of markets and indexes, and the ranges, refused.
     '=MID(ADB5,FIND(":",ADB5)+1,8)' = "rfq:A+B:"
-    '=TEXT(_QuoteRFQ(ADB5,WJ17:WJ18,"flat",ADB4),"0.000000000000")' = "3.159847328244"
-    '=TEXT(_QuoteRFQ(ADB5,WJ17:WK17,"flat",ADB4),"0.000000000000")' = "3.159847328244"
-    '=TEXT(_QuoteRFQ(ADB5,WK18:WK19,"flat",ADB4),"0.000000000000")' = "3.159847328244"
-    '=TEXT(_QuoteRFQ(ADB5,WJ17:WJ18,"ftc",ADB4),"0.000000000000")' = "3.160000000000"
-    '=COLUMNS(util_ReadHandle(ADB5))&"x"&COLUMNS(util_ReadHandle(ADB6))' = "19x15"
-    '=INDEX(util_ReadHandle(ADB5),1,16)&" "&INDEX(util_ReadHandle(ADB5),1,17)' = "second_index second_schedule_method"
-    '=INDEX(util_ReadHandle(ADB5),1,18)&" "&INDEX(util_ReadHandle(ADB5),1,19)' = "last_observation second_last_observation"
-    '=INDEX(util_ReadHandle(ADB5),3,8)&" "&INDEX(util_ReadHandle(ADB5),3,16)&" "&INDEX(util_ReadHandle(ADB5),3,17)' = "A B lastday"
-    '=INDEX(util_ReadHandle(ADB5),3,18)&" "&INDEX(util_ReadHandle(ADB5),3,19)&" "&INDEX(util_ReadHandle(ADB5),3,7)' = "46414 46419 46420"
+    '=TEXT(_QuoteRFQ(ADB5,WJ17:WJ18,"flat"),"0.000000000000")' = "3.159847328244"
+    '=TEXT(_QuoteRFQ(ADB5,WJ17:WK17,"flat"),"0.000000000000")' = "3.159847328244"
+    '=TEXT(_QuoteRFQ(ADB5,WK18:WK19,"flat"),"0.000000000000")' = "3.159847328244"
+    '=TEXT(_QuoteRFQ(ADB5,WJ17:WJ18,"ftc"),"0.000000000000")' = "3.160000000000"
+    '=COLUMNS(util_ReadHandle(ADB5))&"x"&COLUMNS(util_ReadHandle(ADB6))' = "21x17"
+    '=INDEX(util_ReadHandle(ADB5),1,16)&" "&INDEX(util_ReadHandle(ADB5),3,16)&" "&INDEX(util_ReadHandle(ADB5),3,17)' = "quantity_unit NYMEX NG 10000"
+    '=INDEX(util_ReadHandle(ADB5),1,18)&" "&INDEX(util_ReadHandle(ADB5),1,19)' = "second_index second_schedule_method"
+    '=INDEX(util_ReadHandle(ADB5),1,20)&" "&INDEX(util_ReadHandle(ADB5),1,21)' = "last_observation second_last_observation"
+    '=INDEX(util_ReadHandle(ADB5),3,8)&" "&INDEX(util_ReadHandle(ADB5),3,18)&" "&INDEX(util_ReadHandle(ADB5),3,19)' = "A B lastday"
+    '=INDEX(util_ReadHandle(ADB5),3,20)&" "&INDEX(util_ReadHandle(ADB5),3,21)&" "&INDEX(util_ReadHandle(ADB5),3,7)' = "46414 46419 46420"
     '=TEXT(INDEX(_QuoteFTCPrices(ADB5,WK18:WK19,3.2,2),6,4),"0.00")&" "&TEXT(INDEX(_QuoteFTCPrices(ADB5,WK18:WK19,3.2,2),7,4),"0.00")' = "3.14 3.22"
     '=INDEX(_QuoteFTCPrices(ADB5,WJ17:WJ18,3.2,2),3,2)' = "0"
-    '=TEXT(util_MarginValue(ADB5,0.02,ADB4),"0.000000000000")' = "0.078600000000"
+    '=TEXT(util_MarginValue(ADB5,0.02),"0.000000000000")' = "0.078600000000"
     '=MID(ADB6,FIND(":",ADB6)+1,6)' = "rfq:A:"
-    '=_QuoteRFQ(ADB6,WJ17,"ftc",ADB4)' = "3.575"
-    '=_QuoteRFQ(ADB5,WJ17,"flat",ADB4)' = "#ERROR _QuoteRFQ: ValueError: markets are 1, expected 2, one per index of the request"
-    '=_QuoteRFQ(ADB6,WJ17:WJ18,"flat",ADB4)' = "#ERROR _QuoteRFQ: ValueError: markets are 2, expected 1, one per index of the request"
-    '=_QuoteRFQ(ADB5,VSTACK(WJ17,WJ17),"flat",ADB4)' = "#ERROR _QuoteRFQ: ValueError: market 2 is over index 'A' as market 1 is, expected one market per index of the request"
-    '=_QuoteRFQ(ADB5,VSTACK(WJ17,VA7),"flat",ADB4)' = "#ERROR _QuoteRFQ: ValueError: market 2 is over another index, 'STRIP', expected the request's, 'A' and 'B'"
+    '=_QuoteRFQ(ADB6,WJ17,"ftc")' = "3.575"
+    '=_QuoteRFQ(ADB5,WJ17,"flat")' = "#ERROR _QuoteRFQ: ValueError: markets are 1, expected 2, one per index of the request"
+    '=_QuoteRFQ(ADB6,WJ17:WJ18,"flat")' = "#ERROR _QuoteRFQ: ValueError: markets are 2, expected 1, one per index of the request"
+    '=_QuoteRFQ(ADB5,VSTACK(WJ17,WJ17),"flat")' = "#ERROR _QuoteRFQ: ValueError: market 2 is over index 'A' as market 1 is, expected one market per index of the request"
+    '=_QuoteRFQ(ADB5,VSTACK(WJ17,VA7),"flat")' = "#ERROR _QuoteRFQ: ValueError: market 2 is over another index, 'STRIP', expected the request's, 'A' and 'B'"
     '=_QuoteFTCPrices(ADB5,WJ18,3.2,2)' = "#ERROR _QuoteFTCPrices: ValueError: markets are 1, expected 2, one per index of the request"
-    '=_CreateRFQ(ADB1,WJ5,ADC9:ADD9,ADC10:ADD11)' = "#ERROR _CreateRFQ: ValueError: second_schedule_method is 'lastday', expected none in the quote template unless two indexes"
-    '=_CreateRFQ(ADB2,WJ5:WJ6,ADC9:ADD9,ADC10:ADD11)' = "#ERROR _CreateRFQ: ValueError: second_schedule_method is missing, expected it in the quote template with two indexes"
-    '=_CreateRFQ(ADB1,VSTACK(WJ5,WJ5),ADC9:ADD9,ADC10:ADD11)' = "#ERROR _CreateRFQ: ValueError: index 2 is index 1, 'A', again, expected two distinct indexes; a pair of one index is outside this version"
-    '=_CreateRFQ(ADB1,WJ5:WK6,ADC9:ADD9,ADC10:ADD11)' = "#ERROR _CreateRFQ: indexes is 2x2 array, expected one cell, one row or one column of index handles"
-    '=_CreateRFQ(ADB1,C2,ADC9:ADD9,ADC10:ADD11)' = "#ERROR _CreateRFQ: indexes is blank, expected index handles in a cell, a row or a column"
-    '=_QuoteRFQ(ADB5,C2,"flat",ADB4)' = "#ERROR _QuoteRFQ: markets is blank, expected market handles in a cell, a row or a column"
+    '=_CreateRFQ(ADB1,WJ5,ADC9:ADD9,ADC10:ADD11,ADB4)' = "#ERROR _CreateRFQ: ValueError: second_schedule_method is 'lastday', expected none in the quote template unless two indexes"
+    '=_CreateRFQ(ADB2,WJ5:WJ6,ADC9:ADD9,ADC10:ADD11,ADB4)' = "#ERROR _CreateRFQ: ValueError: second_schedule_method is missing, expected it in the quote template with two indexes"
+    '=_CreateRFQ(ADB1,VSTACK(WJ5,WJ5),ADC9:ADD9,ADC10:ADD11,ADB4)' = "#ERROR _CreateRFQ: ValueError: index 2 is index 1, 'A', again, expected two distinct indexes; a pair of one index is outside this version"
+    '=_CreateRFQ(ADB1,WJ5:WK6,ADC9:ADD9,ADC10:ADD11,ADB4)' = "#ERROR _CreateRFQ: indexes is 2x2 array, expected one cell, one row or one column of index handles"
+    '=_CreateRFQ(ADB1,C2,ADC9:ADD9,ADC10:ADD11,ADB4)' = "#ERROR _CreateRFQ: indexes is blank, expected index handles in a cell, a row or a column"
+    '=_QuoteRFQ(ADB5,C2,"flat")' = "#ERROR _QuoteRFQ: markets is blank, expected market handles in a cell, a row or a column"
 }
 
 # What the cells hold before the formulas run, typed the way a person would type them.
@@ -4798,10 +4811,10 @@ $cells = [ordered]@{
     "VE1" = '=_CreateHolidayCalendar("VE1",VE2)'
     "VF1" = "route"; "VG1" = "settlement_method"; "VH1" = "schedule_method"; "VI1" = "quantity_per"; "VJ1" = "payment_day"; "VK1" = "payment_holiday_key"; "VL1" = "discount_curve_key"; "VM1" = "settlement_frequency"
     "VF2" = "bilateral"; "VG2" = "financial"; "VH2" = "asian"; "VI2" = "month"; "VJ2" = "+1bd"; "VK2" = "VE1"; "VL2" = "SOFR"; "VM2" = "monthly"
-    "VF3" = '=_CreateQuoteTemplate("fixed_float",HSTACK(VF1:VM1,"nearby"),HSTACK(VF2:VM2,1),ZU1)'
+    "VF3" = '=_CreateQuoteTemplate("fixed_float",HSTACK(VF1:VM1,"nearby","quantity_unit"),HSTACK(VF2:VM2,1,"UNIT"),ZU1)'
     "VF5" = "route"; "VG5" = "settlement_method"; "VH5" = "schedule_method"; "VI5" = "quantity_per"; "VJ5" = "payment_day"; "VK5" = "payment_holiday_key"; "VL5" = "settlement_frequency"
     "VF6" = "cleared"; "VG6" = "financial"; "VH6" = "asian"; "VI6" = "calday"; "VJ6" = "+1bd"; "VK6" = "VE1"; "VL6" = "monthly"
-    "VF7" = '=_CreateQuoteTemplate("fixed_float",HSTACK(VF5:VL5,"nearby"),HSTACK(VF6:VL6,1),ZU1)'
+    "VF7" = '=_CreateQuoteTemplate("fixed_float",HSTACK(VF5:VL5,"nearby","quantity_unit"),HSTACK(VF6:VL6,1,"UNIT"),ZU1)'
     "VN1" = "date"; "VO1" = "discount_factor"
     "VN2" = "31-Dec-2026"; "VO2" = "1"
     "VN3" = "1-Feb-2027"; "VO3" = "0.99"
@@ -5002,16 +5015,16 @@ $cells = [ordered]@{
     # answering in dollars a barrel in AEB1 and in cents a gallon in AEB2; the window's, a
     # onetime period with both methods asian, in AEB3; and two no spread is quoted under, a
     # cleared route in AEB4 and MMBTU, a unit of another measure, in AEB5.
-    "AEB1" = '=_CreateQuoteTemplate("float_float",HSTACK(YL1:YM1,YO1:YS1,YU1:YY1),HSTACK(YL2:YM2,YO2:YS2,YU2:YY2),ZU1)'
-    "AEB2" = '=_CreateQuoteTemplate("float_float",HSTACK(YL1:YM1,YO1:YS1,YU1:YY1),HSTACK("CENT","GAL",YO2:YS2,YU2:YY2),ZU1)'
+    "AEB1" = '=_CreateQuoteTemplate("float_float",HSTACK(YL1:YM1,YO1:YS1,YU1:YY1,"quantity_unit"),HSTACK(YL2:YM2,YO2:YS2,YU2:YY2,"BBL"),ZU1)'
+    "AEB2" = '=_CreateQuoteTemplate("float_float",HSTACK(YL1:YM1,YO1:YS1,YU1:YY1,"quantity_unit"),HSTACK("CENT","GAL",YO2:YS2,YU2:YY2,"BBL"),ZU1)'
     "AEB3" = '=_CreateQuoteTemplate("float_float",HSTACK(YL1:YM1,YO1:YS1,YU1:YY1),HSTACK(YL2:YM2,"period","asian","asian",YR2:YS2,YU2:YW2,"onetime",YY2),ZU1)'
     "AEB4" = '=_CreateQuoteTemplate("float_float",HSTACK(YL1:YM1,YO1:YS1,YU1:YY1),HSTACK(YL2:YM2,YO2:YQ2,"cleared",YS2,YU2:YY2),ZU1)'
     "AEB5" = '=_CreateQuoteTemplate("float_float",HSTACK(YL1:YM1,YO1:YS1,YU1:YY1),HSTACK("DOLLAR","MMBTU",YO2:YS2,YU2:YY2),ZU1)'
     # The spread's request, issue 280: the pair's rows, one of G27 and three of H27 in
     # ADC9:ADD11, saved on the crack's two indexes in dollars a barrel in AEB6 and in cents a
     # gallon in AEB7.
-    "AEB6" = "=_CreateRFQ(AEB1,YJ7:YJ8,ADC9:ADD9,ADC10:ADD11)"
-    "AEB7" = "=_CreateRFQ(AEB2,YJ7:YJ8,ADC9:ADD9,ADC10:ADD11)"
+    "AEB6" = "=_CreateRFQ(AEB1,YJ7:YJ8,ADC9:ADD9,ADC10:ADD11,WJ20)"
+    "AEB7" = "=_CreateRFQ(AEB2,YJ7:YJ8,ADC9:ADD9,ADC10:ADD11,WJ20)"
     # Two rows of one crack, from the review of #301: RB at 2.0475 and 1.9875 a gallon in
     # AEC1:AEC2 and WTI at 77.87 and 75.35 a barrel in AED1:AED2, 8.125 a barrel in both months,
     # their markets on the crack's histories in AEB10:AEB11; and G27 and H27 in equal volumes,
@@ -5022,7 +5035,7 @@ $cells = [ordered]@{
     "AEB9" = '=_CreatePriceVector("WTI",AED1:AED2)'
     "AEB10" = "=_CreateMarket(YJ14,AEB8)"
     "AEB11" = "=_CreateMarket(YJ15,AEB9)"
-    "AEB12" = "=_CreateRFQ(AEB1,YJ7:YJ8,ADC9:ADD9,AEC4:AED5)"
+    "AEB12" = "=_CreateRFQ(AEB1,YJ7:YJ8,ADC9:ADD9,AEC4:AED5,WJ20)"
     # expired-physical-cash.md: a closed physical contract past its expiry. A futures index over
     # X26, Z26 and F27 in ZA1:ZB3, Z26 expiring 18 November 2026, Christmas closed, quoted in DOLLAR
     # per MMBTU with a LOT of 10,000 MMBTU charging 10 and 4 a lot and a one-MMBTU unit, in ZJ5;
@@ -5086,20 +5099,20 @@ $cells = [ordered]@{
     "XA4" = "F27"; "XB4" = "100000"; "XC4" = "1-Mar-2027"
     "XA5" = "G27"; "XB5" = "300000"; "XC5" = "8-Mar-2027"
     "XE1" = "contract_code"; "XF1" = "quantity"; "XG1" = "payment_day"
-    "XD1" = "=_CreateRFQ(VF3,UX5,XE1:XF1,XA1:XB2)"
-    "XD2" = "=_CreateRFQ(XH10,UX5,XE1:XG1,XA1:XC2)"
+    "XD1" = "=_CreateRFQ(VF3,UX5,XE1:XF1,XA1:XB2,VN6)"
+    "XD2" = "=_CreateRFQ(XH10,UX5,XE1:XG1,XA1:XC2,VN6)"
     "XD3" = "=_CreateRFQ(VF7,UX5,XE1:XF1,XA1:XB2)"
-    "XD4" = "=_CreateRFQ(XH10,UX5,XE1:XG1,XA4:XC5)"
+    "XD4" = "=_CreateRFQ(XH10,UX5,XE1:XG1,XA4:XC5,VN6)"
     "XE3" = "start_date"; "XF3" = "end_date"; "XG3" = "quantity"; "XH3" = "payment_day"
     "XE4" = "11-Jan-2027"; "XF4" = "26-Feb-2027"; "XG4" = "100000"; "XH4" = "1-Mar-2027"
     "XE5" = "1-Feb-2027"; "XF5" = "12-Feb-2027"; "XG5" = "300000"; "XH5" = "15-Feb-2027"
     "XH7" = "bilateral"; "XI7" = "financial"; "XJ7" = "asian"; "XK7" = "period"; "XL7" = "+1bd"; "XM7" = "VE1"; "XN7" = "SOFR"; "XO7" = "onetime"
-    "XH8" = '=_CreateQuoteTemplate("fixed_float",HSTACK(VF1:VM1,"nearby"),HSTACK(XH7:XO7,1),ZU1)'
+    "XH8" = '=_CreateQuoteTemplate("fixed_float",HSTACK(VF1:VM1,"nearby","quantity_unit"),HSTACK(XH7:XO7,1,"UNIT"),ZU1)'
     # Since issue 317 a request's payment day has one source: the windows' terms and the months'
     # with no payment_day, XH9 and XH10, for the requests whose rows hold their own days.
-    "XH9" = '=_CreateQuoteTemplate("fixed_float",HSTACK(VF1:VI1,VK1:VM1,"nearby"),HSTACK(XH7:XK7,XM7:XO7,1),ZU1)'
-    "XH10" = '=_CreateQuoteTemplate("fixed_float",HSTACK(VF1:VI1,VK1:VM1,"nearby"),HSTACK(VF2:VI2,VK2:VM2,1),ZU1)'
-    "XD5" = "=_CreateRFQ(XH9,UX5,XE3:XH3,XE4:XH5)"
+    "XH9" = '=_CreateQuoteTemplate("fixed_float",HSTACK(VF1:VI1,VK1:VM1,"nearby","quantity_unit"),HSTACK(XH7:XK7,XM7:XO7,1,"UNIT"),ZU1)'
+    "XH10" = '=_CreateQuoteTemplate("fixed_float",HSTACK(VF1:VI1,VK1:VM1,"nearby","quantity_unit"),HSTACK(VF2:VI2,VK2:VM2,1,"UNIT"),ZU1)'
+    "XD5" = "=_CreateRFQ(XH9,UX5,XE3:XH3,XE4:XH5,VN6)"
     # The word for nothing, issue 295: util_None's cell in ADA1 and the same word typed by hand
     # in ADA2; one _CreateIndex formula with every argument in its place, a futures index with
     # its key, its lot and its collection in ADA3, a Gas Daily index with the word in all three
@@ -5119,8 +5132,8 @@ $cells = [ordered]@{
     "ADC5" = "4-Jan-2027"; "ADD5" = "1"
     "ADC6" = "2-Feb-2027"; "ADD6" = "0.99"
     "ADC7" = "2-Mar-2027"; "ADD7" = "0.98"
-    "ADB1" = '=_CreateQuoteTemplate("fixed_float",ADC1:ADL1,ADC2:ADL2,ZU1)'
-    "ADB2" = '=_CreateQuoteTemplate("fixed_float",HSTACK(ADC1:ADE1,ADG1:ADL1),HSTACK(ADC2:ADE2,ADG2:ADL2),ZU1)'
+    "ADB1" = '=_CreateQuoteTemplate("fixed_float",HSTACK(ADC1:ADL1,"quantity_unit"),HSTACK(ADC2:ADL2,"NYMEX NG"),ZU1)'
+    "ADB2" = '=_CreateQuoteTemplate("fixed_float",HSTACK(ADC1:ADE1,ADG1:ADL1,"quantity_unit"),HSTACK(ADC2:ADE2,ADG2:ADL2,"NYMEX NG"),ZU1)'
     "ADB3" = '=_CreateDiscountCurve("SOFR",ADC4:ADD4,ADC5:ADD7)'
     "ADB4" = "=_CollectDiscountCurves(ADB3)"
     # The pair's request, issue 294: one of G27 and three of H27 in ADC9:ADD11, saved on the
@@ -5129,8 +5142,8 @@ $cells = [ordered]@{
     "ADC9" = "contract_code"; "ADD9" = "quantity"
     "ADC10" = "G27"; "ADD10" = "1"
     "ADC11" = "H27"; "ADD11" = "3"
-    "ADB5" = "=_CreateRFQ(ADB1,WJ5:WJ6,ADC9:ADD9,ADC10:ADD11)"
-    "ADB6" = "=_CreateRFQ(ADB2,WJ5,ADC9:ADD9,ADC10:ADD11)"
+    "ADB5" = "=_CreateRFQ(ADB1,WJ5:WJ6,ADC9:ADD9,ADC10:ADD11,ADB4)"
+    "ADB6" = "=_CreateRFQ(ADB2,WJ5,ADC9:ADD9,ADC10:ADD11,ADB4)"
     # The fixings of more than one nearby, nearby-selection.md: the ROLL index's schedule in XQ1:XR5,
     # its one holiday and the valuation day in XS1:XS2, its barrel specification in XQ7:XU7 under
     # the headers in EI1:EM1, and its objects down XV: the schedule, the holiday calendar, the

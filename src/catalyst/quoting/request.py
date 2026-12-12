@@ -153,7 +153,9 @@ class Terms:
     whether the template is a float_float's, a spread, the first index's price less the
     second's, and then the unit its answer is in, the template's two codes, as a booked
     spread price's unit is typed; None for a fixed_float, whose quote answers in its
-    index's."""
+    index's. Since issue 321 the quantity unit, the text the template holds or None where
+    it holds none: a request for quote requires it and reads its rows' quantities in it,
+    rfq.py, and a quote, whose quantities are one or a month's days, reads none."""
 
     route: Route
     settlement: Settlement
@@ -169,6 +171,7 @@ class Terms:
     key: str | None
     spread: bool
     price_unit: PriceUnit | None
+    quantity_unit: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -267,7 +270,9 @@ def the_terms(
     column the template holds no payment_day, one held refused naming both places, whether or
     not the two agree, the calendar required still, since a row's rule counts on it; without
     the column a missing payment_day is refused naming the request's column as the other
-    source. Work: the template's values, each read once."""
+    source. The quantity unit is read where the template holds one, issue 321, and required
+    here of none: a request requires it, rfq.py's rule, and a quote reads none of it.
+    Work: the template's values, each read once."""
     values = template.values
     fields = template.instrument.fields
     for field in fields:
@@ -328,6 +333,7 @@ def the_terms(
         )
         if spread
         else None,
+        _text(values, "quantity_unit") if "quantity_unit" in values else None,
     )
 
 
