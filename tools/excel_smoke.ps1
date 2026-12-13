@@ -3155,57 +3155,69 @@ $formulas = [ordered]@{
     '=util_MarginValue(XD1)' = "#ERROR util_MarginValue: margin_rate is missing, expected number"
     '=LEFT(util_MarginValue(VF3,0.02),53)' = "#ERROR util_MarginValue: rfq is quote template handle"
     # The lots by contract of the same saved requests, issue 305, on the valuation date, VA2,
-    # since issue 326, and no calendar, market, unit or curves, the request holding its own: a
-    # lot of the strip's index
-    # is one unit, so the bilateral request's 100,000 and 300,000 are its lots, each month its
-    # own contract's, 99,000 and 294,000 at the payments' factors; every row names its index
-    # and its reporting lot; the Request row is the whole request and the Live row the
-    # contracts' sum, the same while nothing has fixed. The cleared calendar-day request's
+    # since issue 326, and no calendar, market, unit or curves, the request holding its own.
+    # Since issue 327 the table is three columns an index: the index, its reporting lot's name
+    # and one lot's size, 1 MMBTU, once at the top, the names and the types under them, then
+    # the Request row, the Live row and a contract a row. A lot of the strip's index is one
+    # unit, so the bilateral request's 100,000 and 300,000 are its lots, each month its own
+    # contract's, 99,000 and 294,000 at the payments' factors; the Request row is the whole
+    # request and the Live row the contracts' sum, the same while nothing has fixed; the lots
+    # are numbers and the head of the block text. The cleared calendar-day request's
     # 3,100,000 and 8,400,000 discount nothing, made without the collection or beside it; the
     # same request read on the valuation date of 12 January, XD7, January's first six pricing
     # days of twenty have fixed and 2,170,000 of its lots are left. Then the rules: a curve
     # from another day, a payment past the curve, and the seam's own words.
-    '=ROWS(_QuoteRisk(XD1,VA2))&"x"&COLUMNS(_QuoteRisk(XD1,VA2))' = "6x5"
-    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(XD1,VA2),1,0))' = "index,reporting_lot,contract,nominal_delta,delta"
-    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(XD1,VA2),2,0))' = "str,str,str,float64,float64"
-    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(XD1,VA2),0,1))' = "index,str,STRIP,STRIP,STRIP,STRIP"
-    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(XD1,VA2),0,2))' = "reporting_lot,str,UNIT,UNIT,UNIT,UNIT"
-    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(XD1,VA2),0,3))' = "contract,str,Request,Live,F27,G27"
-    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(XD1,VA2),0,4),2))' = "400000,400000,100000,300000"
-    '=TEXT(INDEX(_QuoteRisk(XD1,VA2),3,5),"0.000000")' = "393000.000000"
-    '=TEXT(INDEX(_QuoteRisk(XD1,VA2),4,5),"0.000000")' = "393000.000000"
-    '=TEXT(INDEX(_QuoteRisk(XD1,VA2),5,5),"0.000000")' = "99000.000000"
-    '=TEXT(INDEX(_QuoteRisk(XD1,VA2),6,5),"0.000000")' = "294000.000000"
-    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(XD3,VA2),0,4),2))' = "11500000,11500000,3100000,8400000"
-    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(XD3,VA2),0,5),2))' = "11500000,11500000,3100000,8400000"
-    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(_CreateRFQ(VF7,UX5,XE1:XF1,XA1:XB2,VN6),VA2),0,5),2))' = "11500000,11500000,3100000,8400000"
-    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(XD3,XD7),0,4),2))' = "11500000,10570000,2170000,8400000"
+    '=ROWS(_QuoteRisk(XD1,VA2))&"x"&COLUMNS(_QuoteRisk(XD1,VA2))' = "7x3"
+    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(XD1,VA2),1,0))' = "STRIP,UNIT,1 MMBTU"
+    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(XD1,VA2),2,0))' = "contract,nominal_delta,delta"
+    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(XD1,VA2),3,0))' = "str,float64,float64"
+    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(XD1,VA2),0,1))' = "STRIP,contract,str,Request,Live,F27,G27"
+    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(XD1,VA2),0,2),3))' = "400000,400000,100000,300000"
+    '=TEXT(INDEX(_QuoteRisk(XD1,VA2),4,3),"0.000000")' = "393000.000000"
+    '=TEXT(INDEX(_QuoteRisk(XD1,VA2),5,3),"0.000000")' = "393000.000000"
+    '=TEXT(INDEX(_QuoteRisk(XD1,VA2),6,3),"0.000000")' = "99000.000000"
+    '=TEXT(INDEX(_QuoteRisk(XD1,VA2),7,3),"0.000000")' = "294000.000000"
+    '=AND(ISNUMBER(DROP(_QuoteRisk(XD1,VA2),3,1)))' = "TRUE"
+    '=AND(ISTEXT(TAKE(_QuoteRisk(XD1,VA2),3)),ISTEXT(INDEX(_QuoteRisk(XD1,VA2),0,1)))' = "TRUE"
+    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(XD3,VA2),0,2),3))' = "11500000,11500000,3100000,8400000"
+    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(XD3,VA2),0,3),3))' = "11500000,11500000,3100000,8400000"
+    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(_CreateRFQ(VF7,UX5,XE1:XF1,XA1:XB2,VN6),VA2),0,3),3))' = "11500000,11500000,3100000,8400000"
+    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(XD3,XD7),0,2),3))' = "11500000,10570000,2170000,8400000"
     '=_QuoteRisk(XD1,XD7)' = "#ERROR _QuoteRisk: ValueError: discount curve 'SOFR' starts on 2026-12-31, expected 2027-01-12, the valuation date; a curve is never rebased"
     '=_QuoteRisk(XD4,VA2)' = "#ERROR _QuoteRisk: ValueError: the payment of G27 on 2027-03-08 on SOFR is past the discount curve 'SOFR', which runs from 2026-12-31 to 2027-03-01; expected every payment day after the valuation date covered"
-    # A request on two indexes, issue 313: one block of rows an index in the request's order,
-    # each in its own lots. The pair of ADB5, one lot of G27 and three of H27 on A and B, each
-    # a lot of 10,000 MMBTU, paying at 0.99 and 0.98: both blocks more than nothing, the two
-    # prices being added. The crack of AEB6, one barrel
-    # of G27 and three of H27, a thousandth and three thousandths of a lot of RB and of WTI,
-    # at 0.95: RB's block more than nothing and WTI's, the index taken away, less; the same
-    # lots under AEB7, the answer in cents a gallon. Since issue 326 the pair takes the one
-    # valuation date a single index does, WJ8 and YJ9, a cell or a date made in the formula,
-    # and the request on A alone reads the same cell. Then the day's rules, the seam's: no
-    # date for each index, no calendar, which the function took before, no market and no date
-    # typed as it is; and the library's, a day the request's curve does not start on.
-    '=ROWS(_QuoteRisk(ADB5,WJ8))&"x"&COLUMNS(_QuoteRisk(ADB5,WJ8))' = "10x5"
-    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(ADB5,WJ8),0,1))' = "index,str,A,A,A,A,B,B,B,B"
-    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(ADB5,WJ8),0,2))' = "reporting_lot,str,NYMEX NG,NYMEX NG,NYMEX NG,NYMEX NG,NYMEX NG,NYMEX NG,NYMEX NG,NYMEX NG"
-    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(ADB5,WJ8),0,3))' = "contract,str,Request,Live,G27,H27,Request,Live,G27,H27"
-    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(ADB5,WJ8),0,4),2))' = "4,4,1,3,4,4,1,3"
-    '=TEXTJOIN(",",TRUE,TEXT(DROP(INDEX(_QuoteRisk(ADB5,WJ8),0,5),2),"0.0000"))' = "3.9300,3.9300,0.9900,2.9400,3.9300,3.9300,0.9900,2.9400"
-    '=TEXTJOIN(",",TRUE,TEXT(DROP(INDEX(_QuoteRisk(ADB5,_CreateValuationDate(WA11,0.5)),0,5),2),"0.0000"))' = "3.9300,3.9300,0.9900,2.9400,3.9300,3.9300,0.9900,2.9400"
-    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(ADB6,WJ8),0,4),2))' = "4,4,1,3"
-    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(AEB6,YJ9),0,1))' = "index,str,RB,RB,RB,RB,WTI,WTI,WTI,WTI"
-    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(AEB6,YJ9),0,2))' = "reporting_lot,str,LOT,LOT,LOT,LOT,LOT,LOT,LOT,LOT"
-    '=TEXTJOIN(",",TRUE,TEXT(DROP(INDEX(_QuoteRisk(AEB6,YJ9),0,4),2),"0.0000"))' = "0.0040,0.0040,0.0010,0.0030,-0.0040,-0.0040,-0.0010,-0.0030"
-    '=TEXTJOIN(",",TRUE,TEXT(DROP(INDEX(_QuoteRisk(AEB6,_CreateValuationDate(YA11,1)),0,5),2),"0.00000"))' = "0.00380,0.00380,0.00095,0.00285,-0.00380,-0.00380,-0.00095,-0.00285"
-    '=TEXTJOIN(",",TRUE,TEXT(DROP(INDEX(_QuoteRisk(AEB7,YJ9),0,4),2),"0.0000"))' = "0.0040,0.0040,0.0010,0.0030,-0.0040,-0.0040,-0.0010,-0.0030"
+    # A request on two indexes, issue 313, since issue 327 one block of three columns an
+    # index, side by side in the request's order, each in its own lots and under its own lot's
+    # size. The pair of ADB5, one lot of G27 and three of H27 on A and B, each a lot of 10,000
+    # MMBTU, paying at 0.99 and 0.98: both blocks more than nothing, the two prices being
+    # added, B's cells from the fourth column. The crack of AEB6, one barrel of G27 and three
+    # of H27, a thousandth and three thousandths of a lot of RB, 42,000 GAL, and of WTI, 1,000
+    # BBL, at 0.95: RB's block more than nothing and WTI's, the index taken away, less; the
+    # same lots under AEB7, the answer in cents a gallon. Since issue 326 the pair takes the
+    # one valuation date a single index does, WJ8 and YJ9, a cell or a date made in the
+    # formula, and the request on A alone reads the same cell, in three columns. Then the
+    # day's rules, the seam's: no date for each index, no calendar, which the function took
+    # before, no market and no date typed as it is; and the library's, a day the request's
+    # curve does not start on.
+    '=ROWS(_QuoteRisk(ADB5,WJ8))&"x"&COLUMNS(_QuoteRisk(ADB5,WJ8))' = "7x6"
+    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(ADB5,WJ8),1,0))' = "A,NYMEX NG,10000 MMBTU,B,NYMEX NG,10000 MMBTU"
+    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(ADB5,WJ8),2,0))' = "contract,nominal_delta,delta,contract,nominal_delta,delta"
+    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(ADB5,WJ8),3,0))' = "str,float64,float64,str,float64,float64"
+    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(ADB5,WJ8),0,1))' = "A,contract,str,Request,Live,G27,H27"
+    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(ADB5,WJ8),0,4))' = "B,contract,str,Request,Live,G27,H27"
+    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(ADB5,WJ8),0,2),3))' = "4,4,1,3"
+    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(ADB5,WJ8),0,5),3))' = "4,4,1,3"
+    '=TEXTJOIN(",",TRUE,TEXT(DROP(INDEX(_QuoteRisk(ADB5,WJ8),0,3),3),"0.0000"))' = "3.9300,3.9300,0.9900,2.9400"
+    '=TEXTJOIN(",",TRUE,TEXT(DROP(INDEX(_QuoteRisk(ADB5,_CreateValuationDate(WA11,0.5)),0,6),3),"0.0000"))' = "3.9300,3.9300,0.9900,2.9400"
+    '=ROWS(_QuoteRisk(ADB6,WJ8))&"x"&COLUMNS(_QuoteRisk(ADB6,WJ8))' = "7x3"
+    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(ADB6,WJ8),0,2),3))' = "4,4,1,3"
+    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(AEB6,YJ9),1,0))' = "RB,LOT,42000 GAL,WTI,LOT,1000 BBL"
+    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(AEB6,YJ9),0,4))' = "WTI,contract,str,Request,Live,G27,H27"
+    '=TEXTJOIN(",",TRUE,TEXT(DROP(INDEX(_QuoteRisk(AEB6,YJ9),0,2),3),"0.0000"))' = "0.0040,0.0040,0.0010,0.0030"
+    '=TEXTJOIN(",",TRUE,TEXT(DROP(INDEX(_QuoteRisk(AEB6,YJ9),0,5),3),"0.0000"))' = "-0.0040,-0.0040,-0.0010,-0.0030"
+    '=TEXTJOIN(",",TRUE,TEXT(DROP(INDEX(_QuoteRisk(AEB6,_CreateValuationDate(YA11,1)),0,3),3),"0.00000"))' = "0.00380,0.00380,0.00095,0.00285"
+    '=TEXTJOIN(",",TRUE,TEXT(DROP(INDEX(_QuoteRisk(AEB6,_CreateValuationDate(YA11,1)),0,6),3),"0.00000"))' = "-0.00380,-0.00380,-0.00095,-0.00285"
+    '=TEXTJOIN(",",TRUE,TEXT(DROP(INDEX(_QuoteRisk(AEB7,YJ9),0,2),3),"0.0000"))' = "0.0040,0.0040,0.0010,0.0030"
+    '=TEXTJOIN(",",TRUE,TEXT(DROP(INDEX(_QuoteRisk(AEB7,YJ9),0,5),3),"0.0000"))' = "-0.0040,-0.0040,-0.0010,-0.0030"
     '=_QuoteRisk(ADB5,VSTACK(WJ8,WJ8))' = "#ERROR _QuoteRisk: valuation_date is 2x1 array, expected valuation date handle"
     '=_QuoteRisk(ADB5,HSTACK(WJ8,XD7))' = "#ERROR _QuoteRisk: valuation_date is 1x2 array, expected valuation date handle"
     '=_QuoteRisk(XD3,VA2:VA3)' = "#ERROR _QuoteRisk: valuation_date is 2x1 array, expected valuation date handle"

@@ -13,32 +13,45 @@ def _QuoteRisk(
 
 A gas index named `NG` whose reporting lot is 10,000 MMBTU, named `LOT`, each month priced on its own contract's expiry day. The request is three rows, `F27`, `G27` and `H27`, at 100,000, 80,000 and 60,000 MMBTU under a cleared `lastday` template whose `quantity_unit` is `MMBTU`. With the request's handle in a cell named `request` and the handle of the valuation date of 1 December 2026 in `valuation_date`, `=_QuoteRisk(request, valuation_date)` spills:
 
-| index | reporting_lot | contract | nominal_delta | delta |
-|---|---|---|---:|---:|
-| str | str | str | float64 | float64 |
-| NG | LOT | Request | 24 | 24 |
-| NG | LOT | Live | 24 | 24 |
-| NG | LOT | F27 | 10 | 10 |
-| NG | LOT | G27 | 8 | 8 |
-| NG | LOT | H27 | 6 | 6 |
+| NG | LOT | 10000 MMBTU |
+|---|---:|---:|
+| contract | nominal_delta | delta |
+| str | float64 | float64 |
+| Request | 24 | 24 |
+| Live | 24 | 24 |
+| F27 | 10 | 10 |
+| G27 | 8 | 8 |
+| H27 | 6 | 6 |
 
 At 3.00, 3.30 and 3.60 the request quotes 3.25. G27 raised by 0.03 alone makes it 3.26, its 8 lots of the 24, and moves no lot: no price is read here. The same request on the valuation date of 30 December 2026, made no second time: F27 has fixed. Its row is zero, `Live` is 14, `Request` is still 24, and the same move in G27 still adds 0.01 to the quote.
 
 An oil index named `OIL` whose reporting lot is 1,000 BBL, each day priced by the front contract, G27 expiring Wednesday 20 January 2027. One row, `F27`, the January month, at 100,000 BBL under a bilateral `asian` template: twenty pricing days at 5 lots a day, G27 pricing thirteen of them and H27 the seven after. The request was made beside a curve at 0.99 on its payment day, and the valuation date is 12 January 2027, when six days have fixed, all G27's:
 
-| index | reporting_lot | contract | nominal_delta | delta |
-|---|---|---|---:|---:|
-| str | str | str | float64 | float64 |
-| OIL | LOT | Request | 100 | 99 |
-| OIL | LOT | Live | 70 | 69.3 |
-| OIL | LOT | G27 | 35 | 34.65 |
-| OIL | LOT | H27 | 35 | 34.65 |
+| OIL | LOT | 1000 BBL |
+|---|---:|---:|
+| contract | nominal_delta | delta |
+| str | float64 | float64 |
+| Request | 100 | 99 |
+| Live | 70 | 69.3 |
+| G27 | 35 | 34.65 |
+| H27 | 35 | 34.65 |
 
 Both arguments are required. The request is the handle of [_CreateRFQ](rfq.md). It already holds everything the lots mean, [bound when it was made](rfq.md#the-unit-and-the-curve): each observation's day, its weight and the contract pricing it, the quantities and the unit they are in, the payment days, and a bilateral request's curve. The valuation date is the handle of [_CreateValuationDate](../globals/valuation-date.md), one cell whatever the request's indexes, [issue 326](https://github.com/gobbles404/catalyst/issues/326): its day says which observations have fixed, and nothing else is asked of it. A date typed as it is, a calendar, and a range of handles are each refused. There is no calendar, no market, no unit, no collection of curves and no `pricing` word: `flat` and `ftc` change the fixed price, not the lots.
 
 A cleared request holds no day of its own, so one request is read on any valuation date. A bilateral request keeps the curve it was made beside, and that curve starts on one day: the request is read on that day, and made again beside the next day's curve.
 
-The table has two heading rows, the names and the types, then one block of rows for each index: a `Request` row; a `Live` row; then one row per pricing contract in the schedule's order. Every row names its index and that index's reporting lot, so a row reads whole wherever it is copied. `Request` is the whole request on that index, the observations that have fixed included. `Live` is the sum of the contract rows under it, and no row is further from zero than the `Request` row of its column. A contract whose days have all fixed keeps its row, at zero. Nothing is published and nothing retained.
+The table is one block of three columns for each index, [issue 327](https://github.com/gobbles404/catalyst/issues/327), so each index's cells are in the same places whatever the request holds. Counted from the block's top-left cell:
+
+| Row | First column | Second column | Third column |
+|---|---|---|---|
+| 1 | the index's name | its reporting lot's name | one lot's size and unit, `10000 MMBTU` |
+| 2 | `contract` | `nominal_delta` | `delta` |
+| 3 | `str` | `float64` | `float64` |
+| 4 | `Request` | the whole request's lots, plain | the same, discounted |
+| 5 | `Live` | the live lots, plain | the same, discounted |
+| 6 on | a pricing contract's code | its live lots, plain | the same, discounted |
+
+The lot at the top is the index's [reporting lot](../index-definitions/index.md) as its specification holds it, its own size and unit, whatever unit the request was typed in or a price is quoted in, worded as the risk report words a lot: a whole number and no separator. `Request` is the whole request on that index, the observations that have fixed included. `Live` is the sum of the contract rows under it, and no row is further from zero than the `Request` row of its column. The contracts are in the index's own schedule's order, and one whose days have all fixed keeps its row, its code and two zeros. Every lot is a number in its cell. Nothing is published and nothing retained.
 
 What recalculates the cell:
 
@@ -50,7 +63,9 @@ What recalculates the cell:
 
 ## Two indexes
 
-A request on two indexes spills one block per index, in the order the indexes were given to `_CreateRFQ`. Each index's lots are counted in its own reporting lot, off its own observations, and the one valuation date is read for both. The two blocks are never added: a lot of one index is no lot of the other, and two contracts of one code on two indexes stay two rows.
+A request on two indexes spills two blocks side by side, six columns, in the order the indexes were given to `_CreateRFQ`: the first index in the first three and the second from the fourth, wherever the first's contracts end. Each index's lots are counted in its own reporting lot, off its own observations, and the one valuation date is read for both. The two blocks are never added: a lot of one index is no lot of the other.
+
+Each block has its own contracts, in its own schedule's order. A row of one block is no row of the other: no code is matched across them, and two contracts on one row need not be the same month. The table is as long as the longer block, and the shorter block's tail is a dash, the text `-`, in each of its three cells: no row of that index. A dash is not a zero. A contract that has fixed is a row with two zeros; a dash is no contract at all.
 
 The sign is the product's:
 
@@ -72,37 +87,48 @@ The minus on a spread's second index comes from the subtraction in the product. 
 
 Each index's `Request` row stays 1 and 4 plain on all three days. On 28 December, `=_QuoteRisk(request, valuation_date)` spills:
 
-| index | reporting_lot | contract | nominal_delta | delta |
-|---|---|---|---:|---:|
-| str | str | str | float64 | float64 |
-| A | LOT | Request | 1 | 0.99 |
-| A | LOT | Live | 1 | 0.99 |
-| A | LOT | F27 | 1 | 0.99 |
-| B | LOT | Request | 4 | 3.96 |
-| B | LOT | Live | 4 | 3.96 |
-| B | LOT | F27 | 4 | 3.96 |
+| A | LOT | 10000 MMBTU | B | LOT | 2500 MMBTU |
+|---|---:|---:|---|---:|---:|
+| contract | nominal_delta | delta | contract | nominal_delta | delta |
+| str | float64 | float64 | str | float64 | float64 |
+| Request | 1 | 0.99 | Request | 4 | 3.96 |
+| Live | 1 | 0.99 | Live | 4 | 3.96 |
+| F27 | 1 | 0.99 | F27 | 4 | 3.96 |
+
+On 30 December A's `Live` and `F27` rows are zeros and B's cells are what they were beside any A: one index fixes on its own.
 
 **Waha less CIG.** Ten lots of `F27`, entered once, on two indexes of equal lots, paying at 0.95:
 
-| index | reporting_lot | contract | nominal_delta | delta |
-|---|---|---|---:|---:|
-| str | str | str | float64 | float64 |
-| WAHA | LOT | Request | 10 | 9.5 |
-| WAHA | LOT | Live | 10 | 9.5 |
-| WAHA | LOT | F27 | 10 | 9.5 |
-| CIG | LOT | Request | -10 | -9.5 |
-| CIG | LOT | Live | -10 | -9.5 |
-| CIG | LOT | F27 | -10 | -9.5 |
+| WAHA | LOT | 10000 MMBTU | CIG | LOT | 10000 MMBTU |
+|---|---:|---:|---|---:|---:|
+| contract | nominal_delta | delta | contract | nominal_delta | delta |
+| str | float64 | float64 | str | float64 | float64 |
+| Request | 10 | 9.5 | Request | -10 | -9.5 |
+| Live | 10 | 9.5 | Live | -10 | -9.5 |
+| F27 | 10 | 9.5 | F27 | -10 | -9.5 |
 
 Once Waha alone has fixed, its `Live` and `F27` rows are zero and CIG's are still −10; the two `Request` rows are still 10 and −10. A cent on Waha adds a cent to the spread and a cent on CIG takes one off.
 
-**RB less WTI.** 1,000 BBL of `G27` under a template that answers in dollars a barrel, paying at 0.95. A lot of RB is 42,000 GAL and a lot of WTI 1,000 BBL, so 1,000 BBL is one lot of each: RB's block reads 1 and 0.95, WTI's −1 and −0.95. At 2.10 a gallon and 70 a barrel the spread is 18.20 a barrel. A cent a gallon on RB moves it 42 cents, and RB's row is still one lot: the 42 gallons to the barrel restate a price and are no number of lots.
+**RB less WTI.** 1,000 BBL of `G27` under a template that answers in dollars a barrel, paying at 0.95. A lot of RB is 42,000 GAL and a lot of WTI 1,000 BBL, so 1,000 BBL is one lot of each: RB's block reads 1 and 0.95, WTI's −1 and −0.95, under `42000 GAL` and `1000 BBL`, each index's own lot. At 2.10 a gallon and 70 a barrel the spread is 18.20 a barrel. A cent a gallon on RB moves it 42 cents, and RB's row is still one lot: the 42 gallons to the barrel restate a price and are no number of lots.
+
+**A shorter block.** January of two oil indexes, each in lots of 1,000 BBL, 100,000 BBL: the first averaged over the month, whose days G27 prices to the 20th and H27 after; the second priced on F27's expiry, 21 December 2026, and taken away; one payment at 0.99. On 12 January six of the first index's days have fixed and the second's one day has:
+
+| OILA | LOT | 1000 BBL | OILB | LOT | 1000 BBL |
+|---|---:|---:|---|---:|---:|
+| contract | nominal_delta | delta | contract | nominal_delta | delta |
+| str | float64 | float64 | str | float64 | float64 |
+| Request | 100 | 99 | Request | -100 | -99 |
+| Live | 70 | 69.3 | Live | 0 | 0 |
+| G27 | 35 | 34.65 | F27 | 0 | 0 |
+| H27 | 35 | 34.65 | - | - | - |
+
+G27 and F27 share a row and are not each other's. F27 has fixed and keeps its row, at two zeros; the row under it is no contract of OILB, three dashes.
 
 ## Excel help
 
 | Item | Text |
 |---|---|
-| Function | Quotes the lots a saved request holds on each pricing contract, plain and discounted on its curve: for each index a Request row, a Live row for the days not yet fixed, then a row per contract. A spread's second index is negative. No price is read. |
+| Function | Quotes the lots a saved request holds on each pricing contract, plain and discounted, three columns per index: its name and lot, a Request row, a Live row for the days not yet fixed, then a row per contract. A spread's second index is negative. |
 | rfq | The request handle: the cell showing _CreateRFQ's result, such as B5, or a name for it. |
 | valuation_date | One valuation-date handle for the entire request, including requests with two indexes: the cell showing _CreateValuationDate's result, such as B6; pricing days before the valuation date have fixed, and the valuation date itself stays live. |
 
@@ -126,7 +152,7 @@ The cap is for rounding, and it comes before the sign. A live day's lots are its
 
 Why both summary rows. If 100 lots were requested and 30 have fixed, the nominal column shows `Request` 100 and `Live` 70. If 35 of the lots sit on one contract, a 10 cent move there moves the whole cleared quote by 3.5 cents, 35 / 100 x 10: the contract's lots over the `Request` row, and not over `Live`. The `delta` column is the one to read against a `flat` price and the `nominal_delta` column against an `ftc` price. On the oil table above a dollar on G27 moves the flat quote by 34.65 / 99, thirty-five cents. Every quantity doubled is every lot doubled and the same price.
 
-On two indexes the share is read inside one block: a contract's row over the `Request` row of its own index, a number more than nothing on either index since the two carry one sign. The quote then moves by that share times what the index's price is multiplied by in the request's price: one on each index of a `fixed_float`; on a spread the factor that restates the index's price in the unit the template answers in, 42 for RB a gallon answered a barrel, and its negative on the second index. The divisor is never a net of the two blocks, which on Waha less CIG is nothing.
+On two indexes the share is read inside one block, its own three columns: a contract's row over the `Request` row of its own index, a number more than nothing on either index since the two carry one sign. The quote then moves by that share times what the index's price is multiplied by in the request's price: one on each index of a `fixed_float`; on a spread the factor that restates the index's price in the unit the template answers in, 42 for RB a gallon answered a barrel, and its negative on the second index. The divisor is never a net of the two blocks, which on Waha less CIG is nothing.
 
 What has fixed is the valuation date's to say, by the [calendar](../calendar/calendar.md)'s own rule for a futures day and a published print: a pricing day before the valuation day has fixed, and a pricing day on it is live whatever fraction of the day has elapsed. So G27 holds its last day's lots on its expiry day and none from the day after. The rule is read on the request's own pricing days, each a day of the index's calendar or the date of one of its prints, so the lots are those a calendar made for the day would flag, and no calendar is made. A bilateral payment that falls on its last observation day, [issue 290](https://github.com/gobbles404/catalyst/issues/290), is live on that day at a factor of one and gone the day after, the `Request` row unchanged.
 
@@ -150,8 +176,8 @@ The unit and the curve's name are not among them: [_CreateRFQ](rfq.md#the-librar
 
 ## Work
 
-The function reports what it did in the quote's counters: the payment factors read, one per distinct payment day ahead, once for the request whatever its indexes, as a flat quote of the request reads them; and `lots_summed`, one per observation of each index. No curve is selected and no unit resolved, both the request's since it was made. A cleared request reads no factor. No calendar is made or read, no fixing and no live price is read, and nothing of the request's periods, observations or payments is made again. The budgets under `tests/performance` pin the counts, the functions it runs, once whatever the request and twice for what is an index's own on a pair, and the peak, which grows with the observations and not with the length of the schedule.
+The function reports what it did in the quote's counters: the payment factors read, one per distinct payment day ahead, once for the request whatever its indexes, as a flat quote of the request reads them; and `lots_summed`, one per observation of each index. No curve is selected and no unit resolved, both the request's since it was made. A cleared request reads no factor. No calendar is made or read, no fixing and no live price is read, and nothing of the request's periods, observations or payments is made again. The table formats each index's lots once and makes no number: its rectangle is written by kind, since a number column that ends in dashes holds two kinds, the way [_QuoteFTCPrices](quote-ftc-prices.md) writes its own. The budgets under `tests/performance` pin the counts, the functions it runs, once whatever the request and twice for what is an index's own on a pair, and the peak, which grows with the observations and not with the length of the schedule; and for the table, what it runs and its peak, which grows with its cells, a shorter block's dashes among them.
 
 ## Not here
 
-A total across the two indexes of a request, or one index's lots restated in the other's. The desk's side, signed quantities, a buy or sell word, hedge orders, and rounding to whole lots. Bids, offers, real prices, or a contract that shows none: [issue 312](https://github.com/gobbles404/catalyst/issues/312). More than two indexes, or a weight on an index. Lots by day. DV01 and cross-gamma. A form by contract code or by dates, as `_Quote` and `_QuoteByDates` price one. A date typed as it is, or a calendar, in place of the valuation date. A result handle or a reader.
+A total across the two indexes of a request, or one index's lots restated in the other's. Contracts matched across the two blocks, or a row for every month either index holds. A lot's size as a number: it is text at the head of its block. The desk's side, signed quantities, a buy or sell word, hedge orders, and rounding to whole lots. Bids, offers, real prices, or a contract that shows none: [issue 312](https://github.com/gobbles404/catalyst/issues/312). More than two indexes, or a weight on an index. Lots by day. DV01 and cross-gamma. A form by contract code or by dates, as `_Quote` and `_QuoteByDates` price one. A date typed as it is, or a calendar, in place of the valuation date. A result handle or a reader.

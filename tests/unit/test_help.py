@@ -1242,9 +1242,9 @@ def test_the_lots_by_contract_explain_themselves() -> None:
     description, arguments, hidden = SPECS["_QuoteRisk"]
     assert not hidden
     assert description == (
-        "Quotes the lots a saved request holds on each pricing contract, plain and discounted on "
-        "its curve: for each index a Request row, a Live row for the days not yet fixed, then a "
-        "row per contract. A spread's second index is negative. No price is read."
+        "Quotes the lots a saved request holds on each pricing contract, plain and discounted, "
+        "three columns per index: its name and lot, a Request row, a Live row for the days not "
+        "yet fixed, then a row per contract. A spread's second index is negative."
     )
     assert arguments == [
         (

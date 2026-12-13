@@ -1036,27 +1036,37 @@ namespace Catalyst.Host.Tests
             // 0.98, both indexes added; since issue 326 on the one valuation date, read for both
             // indexes, and no calendar.
             var lots = (object[,])Seam.Call("_QuoteRisk", saved, date);
-            Assert.Equal(10, lots.GetLength(0));
-            Assert.Equal(5, lots.GetLength(1));
-            Assert.Equal("index", lots[0, 0]);
-            Assert.Equal("delta", lots[0, 4]);
-            Assert.Equal("A", lots[2, 0]);
-            Assert.Equal("NYMEX NG", lots[2, 1]);
-            Assert.Equal("Request", lots[2, 2]);
-            Assert.Equal(4.0, (double)lots[2, 3], 12);
-            Assert.Equal(3.93, (double)lots[2, 4], 12);
-            Assert.Equal("Live", lots[3, 2]);
-            Assert.Equal("G27", lots[4, 2]);
-            Assert.Equal(1.0, (double)lots[4, 3], 12);
-            Assert.Equal(0.99, (double)lots[4, 4], 12);
-            Assert.Equal("A", lots[5, 0]);
-            Assert.Equal("B", lots[6, 0]);
-            Assert.Equal("Request", lots[6, 2]);
-            Assert.Equal(4.0, (double)lots[6, 3], 12);
-            Assert.Equal(3.93, (double)lots[6, 4], 12);
-            Assert.Equal("H27", lots[9, 2]);
-            Assert.Equal(3.0, (double)lots[9, 3], 12);
-            Assert.Equal(2.94, (double)lots[9, 4], 12);
+            // Since issue 327 the two indexes are side by side, three columns each: the index, its
+            // reporting lot and one lot's size at the head of each block, the names and the types under
+            // them, then Request, Live and a contract a row, B's cells from the fourth column whatever A holds.
+            Assert.Equal(7, lots.GetLength(0));
+            Assert.Equal(6, lots.GetLength(1));
+            Assert.Equal("A", lots[0, 0]);
+            Assert.Equal("NYMEX NG", lots[0, 1]);
+            Assert.Equal("10000 MMBTU", lots[0, 2]);
+            Assert.Equal("B", lots[0, 3]);
+            Assert.Equal("NYMEX NG", lots[0, 4]);
+            Assert.Equal("10000 MMBTU", lots[0, 5]);
+            foreach (var left in new[] { 0, 3 })
+            {
+                Assert.Equal("contract", lots[1, left]);
+                Assert.Equal("nominal_delta", lots[1, left + 1]);
+                Assert.Equal("delta", lots[1, left + 2]);
+                Assert.Equal("str", lots[2, left]);
+                Assert.Equal("float64", lots[2, left + 1]);
+                Assert.Equal("float64", lots[2, left + 2]);
+                Assert.Equal("Request", lots[3, left]);
+                Assert.Equal(4.0, (double)lots[3, left + 1], 12);
+                Assert.Equal(3.93, (double)lots[3, left + 2], 12);
+                Assert.Equal("Live", lots[4, left]);
+                Assert.Equal(4.0, (double)lots[4, left + 1], 12);
+                Assert.Equal("G27", lots[5, left]);
+                Assert.Equal(1.0, (double)lots[5, left + 1], 12);
+                Assert.Equal(0.99, (double)lots[5, left + 2], 12);
+                Assert.Equal("H27", lots[6, left]);
+                Assert.Equal(3.0, (double)lots[6, left + 1], 12);
+                Assert.Equal(2.94, (double)lots[6, left + 2], 12);
+            }
             // A pair takes the one date a single index does: a date for each index, a calendar, which
             // the function took before issue 326, and a market are each refused by the seam.
             var calendarA = (string)Seam.Call("_CreateCalendar", date, a);
@@ -1417,23 +1427,28 @@ namespace Catalyst.Host.Tests
             // 1,000 BBL, at 0.95; RB's block more than nothing and WTI's, the index taken away, less,
             // on the one valuation date.
             var apart = (object[,])Seam.Call("_QuoteRisk", barrels, date);
-            Assert.Equal(10, apart.GetLength(0));
-            Assert.Equal("RB", apart[2, 0]);
-            Assert.Equal("LOT", apart[2, 1]);
-            Assert.Equal("Request", apart[2, 2]);
-            Assert.Equal(0.004, (double)apart[2, 3], 12);
-            Assert.Equal(0.0038, (double)apart[2, 4], 12);
-            Assert.Equal("G27", apart[4, 2]);
-            Assert.Equal(0.001, (double)apart[4, 3], 12);
-            Assert.Equal("WTI", apart[6, 0]);
-            Assert.Equal("Request", apart[6, 2]);
-            Assert.Equal(-0.004, (double)apart[6, 3], 12);
-            Assert.Equal(-0.0038, (double)apart[6, 4], 12);
-            Assert.Equal("Live", apart[7, 2]);
-            Assert.Equal(-0.004, (double)apart[7, 3], 12);
-            Assert.Equal("H27", apart[9, 2]);
-            Assert.Equal(-0.003, (double)apart[9, 3], 12);
-            Assert.Equal(-0.00285, (double)apart[9, 4], 12);
+            // Each index's own lot heads its block, RB's in gallons and WTI's in barrels, issue 327.
+            Assert.Equal(7, apart.GetLength(0));
+            Assert.Equal(6, apart.GetLength(1));
+            Assert.Equal("RB", apart[0, 0]);
+            Assert.Equal("LOT", apart[0, 1]);
+            Assert.Equal("42000 GAL", apart[0, 2]);
+            Assert.Equal("WTI", apart[0, 3]);
+            Assert.Equal("LOT", apart[0, 4]);
+            Assert.Equal("1000 BBL", apart[0, 5]);
+            Assert.Equal("Request", apart[3, 0]);
+            Assert.Equal(0.004, (double)apart[3, 1], 12);
+            Assert.Equal(0.0038, (double)apart[3, 2], 12);
+            Assert.Equal("G27", apart[5, 0]);
+            Assert.Equal(0.001, (double)apart[5, 1], 12);
+            Assert.Equal("Request", apart[3, 3]);
+            Assert.Equal(-0.004, (double)apart[3, 4], 12);
+            Assert.Equal(-0.0038, (double)apart[3, 5], 12);
+            Assert.Equal("Live", apart[4, 3]);
+            Assert.Equal(-0.004, (double)apart[4, 4], 12);
+            Assert.Equal("H27", apart[6, 3]);
+            Assert.Equal(-0.003, (double)apart[6, 4], 12);
+            Assert.Equal(-0.00285, (double)apart[6, 5], 12);
             Assert.Equal("#ERROR _CreateRFQ: ValueError: indexes are 1, expected two with a float_float; a spread is the first index's price less the second's", Seam.Call("_CreateRFQ", monthly, rb, requestFields, requestRows, curves));
             Assert.Equal("#ERROR _QuoteRFQ: ValueError: markets are 1, expected 2, one per index of the request", Seam.Call("_QuoteRFQ", saved, marketRb, "flat"));
             // Two rows of one crack book at one price: G27 at 42 * 2.0475 less 77.87 and H27 at 42 * 1.9875 less
@@ -2354,53 +2369,49 @@ namespace Catalyst.Host.Tests
             // issue 326, and no calendar, market, unit or curves: the request holds its own. A lot is 10,000 MMBTU and the
             // quantities are typed in lots, so January's 100,000 and February's 300,000 stand on their
             // own contracts, 99,000 and 294,000 at the payments' factors; the Request row the whole
-            // request, the Live row the contracts' sum, the same while nothing has fixed. Every row
-            // names its index and its reporting lot. A cleared request's two columns are one, made
+            // request, the Live row the contracts' sum, the same while nothing has fixed. The index,
+            // its reporting lot and one lot's size stand once, at the top. A cleared request's two columns are one, made
             // beside the collection or without it.
             var lots = (object[,])Seam.Call("_QuoteRisk", saved, date);
-            Assert.Equal(6, lots.GetLength(0));
-            Assert.Equal(5, lots.GetLength(1));
-            Assert.Equal("index", lots[0, 0]);
-            Assert.Equal("reporting_lot", lots[0, 1]);
-            Assert.Equal("contract", lots[0, 2]);
-            Assert.Equal("nominal_delta", lots[0, 3]);
-            Assert.Equal("delta", lots[0, 4]);
-            Assert.Equal("str", lots[1, 0]);
-            Assert.Equal("str", lots[1, 1]);
-            Assert.Equal("str", lots[1, 2]);
-            Assert.Equal("float64", lots[1, 3]);
-            Assert.Equal("float64", lots[1, 4]);
-            for (var r = 2; r < 6; r++)
-            {
-                Assert.Equal("STRIP", lots[r, 0]);
-                Assert.Equal("NYMEX NG", lots[r, 1]);
-            }
-            Assert.Equal("Request", lots[2, 2]);
-            Assert.Equal(400000.0, (double)lots[2, 3], 6);
-            Assert.Equal(393000.0, (double)lots[2, 4], 6);
-            Assert.Equal("Live", lots[3, 2]);
-            Assert.Equal(400000.0, (double)lots[3, 3], 6);
-            Assert.Equal(393000.0, (double)lots[3, 4], 6);
-            Assert.Equal("F27", lots[4, 2]);
-            Assert.Equal(100000.0, (double)lots[4, 3], 6);
-            Assert.Equal(99000.0, (double)lots[4, 4], 6);
-            Assert.Equal("G27", lots[5, 2]);
-            Assert.Equal(300000.0, (double)lots[5, 3], 6);
-            Assert.Equal(294000.0, (double)lots[5, 4], 6);
+            // Three columns for one index, issue 327: the index, its reporting lot and one lot's size,
+            // once, at the top; the names; the types; then Request, Live and a contract a row.
+            Assert.Equal(7, lots.GetLength(0));
+            Assert.Equal(3, lots.GetLength(1));
+            Assert.Equal("STRIP", lots[0, 0]);
+            Assert.Equal("NYMEX NG", lots[0, 1]);
+            Assert.Equal("10000 MMBTU", lots[0, 2]);
+            Assert.Equal("contract", lots[1, 0]);
+            Assert.Equal("nominal_delta", lots[1, 1]);
+            Assert.Equal("delta", lots[1, 2]);
+            Assert.Equal("str", lots[2, 0]);
+            Assert.Equal("float64", lots[2, 1]);
+            Assert.Equal("float64", lots[2, 2]);
+            Assert.Equal("Request", lots[3, 0]);
+            Assert.Equal(400000.0, (double)lots[3, 1], 6);
+            Assert.Equal(393000.0, (double)lots[3, 2], 6);
+            Assert.Equal("Live", lots[4, 0]);
+            Assert.Equal(400000.0, (double)lots[4, 1], 6);
+            Assert.Equal(393000.0, (double)lots[4, 2], 6);
+            Assert.Equal("F27", lots[5, 0]);
+            Assert.Equal(100000.0, (double)lots[5, 1], 6);
+            Assert.Equal(99000.0, (double)lots[5, 2], 6);
+            Assert.Equal("G27", lots[6, 0]);
+            Assert.Equal(300000.0, (double)lots[6, 1], 6);
+            Assert.Equal(294000.0, (double)lots[6, 2], 6);
             var plainLots = (object[,])Seam.Call("_QuoteRisk", daily, date);
-            Assert.Equal(11500000.0, (double)plainLots[2, 3], 6);
-            Assert.Equal(plainLots[4, 3], plainLots[4, 4]);
-            Assert.Equal(3100000.0, (double)plainLots[4, 3], 6);
-            Assert.Equal(plainLots[2, 4], ((object[,])Seam.Call("_QuoteRisk", beside, date))[2, 4]);
+            Assert.Equal(11500000.0, (double)plainLots[3, 1], 6);
+            Assert.Equal(plainLots[5, 1], plainLots[5, 2]);
+            Assert.Equal(3100000.0, (double)plainLots[5, 1], 6);
+            Assert.Equal(plainLots[3, 2], ((object[,])Seam.Call("_QuoteRisk", beside, date))[3, 2]);
             // The cleared request again on 12 January 2027, made no second time: six of January's
             // twenty pricing days have fixed, so F27 holds fourteen twentieths of its 3,100,000 and
             // the Request row is what it was.
             var later = (string)Seam.Call("_CreateValuationDate", 46399.0, 0.5);
             var sixIn = (object[,])Seam.Call("_QuoteRisk", daily, later);
-            Assert.Equal(11500000.0, (double)sixIn[2, 3], 6);
-            Assert.Equal(10570000.0, (double)sixIn[3, 3], 6);
-            Assert.Equal(2170000.0, (double)sixIn[4, 3], 6);
-            Assert.Equal(8400000.0, (double)sixIn[5, 3], 6);
+            Assert.Equal(11500000.0, (double)sixIn[3, 1], 6);
+            Assert.Equal(10570000.0, (double)sixIn[4, 1], 6);
+            Assert.Equal(2170000.0, (double)sixIn[5, 1], 6);
+            Assert.Equal(8400000.0, (double)sixIn[6, 1], 6);
             // The bilateral request keeps the curve it was made beside, which starts on 31 December.
             Assert.Equal("#ERROR _QuoteRisk: ValueError: discount curve 'SOFR' starts on 2026-12-31, expected 2027-01-12, the valuation date; a curve is never rebased", Seam.Call("_QuoteRisk", saved, later));
             // The day is a valuation date's handle and nothing else: a calendar, which the function

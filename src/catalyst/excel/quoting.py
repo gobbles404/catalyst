@@ -12,7 +12,8 @@ price; since issue 281 the quote of contract codes joined by slashes, each quote
 and the prices combined, a calendar spread, a butterfly or a condor in one number; and since
 issue 305 the lots a request holds on each pricing contract, no price read, since issue 313
 on each of a pair's two indexes under the product's sign, and since issue 326 on one
-valuation date whatever the request's indexes, no calendar taken.
+valuation date whatever the request's indexes, no calendar taken, and since issue 327 spilled
+in three columns per index, the indexes side by side.
 docs/library/quoting/ holds a page per function.
 
 The docstring is what Excel shows about the function, and the words beside each parameter are
@@ -23,7 +24,6 @@ docs/library/conventions.md under Excel help; the pages quote the lines.
 from typing import Annotated
 
 import numpy as np
-from numpy.typing import NDArray
 
 from catalyst.excel.bridge import (
     NUMBER_CODE,
@@ -252,48 +252,52 @@ def _QuoteRisk(
         "valuation date have fixed, and the valuation date itself stays live.",
     ],
 ) -> MixedArray:
-    """Quotes the lots a saved request holds on each pricing contract, plain and discounted on
-    its curve: for each index a Request row, a Live row for the days not yet fixed, then a
-    row per contract. A spread's second index is negative. No price is read."""
+    """Quotes the lots a saved request holds on each pricing contract, plain and discounted,
+    three columns per index: its name and lot, a Request row, a Live row for the days not yet
+    fixed, then a row per contract. A spread's second index is negative."""
     return risk_table(quote_risk(rfq, valuation_date, WorkCounter()))
 
 
 def risk_table(legs: tuple[LegRisk, ...]) -> MixedArray:
-    """A request's lots by contract as its rectangle, five cells wide: a header row, `index`,
-    `reporting_lot`, `contract`, `nominal_delta` and `delta`, the names a booked batch's
-    results have for them; a type row, `str` three times and `float64` twice; then one block
-    of rows per index, in the request's leg order: a `Request` row, the whole request's lots
-    on that index, what has fixed included; a `Live` row, the sum of the rows under it; and
-    one row per pricing contract in the schedule's order, its code and its live lots, plain
-    and discounted. The index's name and its reporting lot's stand on every row, so that a
-    row reads whole and two contracts of one code on two indexes are told apart. No row
-    sums the two indexes. A column holds one kind, so the table builder writes it. Nothing
-    is summed, signed or converted here.
+    """A request's lots by contract as its rectangle, since issue 327 one block of three
+    cells' width per index, side by side in the request's leg order, each index's cells in
+    the same places whatever the other index holds. A block, from its top: the index's name,
+    its reporting lot's name and one lot's size and unit, `2500 MMBTU`, as the library words
+    a lot; a header row, `contract`, `nominal_delta` and `delta`, the names a booked batch's
+    results have for them; a type row, `str` and `float64` twice; a `Request` row, the whole
+    request's lots on that index, what has fixed included; a `Live` row, the sum of the rows
+    under it; and one row per pricing contract in that index's own schedule's order, its
+    code and its live lots, plain and discounted, nothing where every day has fixed. Each
+    block has its own contracts: a row of one is no row of the other, and no code is matched
+    across them. The rectangle is as long as the longer block, and the tail of the shorter
+    is a dash in each of its three cells, the text a rectangle shows where it holds nothing:
+    no row of that index. No cell sums the two indexes.
 
-    Work: the rectangle filled once, a copy per column."""
-    names: tuple[str, ...] = ()
-    lots: tuple[str, ...] = ()
-    words: tuple[str, ...] = ()
-    nominal: list[NDArray[np.float64]] = []
-    delta: list[NDArray[np.float64]] = []
-    for risk in legs:
-        rows = 2 + len(risk.codes)
-        names += (risk.index,) * rows
-        lots += (risk.reporting_lot,) * rows
-        words += ("Request", "Live", *risk.codes)
-        nominal += [np.array((risk.request[0], risk.live[0])), risk.nominal_delta]
-        delta += [np.array((risk.request[1], risk.live[1])), risk.delta]
-    return MixedArray.table(
-        [
-            ("index", "reporting_lot", "contract", "nominal_delta", "delta"),
-            ("str", "str", "str", "float64", "float64"),
-        ],
-        names,
-        lots,
-        words,
-        np.concatenate(nominal),
-        np.concatenate(delta),
-    )
+    A number column that may end in dashes holds two kinds, so the rectangle is written by
+    kind, as the fit-to-curve prices' is: the kinds, the slots, and the texts in sheet order,
+    taken off one grid of the words where the kinds say text. Nothing is summed, signed or
+    converted here.
+
+    Work: the rectangle filled once, a block at a time, and its texts gathered once."""
+    width = 3 * len(legs)
+    rows = 5 + max([len(risk.codes) for risk in legs])
+    kinds = np.full((rows, width), TEXT_CODE, dtype=np.uint8)
+    slots = np.full((rows, width), np.nan)
+    words = np.full((rows, width), "-", dtype=object)
+    for k in range(len(legs)):
+        risk = legs[k]
+        lot = risk.reporting_lot
+        left, end = 3 * k, 5 + len(risk.codes)
+        words[:5, left] = (risk.index, "contract", "str", "Request", "Live")
+        words[5:end, left] = risk.codes
+        words[:3, left + 1] = (lot.name, "nominal_delta", "float64")
+        words[:3, left + 2] = (lot.size_words, "delta", "float64")
+        kinds[3:end, left + 1 : left + 3] = NUMBER_CODE
+        slots[3, left + 1 : left + 3] = risk.request
+        slots[4, left + 1 : left + 3] = risk.live
+        slots[5:end, left + 1] = risk.nominal_delta
+        slots[5:end, left + 2] = risk.delta
+    return MixedArray(kinds, slots, tuple(words[kinds == TEXT_CODE].tolist()))
 
 
 @excel_function
