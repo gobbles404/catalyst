@@ -32,7 +32,6 @@ from test_trade_valuation import an_index as seam_index
 from test_trade_valuation import column, row, serial, spilled
 from test_trade_valuation import rows as cells_of
 from test_trades import dates, day, ids, numbers, observed_of, picks
-from test_two_index_rfq import request as request_on_a_pair
 
 from catalyst.calendar.calendar import Calendar, calendar
 from catalyst.excel import bridge
@@ -47,7 +46,7 @@ from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FIXED_FLOAT
 from catalyst.instruments.fields import DatesOrTexts
 from catalyst.quoting.rfq import Rfq, quote_rfq
-from catalyst.quoting.risk import RequestRisk, quote_risk
+from catalyst.quoting.risk import LegRisk, quote_risk
 from catalyst.quoting.template import QuoteTemplate
 from catalyst.trades.encoding import encoded
 from catalyst.trades.evaluation import trade_results
@@ -185,9 +184,12 @@ def curves_from(as_of: str, february: float = 0.99, march: float = 0.97) -> Disc
     return curve_set(curve_of((as_of, 1.0), *ahead))
 
 
-def lots(saved: Rfq, as_of: str = DEC_31, counter: WorkCounter | None = None) -> RequestRisk:
+def lots(saved: Rfq, as_of: str = DEC_31, counter: WorkCounter | None = None) -> LegRisk:
+    """The lots of a request on one index: its one leg's, test_two_index_quote_risk.py's the
+    two of a pair."""
     index = saved.request.legs[0].index
-    return quote_risk(saved, (on(index, as_of),), counter or WorkCounter())
+    (risk,) = quote_risk(saved, (on(index, as_of),), counter or WorkCounter())
+    return risk
 
 
 def refused(
@@ -597,17 +599,6 @@ def test_the_work_is_the_factors_and_one_sum_an_observation() -> None:
 # --- the rules ---------------------------------------------------------------------------------
 
 
-def test_a_request_on_two_indexes_is_refused_by_name() -> None:
-    pair = request_on_a_pair()
-    first = pair.request.legs[0].index
-    with pytest.raises(ValueError) as failure:
-        quote_risk(pair, (on(first, DEC_31),), WorkCounter())
-    assert str(failure.value) == (
-        "rfq is on two indexes, 'A' and 'B', expected a request on one index; the lots by "
-        "contract of a pair are not built"
-    )
-
-
 def test_the_calendar_is_one_and_the_requests_indexs_own() -> None:
     mine = on(OIL, DEC_31)
     refused(
@@ -628,6 +619,21 @@ def test_the_calendar_is_one_and_the_requests_indexs_own() -> None:
         january(),
         "calendar is over another index, 'OIL', expected the request's, 'OIL'",
         calendars=(on(twin, DEC_31),),
+    )
+
+
+def test_a_day_before_the_calendar_is_refused_by_its_component() -> None:
+    # A schedule beginning at F27, which only bounds its calendar: the calendar begins the day
+    # after F27's expiry, and a request for F27, priced on that expiry, has a day before it.
+    # On one index the component and its day say all there is to say.
+    short = an_index(
+        "SHORT", OIL_CONTRACTS[1:], ("DOLLAR", "BBL"), ("VOLUME", "BBL"), (("BBL", 1.0),), "BBL"
+    )
+    refused(
+        january(cleared("lastday"), ix=short),
+        "F27 observes 2026-12-21, before the calendar begins on 2026-12-22; the schedule's first "
+        "contract, F27, bounds the calendar and nothing prices its days",
+        DEC_1,
     )
 
 

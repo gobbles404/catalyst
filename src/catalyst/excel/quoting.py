@@ -10,7 +10,8 @@ ftc, the one fixed price or the fit-to-curve one; since ftc-monthly-prices.md th
 fit-to-curve prices of a request, the fixed price of each of its months from one agreed
 price; since issue 281 the quote of contract codes joined by slashes, each quoted alone
 and the prices combined, a calendar spread, a butterfly or a condor in one number; and since
-issue 305 the lots a request holds on each pricing contract, no price read.
+issue 305 the lots a request holds on each pricing contract, no price read, since issue 313
+on each of a pair's two indexes under the product's sign.
 docs/library/quoting/ holds a page per function.
 
 The docstring is what Excel shows about the function, and the words beside each parameter are
@@ -21,6 +22,7 @@ docs/library/conventions.md under Excel help; the pages quote the lines.
 from typing import Annotated
 
 import numpy as np
+from numpy.typing import NDArray
 
 from catalyst.calendar.calendar import Calendar
 from catalyst.excel.bridge import (
@@ -44,7 +46,7 @@ from catalyst.market.market import Market
 from catalyst.quoting.ftc_prices import FtcPrices, ftc_prices
 from catalyst.quoting.quote import quote, quote_by_dates
 from catalyst.quoting.rfq import Rfq, quote_rfq, rfq
-from catalyst.quoting.risk import RequestRisk, quote_risk
+from catalyst.quoting.risk import LegRisk, quote_risk
 from catalyst.quoting.template import QuoteTemplate, quote_template
 
 # The worksheet functions this module registers, named here so that their leading underscore
@@ -244,39 +246,52 @@ def _QuoteRisk(
     ],
     calendars: Annotated[
         Handles[Calendar],
-        "The calendar handle of the request's index: the cell showing _CreateCalendar's result, "
-        "such as B6, or a name for it, whose valuation day says which pricing days have fixed.",
+        "The calendar handle of the request's index, or a row or column of two for a pair, one "
+        "over each of its indexes in either order: the cells showing _CreateCalendar's results, "
+        "such as B6 or B6:B7, whose valuation day says which pricing days have fixed.",
     ],
 ) -> MixedArray:
     """Quotes the lots a saved request holds on each pricing contract, plain and discounted on
-    the request's curve: a Request row for the whole request, a Live row for the days not yet
-    fixed, then a row per contract. No price is read."""
+    its curve: for each index a Request row, a Live row for the days not yet fixed, then a
+    row per contract. A spread's second index is negative. No price is read."""
     return risk_table(quote_risk(rfq, calendars, WorkCounter()))
 
 
-def risk_table(risk: RequestRisk) -> MixedArray:
+def risk_table(legs: tuple[LegRisk, ...]) -> MixedArray:
     """A request's lots by contract as its rectangle, five cells wide: a header row, `index`,
     `reporting_lot`, `contract`, `nominal_delta` and `delta`, the names a booked batch's
-    results have for them; a type row, `str` three times and `float64` twice; a `Request` row,
-    the whole request's lots, what has fixed included; a `Live` row, the sum of the rows under
-    it; then one row per pricing contract in the schedule's order, its code and its live
-    lots, plain and discounted. The index's name and its reporting lot's stand on every row,
-    so that a row reads whole and a second index's rows can follow under the same headings.
-    A column holds one kind, so the table builder writes it. Nothing is summed or converted
-    here.
+    results have for them; a type row, `str` three times and `float64` twice; then one block
+    of rows per index, in the request's leg order: a `Request` row, the whole request's lots
+    on that index, what has fixed included; a `Live` row, the sum of the rows under it; and
+    one row per pricing contract in the schedule's order, its code and its live lots, plain
+    and discounted. The index's name and its reporting lot's stand on every row, so that a
+    row reads whole and two contracts of one code on two indexes are told apart. No row
+    sums the two indexes. A column holds one kind, so the table builder writes it. Nothing
+    is summed, signed or converted here.
 
     Work: the rectangle filled once, a copy per column."""
-    rows = 2 + len(risk.codes)
+    names: tuple[str, ...] = ()
+    lots: tuple[str, ...] = ()
+    words: tuple[str, ...] = ()
+    nominal: list[NDArray[np.float64]] = []
+    delta: list[NDArray[np.float64]] = []
+    for risk in legs:
+        rows = 2 + len(risk.codes)
+        names += (risk.index,) * rows
+        lots += (risk.reporting_lot,) * rows
+        words += ("Request", "Live", *risk.codes)
+        nominal += [np.array((risk.request[0], risk.live[0])), risk.nominal_delta]
+        delta += [np.array((risk.request[1], risk.live[1])), risk.delta]
     return MixedArray.table(
         [
             ("index", "reporting_lot", "contract", "nominal_delta", "delta"),
             ("str", "str", "str", "float64", "float64"),
         ],
-        (risk.index,) * rows,
-        (risk.reporting_lot,) * rows,
-        ("Request", "Live", *risk.codes),
-        np.concatenate(((risk.request[0], risk.live[0]), risk.nominal_delta)),
-        np.concatenate(((risk.request[1], risk.live[1]), risk.delta)),
+        names,
+        lots,
+        words,
+        np.concatenate(nominal),
+        np.concatenate(delta),
     )
 
 

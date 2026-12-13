@@ -1243,8 +1243,8 @@ def test_the_lots_by_contract_explain_themselves() -> None:
     assert not hidden
     assert description == (
         "Quotes the lots a saved request holds on each pricing contract, plain and discounted on "
-        "the request's curve: a Request row for the whole request, a Live row for the days not "
-        "yet fixed, then a row per contract. No price is read."
+        "its curve: for each index a Request row, a Live row for the days not yet fixed, then a "
+        "row per contract. A spread's second index is negative. No price is read."
     )
     assert arguments == [
         (
@@ -1254,9 +1254,10 @@ def test_the_lots_by_contract_explain_themselves() -> None:
         ),
         (
             "calendars",
-            "The calendar handle of the request's index: the cell showing _CreateCalendar's "
-            "result, such as B6, or a name for it, whose valuation day says which pricing days "
-            "have fixed.",
+            "The calendar handle of the request's index, or a row or column of two for a pair, "
+            "one over each of its indexes in either order: the cells showing _CreateCalendar's "
+            "results, such as B6 or B6:B7, whose valuation day says which pricing days have "
+            "fixed.",
         ),
     ]
 
