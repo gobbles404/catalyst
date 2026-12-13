@@ -126,17 +126,50 @@ def _futures_calendar(
         have = f"{len(codes)} {'contract' if len(codes) == 1 else 'contracts'}"
         raise ValueError(f"index has {have}, expected at least 2")
     _each_code_once(codes)
-    if expiries[-1] - expiries[0] > np.timedelta64(MAX_DAYS, "D"):
-        raise ValueError(
-            f"future_expiry row {expiries.size} is {expiries[-1]}, "
-            f"expected within {MAX_DAYS} days of row 1's {expiries[0]}"
-        )
+    within_a_sheet(schedule)
     day = np.timedelta64(1, "D")
-    dates = np.arange(expiries[0] + day, expiries[-1] + day, dtype="datetime64[D]")
+    dates = np.arange(begins_on(schedule), expiries[-1] + day, dtype="datetime64[D]")
     contract = contract_on(schedule, dates)
     is_priced = open_days(holidays, dates)
-    is_fixed = dates < valuation_date.as_of
+    is_fixed = fixed_days(dates, valuation_date)
     return _frozen(valuation_date, index, dates, contract, is_priced, is_fixed)
+
+
+def within_a_sheet(schedule: FuturesSchedule, where: str = "") -> None:
+    """The last future expires within a sheet's rows of the first, MAX_DAYS days, the bound the
+    discount curve holds, so that a calendar over the schedule can be read back in full: the
+    first expiry and the last compared, two reads whatever the schedule's length. A futures
+    calendar's rule when one is made and, since the review of pull request 328, the rule of a
+    saved request's lots, which make no calendar, on_the_calendar in trades/preparation.py:
+    a schedule no calendar can be made over, a last expiry typed three thousand years on, shows
+    no lots. `where` is what a refusal says after the day, ` on index 'X'` for a request on
+    two indexes, so that the schedule to put right is named, and nothing for a calendar,
+    which is over one index."""
+    expiries = schedule.future_expiry
+    if expiries[-1] - expiries[0] > np.timedelta64(MAX_DAYS, "D"):
+        raise ValueError(
+            f"future_expiry row {expiries.size} is {expiries[-1]}{where}, "
+            f"expected within {MAX_DAYS} days of row 1's {expiries[0]}"
+        )
+
+
+def begins_on(schedule: FuturesSchedule) -> np.datetime64:
+    """The first day of a futures calendar, the day after the schedule's first contract expires:
+    that contract only bounds the calendar, and nothing prices a day on or before its expiry.
+    The calendar's own start and, since issue 326, the bound a saved request's pricing days
+    are held to where no calendar is made, on_the_calendar in trades/preparation.py."""
+    return schedule.future_expiry[0] + np.timedelta64(1, "D")
+
+
+def fixed_days(days: NDArray[np.datetime64], valuation_date: ValuationDate) -> NDArray[np.bool_]:
+    """Whether each day of a futures or a published index is on the fixed side of the valuation
+    date: a day before the valuation date's day, one comparison, the day itself not fixed
+    whatever fraction of it has elapsed. The rule a futures calendar's days and a published
+    one's prints are flagged by and, since issue 326, the one a saved request's lots read
+    its own pricing days by, quoting/risk.py, with no calendar made: a pricing day is a day of
+    the calendar or the date of a print, so the flag on its row is this comparison on the day
+    itself. A Gas Daily flow day fixes by its own rule, on or before the day."""
+    return days < valuation_date.as_of
 
 
 def open_days(holidays: HolidayCalendar, days: NDArray[np.datetime64]) -> NDArray[np.bool_]:
@@ -233,7 +266,7 @@ def _published_calendar(
     _at_least_one(schedule.codes)
     dates = schedule.publication_date
     is_priced = np.ones(dates.size, dtype=bool)
-    is_fixed = dates < valuation_date.as_of
+    is_fixed = fixed_days(dates, valuation_date)
     return _frozen(valuation_date, index, dates, schedule.contract, is_priced, is_fixed)
 
 

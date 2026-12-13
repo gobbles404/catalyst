@@ -15,11 +15,14 @@ index in lots of that index's reporting lot, and no price is read:
 Everything the lots mean is the request's own, bound when it was made, issue 321: its
 quantities, the unit they are in and what one of it is in each index's quote quantity unit, a
 booking's conversion, its payment days and a bilateral request's curve. Which observations
-have fixed is each index's calendar's to say, the valuation day and nothing else: no fixing
-and no quote is read, so a price moving changes nothing here and a corrected fixing changes
-the quote and leaves these lots as they were. The observations, their weights and the
-contract pricing each are each leg's, made when the request was; their rows of the calendar,
-the payment factors and a physical request's expiry are the quote's own steps, request.py's.
+have fixed is the valuation date's to say, one for the request whatever its indexes, since
+issue 326, and nothing else: a pricing day before its day has fixed, by the calendar's own
+rule, fixed_days, read on the request's own days with no calendar made. No fixing and no
+quote is read, so a price moving changes nothing here and a corrected fixing changes the
+quote and leaves these lots as they were. The observations, their weights and the contract
+pricing each are each leg's, made when the request was; the bound a futures schedule's first
+contract puts on them is the calendar's, on_the_calendar, and the payment factors and a
+physical request's expiry are the quote's own steps, request.py's.
 
 A request's quantities are zero or more, and so is every number of lots until its sign. The
 sign is the product's and no side a desk takes: plus on the one index of a fixed_float, plus
@@ -42,13 +45,14 @@ from typing import Final
 import numpy as np
 from numpy.typing import NDArray
 
-from catalyst.calendar.calendar import Calendar
+from catalyst.calendar.calendar import fixed_days
 from catalyst.globals.payments import curve_starts_on
+from catalyst.globals.valuation_date import ValuationDate
 from catalyst.index_definitions.index import ReportingLot
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.quoting.request import Leg, not_expired, the_factors
 from catalyst.quoting.rfq import Rfq
-from catalyst.trades.preparation import calendar_rows
+from catalyst.trades.preparation import on_the_calendar
 from catalyst.trades.terms import reporting_lot_of
 
 # The observations' lots summed by the contract pricing each, one per observation of each leg.
@@ -92,16 +96,17 @@ class _Magnitude:
 
 
 def quote_risk(
-    request: Rfq, calendars: tuple[Calendar, ...], counter: WorkCounter
+    request: Rfq, valuation_date: ValuationDate, counter: WorkCounter
 ) -> tuple[LegRisk, ...]:
-    """The lots by contract of a saved request on its calendars' valuation day, one LegRisk
-    per index in the request's leg order, the rules in this order, the first failure being
-    the message: one calendar per index of the request, each over its index, the one object,
-    a pair's two in either order and valued on one day, its_calendars; each index's reporting
-    lot, which its lots are counted in; a bilateral request's own curve, bound when the
-    request was made, starting on the valuation day, the quote's rule; then leg by leg, each
-    observation on its calendar, a physical request's contracts not yet expired, and every
-    number of lots finite; and each payment after the valuation day on the curve.
+    """The lots by contract of a saved request on a valuation date, one LegRisk per index in
+    the request's leg order, the one date read for every index, the rules in this order, the
+    first failure being the message: each index's reporting lot, which its lots are counted
+    in; a bilateral request's own curve, bound when the request was made, starting on the
+    valuation day, the quote's rule; then leg by leg, a futures schedule a calendar can be
+    made over, each observation a day that calendar would hold, a physical request's
+    contracts not yet expired, and every number of lots finite; and each payment after the
+    valuation day on the curve. The fraction of the day elapsed is read by nothing: an
+    observation on the valuation day is live.
 
     Then the sums, each leg on its own: each component's quantity in lots, what one of its
     unit is in the index's quote quantity unit, the request's own number, over the reporting
@@ -118,16 +123,16 @@ def quote_risk(
 
     Work: the factors read, one per distinct payment day ahead, once for the request and
     shared by its legs, as a flat quote's; and the lots summed, one per observation of each
-    leg. No curve is selected, no unit resolved and no fixing or live price read."""
+    leg. No calendar is made or read, no curve selected, no unit resolved and no fixing or
+    live price read; nothing is the length of a schedule."""
     saved = request.request
-    ordered = its_calendars(calendars, request)
     lots_of = [reporting_lot_of(leg.index) for leg in saved.legs]
-    as_of = ordered[0].valuation_date.as_of
+    as_of = valuation_date.as_of
     curve = request.curve
     if curve is not None:
         curve_starts_on(curve, as_of)
     magnitudes = [
-        _the_magnitude(request, k, ordered[k], lots_of[k]) for k in range(len(saved.legs))
+        _the_magnitude(request, k, valuation_date, lots_of[k]) for k in range(len(saved.legs))
     ]
     pays = saved.payment_date
     factor = (
@@ -165,75 +170,36 @@ def quote_risk(
     return tuple(risks)
 
 
-def its_calendars(calendars: tuple[Calendar, ...], request: Rfq) -> tuple[Calendar, ...]:
-    """Each leg's calendar among those given, in leg order, as its_markets matches a request's
-    markets: one calendar per index of the request; on one index the calendar over it, the
-    one object and no other of the same name; on a pair, since issue 313, each calendar
-    matched to the leg whose index it is over whatever the order given, a calendar over
-    neither index or a second over one of them refused by its place, and the two valued on
-    one day, since the lots of one request are read on one day."""
-    legs = request.request.legs
-    if len(calendars) != len(legs):
-        raise ValueError(
-            f"calendars are {len(calendars)}, expected {len(legs)}, one per index of the request"
-        )
-    if len(legs) == 1:
-        index = calendars[0].index
-        mine = legs[0].index
-        if index is not mine:
-            raise ValueError(
-                f"calendar is over another index, {index.name!r}, expected the request's, "
-                f"{mine.name!r}"
-            )
-        return calendars
-    names = " and ".join([repr(leg.index.name) for leg in legs])
-    place: dict[int, int] = {}
-    for k in range(len(calendars)):
-        index = calendars[k].index
-        if index is not legs[0].index and index is not legs[1].index:
-            raise ValueError(
-                f"calendar {k + 1} is over another index, {index.name!r}, expected the "
-                f"request's, {names}"
-            )
-        if id(index) in place:
-            raise ValueError(
-                f"calendar {k + 1} is over index {index.name!r} as calendar "
-                f"{place[id(index)] + 1} is, expected one calendar per index of the request"
-            )
-        place[id(index)] = k
-    first, second = calendars[place[id(legs[0].index)]], calendars[place[id(legs[1].index)]]
-    as_of, day = first.valuation_date.as_of, second.valuation_date.as_of
-    if day != as_of:
-        raise ValueError(
-            f"the calendar of index {second.index.name!r} is valued on {day}, expected {as_of}, "
-            f"the valuation day of the calendar of index {first.index.name!r}; a request's "
-            "lots are read on one day"
-        )
-    return first, second
-
-
-def _the_magnitude(request: Rfq, k: int, calendar: Calendar, lot: ReportingLot) -> _Magnitude:
-    """Leg k's lots before its sign and its factors, the rules in this order: each of the
-    leg's observations on its calendar, a day before it refused by its component; a physical
-    request's contracts not yet expired; each component's lots finite, and their sum. The
-    quantity times the size over the lot, each number split into its fraction, a half to
-    one, and its exponent: the fractions multiply to an ordinary number and the exponents
-    add, so a size of 1e307 over a lot of a forty-second is no ratio past the largest number
-    on its way to a small quantity's lots. In the ordinary range the lots are the digits
-    quantity * (size / lot) gives. A refusal on a pair names the index it is on, a day before
-    its calendar's among them: each index's calendar begins where its own schedule does, and
-    a component and its day are the same on either leg. A physical request is on one index."""
+def _the_magnitude(
+    request: Rfq, k: int, valuation_date: ValuationDate, lot: ReportingLot
+) -> _Magnitude:
+    """Leg k's lots before its sign and its factors, the rules in this order: a calendar can
+    be made over the leg's futures schedule, its last expiry within a sheet's rows of its
+    first, and each of the leg's observations is a day such a calendar holds, a day before
+    it begins refused by its component, on_the_calendar; a physical request's contracts not
+    yet expired; each component's lots finite, and their sum. Which observations have fixed is
+    the calendar's rule on the leg's own days, fixed_days, a day before the valuation day,
+    the same day on either leg of a pair. The quantity times the size over the lot, each
+    number split into its fraction, a half to one, and its exponent: the fractions multiply
+    to an ordinary number and the exponents add, so a size of 1e307 over a lot of a
+    forty-second is no ratio past the largest number on its way to a small quantity's lots.
+    In the ordinary range the lots are the digits quantity * (size / lot) gives. A refusal on
+    a pair names the index it is on, a schedule too long for a calendar and a day before a
+    calendar's first among them: a calendar over each index begins where its own schedule
+    does, and a component and its day are the same on either leg. A physical request is on
+    one index."""
     saved = request.request
     leg = saved.legs[k]
     observations = leg.observations
     where = f" on index {leg.index.name!r}" if len(saved.legs) == 2 else ""
 
     def named(j: int) -> str:
-        return saved.component(int(observations.component[j])) + where
+        return saved.component(int(observations.component[j]))
 
-    is_fixed = calendar.is_fixed[calendar_rows(leg.schedule, observations.date, calendar, named)]
+    on_the_calendar(leg.schedule, observations.date, named, where)
+    is_fixed = fixed_days(observations.date, valuation_date)
     if saved.payment_date is None:
-        not_expired(observations, is_fixed, calendar.valuation_date.as_of, saved.component)
+        not_expired(observations, is_fixed, valuation_date.as_of, saved.component)
     contracts, place = np.unique(leg.references, return_inverse=True)
     size_fraction, size_exponent = math.frexp(request.quote_size[k])
     lot_fraction, lot_exponent = math.frexp(lot.quote_quantity)

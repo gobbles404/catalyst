@@ -1253,11 +1253,10 @@ def test_the_lots_by_contract_explain_themselves() -> None:
             "it.",
         ),
         (
-            "calendars",
-            "The calendar handle of the request's index, or a row or column of two for a pair, "
-            "one over each of its indexes in either order: the cells showing _CreateCalendar's "
-            "results, such as B6 or B6:B7, whose valuation day says which pricing days have "
-            "fixed.",
+            "valuation_date",
+            "One valuation-date handle for the entire request, including requests with two "
+            "indexes: the cell showing _CreateValuationDate's result, such as B6; pricing days "
+            "before the valuation date have fixed, and the valuation date itself stays live.",
         ),
     ]
 

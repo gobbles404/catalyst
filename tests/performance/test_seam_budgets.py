@@ -1627,9 +1627,12 @@ def calendar_sources(contracts: int) -> tuple[object, object]:
 # A year of days from thirteen contracts: two handles, each the text rule and one lookup, the
 # index's kind choosing the futures builder, the holiday calendar read off the index, its one
 # look at the order of the expiries, its days in one arange, the prompt row of each in one
-# searchsorted, the two flags, and one publication. Fifteen calls across twelve functions, the
-# accept rule once per argument; is_busday and the comparison against the valuation date raise
-# no event the numpy fixture reads.
+# searchsorted, the two flags, and one publication. Twenty calls across seventeen functions,
+# the accept rule once per argument; is_busday and the comparison against the valuation date
+# raise no event the numpy fixture reads. Since issue 326 the schedule's bound to a sheet's
+# rows, the day the calendar begins on and the fixed flag's rule are functions of their own,
+# within_a_sheet, begins_on and fixed_days, which a saved request's lots read with no
+# calendar made.
 def test_a_calendar_is_two_handles_in_and_four_columns_out(
     call_profile: CallProfile, numpy_calls: CallProfile
 ) -> None:
@@ -1646,6 +1649,9 @@ def test_a_calendar_is_two_handles_in_and_four_columns_out(
         "_futures_calendar": 1,
         "with_holiday_calendar": 1,
         "_each_code_once": 1,
+        "within_a_sheet": 1,  # the last expiry within a sheet's rows of the first,
+        "begins_on": 1,  # the calendar's first day, and
+        "fixed_days": 1,  # which days have fixed: the three rules a request's lots read by too
         "open_days": 1,  # which days price, and the pricing contract of each: the two rules the
         "contract_on": 1,  # encoding of a batch's observations reads by too
         "_frozen": 1,
@@ -1799,6 +1805,7 @@ def test_a_published_calendar_is_an_index_and_a_valuation_date_in_and_two_flags_
         "calendar": 1,
         "_published_calendar": 1,
         "_at_least_one": 1,
+        "fixed_days": 1,  # the fixed flag's rule, a futures calendar's too
         "_frozen": 1,
         "_publish": 1,
     }

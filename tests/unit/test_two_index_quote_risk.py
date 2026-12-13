@@ -2,9 +2,11 @@
 reporting lots, under the sign its product gives it, plus and plus on a fixed_float's two
 and plus and minus on a float_float's. The issue's hand checks, fixed-price gas with two
 fixing dates, Waha less CIG and RB less WTI; each leg beside the same rows booked, through
-the days one leg has fixed and the other has not; each market bumped alone; the calendars in
-either order; the bound on a leg's size held before its sign; and the rules of meaning in
-the library's words and the seam's. test_quote_risk.py holds the one-index cases.
+the days one leg has fixed and the other has not; each market bumped alone; since issue 326
+one valuation date read on both indexes, a futures one and a published one, as a calendar
+made over each would flag its days; the bound on a leg's size held before its sign; and the
+rules of meaning in the library's words and the seam's. test_quote_risk.py holds the
+one-index cases.
 docs/library/quoting/quote-risk.md is the page."""
 
 import re
@@ -13,6 +15,8 @@ from typing import Any
 
 import numpy as np
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 from test_bilateral_kernel import CLOSE, curve_of, curve_set
 from test_create_trades import seam_key, with_calendars
 from test_float_float_quotes import GAS, ONE_PAYMENT, crack, spread, the_cracks_sheet
@@ -21,9 +25,9 @@ from test_float_float_rfq import request as a_spread
 from test_float_float_units import RB, WTI
 from test_float_float_units import booked as booked_crack
 from test_float_float_units import valued as the_crack_valued
-from test_quote import STRIP, united
-from test_quote_risk import OIL_CONTRACTS, an_index, on
-from test_trades import history_on, quoted, waha_history
+from test_quote import united
+from test_quote_risk import OIL_CONTRACTS, an_index, at
+from test_trades import day, history_on, quoted, waha_history
 from test_two_index import (
     AS_OF,
     F27,
@@ -45,20 +49,19 @@ from test_two_index import on as a_curve
 from test_two_index_quotes import DEC_15, markets, terms
 from test_two_index_rfq import request as a_pair
 
-from catalyst.calendar.calendar import Calendar
+from catalyst.calendar.calendar import calendar
 from catalyst.excel import bridge
 from catalyst.excel.bridge import Cells
+from catalyst.globals.valuation_date import valuation_date
 from catalyst.index_definitions.index import Index
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market import Market
 from catalyst.quoting.rfq import Rfq, quote_rfq
 from catalyst.quoting.risk import LegRisk, quote_risk
+from catalyst.trades.preparation import calendar_rows
 from catalyst.trades.results import TradeResults
 
-ENTRY = {
-    name: bridge.entry(name)
-    for name in ("_QuoteRisk", "_CreateRFQ", "_CreateQuoteTemplate", "_CreateCalendar")
-}
+ENTRY = {name: bridge.entry(name) for name in ("_QuoteRisk", "_CreateRFQ", "_CreateQuoteTemplate")}
 ENTRY["_CreateQuoteTemplate"] = with_calendars(ENTRY["_CreateQuoteTemplate"])
 TOP = sys.float_info.max
 DEC_28, DEC_30, JAN_5, JAN_6 = "2026-12-28", "2026-12-30", "2027-01-05", "2027-01-06"
@@ -69,22 +72,15 @@ WAHA = futures("WAHA", 10_000.0, 0.0, 0.0)
 CIG = iferc("CIG", 10_000.0)
 
 
-def calendars(saved: Rfq, as_of: str) -> tuple[Calendar, ...]:
-    return tuple([on(leg.index, as_of) for leg in saved.request.legs])
-
-
-def lots(
-    saved: Rfq, as_of: str, counter: WorkCounter | None = None, turned: bool = False
-) -> tuple[LegRisk, LegRisk]:
-    """Both legs' lots on the day, the calendars in leg order or, turned, the other way."""
-    given = calendars(saved, as_of)
-    first, second = quote_risk(saved, given[::-1] if turned else given, counter or WorkCounter())
+def lots(saved: Rfq, as_of: str, counter: WorkCounter | None = None) -> tuple[LegRisk, LegRisk]:
+    """Both legs' lots on the day, the one valuation date read for both."""
+    first, second = quote_risk(saved, at(as_of), counter or WorkCounter())
     return first, second
 
 
-def refused(saved: Rfq, given: tuple[Calendar, ...]) -> str:
+def refused(saved: Rfq, as_of: str) -> str:
     with pytest.raises(ValueError) as refusal:
-        quote_risk(saved, given, WorkCounter())
+        quote_risk(saved, at(as_of), WorkCounter())
     return str(refusal.value)
 
 
@@ -229,11 +225,6 @@ def test_the_issues_waha_less_cig_is_ten_lots_and_ten_lots_fewer() -> None:
     assert rows_of(cig) == pytest.approx(
         [("Request", -10.0, -9.5), ("Live", -10.0, -9.5), ("F27", -10.0, -9.5)], **CLOSE
     )
-    # CIG's calendar given first is the same answer: the rows stay in the request's leg
-    # order and each keeps its sign.
-    turned = lots(saved, DEC_15, turned=True)
-    assert [rows_of(leg) for leg in turned] == [rows_of(waha), rows_of(cig)]
-    assert [leg.index for leg in turned] == ["WAHA", "CIG"]
 
 
 def test_only_waha_fixed_leaves_cig_its_ten_lots_fewer() -> None:
@@ -443,67 +434,98 @@ def test_the_work_is_each_legs_observations_and_the_factors_read_once() -> None:
 # --- the rules --------------------------------------------------------------------------------
 
 
-def test_the_calendars_are_one_per_index_in_either_order_on_one_day() -> None:
-    saved = a_pair()
-    a, b = calendars(saved, DEC_15)
-    assert [leg.index for leg in quote_risk(saved, (b, a), WorkCounter())] == ["A", "B"]
-    assert refused(saved, (a,)) == "calendars are 1, expected 2, one per index of the request"
-    assert refused(saved, (a, b, a)) == "calendars are 3, expected 2, one per index of the request"
-    assert refused(saved, (a, a)) == (
-        "calendar 2 is over index 'A' as calendar 1 is, expected one calendar per index of the "
-        "request"
-    )
-    assert refused(saved, (a, on(STRIP, DEC_15))) == (
-        "calendar 2 is over another index, 'STRIP', expected the request's, 'A' and 'B'"
-    )
-    # Another index of the same name is another index: the one object.
-    twin = futures("A", 10_000.0, 0.01, 0.005, extra=("THERM10",))
-    assert refused(saved, (on(twin, DEC_15), b)) == (
-        "calendar 1 is over another index, 'A', expected the request's, 'A' and 'B'"
-    )
-    assert refused(saved, (a, on(B, DEC_30))) == (
-        "the calendar of index 'B' is valued on 2026-12-30, expected 2026-12-15, the valuation "
-        "day of the calendar of index 'A'; a request's lots are read on one day"
-    )
-    # Given the other way round the day asked for is still the first leg's.
-    assert refused(saved, (on(B, DEC_30), a)) == (
-        "the calendar of index 'B' is valued on 2026-12-30, expected 2026-12-15, the valuation "
-        "day of the calendar of index 'A'; a request's lots are read on one day"
-    )
+# One of F27 and three of G27 on A, a futures index, and B, a published one, cleared: a
+# request that holds no day of its own, so the one request is read on any.
+ANY_DAY = a_pair(template=terms("cleared"))
+ALL_LIVE = quote_risk(ANY_DAY, at("2020-01-01"), WorkCounter())
+
+
+@given(
+    days_on=st.integers(min_value=-20, max_value=80),
+    elapsed=st.floats(min_value=0.0, max_value=1.0),
+)
+def test_one_valuation_date_is_read_on_both_indexes_as_their_calendars_flag_it(
+    days_on: int, elapsed: float
+) -> None:
+    # The days run from 11 November 2026 to 19 February 2027, across both indexes' fixings of
+    # both months. On each, either leg's live lots are its lots under the flags of a calendar
+    # made over its own index for that day, a futures calendar's days and a published one's
+    # prints, read by row as a quote reads them: the one date serves both, and no calendar is
+    # given. Under lastday a contract has one pricing day, so its row is whole or nothing.
+    valued = valuation_date(day("2026-12-01") + np.timedelta64(days_on, "D"), elapsed)
+    for leg, risk, whole in zip(
+        ANY_DAY.request.legs, quote_risk(ANY_DAY, valued, WorkCounter()), ALL_LIVE, strict=True
+    ):
+        made = calendar(valued, leg.index)
+        days = leg.observations.date
+        is_fixed = made.is_fixed[calendar_rows(leg.schedule, days, made, lambda _: "")]
+        place = np.unique(leg.references, return_inverse=True)[1]
+        flagged = np.bincount(place, weights=np.where(is_fixed, 0.0, whole.nominal_delta[place]))
+        assert list(risk.nominal_delta) == list(flagged)
+        assert risk.request == whole.request and risk.codes == whole.codes
 
 
 def test_each_index_has_a_reporting_lot_and_the_curve_starts_on_the_day() -> None:
     bare = an_index("BARE", OIL_CONTRACTS, OIL_QUOTE, OIL_MEASURE, BY_THE_GALLON, None, ("GAL",))
     saved = a_spread((X, bare), ("F27",), (42.0,), AVERAGED, curves=JANUARY_PAID)
-    assert refused(saved, calendars(saved, DEC_15)) == (
+    assert refused(saved, DEC_15) == (
         "index 'BARE' has no reporting_lot, expected one of its specifications named when the "
         "index was made; a batch's delta is reported in lots of it"
     )
-    pair = a_pair()
-    assert refused(pair, calendars(pair, DEC_30)) == (
+    assert refused(a_pair(), DEC_30) == (
         "discount curve 'SOFR' starts on 2026-12-15, expected 2026-12-30, the valuation date; "
         "a curve is never rebased"
+    )
+    # The curve runs to the pair's last payment and no further: one that stops short of it.
+    stops = curve_set(curve_of((DEC_15, 1.0), ("2027-01-05", 0.9)))
+    assert refused(a_pair(curves=stops), DEC_15) == (
+        "the payment of G27 on 2027-02-02 on SOFR is past the discount curve 'SOFR', which runs "
+        "from 2026-12-15 to 2027-01-05; expected every payment day after the valuation date "
+        "covered"
     )
 
 
 def test_a_day_before_a_calendar_is_refused_by_the_index_it_is_on() -> None:
     # F27 is priced on its expiry, 21 December 2026, on both indexes of each pair. X's and Y's
-    # schedules begin at Z26 and their calendars on 21 November; SHORT's begins at F27, which
-    # only bounds its calendar, and the calendar on 22 December, a day after F27's. The
+    # schedules begin at Z26, and a calendar over either on 21 November; SHORT's begins at F27,
+    # which only bounds a calendar over it, and such a calendar on 22 December, a day after
+    # F27's. No calendar is given, and the bound is each schedule's own first expiry. The
     # component and its day are the same on either leg, so the index says which schedule to
-    # lengthen, whichever leg it is on and whichever way round the calendars are given.
+    # lengthen, whichever leg it is on.
     short = an_index(
         "SHORT", OIL_CONTRACTS[1:], OIL_QUOTE, OIL_MEASURE, BY_THE_GALLON, "GAL", ("GAL",)
     )
+    assert calendar(at(DEC_15), short).dates[0] == day("2026-12-22")
     late = (
         "F27 on index 'SHORT' observes 2026-12-21, before the calendar begins on 2026-12-22; the "
         "schedule's first contract, F27, bounds the calendar and nothing prices its days"
     )
     for indexes in ((X, short), (short, Y)):
         saved = a_spread(indexes, ("F27",), (42.0,), spread(pays="+5bd"), curves=JANUARY_PAID)
-        given = calendars(saved, DEC_15)
-        assert refused(saved, given) == late
-        assert refused(saved, given[::-1]) == late
+        assert refused(saved, DEC_15) == late
+
+
+def test_a_schedule_too_long_for_a_calendar_is_refused_by_the_index_it_is_on() -> None:
+    # J27's expiry typed three thousand years on, on one index of each pair: its last expiry is
+    # past a sheet's rows from its first, no calendar can be made over it, and it shows no
+    # lots, the review of pull request 328. F27's own days are in order on both indexes, so
+    # the index says which schedule to put right, whichever leg it is on.
+    mistyped = an_index(
+        "MISTYPED",
+        (*OIL_CONTRACTS[:-1], ("J27", "5027-03-22")),
+        OIL_QUOTE,
+        OIL_MEASURE,
+        BY_THE_GALLON,
+        "GAL",
+        ("GAL",),
+    )
+    too_long = (
+        "future_expiry row 5 is 5027-03-22 on index 'MISTYPED', expected within 1048574 days of "
+        "row 1's 2026-11-20"
+    )
+    for indexes in ((X, mistyped), (mistyped, Y)):
+        saved = a_spread(indexes, ("F27",), (42.0,), spread(pays="+5bd"), curves=JANUARY_PAID)
+        assert refused(saved, DEC_15) == too_long
 
 
 def test_lots_past_the_largest_number_on_one_leg_are_refused_by_its_index() -> None:
@@ -515,7 +537,7 @@ def test_lots_past_the_largest_number_on_one_leg_are_refused_by_its_index() -> N
     first = an_index("X", OIL_CONTRACTS, OIL_QUOTE, OIL_MEASURE, big, "LOT")
     second = an_index("Y", OIL_CONTRACTS, OIL_QUOTE, OIL_MEASURE, small, "GAL", ("BBL", "GAL"))
     saved = a_spread((first, second), ("F27",), (1.0,), AVERAGED, curves=JANUARY_PAID)
-    assert refused(saved, calendars(saved, DEC_15)) == (
+    assert refused(saved, DEC_15) == (
         "F27 has inf lots on index 'Y', expected a finite number of lots of GAL (1 GAL); its "
         "quantity of 1.0 BIG outruns the largest number"
     )
@@ -539,7 +561,6 @@ def test_a_pair_and_a_spread_through_the_seam_one_block_an_index() -> None:
     made = the_sheet()
     a, b = made["a"], made["b"]
     date = SEAM["_CreateValuationDate"](serial(AS_OF), 0.5)
-    on_a, on_b = SEAM["_CreateCalendar"](date, a), SEAM["_CreateCalendar"](date, b)
     template = ENTRY["_CreateQuoteTemplate"](
         "fixed_float",
         across(
@@ -589,9 +610,10 @@ def test_a_pair_and_a_spread_through_the_seam_one_block_an_index() -> None:
     spread_saved = ENTRY["_CreateRFQ"](
         barrels, down(rb, wti), fields, Cells.from_rows([["G27", 1_000.0]]), cracks["curves"]
     )
-    on_rb, on_wti = SEAM["_CreateCalendar"](date, rb), SEAM["_CreateCalendar"](date, wti)
+    later = SEAM["_CreateValuationDate"](serial(JAN_5), 0.5)
+    on_a = SEAM["_CreateCalendar"](date, a)
     live = bridge.live_handles()
-    table = spilled(ENTRY["_QuoteRisk"](saved, down(on_a, on_b)))
+    table = spilled(ENTRY["_QuoteRisk"](saved, date))
     assert table[:2] == HEAD
     assert [line[:3] for line in table[2:]] == [
         ["A", "NYMEX NG", "Request"],
@@ -605,32 +627,41 @@ def test_a_pair_and_a_spread_through_the_seam_one_block_an_index() -> None:
     ]
     block = [[4.0, 3.93], [4.0, 3.93], [1.0, 0.99], [3.0, 2.94]]
     assert numbers_of(table) == [pytest.approx(line, **CLOSE) for line in block + block]
-    # The calendars in a row, B's first: the same table.
-    assert spilled(ENTRY["_QuoteRisk"](saved, across(on_b, on_a))) == table
+    # A pair takes the one valuation date a single index does: no date for each index, no
+    # calendar, which the function took before issue 326, no market and no date typed as it
+    # is. A day the request's curve does not start on is the library's to refuse.
     for args, text in (
         (
+            [saved, down(date, date)],
+            "valuation_date is 2x1 array, expected valuation date handle",
+        ),
+        (
+            [saved, across(date, later)],
+            "valuation_date is 1x2 array, expected valuation date handle",
+        ),
+        (
             [saved, on_a],
-            "ValueError: calendars are 1, expected 2, one per index of the request",
+            f"valuation_date is calendar handle {on_a!r}, expected valuation date handle",
         ),
         (
-            [saved, down(on_a, on_a)],
-            "ValueError: calendar 2 is over index 'A' as calendar 1 is, expected one calendar "
-            "per index of the request",
+            [saved, made["market_b"]],
+            f"valuation_date is market handle {made['market_b']!r}, expected valuation date handle",
         ),
         (
-            [saved, down(on_a, None)],
-            "calendars cell (2, 1) is blank, expected calendar handle",
+            [saved, serial(AS_OF)],
+            f"valuation_date is number {serial(AS_OF)!r}, expected valuation date handle",
         ),
+        ([saved, None], "valuation_date is blank, expected valuation date handle"),
         (
-            [saved, down(on_a, made["market_b"])],
-            f"calendars cell (2, 1) is market handle {made['market_b']!r}, expected calendar "
-            "handle",
+            [saved, later],
+            "ValueError: discount curve 'SOFR' starts on 2027-01-04, expected 2027-01-05, the "
+            "valuation date; a curve is never rebased",
         ),
     ):
         assert ENTRY["_QuoteRisk"](*args) == f"#ERROR _QuoteRisk: {text}"
     # The crack: one lot of RB and one fewer of WTI, the second block under a minus sign,
-    # WTI's calendar given first.
-    apart = spilled(ENTRY["_QuoteRisk"](spread_saved, down(on_wti, on_rb)))
+    # on the same valuation date.
+    apart = spilled(ENTRY["_QuoteRisk"](spread_saved, date))
     assert apart[:2] == HEAD
     assert [line[:3] for line in apart[2:]] == [
         ["RB", "LOT", "Request"],
@@ -643,26 +674,11 @@ def test_a_pair_and_a_spread_through_the_seam_one_block_an_index() -> None:
     assert numbers_of(apart) == [
         pytest.approx(line, **CLOSE) for line in [[1.0, 0.95]] * 3 + [[-1.0, -0.95]] * 3
     ]
+    # A spread on a day its curve does not start on, the library's refusal through the seam.
+    assert ENTRY["_QuoteRisk"](spread_saved, later) == (
+        "#ERROR _QuoteRisk: ValueError: discount curve 'SOFR' starts on 2027-01-04, expected "
+        "2027-01-05, the valuation date; a curve is never rebased"
+    )
+    assert re.fullmatch(r"\d+:rfq:RB-WTI:\d+", str(spread_saved))
     # Nothing is published and nothing retained.
     assert bridge.live_handles() == live
-
-
-def test_a_spreads_calendars_on_two_days_are_refused_through_the_seam() -> None:
-    cracks = the_cracks_sheet()
-    rb, wti = cracks["rb"], cracks["wti"]
-    saved = ENTRY["_CreateRFQ"](
-        cracks["template"](quantity_unit="BBL"),
-        down(rb, wti),
-        across("contract_code", "quantity"),
-        Cells.from_rows([["G27", 1_000.0]]),
-        cracks["curves"],
-    )
-    today = SEAM["_CreateValuationDate"](serial(AS_OF), 0.5)
-    later = SEAM["_CreateValuationDate"](serial(JAN_5), 0.5)
-    given = down(SEAM["_CreateCalendar"](today, rb), SEAM["_CreateCalendar"](later, wti))
-    assert ENTRY["_QuoteRisk"](saved, given) == (
-        "#ERROR _QuoteRisk: ValueError: the calendar of index 'WTI' is valued on 2027-01-05, "
-        "expected 2027-01-04, the valuation day of the calendar of index 'RB'; a request's "
-        "lots are read on one day"
-    )
-    assert re.fullmatch(r"\d+:rfq:RB-WTI:\d+", str(saved))
