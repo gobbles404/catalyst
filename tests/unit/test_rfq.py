@@ -226,6 +226,7 @@ HEADINGS = [
     "nearby",
     "quantity_unit",
     "quote_quantity",
+    "quote_quantity_unit",
 ]
 
 
@@ -264,9 +265,11 @@ def test_the_tickets_cases_by_hand() -> None:
     assert under(table, "settlement_frequency") == ["monthly", "monthly"]
     assert under(table, "nearby") == [1.0, 1.0]
     # Since issue 321 the unit the quantities are in, the template's, and each component's
-    # quantity as a number of the index's quote unit, a barrel being one barrel here.
+    # quantity as a number of the index's quote unit, named beside it, a barrel being one
+    # barrel here.
     assert under(table, "quantity_unit") == ["BBL", "BBL"]
     assert under(table, "quote_quantity") == [100_000.0, 300_000.0]
+    assert under(table, "quote_quantity_unit") == ["BBL", "BBL"]
     by_template = grid(request(template=otc()))
     assert under(by_template, "payment_source") == ["template", "template"]
     assert under(by_template, "payment_date") == [serial("2027-02-05"), serial("2027-03-05")]
@@ -1354,6 +1357,7 @@ def test_the_page_example_through_the_seam_and_the_seams_refusals() -> None:
         1.0,
         "BBL",
         100_000.0,
+        "BBL",
     ]
     assert table[3][5:7] == ["request", serial("2027-03-08")]
     assert spilled(ENTRY["util_ReadHandle"](saved))[2][5:7] == ["template", serial("2027-02-05")]

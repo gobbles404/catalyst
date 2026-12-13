@@ -546,6 +546,7 @@ def test_one_volume_in_two_units_is_one_request_to_every_reader() -> None:
         assert under(table, "quantity") == [entered]
         assert under(table, "quantity_unit") == [unit]
         assert under(table, "quote_quantity") == [100_000.0]
+        assert under(table, "quote_quantity_unit") == ["MMBTU"]
     assert price((a,), by_mmbtu) == price((a,), by_lot) == 4.0
     assert margin_value(by_mmbtu, 0.02, WorkCounter()) == 2_000.0
     assert margin_value(by_lot, 0.02, WorkCounter()) == pytest.approx(0.2, **CLOSE)

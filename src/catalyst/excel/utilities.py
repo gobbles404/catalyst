@@ -468,9 +468,11 @@ def rfq_table(obj: Rfq) -> MixedArray:
     on the cleared route, and since issue 321 the name of the curve the request keeps, the
     key being bound to the curve of that exact name when the request is made,
     `settlement_frequency`, since nearby-selection.md `nearby`, and since issue 321
-    `quantity_unit`, the unit the rows' quantities are in, and `quote_quantity`, the
+    `quantity_unit`, the unit the rows' quantities are in, `quote_quantity`, the
     component's quantity as a number of the first index's quote quantity unit, 100,000 for
-    10 of a lot of 10,000, the word a booking's readback has for it. A
+    10 of a lot of 10,000, the word a booking's readback has for it, and
+    `quote_quantity_unit`, that unit by name, so that 1,000 barrels of a crack whose first
+    index quotes by the gallon reads 42,000 `GAL` and not a bare 42,000. A
     request on a pair of indexes, since issue 294, has four columns more after those, which a
     request on one index has not: `second_index` and `second_schedule_method`, the second
     leg's, and `last_observation` and `second_last_observation`, each leg's last observation
@@ -537,6 +539,7 @@ def rfq_table(obj: Rfq) -> MixedArray:
             _words_on("quantity_unit", on_every(obj.quantity_unit)),
             # Finite: the request's own rule when it was made, _the_quote_quantities.
             _numbers_on("quote_quantity", obj.component_quantity * obj.quote_size[0], every),
+            _words_on("quote_quantity_unit", on_every(conventions.quote_quantity_unit)),
             *pair,
         ]
     )

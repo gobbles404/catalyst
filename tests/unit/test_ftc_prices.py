@@ -128,7 +128,7 @@ def test_a_month_of_no_quantity_takes_a_fixed_price_and_no_share() -> None:
 def test_at_the_requests_own_quote_the_fixed_prices_are_the_curves_and_the_difference_is_zero() -> (
     None
 ):
-    # The agreed price the cell of `_QuoteRFQ(market, rfq, "ftc", rates)` itself: nothing is
+    # The agreed price the cell of `_QuoteRFQ(rfq, markets, "ftc")` itself: nothing is
     # moved, the fixed prices are the curve's own at the decimals it is quoted to, and the
     # difference is zero exactly, not the sixteenth digit's dust, though a month's own price is
     # a sum of twenty weighted observations and carries it.

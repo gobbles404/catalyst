@@ -180,8 +180,8 @@ def test_a_label_and_a_request_read_the_next_contract_on_every_day_of_the_month(
         (market,), "N26", monthly_quote(2), "flat", None, UNITS, WorkCounter()
     ) == pytest.approx(JULY_SECOND)
     # The same month as a request's row, the request saved once and priced on the market, and its
-    # readback showing the nearby, then since issue 321 the request's unit and the row's
-    # quantity in the index's quote unit, last.
+    # readback showing the nearby, then since issue 321 the request's unit, the row's
+    # quantity in the index's quote unit and that unit's name, last.
     saved = rfq(
         (ROLL,),
         a_ticket({"contract_code": ["N26"], "quantity": [1_000.0]}),
@@ -193,13 +193,14 @@ def test_a_label_and_a_request_read_the_next_contract_on_every_day_of_the_month(
     assert quote_rfq((market,), saved, "flat", WorkCounter()) == pytest.approx(JULY_SECOND)
     table = shown(saved)
     width = table.kinds.shape[1]
-    assert list(table.texts)[width - 4 : width] == [
+    assert list(table.texts)[width - 5 : width] == [
         "settlement_frequency",
         "nearby",
         "quantity_unit",
         "quote_quantity",
+        "quote_quantity_unit",
     ]
-    assert table.numeric_slots[2, -3] == 2.0
+    assert table.numeric_slots[2, -4] == 2.0
 
 
 def test_a_later_nearby_is_refused_by_name_where_a_quote_does_not_price_it() -> None:

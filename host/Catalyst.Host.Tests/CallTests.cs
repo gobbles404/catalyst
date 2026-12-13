@@ -1363,6 +1363,10 @@ namespace Catalyst.Host.Tests
             Assert.Equal("RB", read[2, Heading(read, "index")]);
             Assert.Equal("WTI", read[2, Heading(read, "second_index")]);
             Assert.Equal("CENT per GAL", read[2, Heading(read, "quote_unit")]);
+            // One barrel entered is 42 of the first index's gallons, and the readback says gallons.
+            Assert.Equal("BBL", read[2, Heading(read, "quantity_unit")]);
+            Assert.Equal(42.0, (double)read[2, Heading(read, "quote_quantity")], 9);
+            Assert.Equal("GAL", read[2, Heading(read, "quote_quantity_unit")]);
             var barrels = (string)Seam.Call("_CreateRFQ", monthly, Column(rb, wti), requestFields, requestRows, curves);
             var fitted = (object[,])Seam.Call("_QuoteFTCPrices", barrels, Column(marketRb, marketWti), 15.0, 2.0);
             Assert.Equal("average_spread_price", fitted[1, 0]);
@@ -2289,14 +2293,17 @@ namespace Catalyst.Host.Tests
             Assert.Equal($"#ERROR util_MarginValue: rfq is market handle '{market}', expected rfq handle", Seam.Call("util_MarginValue", market, 0.02));
             var shown = (object[,])Seam.Call("util_ReadHandle", dated);
             Assert.Equal(4, shown.GetLength(0));
-            // Seventeen columns since issue 321: after the nearby, the unit the quantities are in and
-            // the row's quantity as a number of the index's quote unit, 100,000 lots of 10,000 MMBTU.
-            Assert.Equal(17, shown.GetLength(1));
+            // Eighteen columns since issue 321: after the nearby, the unit the quantities are in, the
+            // row's quantity as a number of the index's quote unit, 100,000 lots of 10,000 MMBTU, and
+            // that unit by name.
+            Assert.Equal(18, shown.GetLength(1));
             Assert.Equal("row", shown[0, 0]);
             Assert.Equal("quantity_unit", shown[0, 15]);
             Assert.Equal("NYMEX NG", shown[2, 15]);
             Assert.Equal("quote_quantity", shown[0, 16]);
             Assert.Equal(1000000000.0, shown[2, 16]);
+            Assert.Equal("quote_quantity_unit", shown[0, 17]);
+            Assert.Equal("MMBTU", shown[2, 17]);
             Assert.Equal("period", shown[0, 1]);
             Assert.Equal("payment_source", shown[0, 5]);
             Assert.Equal("datetime64[D]", shown[1, 6]);

@@ -488,15 +488,19 @@ def test_the_margin_charges_the_quantity_once_as_any_requests() -> None:
 
 def test_a_spreads_unit_is_one_amount_on_both_indexes_in_the_unit_it_answers_in() -> None:
     # The crack by the barrel: a barrel is 42 gallons on RB, quoted by the gallon, and one
-    # barrel on WTI, so 1,000 BBL is 42,000 GAL of the first leg, the readback's volume. By
-    # the lot, 42,000 GAL on RB and 1,000 BBL on WTI are one amount too.
+    # barrel on WTI, so 1,000 BBL is 42,000 GAL of the first leg, the readback's volume, which
+    # names its unit beside it: the quantities are barrels, the price is dollars a barrel and
+    # the 42,000 is gallons. By the lot, 42,000 GAL on RB and 1,000 BBL on WTI are one amount
+    # too.
     by_barrel = a_crack(quantities=(1_000.0, 3_000.0))
     assert (by_barrel.quantity_unit, by_barrel.quote_size) == ("LOT", (42_000.0, 1_000.0))
     barrels = spread(pays="+1bd", quantity_unit="BBL")
     typed = request((RB, WTI), ("G27", "H27"), (1_000.0, 3_000.0), barrels, curves=BY_MONTH)
     assert (typed.quantity_unit, typed.quote_size) == ("BBL", (42.0, 1.0))
     assert under(grid(typed), "quantity_unit") == ["BBL", "BBL"]
+    assert under(grid(typed), "quote_unit") == ["DOLLAR per BBL", "DOLLAR per BBL"]
     assert under(grid(typed), "quote_quantity") == [42_000.0, 126_000.0]
+    assert under(grid(typed), "quote_quantity_unit") == ["GAL", "GAL"]
     assert price(crack(), typed) == pytest.approx(CRACK_FLAT, **CLOSE)
     # A lot of WTI half the size is another amount than RB's, compared in the barrels the
     # spread answers in, and refused as a booked spread refuses it.
