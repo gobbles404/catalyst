@@ -622,6 +622,21 @@ def test_the_calendar_is_one_and_the_requests_indexs_own() -> None:
     )
 
 
+def test_a_day_before_the_calendar_is_refused_by_its_component() -> None:
+    # A schedule beginning at F27, which only bounds its calendar: the calendar begins the day
+    # after F27's expiry, and a request for F27, priced on that expiry, has a day before it.
+    # On one index the component and its day say all there is to say.
+    short = an_index(
+        "SHORT", OIL_CONTRACTS[1:], ("DOLLAR", "BBL"), ("VOLUME", "BBL"), (("BBL", 1.0),), "BBL"
+    )
+    refused(
+        january(cleared("lastday"), ix=short),
+        "F27 observes 2026-12-21, before the calendar begins on 2026-12-22; the schedule's first "
+        "contract, F27, bounds the calendar and nothing prices its days",
+        DEC_1,
+    )
+
+
 def test_the_index_has_a_reporting_lot() -> None:
     # A request prices on an index made without one; its lots have nothing to be counted in.
     bare = an_index(

@@ -220,13 +220,16 @@ def _the_magnitude(request: Rfq, k: int, calendar: Calendar, lot: ReportingLot) 
     one, and its exponent: the fractions multiply to an ordinary number and the exponents
     add, so a size of 1e307 over a lot of a forty-second is no ratio past the largest number
     on its way to a small quantity's lots. In the ordinary range the lots are the digits
-    quantity * (size / lot) gives. A refusal on a pair names the index it is on."""
+    quantity * (size / lot) gives. A refusal on a pair names the index it is on, a day before
+    its calendar's among them: each index's calendar begins where its own schedule does, and
+    a component and its day are the same on either leg. A physical request is on one index."""
     saved = request.request
     leg = saved.legs[k]
     observations = leg.observations
+    where = f" on index {leg.index.name!r}" if len(saved.legs) == 2 else ""
 
     def named(j: int) -> str:
-        return saved.component(int(observations.component[j]))
+        return saved.component(int(observations.component[j])) + where
 
     is_fixed = calendar.is_fixed[calendar_rows(leg.schedule, observations.date, calendar, named)]
     if saved.payment_date is None:
@@ -240,7 +243,6 @@ def _the_magnitude(request: Rfq, k: int, calendar: Calendar, lot: ReportingLot) 
             fraction * (size_fraction / lot_fraction), exponent + (size_exponent - lot_exponent)
         )
         whole = float(lots.sum())
-    where = f" on index {leg.index.name!r}" if len(saved.legs) == 2 else ""
     outrun = ~np.isfinite(lots)
     if outrun.any():
         k = int(outrun.argmax())

@@ -486,6 +486,26 @@ def test_each_index_has_a_reporting_lot_and_the_curve_starts_on_the_day() -> Non
     )
 
 
+def test_a_day_before_a_calendar_is_refused_by_the_index_it_is_on() -> None:
+    # F27 is priced on its expiry, 21 December 2026, on both indexes of each pair. X's and Y's
+    # schedules begin at Z26 and their calendars on 21 November; SHORT's begins at F27, which
+    # only bounds its calendar, and the calendar on 22 December, a day after F27's. The
+    # component and its day are the same on either leg, so the index says which schedule to
+    # lengthen, whichever leg it is on and whichever way round the calendars are given.
+    short = an_index(
+        "SHORT", OIL_CONTRACTS[1:], OIL_QUOTE, OIL_MEASURE, BY_THE_GALLON, "GAL", ("GAL",)
+    )
+    late = (
+        "F27 on index 'SHORT' observes 2026-12-21, before the calendar begins on 2026-12-22; the "
+        "schedule's first contract, F27, bounds the calendar and nothing prices its days"
+    )
+    for indexes in ((X, short), (short, Y)):
+        saved = a_spread(indexes, ("F27",), (42.0,), spread(pays="+5bd"), curves=JANUARY_PAID)
+        given = calendars(saved, DEC_15)
+        assert refused(saved, given) == late
+        assert refused(saved, given[::-1]) == late
+
+
 def test_lots_past_the_largest_number_on_one_leg_are_refused_by_its_index() -> None:
     # A specification of 1e307 BBL on both indexes, counted in lots of 1,000 BBL on the
     # first and of one gallon on the second: one of it is 1e304 lots of the first and no
