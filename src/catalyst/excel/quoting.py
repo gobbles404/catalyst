@@ -8,8 +8,9 @@ schedule on one index under a template's terms, and its price on a market by the
 calculation; since fit-to-curve-price.md each of the three quotes takes the pricing, flat or
 ftc, the one fixed price or the fit-to-curve one; since ftc-monthly-prices.md the
 fit-to-curve prices of a request, the fixed price of each of its months from one agreed
-price; and since issue 281 the quote of contract codes joined by slashes, each quoted alone
-and the prices combined, a calendar spread, a butterfly or a condor in one number.
+price; since issue 281 the quote of contract codes joined by slashes, each quoted alone
+and the prices combined, a calendar spread, a butterfly or a condor in one number; and since
+issue 305 the lots a request holds on each pricing contract, no price read.
 docs/library/quoting/ holds a page per function.
 
 The docstring is what Excel shows about the function, and the words beside each parameter are
@@ -21,6 +22,7 @@ from typing import Annotated
 
 import numpy as np
 
+from catalyst.calendar.calendar import Calendar
 from catalyst.excel.bridge import (
     NUMBER_CODE,
     TEXT_CODE,
@@ -42,6 +44,7 @@ from catalyst.market.market import Market
 from catalyst.quoting.ftc_prices import FtcPrices, ftc_prices
 from catalyst.quoting.quote import quote, quote_by_dates
 from catalyst.quoting.rfq import Rfq, quote_rfq, rfq
+from catalyst.quoting.risk import RequestRisk, quote_risk
 from catalyst.quoting.template import QuoteTemplate, quote_template
 
 # The worksheet functions this module registers, named here so that their leading underscore
@@ -53,6 +56,7 @@ __all__ = [
     "_QuoteByDates",
     "_QuoteFTCPrices",
     "_QuoteRFQ",
+    "_QuoteRisk",
 ]
 
 
@@ -230,6 +234,50 @@ def _QuoteRFQ(
     pair or spread, each month at its quantity: fixings for observations passed, the day's
     quotes for the rest, a flat bilateral price discounted on the request's curve."""
     return quote_rfq(markets, rfq, pricing, WorkCounter())
+
+
+@excel_function
+def _QuoteRisk(
+    rfq: Annotated[
+        Handle[Rfq],
+        "The request handle: the cell showing _CreateRFQ's result, such as B5, or a name for it.",
+    ],
+    calendars: Annotated[
+        Handles[Calendar],
+        "The calendar handle of the request's index: the cell showing _CreateCalendar's result, "
+        "such as B6, or a name for it, whose valuation day says which pricing days have fixed.",
+    ],
+) -> MixedArray:
+    """Quotes the lots a saved request holds on each pricing contract, plain and discounted on
+    the request's curve: a Request row for the whole request, a Live row for the days not yet
+    fixed, then a row per contract. No price is read."""
+    return risk_table(quote_risk(rfq, calendars, WorkCounter()))
+
+
+def risk_table(risk: RequestRisk) -> MixedArray:
+    """A request's lots by contract as its rectangle, five cells wide: a header row, `index`,
+    `reporting_lot`, `contract`, `nominal_delta` and `delta`, the names a booked batch's
+    results have for them; a type row, `str` three times and `float64` twice; a `Request` row,
+    the whole request's lots, what has fixed included; a `Live` row, the sum of the rows under
+    it; then one row per pricing contract in the schedule's order, its code and its live
+    lots, plain and discounted. The index's name and its reporting lot's stand on every row,
+    so that a row reads whole and a second index's rows can follow under the same headings.
+    A column holds one kind, so the table builder writes it. Nothing is summed or converted
+    here.
+
+    Work: the rectangle filled once, a copy per column."""
+    rows = 2 + len(risk.codes)
+    return MixedArray.table(
+        [
+            ("index", "reporting_lot", "contract", "nominal_delta", "delta"),
+            ("str", "str", "str", "float64", "float64"),
+        ],
+        (risk.index,) * rows,
+        (risk.reporting_lot,) * rows,
+        ("Request", "Live", *risk.codes),
+        np.concatenate(((risk.request[0], risk.live[0]), risk.nominal_delta)),
+        np.concatenate(((risk.request[1], risk.live[1]), risk.delta)),
+    )
 
 
 @excel_function
