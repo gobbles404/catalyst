@@ -49,6 +49,14 @@ class ReportingLot:
     coefficient: float
     words: str
 
+    @property
+    def size_words(self) -> str:
+        """One lot's size and unit as the library writes them, `1000 BBL`, what `words` holds
+        in its brackets: a lot size is a whole number, the specifications' rule, written with
+        no separator. Since issue 327 a request's lots show it at the head of each index's
+        block, _QuoteRisk's."""
+        return f"{int(self.lot_size)} {self.lot_unit}"
+
 
 @dataclass(frozen=True, slots=True)
 class Index:

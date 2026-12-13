@@ -62,18 +62,20 @@ LOTS_SUMMED: Final = "lots_summed"
 @dataclass(frozen=True, slots=True)
 class LegRisk:
     """One index's lots by contract of a request on one valuation day, read-only: index, the
-    name of the index they are on, and reporting_lot, the name of the specification they are
-    lots of; codes, the contracts pricing any of the leg's observations, fixed or live, in
-    the schedule's order, as the schedule spells them; nominal_delta[r] and delta[r], the
-    live lots on each, plain and each component's times its payment factor, zero on a
-    contract whose days have all fixed; live, the two columns' sums; and request, the whole
-    request's lots on this index, the observations that have fixed included, plain and at
-    the payment factors. Every number carries the leg's sign, all zero or more on a leg
-    whose price is added and all zero or less on one whose price is taken away, and none is
-    further from zero than the request's in its column."""
+    name of the index they are on, and reporting_lot, the specification they are lots of, the
+    index's own record of it, held and not copied, its name, size and unit what a table of
+    these lots heads the index's block with since issue 327; codes, the contracts pricing
+    any of the leg's observations, fixed or live, in the schedule's order, as the schedule
+    spells them; nominal_delta[r] and delta[r], the live lots on each, plain and each
+    component's times its payment factor, zero on a contract whose days have all fixed;
+    live, the two columns' sums; and request, the whole request's lots on this index, the
+    observations that have fixed included, plain and at the payment factors. Every number
+    carries the leg's sign, all zero or more on a leg whose price is added and all zero or
+    less on one whose price is taken away, and none is further from zero than the request's
+    in its column."""
 
     index: str
-    reporting_lot: str
+    reporting_lot: ReportingLot
     codes: tuple[str, ...]
     nominal_delta: NDArray[np.float64]
     delta: NDArray[np.float64]
@@ -267,4 +269,4 @@ def _signed(
         request = (0.0 - request[0], 0.0 - request[1])
     for column in (nominal, delta):
         column.setflags(write=False)
-    return LegRisk(leg.index.name, lot.name, codes, nominal, delta, live, request)
+    return LegRisk(leg.index.name, lot, codes, nominal, delta, live, request)

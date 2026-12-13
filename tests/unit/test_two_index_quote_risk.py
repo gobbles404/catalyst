@@ -5,8 +5,10 @@ fixing dates, Waha less CIG and RB less WTI; each leg beside the same rows booke
 the days one leg has fixed and the other has not; each market bumped alone; since issue 326
 one valuation date read on both indexes, a futures one and a published one, as a calendar
 made over each would flag its days; the bound on a leg's size held before its sign; and the
-rules of meaning in the library's words and the seam's. test_quote_risk.py holds the
-one-index cases.
+rules of meaning in the library's words and the seam's. Since issue 327 the table is one
+block of three columns an index, side by side: the issue's Waha less CIG cell by cell, the
+shorter block's tail in dashes on either side, and each index's own lot at its head.
+test_quote_risk.py holds the one-index cases.
 docs/library/quoting/quote-risk.md is the page."""
 
 import re
@@ -26,7 +28,7 @@ from test_float_float_units import RB, WTI
 from test_float_float_units import booked as booked_crack
 from test_float_float_units import valued as the_crack_valued
 from test_quote import united
-from test_quote_risk import OIL_CONTRACTS, an_index, at
+from test_quote_risk import HEAD, OIL_CONTRACTS, an_index, at, kinds_of, same_table, shown
 from test_trades import day, history_on, quoted, waha_history
 from test_two_index import (
     AS_OF,
@@ -164,8 +166,8 @@ def test_the_issues_fixed_price_gas_each_leg_in_its_own_lots(
     # prices. A leg's Request row is its whole request whatever has fixed; its Live row and
     # its contract's are nothing once its own day has passed, the other leg's as they were.
     a, b = lots(fixed_price_gas(as_of, factor), as_of)
-    assert (a.index, a.reporting_lot, a.codes) == ("A", "LOT", ("F27",))
-    assert (b.index, b.reporting_lot, b.codes) == ("B", "LOT", ("F27",))
+    assert (a.index, a.reporting_lot.name, a.codes) == ("A", "LOT", ("F27",))
+    assert (b.index, b.reporting_lot.name, b.codes) == ("B", "LOT", ("F27",))
     assert rows_of(a) == pytest.approx(
         [
             ("Request", 1.0, factor),
@@ -284,7 +286,8 @@ def test_the_issues_rb_less_wti_is_one_lot_and_one_lot_fewer() -> None:
     saved = a_thousand_barrels()
     assert [leg.coefficient for leg in saved.request.legs] == [42.0, -1.0]
     rb, wti = lots(saved, AS_OF)
-    assert (rb.index, rb.reporting_lot, wti.index, wti.reporting_lot) == ("RB", "LOT", "WTI", "LOT")
+    assert (rb.index, rb.reporting_lot.name) == ("RB", "LOT")
+    assert (wti.index, wti.reporting_lot.name) == ("WTI", "LOT")
     assert rows_of(rb) == pytest.approx(
         [("Request", 1.0, 0.95), ("Live", 1.0, 0.95), ("G27", 1.0, 0.95)], **CLOSE
     )
@@ -543,16 +546,147 @@ def test_lots_past_the_largest_number_on_one_leg_are_refused_by_its_index() -> N
     )
 
 
+# --- the table --------------------------------------------------------------------------------
+
+
+def test_the_issues_waha_less_cig_is_six_columns_cell_by_cell() -> None:
+    # Issue 327's second table. Waha less CIG in lots of 2,500 MMBTU, ten lots a month of the
+    # first quarter of 2028, every month live and every payment at 0.99: thirty lots on Waha
+    # and thirty fewer on CIG, 29.7 discounted, each month's ten on its own contract.
+    contracts = (
+        ("Z27", "2027-11-26"),
+        ("F28", "2027-12-29"),
+        ("G28", "2028-01-27"),
+        ("H28", "2028-02-25"),
+    )
+    waha, cig = (
+        an_index(name, contracts, GAS, ("ENERGY", "MMBTU"), (("LOT", 2_500.0),), "LOT")
+        for name in ("WAHA", "CIG")
+    )
+    paid = curve_set(curve_of(("2027-12-01", 1.0), ("2027-12-30", 0.99), ("2028-02-28", 0.99)))
+    saved = a_spread(
+        (waha, cig),
+        ("F28", "G28", "H28"),
+        (10.0, 10.0, 10.0),
+        spread(GAS, pays="+1bd"),
+        curves=paid,
+    )
+    table = shown(saved, "2027-12-01")
+    same_table(
+        table,
+        [
+            ["WAHA", "LOT", "2500 MMBTU", "CIG", "LOT", "2500 MMBTU"],
+            ["contract", "nominal_delta", "delta", "contract", "nominal_delta", "delta"],
+            ["str", "float64", "float64", "str", "float64", "float64"],
+            ["Request", 30.0, 29.7, "Request", -30.0, -29.7],
+            ["Live", 30.0, 29.7, "Live", -30.0, -29.7],
+            ["F28", 10.0, 9.9, "F28", -10.0, -9.9],
+            ["G28", 10.0, 9.9, "G28", -10.0, -9.9],
+            ["H28", 10.0, 9.9, "H28", -10.0, -9.9],
+        ],
+    )
+    # Six columns for two indexes, the second index's block from the fourth, and every lot a
+    # number in its cell.
+    assert kinds_of(table) == ["tttttt"] * 3 + ["tnntnn"] * 5
+
+
+# January of X less Y, 42 gallons, each index in lots of a gallon. Averaged, an index's twenty
+# days are G27's thirteen and H27's seven; priced on its own contract's expiry, they are F27's
+# one, 21 December 2026. One payment, 5 February 2027, at 0.99.
+LONG_THEN_SHORT = spread(method="asian", second="lastday", pays="+5bd")
+SHORT_THEN_LONG = spread(method="lastday", second="asian", pays="+5bd")
+PLAIN_TOP = ["X", "GAL", "1 GAL", "Y", "GAL", "1 GAL"]
+
+
+def test_the_shorter_block_ends_in_dashes_on_either_side() -> None:
+    # Two contracts on one index beside one on the other: the first contract row holds G27
+    # beside F27, two contracts that are not each other's, and the next holds H27 beside three
+    # dashes, no row of that index. No code is matched across the blocks.
+    longer_first = a_spread((X, Y), ("F27",), (42.0,), LONG_THEN_SHORT, curves=JANUARY_PAID)
+    table = shown(longer_first, DEC_15)
+    same_table(
+        table,
+        [
+            PLAIN_TOP,
+            *HEADS,
+            ["Request", 42.0, 41.58, "Request", -42.0, -41.58],
+            ["Live", 42.0, 41.58, "Live", -42.0, -41.58],
+            ["G27", 27.3, 27.027, "F27", -42.0, -41.58],
+            ["H27", 14.7, 14.553, "-", "-", "-"],
+        ],
+    )
+    assert kinds_of(table) == ["tttttt"] * 3 + ["tnntnn"] * 3 + ["tnnttt"]
+    # The shorter block first: the second index's cells are where they were, from the fourth
+    # column and the fourth row, whatever the first index holds.
+    shorter_first = a_spread((X, Y), ("F27",), (42.0,), SHORT_THEN_LONG, curves=JANUARY_PAID)
+    table = shown(shorter_first, DEC_15)
+    same_table(
+        table,
+        [
+            PLAIN_TOP,
+            *HEADS,
+            ["Request", 42.0, 41.58, "Request", -42.0, -41.58],
+            ["Live", 42.0, 41.58, "Live", -42.0, -41.58],
+            ["F27", 42.0, 41.58, "G27", -27.3, -27.027],
+            ["-", "-", "-", "H27", -14.7, -14.553],
+        ],
+    )
+    assert kinds_of(table) == ["tttttt"] * 3 + ["tnntnn"] * 3 + ["ttttnn"]
+
+
+def test_a_fixed_contract_keeps_its_code_and_two_numbers_of_nothing() -> None:
+    # Valued 22 December 2026, the day after F27 expired: the index priced on that expiry has
+    # fixed, and its one contract keeps its row, its code and two numbers of nothing, on
+    # either side; a dash is no row, and a nothing is a row that holds no lot. A leg taken
+    # away shows nothing, and not nothing under a minus sign.
+    curves = curve_set(curve_of(("2026-12-22", 1.0), ("2027-02-05", 0.99)))
+    for template, fixed_at in ((SHORT_THEN_LONG, 0), (LONG_THEN_SHORT, 3)):
+        table = shown(a_spread((X, Y), ("F27",), (42.0,), template, curves=curves), "2026-12-22")
+        sign = 1.0 if fixed_at == 0 else -1.0
+        assert table[3][fixed_at : fixed_at + 3] == pytest.approx(
+            ["Request", sign * 42.0, sign * 41.58], **CLOSE
+        )
+        for line, word in ((table[4], "Live"), (table[5], "F27")):
+            cells = line[fixed_at : fixed_at + 3]
+            assert cells[0] == word and [str(cell) for cell in cells[1:]] == ["0.0", "0.0"]
+        assert table[6][fixed_at : fixed_at + 3] == ["-", "-", "-"]
+        # The other index, averaged, is as live as it was.
+        other = 3 - fixed_at
+        assert [line[other] for line in table[3:]] == ["Request", "Live", "G27", "H27"]
+        assert table[4][other + 1] == pytest.approx(-sign * 42.0, **CLOSE)
+
+
+def test_each_index_heads_its_block_with_its_own_lot_and_fixes_on_its_own() -> None:
+    # The fixed-price gas: 10,000 MMBTU is one lot of A, 10,000 a lot, and four of B, 2,500 a
+    # lot, the two sizes at the head of the two blocks. On 28 December both are live.
+    same_table(
+        shown(fixed_price_gas(DEC_28, 0.99), DEC_28),
+        [
+            ["A", "LOT", "10000 MMBTU", "B", "LOT", "2500 MMBTU"],
+            *HEADS,
+            ["Request", 1.0, 0.99, "Request", 4.0, 3.96],
+            ["Live", 1.0, 0.99, "Live", 4.0, 3.96],
+            ["F27", 1.0, 0.99, "F27", 4.0, 3.96],
+        ],
+    )
+    # On 30 December A has fixed and B has not: A's block holds nothing live, and B's cells
+    # are what they would be beside any A.
+    same_table(
+        shown(fixed_price_gas(DEC_30, 0.995), DEC_30),
+        [
+            ["A", "LOT", "10000 MMBTU", "B", "LOT", "2500 MMBTU"],
+            *HEADS,
+            ["Request", 1.0, 0.995, "Request", 4.0, 3.98],
+            ["Live", 0.0, 0.0, "Live", 4.0, 3.98],
+            ["F27", 0.0, 0.0, "F27", 4.0, 3.98],
+        ],
+    )
+
+
 # --- through the seam -------------------------------------------------------------------------
 
-HEAD = [
-    ["index", "reporting_lot", "contract", "nominal_delta", "delta"],
-    ["str", "str", "str", "float64", "float64"],
-]
-
-
-def numbers_of(table: list[list[object]]) -> list[list[object]]:
-    return [line[3:] for line in table[2:]]
+# A pair's two blocks side by side under their top row: the names twice and the types twice.
+HEADS = [line + line for line in HEAD]
 
 
 def test_a_pair_and_a_spread_through_the_seam_one_block_an_index() -> None:
@@ -614,19 +748,18 @@ def test_a_pair_and_a_spread_through_the_seam_one_block_an_index() -> None:
     on_a = SEAM["_CreateCalendar"](date, a)
     live = bridge.live_handles()
     table = spilled(ENTRY["_QuoteRisk"](saved, date))
-    assert table[:2] == HEAD
-    assert [line[:3] for line in table[2:]] == [
-        ["A", "NYMEX NG", "Request"],
-        ["A", "NYMEX NG", "Live"],
-        ["A", "NYMEX NG", "G27"],
-        ["A", "NYMEX NG", "H27"],
-        ["B", "NYMEX NG", "Request"],
-        ["B", "NYMEX NG", "Live"],
-        ["B", "NYMEX NG", "G27"],
-        ["B", "NYMEX NG", "H27"],
-    ]
-    block = [[4.0, 3.93], [4.0, 3.93], [1.0, 0.99], [3.0, 2.94]]
-    assert numbers_of(table) == [pytest.approx(line, **CLOSE) for line in block + block]
+    same_table(
+        table,
+        [
+            ["A", "NYMEX NG", "10000 MMBTU", "B", "NYMEX NG", "10000 MMBTU"],
+            *HEADS,
+            ["Request", 4.0, 3.93, "Request", 4.0, 3.93],
+            ["Live", 4.0, 3.93, "Live", 4.0, 3.93],
+            ["G27", 1.0, 0.99, "G27", 1.0, 0.99],
+            ["H27", 3.0, 2.94, "H27", 3.0, 2.94],
+        ],
+    )
+    assert kinds_of(table) == ["tttttt"] * 3 + ["tnntnn"] * 4
     # A pair takes the one valuation date a single index does: no date for each index, no
     # calendar, which the function took before issue 326, no market and no date typed as it
     # is. A day the request's curve does not start on is the library's to refuse.
@@ -661,19 +794,19 @@ def test_a_pair_and_a_spread_through_the_seam_one_block_an_index() -> None:
         assert ENTRY["_QuoteRisk"](*args) == f"#ERROR _QuoteRisk: {text}"
     # The crack: one lot of RB and one fewer of WTI, the second block under a minus sign,
     # on the same valuation date.
+    # Each index's lot at the head of its block is its own, RB's in gallons and WTI's in
+    # barrels, whatever unit the request was typed in or the spread is answered in.
     apart = spilled(ENTRY["_QuoteRisk"](spread_saved, date))
-    assert apart[:2] == HEAD
-    assert [line[:3] for line in apart[2:]] == [
-        ["RB", "LOT", "Request"],
-        ["RB", "LOT", "Live"],
-        ["RB", "LOT", "G27"],
-        ["WTI", "LOT", "Request"],
-        ["WTI", "LOT", "Live"],
-        ["WTI", "LOT", "G27"],
-    ]
-    assert numbers_of(apart) == [
-        pytest.approx(line, **CLOSE) for line in [[1.0, 0.95]] * 3 + [[-1.0, -0.95]] * 3
-    ]
+    same_table(
+        apart,
+        [
+            ["RB", "LOT", "42000 GAL", "WTI", "LOT", "1000 BBL"],
+            *HEADS,
+            ["Request", 1.0, 0.95, "Request", -1.0, -0.95],
+            ["Live", 1.0, 0.95, "Live", -1.0, -0.95],
+            ["G27", 1.0, 0.95, "G27", -1.0, -0.95],
+        ],
+    )
     # A spread on a day its curve does not start on, the library's refusal through the seam.
     assert ENTRY["_QuoteRisk"](spread_saved, later) == (
         "#ERROR _QuoteRisk: ValueError: discount curve 'SOFR' starts on 2027-01-04, expected "
@@ -682,3 +815,33 @@ def test_a_pair_and_a_spread_through_the_seam_one_block_an_index() -> None:
     assert re.fullmatch(r"\d+:rfq:RB-WTI:\d+", str(spread_saved))
     # Nothing is published and nothing retained.
     assert bridge.live_handles() == live
+
+
+def test_a_shorter_block_ends_in_dashes_through_the_seam() -> None:
+    # The crack's sheet with J27 after H27. February, the row G27, 1,000 BBL: RB is averaged
+    # over February's twenty days, H27's eighteen to its expiry on the 24th and J27's two
+    # after, nine tenths and one tenth of its one lot; WTI is priced on G27's expiry alone.
+    # Two contracts beside one: the second block's last row is three dashes, texts the seam
+    # sends beside numbers in the columns its type row calls float64.
+    cracks = the_cracks_sheet(later=(("J27", "2027-03-29"),))
+    averaged = cracks["template"](schedule_method="asian", quantity_unit="BBL")
+    saved = ENTRY["_CreateRFQ"](
+        averaged,
+        down(cracks["rb"], cracks["wti"]),
+        across("contract_code", "quantity"),
+        Cells.from_rows([["G27", 1_000.0]]),
+        cracks["curves"],
+    )
+    table = spilled(ENTRY["_QuoteRisk"](saved, SEAM["_CreateValuationDate"](serial(AS_OF), 0.5)))
+    same_table(
+        table,
+        [
+            ["RB", "LOT", "42000 GAL", "WTI", "LOT", "1000 BBL"],
+            *HEADS,
+            ["Request", 1.0, 0.95, "Request", -1.0, -0.95],
+            ["Live", 1.0, 0.95, "Live", -1.0, -0.95],
+            ["H27", 0.9, 0.855, "G27", -1.0, -0.95],
+            ["J27", 0.1, 0.095, "-", "-", "-"],
+        ],
+    )
+    assert kinds_of(table) == ["tttttt"] * 3 + ["tnntnn"] * 3 + ["tnnttt"]

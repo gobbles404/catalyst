@@ -7,10 +7,12 @@ general rules; the ends of the range, a size far above its lot and the largest n
 and the rules of meaning in the library's words and the seam's. Since issue 326 the day is a
 valuation date's and no calendar is given: one request read on several days, the day a
 pricing day fixes, and any day's lots beside the flags a calendar made for that day holds.
+Since issue 327 the table is three columns an index: the issue's cleared quarter, cell by cell.
 docs/library/quoting/quote-risk.md is the page."""
 
 import re
 import sys
+from collections.abc import Sequence
 
 import numpy as np
 import pytest
@@ -36,6 +38,7 @@ from test_trades import dates, day, ids, numbers, observed_of, picks
 
 from catalyst.calendar.calendar import calendar
 from catalyst.excel import bridge
+from catalyst.excel.quoting import risk_table
 from catalyst.globals.discount_curve import MAX_DAYS
 from catalyst.globals.discount_curve_set import DiscountCurveSet
 from catalyst.globals.unit_conversions import UNITS
@@ -199,6 +202,40 @@ def refused(saved: Rfq, message: str, as_of: str = DEC_31) -> None:
         quote_risk(saved, at(as_of), WorkCounter())
 
 
+# One index's block of the lots' rectangle under its top row, issue 327: the names and the types.
+HEAD = [["contract", "nominal_delta", "delta"], ["str", "float64", "float64"]]
+
+
+def shown(saved: Rfq, as_of: str) -> list[list[object]]:
+    """The lots' rectangle as the sheet shows it on the day, a text or a number in each cell."""
+    made = risk_table(quote_risk(saved, at(as_of), WorkCounter()))
+    texts = iter(made.texts)
+    return [
+        [
+            next(texts) if made.kinds[r, c] == bridge.TEXT_CODE else float(made.numeric_slots[r, c])
+            for c in range(made.shape[1])
+        ]
+        for r in range(made.shape[0])
+    ]
+
+
+def kinds_of(table: Sequence[Sequence[object]]) -> list[str]:
+    """Which cells of a rectangle are numbers, a word a row: `tnn` is a text and two numbers."""
+    return ["".join("n" if isinstance(cell, float) else "t" for cell in line) for line in table]
+
+
+def same_table(table: Sequence[Sequence[object]], expected: Sequence[Sequence[object]]) -> None:
+    """A rectangle is the one expected, cell by cell: each cell a text or a number as expected,
+    in its place, the texts as written and the numbers to the last digits."""
+    assert kinds_of(table) == kinds_of(expected)
+    for line, wanted in zip(table, expected, strict=True):
+        for cell, value in zip(line, wanted, strict=True):
+            if isinstance(value, float):
+                assert cell == pytest.approx(value, **CLOSE)
+            else:
+                assert cell == value
+
+
 def january(
     template: QuoteTemplate | None = None,
     quantity: float = 100_000.0,
@@ -235,7 +272,7 @@ def test_the_issues_cleared_gas_and_a_bump_that_moves_the_price_and_no_lot() -> 
     # own contract, 24 in all and all live. The lots name their index and their lot.
     saved = gas()
     risk = lots(saved, DEC_1)
-    assert (risk.index, risk.reporting_lot) == ("NG", "LOT")
+    assert (risk.index, risk.reporting_lot.name) == ("NG", "LOT")
     assert risk.codes == ("F27", "G27", "H27")
     assert list(risk.nominal_delta) == [10.0, 8.0, 6.0]
     assert risk.request == (24.0, 24.0) and risk.live == (24.0, 24.0)
@@ -278,7 +315,7 @@ def test_the_issues_cleared_gas_and_a_bump_that_moves_the_price_and_no_lot() -> 
 def test_the_issues_oil_before_the_month_cleared() -> None:
     # 100,000 BBL is 100 lots, 5 a pricing day: G27 prices thirteen days and H27 seven.
     risk = lots(january())
-    assert (risk.index, risk.reporting_lot) == ("OIL", "LOT")
+    assert (risk.index, risk.reporting_lot.name) == ("OIL", "LOT")
     assert risk.codes == ("G27", "H27")
     assert list(risk.nominal_delta) == [65.0, 35.0]
     assert risk.request == (100.0, 100.0)
@@ -408,6 +445,77 @@ def test_a_bilateral_payment_on_its_last_observation_day_is_live_that_day_and_wh
         assert risk.codes == ("J27",)
         assert list(risk.nominal_delta) == [live] and list(risk.delta) == [live]
         assert risk.live == (live, live) and risk.request == (4.0, 4.0)
+
+
+# --- the table ---------------------------------------------------------------------------------
+
+
+def test_the_issues_cleared_quarter_is_three_columns_cell_by_cell() -> None:
+    # Issue 327's first table. HNG in lots of 2,500 MMBTU; the first quarter of 2028 at 2,500
+    # MMBTU a calendar day, a lot a day: 31, 29 and 31, since February 2028 has 29 days. Each
+    # month is priced on its contract's expiry, and F28's, 29 December 2027, has passed.
+    hng = an_index(
+        "HNG",
+        (
+            ("Z27", "2027-11-26"),
+            ("F28", "2027-12-29"),
+            ("G28", "2028-01-27"),
+            ("H28", "2028-02-25"),
+        ),
+        ("DOLLAR", "MMBTU"),
+        ("ENERGY", "MMBTU"),
+        (("LOT", 2_500.0), ("MMBTU", 1.0)),
+        "LOT",
+    )
+    saved = request(("1Q28",), (2_500.0,), cleared("lastday", per="calday", unit="MMBTU"), ix=hng)
+    table = shown(saved, "2027-12-30")
+    # The index, its reporting lot's name and one lot's size and unit, once, at the top; the
+    # names; the types; the whole request; what is live; then a contract a row in the
+    # schedule's order, the fixed one kept at two numbers of nothing.
+    assert table == [
+        ["HNG", "LOT", "2500 MMBTU"],
+        ["contract", "nominal_delta", "delta"],
+        ["str", "float64", "float64"],
+        ["Request", 91.0, 91.0],
+        ["Live", 60.0, 60.0],
+        ["F28", 0.0, 0.0],
+        ["G28", 29.0, 29.0],
+        ["H28", 31.0, 31.0],
+    ]
+    # Three columns for one index, and every lot a number in its cell.
+    assert kinds_of(table) == ["ttt", "ttt", "ttt", "tnn", "tnn", "tnn", "tnn", "tnn"]
+    # While all three are live the same cells hold the whole quarter.
+    assert shown(saved, "2027-12-01")[3:] == [
+        ["Request", 91.0, 91.0],
+        ["Live", 91.0, 91.0],
+        ["F28", 31.0, 31.0],
+        ["G28", 29.0, 29.0],
+        ["H28", 31.0, 31.0],
+    ]
+
+
+def test_a_lots_size_is_worded_as_the_library_words_a_lot() -> None:
+    # One lot's size and unit, the specification's own and not the unit a price is quoted in
+    # or a quantity typed in: the words the risk report holds in its brackets, a whole number
+    # with no separator.
+    for ix, size in ((OIL, "1000 BBL"), (NG, "10000 MMBTU"), (FAR, "1 GAL"), (BARRELS, "1 BBL")):
+        lot = ix.reporting_lot
+        assert lot is not None and lot.size_words == size
+        assert lot.words == f"lots of {lot.name} ({lot.size_words})"
+    # FAR's prices are quoted a barrel and its request typed in BIG, and its lot is a gallon.
+    assert shown(january(cleared(unit="BIG"), 1e-10, ix=FAR), DEC_31)[0] == ["FAR", "GAL", "1 GAL"]
+    # A bilateral request's second column of numbers is the discounted one.
+    same_table(
+        shown(january(otc(), curves=curves_from(JAN_12)), JAN_12),
+        [
+            ["OIL", "LOT", "1000 BBL"],
+            *HEAD,
+            ["Request", 100.0, 99.0],
+            ["Live", 70.0, 69.3],
+            ["G27", 35.0, 34.65],
+            ["H27", 35.0, 34.65],
+        ],
+    )
 
 
 # --- against booking ---------------------------------------------------------------------------
@@ -898,31 +1006,31 @@ def test_the_issues_tables_through_the_seam_and_the_seams_refusals() -> None:
     january_12 = ENTRY["_CreateValuationDate"](serial(JAN_12), 0.0)
     a_calendar = ENTRY["_CreateCalendar"](december, index)
     live = bridge.live_handles()
-    head = [
-        ["index", "reporting_lot", "contract", "nominal_delta", "delta"],
-        ["str", "str", "str", "float64", "float64"],
-    ]
+    top = ["OIL", "LOT", "1000 BBL"]
     assert spilled(ENTRY["_QuoteRisk"](plain, december)) == [
-        *head,
-        ["OIL", "LOT", "Request", 100.0, 100.0],
-        ["OIL", "LOT", "Live", 100.0, 100.0],
-        ["OIL", "LOT", "G27", 65.0, 65.0],
-        ["OIL", "LOT", "H27", 35.0, 35.0],
+        top,
+        *HEAD,
+        ["Request", 100.0, 100.0],
+        ["Live", 100.0, 100.0],
+        ["G27", 65.0, 65.0],
+        ["H27", 35.0, 35.0],
     ]
     table = spilled(ENTRY["_QuoteRisk"](saved, january_12))
-    assert table[:2] == head
-    assert [line[:3] for line in table[2:]] == [
-        ["OIL", "LOT", "Request"],
-        ["OIL", "LOT", "Live"],
-        ["OIL", "LOT", "G27"],
-        ["OIL", "LOT", "H27"],
-    ]
-    assert [line[3] for line in table[2:]] == [100.0, 70.0, 35.0, 35.0]
-    assert [line[4] for line in table[2:]] == pytest.approx([99.0, 69.3, 34.65, 34.65], **CLOSE)
+    same_table(
+        table,
+        [
+            top,
+            *HEAD,
+            ["Request", 100.0, 99.0],
+            ["Live", 70.0, 69.3],
+            ["G27", 35.0, 34.65],
+            ["H27", 35.0, 34.65],
+        ],
+    )
     # The cleared request again on the later day, made no second time: six days have fixed.
     again = spilled(ENTRY["_QuoteRisk"](plain, january_12))
-    assert [line[3] for line in again[2:]] == [100.0, 70.0, 35.0, 35.0]
-    assert [line[4] for line in again[2:]] == [100.0, 70.0, 35.0, 35.0]
+    assert [line[1] for line in again[3:]] == [100.0, 70.0, 35.0, 35.0]
+    assert [line[2] for line in again[3:]] == [100.0, 70.0, 35.0, 35.0]
     # The seam's refusals in signature order, each argument alone, then the library's with its
     # prefix. The day is a valuation date's handle and nothing else: no date typed as it is, no
     # calendar, which the function took before issue 326, and no range of handles.

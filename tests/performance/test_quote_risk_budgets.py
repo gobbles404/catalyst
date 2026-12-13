@@ -8,7 +8,8 @@ thirty-one ahead, under the request budgets' templates, its quantities in barrel
 issue 313 a pair and a spread beside it, the request budgets' year on two indexes: a leg's
 own work twice, the curve's day and the factors once. Since issue 326 the day is a valuation
 date's, one for the request whatever its indexes: no calendar is made for a measured call or
-read by one."""
+read by one. Since issue 327 the table is one block of three columns an index, side by side:
+what it runs, and its peak in its cells, the dashes of a shorter block among them."""
 
 from collections.abc import Callable
 
@@ -31,6 +32,7 @@ from test_rfq_budgets import (
 from test_seam_allocation import SLACK, least_peak
 
 from catalyst.excel import bridge
+from catalyst.excel.quoting import risk_table
 from catalyst.globals.discount_curve import discount_curve
 from catalyst.globals.discount_curve_set import collect_discount_curves
 from catalyst.globals.unit_conversions import UNITS
@@ -41,7 +43,7 @@ from catalyst.index_definitions.index import Index
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.quoting.rfq import Rfq, rfq
-from catalyst.quoting.risk import quote_risk
+from catalyst.quoting.risk import LegRisk, quote_risk
 from catalyst.quoting.template import QuoteTemplate
 
 CallProfile = Callable[[Callable[[], object]], dict[str, int]]
@@ -248,9 +250,8 @@ def test_the_seam_resolves_two_handles_and_spills_one_small_table(
         "_resolve": 2,  # and its one lookup
         "_QuoteRisk": 1,
         **LEDGER,
-        "risk_table": 1,
-        "MixedArray.table": 1,
-        "_table_column": 2,  # the two columns of numbers
+        "risk_table": 1,  # the rectangle written by kind, a block an index
+        "ReportingLot.size_words": 1,  # one lot's size and unit, at the head of the block
         "_mixed_out": 1,  # the table sent as it is
         "_bad_mixed": 1,
     }
@@ -314,3 +315,57 @@ def test_a_pairs_lots_allocate_by_both_legs_observations(n: int, observations: i
             least_peak(lambda s=saved: quote_risk(s, IN_JUNE, WorkCounter()))
             <= 7_000 + 24 * observations + SLACK
         )
+
+
+# --- the table, issue 327 ------------------------------------------------------------------------
+# One block of three columns an index, side by side and as long as the longer block, the
+# shorter's tail a dash a cell. The lots are made before any measured call: the table formats
+# what it is given, once, and makes no number.
+
+THE_MONTH, THE_YEAR, THE_THREE_YEARS = (
+    quote_risk(saved, IN_JUNE, WorkCounter()) for saved in (MONTH, YEAR, THREE_YEARS)
+)
+TABLES: dict[str, tuple[LegRisk, ...]] = {
+    "a month": THE_MONTH,
+    "a year": THE_YEAR,
+    "three years": THE_THREE_YEARS,
+    "a pair, a year": quote_risk(A_PAIR, IN_JUNE, WorkCounter()),
+    "three years beside a month": (*THE_THREE_YEARS, *THE_MONTH),
+    "a month beside three years": (*THE_MONTH, *THE_THREE_YEARS),
+}
+
+
+@pytest.mark.parametrize("legs", TABLES.values(), ids=TABLES.keys())
+def test_the_table_formats_the_lots_once_and_makes_no_number(
+    legs: tuple[LegRisk, ...], call_profile: CallProfile, numpy_calls: CallProfile
+) -> None:
+    # The one function and each index's lot worded: nothing of the lots' own, no price, no
+    # fixing, no factor. And of numpy: the kinds, the slots and the grid of words made once
+    # each, the grid filled with its dash, and the words taken off the grid where the kinds
+    # say text, one list; no sum and no reduction, whatever the blocks' lengths.
+    assert call_profile(lambda: risk_table(legs)) == {
+        "risk_table": 1,
+        "ReportingLot.size_words": len(legs),
+    }
+    assert numpy_calls(lambda: risk_table(legs)) == {
+        "numpy.empty": 3,
+        "numpy.asarray": 1,
+        "ndarray.tolist": 1,
+    }
+
+
+@pytest.mark.parametrize("legs", TABLES.values(), ids=TABLES.keys())
+def test_the_table_allocates_by_its_cells_its_dashes_among_them(legs: tuple[LegRisk, ...]) -> None:
+    # Measured on 2026-12-13, the five columns a row of before issue 327 in brackets: 1,333
+    # bytes for a month (1,385), 2,015 for a year (2,560), 3,503 for three years (6,208) and
+    # 3,160 for a pair's year (5,198): a floor of some 1,000 and about 21 bytes a cell, its
+    # kind, its slot, its place on the grid of words and its flag. Three years beside a month
+    # is 41 rows of six cells with 105 dashes, 7,344 bytes either way round, where two blocks
+    # of that length are 6,224: a dash is a text, and costs some 11 bytes more than a number,
+    # its place among the texts.
+    table = risk_table(legs)
+    rows, width = table.shape
+    assert (rows, width) == (5 + max([len(leg.codes) for leg in legs]), 3 * len(legs))
+    dashes = table.texts.count("-")
+    assert dashes == 3 * sum([rows - 5 - len(leg.codes) for leg in legs])
+    assert least_peak(lambda: risk_table(legs)) <= 1_100 + 22 * rows * width + 11 * dashes + SLACK
