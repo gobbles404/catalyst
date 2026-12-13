@@ -62,8 +62,9 @@ from catalyst.quoting.rfq import Rfq
 from catalyst.quoting.template import QuoteTemplate
 from catalyst.trades.aggregation import AggregateResults
 from catalyst.trades.encoding import Encoded, EncodedLeg
+from catalyst.trades.observations import last_days
 from catalyst.trades.preparation import PreparedTrades
-from catalyst.trades.resolution import Trades, last_days
+from catalyst.trades.resolution import Trades
 from catalyst.trades.results import LegResults, TradeResults
 from catalyst.trades.schedule_methods import METHOD_NAMES, ScheduleMethod
 from catalyst.trades.template import DayOrRule, TradeTemplate

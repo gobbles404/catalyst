@@ -303,10 +303,11 @@ FIXED_FLOAT = Instrument(
             "a date, or +1bd, +3cd, +0em or a chain such as +3em+25cd-1bd+1bd, each a sign, a "
             "whole count and bd, cd or em",
             "A date is the row's one payment day, every component of the row paying on it as "
-            "entered, never rolled, after the row's last observation; a rule is applied in order "
-            "from each component's last observation day, business days on the payment calendar: "
-            "the expiry under lastday on a futures index, the last publication date on a "
-            "published one; the payment must be after it; +1bd for PHH, +2bd for Waha",
+            "entered, never rolled; a rule is applied in order from each component's last "
+            "observation day, business days on the payment calendar: the expiry under lastday on "
+            "a futures index, the last publication date on a published one. Either way a "
+            "bilateral payment falls on or after the last observation it pays for and a cleared "
+            "one after it; +1bd for PHH, +2bd for Waha",
             quote_allowed=True,
             quote_required_when="settlement_method = financial",
         ),

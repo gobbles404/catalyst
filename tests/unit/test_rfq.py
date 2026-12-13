@@ -352,7 +352,7 @@ def test_rows_in_any_order_repeated_and_zero() -> None:
         "F27 of row 1 pays on 2027-01-29, expected a day after its last observation, 2027-01-29, "
         "when its final price exists",
         quantities=(0.0, 1.0),
-        template=otc(),
+        template=cleared(),
         pays=("2027-01-29", "2027-03-08"),
     )
 
@@ -482,6 +482,13 @@ def both_sources(template: QuoteTemplate, days: Sequence[object]) -> str:
     return str(twice.value)
 
 
+# What a bilateral payment before its last observation is told, issue 290.
+BEFORE_IT = (
+    "; with route = bilateral a payment may fall on the day its final price exists and never "
+    "before it"
+)
+
+
 def paid_on(saved: Rfq) -> list[object]:
     return under(grid(saved), "payment_date")
 
@@ -604,30 +611,37 @@ def test_a_rows_payment_day_is_refused_by_its_row() -> None:
     )
     refused(f"payment_day row 2 is '5bd', {forms}", template=otc(), pays=("+5bd", "5bd"))
     refused(f"payment_day row 1 is 'net 30', {forms}", template=otc(), pays=("net 30", "also bad"))
-    # A rule that lands on or before the last observation, and a date that does: the month and
-    # its row, as the template's own day is refused.
+    # A rule that lands on the last observation, and a date that does: refused cleared, by the
+    # month and its row, as the template's own day is. Bilateral, since issue 290, both stand,
+    # the days as entered.
+    for pays in (("+0bd", "+5bd"), ("2027-01-29", "2027-03-08")):
+        refused(
+            "F27 of row 1 pays on 2027-01-29, expected a day after its last observation, "
+            "2027-01-29, when its final price exists",
+            template=cleared(),
+            pays=pays,
+        )
+    assert paid_on(request(template=otc(), pays=("+0bd", "2027-02-26"))) == [
+        serial("2027-01-29"),
+        serial("2027-02-26"),
+    ]
+    # Before the last observation is refused on either route, in the route's words.
     refused(
-        "F27 of row 1 pays on 2027-01-29, expected a day after its last observation, "
-        "2027-01-29, when its final price exists",
-        template=otc(),
-        pays=("+0bd", "+5bd"),
-    )
-    refused(
-        "G27 of row 2 pays on 2027-02-25, expected a day after its last observation, "
-        "2027-02-26, when its final price exists",
+        "G27 of row 2 pays on 2027-02-25, expected its last observation, 2027-02-26, or a day "
+        "after it" + BEFORE_IT,
         template=otc(),
         pays=("+5bd", "-1bd"),
     )
     refused(
-        "F27 of row 1 pays on 2027-01-29, expected a day after its last observation, "
-        "2027-01-29, when its final price exists",
-        template=otc(),
-        pays=("2027-01-29", "2027-03-08"),
+        "G27 of row 2 pays on 2027-02-25, expected a day after its last observation, "
+        "2027-02-26, when its final price exists",
+        template=cleared(),
+        pays=("+5bd", "-1bd"),
     )
     # A date before a strip row's last month ends is refused by that month.
     refused(
-        "G27 of row 1 pays on 2027-02-08, expected a day after its last observation, "
-        "2027-02-26, when its final price exists",
+        "G27 of row 1 pays on 2027-02-08, expected its last observation, 2027-02-26, or a day "
+        "after it" + BEFORE_IT,
         codes=("F27-G27",),
         quantities=(1.0,),
         template=otc(),
@@ -640,10 +654,10 @@ def test_a_rows_payment_day_is_refused_by_its_row() -> None:
         template=otc(),
         pays=("+5bd", "+9999999cd"),
     )
-    # The template's date that February's last observation outruns is refused as it was.
+    # The template's date that February's last observation outruns is refused as a row's is.
     refused(
-        "G27 of row 2 pays on 2027-02-15, expected a day after its last observation, "
-        "2027-02-26, when its final price exists",
+        "G27 of row 2 pays on 2027-02-15, expected its last observation, 2027-02-26, or a day "
+        "after it" + BEFORE_IT,
         template=otc(day="2027-02-15"),
     )
 
@@ -892,7 +906,7 @@ def test_each_row_takes_its_period_by_the_bookings_rule() -> None:
         "2027-02-26, when its final price exists",
         codes=None,
         quantities=(1.0,),
-        template=onetime(),
+        template=onetime(route="cleared"),
         pays=[WINDOW[1]],
         starts=[WINDOW[0]],
         ends=[WINDOW[1]],

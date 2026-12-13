@@ -2173,6 +2173,27 @@ $formulas = [ordered]@{
     "=INDEX(util_ReadHandle(QJ16),4,14)"  = "46443"
     '=_CreateTrades(QJ11,QJ8,QM9:QR9,{1005,46391,"F27",10,70,46391},ZU1)' = "#ERROR _CreateTrades: ValueError: trade 1005 at row 1 pays on 2027-01-04, expected a day after its last observation, 2027-01-04, when its final price exists"
     '=_CreateTrades(QJ11,QJ8,QM9:QR9,{1006,46391,"F27",10,70,TRUE},ZU1)' = "#ERROR _CreateTrades: trade_rows cell (1, 6) is boolean TRUE, expected date or text"
+    # Since issue 290 a bilateral payment may fall on the day of its last observation. QJ17: one
+    # lot each of F27 bought at 70 under the bilateral template, one paying on F27's expiry, 4
+    # January 2027, and one the day after; valued on that expiry, F27 live at 80, in QJ19. Two
+    # payment days and no cash; the payment due today at a factor of one, ten, with a DV01 of
+    # zero, the other discounted a day and its DV01 below zero; both lots live. A rule of
+    # nothing pays the same day; the day before is refused in the route's words; the cleared
+    # refusals above are as they were.
+    '=MID(QJ17,FIND(":",QJ17)+1,12)' = "trades:UNIT:"
+    '=INDEX(util_ReadHandle(QJ17),3,MATCH("payment_date",INDEX(util_ReadHandle(QJ17),1,0),0))' = "46391"
+    '=INDEX(util_ReadHandle(QJ17),4,MATCH("payment_date",INDEX(util_ReadHandle(QJ17),1,0),0))' = "46392"
+    "=INDEX(_ReportValues(QJ19),3,2)" = "0"
+    '=INDEX(util_ReadHandle(QJ19),3,MATCH("payment_factor",INDEX(util_ReadHandle(QJ19),1,0),0))' = "1"
+    '=INDEX(util_ReadHandle(QJ19),3,MATCH("group_npv",INDEX(util_ReadHandle(QJ19),1,0),0))' = "10"
+    '=INDEX(util_ReadHandle(QJ19),3,MATCH("group_dv01",INDEX(util_ReadHandle(QJ19),1,0),0))' = "0"
+    '=INDEX(util_ReadHandle(QJ19),4,MATCH("payment_factor",INDEX(util_ReadHandle(QJ19),1,0),0))<1' = "TRUE"
+    '=INDEX(_ReportRisk(QJ19,"dv01","day"),5,1)' = "46391"
+    '=INDEX(_ReportRisk(QJ19,"dv01","day"),5,2)' = "0"
+    '=INDEX(_ReportRisk(QJ19,"dv01","day"),6,2)<0' = "TRUE"
+    '=INDEX(_ReportRisk(QJ19,"nominal_delta","day"),4,2)' = "2"
+    '=INDEX(util_ReadHandle(_CreateTrades(QJ10,QJ8,QM9:QR9,{1009,46391,"F27",1,70,"+0bd"},ZU1)),3,MATCH("payment_date",INDEX(util_ReadHandle(QJ17),1,0),0))' = "46391"
+    '=_CreateTrades(QJ10,QJ8,QM9:QR9,{1010,46391,"F27",1,70,46388},ZU1)' = "#ERROR _CreateTrades: ValueError: trade 1010 at row 1 pays on 2027-01-01, expected its last observation, 2027-01-04, or a day after it; with route = bilateral a payment may fall on the day its final price exists and never before it"
     "=INDEX(_ReportReserves(QV24),3,3)"   = "5"
     "=INDEX(_ReportValues(RF8),3,1)"      = "120"
     "=INDEX(_ReportValues(RF8),3,2)"      = "0"
@@ -3139,7 +3160,9 @@ $formulas = [ordered]@{
     '=_CreateRFQ(VF3,UX5,XE1:XF1,{"H27",1})' = "#ERROR _CreateRFQ: ValueError: contract_code row 1 is 'H27', expected months the index's schedule has a contract for; it has none for 2027-03"
     '=_CreateRFQ(VF3,UX5,XE1:XF1,{"F27",0;"G27",0})' = "#ERROR _CreateRFQ: ValueError: quantity is zero on every row, expected at least one positive; a request of nothing has no price"
     '=_CreateRFQ(VF3,UX5,XE1:XF1,{"F27",1;"G27",-1})' = "#ERROR _CreateRFQ: ValueError: quantity row 2 is -1.0, expected a finite number of zero or more; a request is a weighted quote, not a spread or a net position"
-    '=_CreateRFQ(XH10,UX5,XE1:XG1,{"F27",100000,46416;"G27",300000,46447})' = "#ERROR _CreateRFQ: ValueError: F27 of row 1 pays on 2027-01-29, expected a day after its last observation, 2027-01-29, when its final price exists"
+    '=_CreateRFQ(XH10,UX5,XE1:XG1,{"F27",100000,46415;"G27",300000,46447})' = "#ERROR _CreateRFQ: ValueError: F27 of row 1 pays on 2027-01-28, expected its last observation, 2027-01-29, or a day after it; with route = bilateral a payment may fall on the day its final price exists and never before it"
+    '=INDEX(util_ReadHandle(_CreateRFQ(XH10,UX5,XE1:XG1,{"F27",100000,46416;"G27",300000,"+0bd"})),3,7)' = "46416"
+    '=INDEX(util_ReadHandle(_CreateRFQ(XH10,UX5,XE1:XG1,{"F27",100000,46416;"G27",300000,"+0bd"})),4,7)' = "46444"
     "=_CreateRFQ(XH8,UX5,XE3:XF3,XE4:XF5)" = "#ERROR _CreateRFQ: ValueError: quantity is missing, expected a column of the request, one per row"
     "=_CreateRFQ(XH8,UX5,XE3:XG3,{46444,46398,1})" = "#ERROR _CreateRFQ: ValueError: end_date row 1 is 2027-01-11, expected a day on or after start_date row 1, 2027-02-26"
     "=LEFT(_CreateRFQ(GP3,UX5,XE1:XF1,XA1:XB2),52)" = "#ERROR _CreateRFQ: template is trade template handle"
@@ -4462,6 +4485,11 @@ $cells = [ordered]@{
     # template.
     "QM13" = "1004"; "QN13" = "4-Jan-2027"; "QO13" = "F27"; "QP13" = "10"; "QQ13" = "70"; "QR13" = "25-Feb-2027"
     "QJ16" = "=_CreateTrades(QJ11,QJ8,QM9:QR9,QM12:QR13,ZU1)"
+    # Since issue 290 a bilateral payment on the day of its last observation: one lot each of
+    # F27 at 70, paying on its expiry, 4 January 2027, and the day after, valued on that expiry.
+    "QJ17" = '=_CreateTrades(QJ10,QJ8,QM9:QR9,{1007,46391,"F27",1,70,46391;1008,46391,"F27",1,70,46392},ZU1)'
+    "QJ18" = "=_PrepareTrades(QJ17,QV5)"
+    "QJ19" = "=_EvaluateTrades(QJ18,QV9,QW12)"
     "QV1" = "4-Jan-2027"
     "QV2" = "=_CreateValuationDate(QV1,0.5)"
     "QV3" = "=_CreateCalendar(QV2,QJ8)"

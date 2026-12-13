@@ -2329,7 +2329,11 @@ namespace Catalyst.Host.Tests
             Assert.Equal("#ERROR _CreateRFQ: ValueError: payment_day row 2 is '2bd', expected one or more of a sign, a whole count and bd, cd or em, such as +1bd, -1bd, +7cd, +0em or +3em+25cd-1bd+1bd", Seam.Call("_CreateRFQ", rowed, index, withDays, new object[,] { { "F27", 100000.0, "+2bd" }, { "G27", 300000.0, "2bd" } }));
             Assert.Equal("#ERROR _CreateRFQ: rows cell (2, 3) is blank, expected date or text", Seam.Call("_CreateRFQ", rowed, index, withDays, new object[,] { { "F27", 100000.0, "+2bd" }, { "G27", 300000.0, ExcelEmpty.Value } }));
             Assert.Equal("#ERROR _CreateRFQ: ValueError: contract_code row 2 is 'H27', expected months the index's schedule has a contract for; it has none for 2027-03", Seam.Call("_CreateRFQ", otc, index, byCode, new object[,] { { "F27", 1.0 }, { "H27", 1.0 } }));
-            Assert.Equal("#ERROR _CreateRFQ: ValueError: F27 of row 1 pays on 2027-01-29, expected a day after its last observation, 2027-01-29, when its final price exists", Seam.Call("_CreateRFQ", rowed, index, withDays, Row("F27", 100000.0, 46416.0)));
+            // Since issue 290 a bilateral request may pay on its month's last observation, 29 January,
+            // the day kept as entered; the day before is refused by the month and its row.
+            var onTheDay = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateRFQ", rowed, index, withDays, Row("F27", 100000.0, 46416.0)));
+            Assert.Equal(46416.0, onTheDay[2, 6]);
+            Assert.Equal("#ERROR _CreateRFQ: ValueError: F27 of row 1 pays on 2027-01-28, expected its last observation, 2027-01-29, or a day after it; with route = bilateral a payment may fall on the day its final price exists and never before it", Seam.Call("_CreateRFQ", rowed, index, withDays, Row("F27", 100000.0, 46415.0)));
             Assert.Equal("#ERROR _QuoteRFQ: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral, under flat and ftc alike", Seam.Call("_QuoteRFQ", saved, market, "flat", ExcelMissing.Value));
             Assert.Equal($"#ERROR _QuoteRFQ: rfq is quote template handle '{otc}', expected rfq handle", Seam.Call("_QuoteRFQ", otc, market, "flat", rates));
             Assert.Equal("#ERROR _QuoteRFQ: ValueError: pricing is 'both', expected flat or ftc", Seam.Call("_QuoteRFQ", saved, market, "both", rates));
@@ -2384,7 +2388,13 @@ namespace Catalyst.Host.Tests
             var values = (object[,])Seam.Call("_ReportValues", results);
             Assert.Equal(8887.5, (double)values[2, 0], 6);
             Assert.Equal(0.0, values[2, 1]);
-            Assert.Equal("#ERROR _CreateTrades: ValueError: trade 1002 at row 2 pays on 2027-01-29, expected a day after its last observation, 2027-01-29, when its final price exists", Trades(index, headers, new object[,] { { 1001.0, 46371.0, "F27", 10000.0, 2.65, "+2bd" }, { 1002.0, 46371.0, "F27", 10000.0, 2.65, 46416.0 } }, template));
+            // Since issue 290 a bilateral row may pay on its last observation's day, F27's expiry on 29
+            // January, by a date or by a rule of nothing, the day kept as entered; the day before is
+            // refused by the trade.
+            var sameDay = (object[,])Seam.Call("util_ReadHandle", (string)Trades(index, headers, new object[,] { { 1001.0, 46371.0, "F27", 10000.0, 2.65, "+0bd" }, { 1002.0, 46371.0, "F27", 10000.0, 2.65, 46416.0 } }, template));
+            Assert.Equal(46416.0, sameDay[2, at + 1]);
+            Assert.Equal(46416.0, sameDay[3, at + 1]);
+            Assert.Equal("#ERROR _CreateTrades: ValueError: trade 1002 at row 2 pays on 2027-01-28, expected its last observation, 2027-01-29, or a day after it; with route = bilateral a payment may fall on the day its final price exists and never before it", Trades(index, headers, new object[,] { { 1001.0, 46371.0, "F27", 10000.0, 2.65, "+2bd" }, { 1002.0, 46371.0, "F27", 10000.0, 2.65, 46415.0 } }, template));
             Assert.Equal("#ERROR _CreateTrades: trade_rows cell (2, 6) is boolean TRUE, expected date or text", Trades(index, headers, new object[,] { { 1001.0, 46371.0, "F27", 10000.0, 2.65, "+2bd" }, { 1002.0, 46371.0, "F27", 10000.0, 2.65, true } }, template));
             Assert.StartsWith("#ERROR _CreateTradeTemplate: fields cell (1, 1) is text 'payment_time_lag', expected a field of fixed_float: ", (string)Template("_CreateTradeTemplate", "fixed_float", Row("payment_time_lag"), "+2bd"));
         }

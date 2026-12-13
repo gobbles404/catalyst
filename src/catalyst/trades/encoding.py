@@ -35,7 +35,7 @@ from catalyst.index_definitions.kind import with_holiday_calendar
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FLOAT_FLOAT
-from catalyst.trades.observations import Observations
+from catalyst.trades.observations import Observations, last_days
 from catalyst.trades.reserves import Reserves, reserves
 from catalyst.trades.schedule_methods import METHODS, requires_booked_reference
 from catalyst.trades.terms import (
@@ -354,7 +354,11 @@ def encoded(
     contracts, one unique. The offsets summed by group, one bincount, so that two occurrences on
     one contract paying on one day are one group with their offsets added, a duplicate occurrence
     added twice, and two paying on different days are two groups, each to move from mark to cash
-    on its own day; the grouping is by the day itself, whatever lag and calendar made it.
+    on its own day; the grouping is by the day itself, whatever lag and calendar made it. Since
+    the review of issue 290 a bilateral batch's components paying on one day are two groups
+    where some have their last observation on that day and some before it, _the_groups: the
+    first are cash from the day after, their price live on the day itself, and the others on
+    the day, so a group is still the components that become cash together.
 
     Since #190, reject-nonfinite-trade-arithmetic.md, each of these numbers is finite before it
     enters the record or feeds the next stage, the arithmetic running with numpy's flags down
@@ -401,9 +405,10 @@ def encoded(
     being the preparation's since #186; a cleared batch, whose DV01 has no dated axis, makes none
     of this and its ledger stands.
 
-    For a financial settlement, each group pays after its last observation, else its contract and
-    its two days are named, since a payment before the last settle exists would have nothing to
-    pay. For a physical settlement, since expired-physical-cash.md, the contracts that hold no
+    For a financial settlement, each group pays after its last observation, or since issue 290
+    on it with a bilateral route, else its contract and its two days are named, since a payment
+    before the last settle exists would have nothing to pay. For a physical settlement, since
+    expired-physical-cash.md, the contracts that hold no
     position are found, _the_closed_groups, the component quantities summed by group and
     quantity unit as the whole counts they are, a group and unit holding 2^53 or more in all
     refused, since a number adds whole counts exactly only below it, for the preparation to
@@ -430,7 +435,7 @@ def encoded(
             f"observations are {len(observations)} legs' worth, expected {len(terms.legs)}, one "
             "per leg of the terms"
         )
-    heads, payment_date, group_of_component, keys, key_of_group = _the_groups(terms)
+    heads, payment_date, group_of_component, keys, key_of_group = _the_groups(terms, observations)
     groups = heads.size
     # Each leg's quantities and coefficients, a pair held to one quantity per entered unit; then
     # the trade's fixed leg, since two-index-one-price.md once, from the first leg's
@@ -979,7 +984,7 @@ def group_words(
 
 
 def _the_groups(
-    terms: ResolvedTrades,
+    terms: ResolvedTrades, observations: Sequence[Observations]
 ) -> tuple[
     NDArray[np.intp],
     NDArray[np.datetime64] | None,
@@ -997,7 +1002,10 @@ def _the_groups(
     named-curves-slice-3.md the distinct tuples with the row's key where the batch has keys, by
     key within a day, the keys in the order the rows first name them; under a physical
     settlement, which pays on no day, the distinct periods and frequencies; one lexsort either
-    way. Each group's first component, its head, whose
+    way. Since the review of issue 290 a bilateral batch's tuples take one part more where
+    its components differ in it, _paid_on_the_last_observation: whether the component pays on
+    the day of its last observation, the groups that pay after theirs first, so that a group is
+    the components that become cash together. Each group's first component, its head, whose
     contract row on each leg's schedule is the group's contract there, the contract of its month,
     its payment day or None, each component's group, the batch's distinct keys and each group's
     key, the keys empty and the key of each group None where the batch has none. The trade's
@@ -1012,15 +1020,43 @@ def _the_groups(
         group_of_component, heads = _distinct(*period)
         return heads, None, group_of_component, (), None
     day = terms.payment.date.astype(np.int64)
+    # A cleared payment is after every observation by the kernel's rule: nothing to tell apart,
+    # nothing run, and its ledger stands.
+    apart = (
+        _paid_on_the_last_observation(terms.payment.date, observations)
+        if terms.route is Route.BILATERAL
+        else ()
+    )
     if terms.discount_curve_key is None:
-        group_of_component, heads = _distinct(*period, day)
+        group_of_component, heads = _distinct(*period, day, *apart)
         return heads, terms.payment.date[heads], group_of_component, (), None
     keys = tuple(dict.fromkeys(terms.discount_curve_key))  # distinct, by first appearance
     place = {key: i for i, key in enumerate(keys)}
     key_of_occurrence = np.array([place[key] for key in terms.discount_curve_key], dtype=np.intp)
     key_of_component = key_of_occurrence[terms.occurrence]
-    group_of_component, heads = _distinct(*period, day, key_of_component)
+    group_of_component, heads = _distinct(*period, day, key_of_component, *apart)
     return heads, terms.payment.date[heads], group_of_component, keys, key_of_component[heads]
+
+
+def _paid_on_the_last_observation(
+    payment_date: NDArray[np.datetime64], observations: Sequence[Observations]
+) -> tuple[NDArray[np.bool_], ...]:
+    """What tells a bilateral batch's groups apart beside their period, day and key, since the
+    review of issue 290: per component, whether it pays on the day of its last observation, a
+    pair's the later of its two legs' last. Such a component's price is live on its payment day
+    and cash from the day after; one paying after its last observation is cash on the day. A
+    group is settled as a whole, when every observation of it has fixed and its day has come,
+    so the two kinds in one group would keep a fixed trade out of cash for a day, counted as a
+    live estimate. The flags, one array, where the batch holds both kinds; nothing where its
+    components are all of one kind, whose groups are as they were. Each leg's last
+    observation days are the observations' own, last_days, one search a leg over the
+    components, and the flags one comparison over them."""
+    components = payment_date.size
+    last_observed = last_days(observations[0], components)
+    for observed in observations[1:]:
+        last_observed = np.maximum(last_observed, last_days(observed, components))
+    on_the_day = last_observed == payment_date
+    return (on_the_day,) if on_the_day.any() and not on_the_day.all() else ()
 
 
 def _distinct(*keys: NDArray[Any]) -> tuple[NDArray[np.intp], NDArray[np.intp]]:
@@ -1352,12 +1388,13 @@ def _payments_after_observations(
 ) -> None:
     """A financial settlement's rule, the kernel's one owner of it since
     payment-day-date-or-rule.md, applied here to the groups: each group pays after its last
-    observation, the day its final price exists; the first group paying on or before it is
-    refused by its label and the two days. The slots stand in group order and by day, so each
-    group's last slot is its last observation, and every group has one, every component
-    observing at least once."""
+    observation, the day its final price exists, or since issue 290 on that day with a
+    bilateral route; the first group paying too early for the batch's route is refused by its
+    label and the two days. The slots stand in group order and by day, so each group's last
+    slot is its last observation, and every group has one, every component observing at least
+    once."""
     last = np.ones(slot_group.size, dtype=np.bool_)
     last[:-1] = slot_group[1:] != slot_group[:-1]
     payments_after_observations(
-        payment_date, slot_date[last], lambda g: group_label(terms, leg, heads, g)
+        payment_date, slot_date[last], lambda g: group_label(terms, leg, heads, g), terms.route
     )

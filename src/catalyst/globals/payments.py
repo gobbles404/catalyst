@@ -46,9 +46,14 @@ def discounted(
     """Each amount's value today and its DV01: the amount times its factor, and -0.0001 times its
     time fraction times that value, negative for an amount receivable, the convention the
     cross-gamma moves by too. Two products over the payments; the caller judges the results
-    finite, under numpy's flags down where it sums them."""
+    finite, under numpy's flags down where it sums them. A payment due on the valuation day
+    itself, which a bilateral one may be while its last price is still live, issue 290, has no
+    time left for a rate to act on: its DV01 is zero, and never minus zero, the nothing added
+    in place."""
     npv = amounts * factors
-    return npv, -0.0001 * tau * npv
+    dv01 = -0.0001 * tau * npv
+    dv01 += 0.0
+    return npv, dv01
 
 
 def compensated(terms: Sequence[NDArray[np.float64] | float]) -> NDArray[np.float64]:
