@@ -126,17 +126,31 @@ def _futures_calendar(
         have = f"{len(codes)} {'contract' if len(codes) == 1 else 'contracts'}"
         raise ValueError(f"index has {have}, expected at least 2")
     _each_code_once(codes)
-    if expiries[-1] - expiries[0] > np.timedelta64(MAX_DAYS, "D"):
-        raise ValueError(
-            f"future_expiry row {expiries.size} is {expiries[-1]}, "
-            f"expected within {MAX_DAYS} days of row 1's {expiries[0]}"
-        )
+    within_a_sheet(schedule)
     day = np.timedelta64(1, "D")
     dates = np.arange(begins_on(schedule), expiries[-1] + day, dtype="datetime64[D]")
     contract = contract_on(schedule, dates)
     is_priced = open_days(holidays, dates)
     is_fixed = fixed_days(dates, valuation_date)
     return _frozen(valuation_date, index, dates, contract, is_priced, is_fixed)
+
+
+def within_a_sheet(schedule: FuturesSchedule, where: str = "") -> None:
+    """The last future expires within a sheet's rows of the first, MAX_DAYS days, the bound the
+    discount curve holds, so that a calendar over the schedule can be read back in full: the
+    first expiry and the last compared, two reads whatever the schedule's length. A futures
+    calendar's rule when one is made and, since the review of pull request 328, the rule of a
+    saved request's lots, which make no calendar, on_the_calendar in trades/preparation.py:
+    a schedule no calendar can be made over, a last expiry typed three thousand years on, shows
+    no lots. `where` is what a refusal says after the day, ` on index 'X'` for a request on
+    two indexes, so that the schedule to put right is named, and nothing for a calendar,
+    which is over one index."""
+    expiries = schedule.future_expiry
+    if expiries[-1] - expiries[0] > np.timedelta64(MAX_DAYS, "D"):
+        raise ValueError(
+            f"future_expiry row {expiries.size} is {expiries[-1]}{where}, "
+            f"expected within {MAX_DAYS} days of row 1's {expiries[0]}"
+        )
 
 
 def begins_on(schedule: FuturesSchedule) -> np.datetime64:

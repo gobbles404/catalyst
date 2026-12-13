@@ -505,6 +505,29 @@ def test_a_day_before_a_calendar_is_refused_by_the_index_it_is_on() -> None:
         assert refused(saved, DEC_15) == late
 
 
+def test_a_schedule_too_long_for_a_calendar_is_refused_by_the_index_it_is_on() -> None:
+    # J27's expiry typed three thousand years on, on one index of each pair: its last expiry is
+    # past a sheet's rows from its first, no calendar can be made over it, and it shows no
+    # lots, the review of pull request 328. F27's own days are in order on both indexes, so
+    # the index says which schedule to put right, whichever leg it is on.
+    mistyped = an_index(
+        "MISTYPED",
+        (*OIL_CONTRACTS[:-1], ("J27", "5027-03-22")),
+        OIL_QUOTE,
+        OIL_MEASURE,
+        BY_THE_GALLON,
+        "GAL",
+        ("GAL",),
+    )
+    too_long = (
+        "future_expiry row 5 is 5027-03-22 on index 'MISTYPED', expected within 1048574 days of "
+        "row 1's 2026-11-20"
+    )
+    for indexes in ((X, mistyped), (mistyped, Y)):
+        saved = a_spread(indexes, ("F27",), (42.0,), spread(pays="+5bd"), curves=JANUARY_PAID)
+        assert refused(saved, DEC_15) == too_long
+
+
 def test_lots_past_the_largest_number_on_one_leg_are_refused_by_its_index() -> None:
     # A specification of 1e307 BBL on both indexes, counted in lots of 1,000 BBL on the
     # first and of one gallon on the second: one of it is 1e304 lots of the first and no

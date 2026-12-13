@@ -1254,9 +1254,9 @@ def test_the_lots_by_contract_explain_themselves() -> None:
         ),
         (
             "valuation_date",
-            "The valuation-date handle: the cell showing _CreateValuationDate's result, such as "
-            "B6, or a name for it, one for every index of the request; a pricing day before its "
-            "day has fixed, and a pricing day on it has not.",
+            "One valuation-date handle for the entire request, including requests with two "
+            "indexes: the cell showing _CreateValuationDate's result, such as B6; pricing days "
+            "before the valuation date have fixed, and the valuation date itself stays live.",
         ),
     ]
 

@@ -36,6 +36,7 @@ from test_trades import dates, day, ids, numbers, observed_of, picks
 
 from catalyst.calendar.calendar import calendar
 from catalyst.excel import bridge
+from catalyst.globals.discount_curve import MAX_DAYS
 from catalyst.globals.discount_curve_set import DiscountCurveSet
 from catalyst.globals.unit_conversions import UNITS
 from catalyst.globals.valuation_date import ValuationDate, valuation_date
@@ -669,6 +670,46 @@ def test_a_day_before_the_calendar_is_refused_by_its_component() -> None:
         january(cleared("lastday"), ix=alone),
         "F27 observes 2026-12-21, before the calendar begins on 2026-12-22; the schedule's first "
         "contract, F27, bounds the calendar and nothing prices its days",
+        DEC_1,
+    )
+
+
+def test_a_schedule_no_calendar_can_be_made_over_shows_no_lots() -> None:
+    # The gas with G27's expiry typed three thousand years on, 26 January 5027: the last expiry
+    # is past a sheet's rows from the first, so no calendar can be made over the index. A
+    # request for G27, priced on that day, showed ten live lots on 11 February 2027 all the
+    # same, the review of pull request 328. The lots hold a futures schedule to the calendar's
+    # own rule, in its words, off the first expiry and the last, and no calendar is made.
+    def gas_ending(last: str) -> Index:
+        return an_index(
+            "NG",
+            (("Z26", "2026-11-25"), ("F27", "2026-12-29"), ("G27", last)),
+            ("DOLLAR", "MMBTU"),
+            ("ENERGY", "MMBTU"),
+            (("LOT", 10_000.0), ("MMBTU", 1.0)),
+            "LOT",
+        )
+
+    def ten_lots(code: str, ix: Index) -> Rfq:
+        return request((code,), (100_000.0,), cleared("lastday", unit="MMBTU"), ix=ix)
+
+    mistyped = gas_ending("5027-01-26")
+    too_long = (
+        "future_expiry row 3 is 5027-01-26, expected within 1048574 days of row 1's 2026-11-25"
+    )
+    with pytest.raises(ValueError, match=f"^{re.escape(too_long)}$"):
+        calendar(at("2027-02-11"), mistyped)
+    refused(ten_lots("G27", mistyped), too_long, "2027-02-11")
+    # A month whose own days are in order is refused too: the schedule is what is wrong.
+    refused(ten_lots("F27", mistyped), too_long, DEC_1)
+    # The bound is the calendar's: a last expiry a sheet's rows after the first is a
+    # calendar's last day and shows its lots, and a day more does not.
+    edge = day("2026-11-25") + np.timedelta64(MAX_DAYS, "D")
+    assert lots(ten_lots("F27", gas_ending(str(edge))), DEC_1).live == (10.0, 10.0)
+    past = edge + np.timedelta64(1, "D")
+    refused(
+        ten_lots("F27", gas_ending(str(past))),
+        f"future_expiry row 3 is {past}, expected within 1048574 days of row 1's 2026-11-25",
         DEC_1,
     )
 

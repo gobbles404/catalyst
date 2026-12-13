@@ -14,7 +14,7 @@ from typing import assert_never, cast
 import numpy as np
 from numpy.typing import NDArray
 
-from catalyst.calendar.calendar import Calendar, begins_on
+from catalyst.calendar.calendar import Calendar, begins_on, within_a_sheet
 from catalyst.globals.payments import compensated, time_fractions
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
 from catalyst.index_definitions.index_conventions import IndexConventions
@@ -197,23 +197,31 @@ def calendar_rows(
 
 
 def on_the_calendar(
-    schedule: TradeSchedule, days: NDArray[np.datetime64], named: Callable[[int], str]
+    schedule: TradeSchedule,
+    days: NDArray[np.datetime64],
+    named: Callable[[int], str],
+    where: str = "",
 ) -> None:
     """Each day is one a calendar over the schedule holds, with no calendar made: calendar_rows'
     rule for a reader that needs no row, since issue 326 a saved request's lots, which ask of a
-    pricing day only whether it has fixed. On a futures schedule no day is before the day a
-    calendar over it begins, begins_on, the day after the first contract's expiry, the first
-    such day refused in calendar_rows' own words, named(i) the words for the i-th day; a day
-    after the last expiry was refused when the days' references were made. On a published
-    schedule every day given is a print's date by the encoding's rule, and no print bounds the
-    others: nothing is left to check. Nothing here is the length of the schedule."""
+    pricing day only whether it has fixed. On a futures schedule, the rules in this order:
+    a calendar can be made over it at all, its last expiry within a sheet's rows of its first,
+    within_a_sheet, the calendar's own check and words, two expiries read; then no day is
+    before the day such a calendar begins, begins_on, the day after the first contract's
+    expiry, the first such day refused in calendar_rows' own words, named(i) the words for
+    the i-th day; a day after the last expiry was refused when the days' references were
+    made. `where` is what either refusal adds, ` on index 'X'` on a request on two indexes.
+    On a published schedule every day given is a print's date by the encoding's rule, and no
+    print bounds the others: nothing is left to check. Nothing here is the length of the
+    schedule: a calendar's one rule that is, each code given once, is not among these."""
     match schedule:
         case FuturesSchedule():
+            within_a_sheet(schedule, where)
             begins = begins_on(schedule)
             early = days < begins
             if early.any():
                 s = int(early.argmax())
-                raise _before_the_calendar(named(s), days[s], begins, schedule)
+                raise _before_the_calendar(named(s) + where, days[s], begins, schedule)
         case PublishedSchedule():
             return
         case _:

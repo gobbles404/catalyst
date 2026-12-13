@@ -138,8 +138,9 @@ def test_three_years_read_the_factors_as_a_flat_quote_does_and_no_price() -> Non
 
 
 # The functions the lots run, once each whatever the request: the index's reporting lot, the
-# request's own curve held to the valuation day, the observations held to the day a calendar
-# over the schedule begins on and flagged fixed by the calendar's rule, and the flat quote's
+# request's own curve held to the valuation day, the schedule held to a sheet's rows, the
+# observations to the day a calendar over it begins on and flagged fixed by its rule, the
+# calendar's three functions and nothing of its length, and the flat quote's
 # own factors with their one read of the curve; nothing of a calendar's making, a market, a
 # history, a price, a unit's size, a collection or the request's making.
 LEDGER = {
@@ -149,8 +150,9 @@ LEDGER = {
     "DiscountCurve.start_date": 2,  # the day the curve starts on, and the factors' own read
     "DiscountCurve.max_date": 1,
     "_the_magnitude": 1,  # the leg's lots before its sign and its factors
-    "on_the_calendar": 1,  # no pricing day before the schedule's first expiry bounds
-    "begins_on": 1,  # the day after that expiry, a futures calendar's first
+    "on_the_calendar": 1,  # a calendar can be made, and no pricing day is before it begins
+    "within_a_sheet": 1,  # the last expiry within a sheet's rows of the first, two reads
+    "begins_on": 1,  # the day after the first expiry, a futures calendar's first
     "fixed_days": 1,  # the calendar's rule on the leg's own days
     "_by_contract": 2,  # the two columns, each summed by contract under the request's figure
     "_signed": 1,  # the leg's sign, once and last
@@ -186,6 +188,7 @@ def test_a_month_and_three_years_run_the_same_functions_once(call_profile: CallP
         "reporting_lot_of": 1,
         "_the_magnitude": 1,
         "on_the_calendar": 1,
+        "within_a_sheet": 1,
         "begins_on": 1,
         "fixed_days": 1,
         "_by_contract": 1,  # the one column
@@ -201,13 +204,13 @@ def test_a_month_and_three_years_run_the_same_functions_once(call_profile: CallP
     ids=["a month", "a year", "three years"],
 )
 def test_the_lots_allocate_by_their_observations(saved: Rfq, observations: int) -> None:
-    # Measured on 2026-12-13: 6,493 bytes for the month, 13,061 for the year and 35,135 for
+    # Measured on 2026-12-13: 6,453 bytes for the month, 13,021 for the year and 35,095 for
     # the three years, cleared or bilateral alike: a floor of some 6,000 and under 40 bytes an
-    # observation, its fixed flag, its lots and its place among the contracts. The figures
-    # are the ones measured with a calendar given, before issue 326: the flag is one
-    # comparison on the request's own days where it was one gather off the calendar's, and
-    # the rows it was gathered by were let go before the peak. Nothing grows with a schedule
-    # or the curve.
+    # observation, its fixed flag, its lots and its place among the contracts. Giving a
+    # calendar, as before issue 326, cost the peak nothing more: the flag is one comparison
+    # on the request's own days where it was one gather off the calendar's, and the rows it
+    # was gathered by were let go before the peak. Nothing grows with a schedule or the
+    # curve.
     assert saved.request.legs[0].observations.date.size == observations
     assert (
         least_peak(lambda: quote_risk(saved, IN_JUNE, WorkCounter()))
@@ -216,11 +219,12 @@ def test_the_lots_allocate_by_their_observations(saved: Rfq, observations: int) 
 
 
 def test_a_month_on_a_schedule_of_a_century_allocates_as_on_three_years() -> None:
-    # Measured on 2026-12-13: 6,493 bytes on the 1,200 contracts, the month's own figure on
-    # LONG's 37. The request's one contract's code is read off the schedule's tuple and the
-    # day its pricing days are held to off the schedule's first expiry: nothing is the length
-    # of the schedule, and no calendar is made, whose days over it would be 36,500. Copying
-    # the schedule's codes to look one up costs some 5,500 bytes more.
+    # Measured on 2026-12-13: 6,453 bytes on the 1,200 contracts, the month's own figure on
+    # LONG's 37. The request's one contract's code is read off the schedule's tuple, the day
+    # its pricing days are held to off the schedule's first expiry, and the schedule's bound
+    # to a sheet's rows off its first expiry and its last: nothing is the length of the
+    # schedule, and no calendar is made, whose days over it would be 36,500. Copying the
+    # schedule's codes to look one up costs some 5,500 bytes more.
     assert len(CENTURY.schedule.codes) == 1_200
     assert MONTH_OF_A_CENTURY.request.legs[0].observations.date.size == 21
     assert (
@@ -265,6 +269,7 @@ PER_LEG = (
     "reporting_lot_of",
     "_the_magnitude",
     "on_the_calendar",
+    "within_a_sheet",
     "begins_on",
     "fixed_days",
     "_by_contract",
@@ -297,7 +302,7 @@ def test_a_pair_runs_a_legs_functions_twice_and_the_shared_ones_once(
     ("n", "observations"), [(1, 2 * 21), (12, 2 * 261)], ids=["a month", "a year"]
 )
 def test_a_pairs_lots_allocate_by_both_legs_observations(n: int, observations: int) -> None:
-    # Measured on 2026-12-13: 7,826 bytes for a month and 18,391 to 18,442 for the year, a
+    # Measured on 2026-12-13: 7,786 bytes for a month and 18,402 for the year, a
     # pair or a spread alike: some 1,300 over one index's floor, and about 22 bytes for each
     # observation of either leg, a leg's lots and their places kept while the other leg's
     # are made, and its temporaries let go. Some hundred of the floor are the words a leg's

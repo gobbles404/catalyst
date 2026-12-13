@@ -102,10 +102,11 @@ def quote_risk(
     the request's leg order, the one date read for every index, the rules in this order, the
     first failure being the message: each index's reporting lot, which its lots are counted
     in; a bilateral request's own curve, bound when the request was made, starting on the
-    valuation day, the quote's rule; then leg by leg, each observation a day a calendar over
-    its index would hold, a physical request's contracts not yet expired, and every number
-    of lots finite; and each payment after the valuation day on the curve. The fraction of
-    the day elapsed is read by nothing: an observation on the valuation day is live.
+    valuation day, the quote's rule; then leg by leg, a futures schedule a calendar can be
+    made over, each observation a day that calendar would hold, a physical request's
+    contracts not yet expired, and every number of lots finite; and each payment after the
+    valuation day on the curve. The fraction of the day elapsed is read by nothing: an
+    observation on the valuation day is live.
 
     Then the sums, each leg on its own: each component's quantity in lots, what one of its
     unit is in the index's quote quantity unit, the request's own number, over the reporting
@@ -172,28 +173,30 @@ def quote_risk(
 def _the_magnitude(
     request: Rfq, k: int, valuation_date: ValuationDate, lot: ReportingLot
 ) -> _Magnitude:
-    """Leg k's lots before its sign and its factors, the rules in this order: each of the
-    leg's observations a day a calendar over its index holds, a day before such a calendar
-    begins refused by its component, on_the_calendar; a physical request's contracts not yet
-    expired; each component's lots finite, and their sum. Which observations have fixed is
+    """Leg k's lots before its sign and its factors, the rules in this order: a calendar can
+    be made over the leg's futures schedule, its last expiry within a sheet's rows of its
+    first, and each of the leg's observations is a day such a calendar holds, a day before
+    it begins refused by its component, on_the_calendar; a physical request's contracts not
+    yet expired; each component's lots finite, and their sum. Which observations have fixed is
     the calendar's rule on the leg's own days, fixed_days, a day before the valuation day,
     the same day on either leg of a pair. The quantity times the size over the lot, each
     number split into its fraction, a half to one, and its exponent: the fractions multiply
     to an ordinary number and the exponents add, so a size of 1e307 over a lot of a
     forty-second is no ratio past the largest number on its way to a small quantity's lots.
     In the ordinary range the lots are the digits quantity * (size / lot) gives. A refusal on
-    a pair names the index it is on, a day before a calendar's first among them: a calendar
-    over each index begins where its own schedule does, and a component and its day are the
-    same on either leg. A physical request is on one index."""
+    a pair names the index it is on, a schedule too long for a calendar and a day before a
+    calendar's first among them: a calendar over each index begins where its own schedule
+    does, and a component and its day are the same on either leg. A physical request is on
+    one index."""
     saved = request.request
     leg = saved.legs[k]
     observations = leg.observations
     where = f" on index {leg.index.name!r}" if len(saved.legs) == 2 else ""
 
     def named(j: int) -> str:
-        return saved.component(int(observations.component[j])) + where
+        return saved.component(int(observations.component[j]))
 
-    on_the_calendar(leg.schedule, observations.date, named)
+    on_the_calendar(leg.schedule, observations.date, named, where)
     is_fixed = fixed_days(observations.date, valuation_date)
     if saved.payment_date is None:
         not_expired(observations, is_fixed, valuation_date.as_of, saved.component)
