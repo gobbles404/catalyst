@@ -10,8 +10,8 @@ from typing import cast
 import numpy as np
 import pytest
 from numpy.typing import NDArray
-from test_quote_budgets import CLEARED, MARKET, RATES
-from test_rfq_budgets import PATH, counted, made, on_the_sheet
+from test_quote_budgets import MARKET
+from test_rfq_budgets import CLEARED, PATH, counted, made, on_the_sheet
 from test_seam_allocation import SLACK, least_peak
 
 from catalyst.excel import bridge
@@ -37,9 +37,8 @@ def test_the_prices_read_what_the_quote_reads_and_no_curve() -> None:
     assert counted(lambda c: ftc_prices((MARKET,), made(12, CLEARED), AGREED, 2, c)) == counted(
         lambda c: ftc_prices((MARKET,), saved, AGREED, 2, c)
     )
-    quote = counted(lambda c: quote_rfq((MARKET,), saved, "ftc", RATES, c))
+    quote = counted(lambda c: quote_rfq((MARKET,), saved, "ftc", c))
     assert quote == {
-        "curves_selected": 1,
         "fixings_read": 118,
         "live_prices_read": 7,
         "price_reductions": 4,

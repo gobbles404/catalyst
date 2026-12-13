@@ -925,7 +925,7 @@ def test_the_sheet_refuses_what_a_spread_does_not_book(sheet: dict[str, Any]) ->
     ) == (
         "#ERROR _CreateQuoteTemplate: ValueError: spread_price is a field of booking alone, "
         "expected one a quote template holds: schedule_method, route, settlement_method, "
-        "discount_curve_key, quantity_per, spread_price_currency_unit, "
+        "discount_curve_key, quantity_unit, quantity_per, spread_price_currency_unit, "
         "spread_price_quantity_unit, second_schedule_method, payment_day, "
         "payment_holiday_key, settlement_frequency, nearby"
     )

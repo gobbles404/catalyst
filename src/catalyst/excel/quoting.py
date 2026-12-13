@@ -173,7 +173,8 @@ def _CreateRFQ(
     template: Annotated[
         Handle[QuoteTemplate],
         "The quote-template handle: the cell showing _CreateQuoteTemplate's result, such as B3, "
-        "or a name for it, which supplies the request's terms and its frequency.",
+        "or a name for it, which supplies the request's terms, its frequency and its "
+        "quantity_unit, the unit every row's quantity is in.",
     ],
     indexes: Annotated[
         Handles[Index],
@@ -192,11 +193,18 @@ def _CreateRFQ(
         "quantity, and a payment date or rule where that column is given, the template then "
         "holding no payment_day.",
     ],
+    discount_curve_set: Annotated[
+        Handle[DiscountCurveSet] | None,
+        "The collection handle for a bilateral request: the cell showing "
+        "_CollectDiscountCurves's result, such as I13, or a name for it, holding the curve the "
+        "template names, which the request keeps; ignored for a cleared request, which may "
+        "leave it out.",
+    ] = None,
 ) -> Handle[Rfq]:
     """Creates a request for quote on one index, or on two for the sum or spread of their prices,
-    from a ticket's rows under a quote template, a month or two dates and a quantity per row,
-    paying by the template or each row's date or rule, and shows its handle."""
-    return rfq(indexes, rows, template, UNITS, WorkCounter())
+    from a ticket's rows under a quote template, a month or two dates and a quantity in its unit
+    per row, keeping a bilateral request's curve, and shows its handle."""
+    return rfq(indexes, rows, template, discount_curve_set, UNITS, WorkCounter())
 
 
 @excel_function
@@ -217,17 +225,11 @@ def _QuoteRFQ(
         "weighed by its quantity and its payment's discount factor; ftc, fit to curve, is the "
         "components' own prices averaged by quantity alone.",
     ],
-    discount_curve_set: Annotated[
-        Handle[DiscountCurveSet] | None,
-        "The collection handle for a bilateral request, under either pricing: the cell showing "
-        "_CollectDiscountCurves's result, such as I13, or a name for it, holding the curve the "
-        "template names; ignored for a cleared request, which may leave it out.",
-    ] = None,
 ) -> float:
     """Quotes one price, flat or fit to curve, for a saved request on its market, or two for a
     pair or spread, each month at its quantity: fixings for observations passed, the day's
-    quotes for the rest, a flat bilateral price discounted on each month's day."""
-    return quote_rfq(markets, rfq, pricing, discount_curve_set, WorkCounter())
+    quotes for the rest, a flat bilateral price discounted on the request's curve."""
+    return quote_rfq(markets, rfq, pricing, WorkCounter())
 
 
 @excel_function

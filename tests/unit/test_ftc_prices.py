@@ -18,7 +18,7 @@ from hypothesis import assume, given
 from hypothesis import strategies as st
 from test_bilateral_kernel import CLOSE
 from test_create_trades import seam_key, with_calendars
-from test_fit_to_curve import CODES, EXAMPLE, FIELDS, PRICES, RATES, by_request
+from test_fit_to_curve import CODES, EXAMPLE, FIELDS, PRICES, by_request
 from test_quote import DEC_31, STRIP, bilateral, financial, physical, priced
 from test_rfq import LONGER, WINDOW_PRICE, WINDOW_WORDS, request, windows
 from test_rfq import MARKET as STRIP_MARKET
@@ -128,13 +128,13 @@ def test_a_month_of_no_quantity_takes_a_fixed_price_and_no_share() -> None:
 def test_at_the_requests_own_quote_the_fixed_prices_are_the_curves_and_the_difference_is_zero() -> (
     None
 ):
-    # The agreed price the cell of `_QuoteRFQ(market, rfq, "ftc", rates)` itself: nothing is
+    # The agreed price the cell of `_QuoteRFQ(rfq, markets, "ftc")` itself: nothing is
     # moved, the fixed prices are the curve's own at the decimals it is quoted to, and the
     # difference is zero exactly, not the sixteenth digit's dust, though a month's own price is
     # a sum of twenty weighted observations and carries it.
     for quantities in (EQUAL, (3_100_000.0, 280_000.0, 310_000.0), (1.0, 2.0, 3.0)):
         saved = the_months(quantities)
-        quote = by_request(EXAMPLE, saved, "ftc", RATES)
+        quote = by_request(EXAMPLE, saved, "ftc")
         got = fitted(EXAMPLE, saved, quote, 2)
         assert got.fixed_price.tolist() == list(PRICES)
         assert got.difference == 0.0
@@ -152,7 +152,7 @@ def test_at_the_requests_own_quote_the_fixed_prices_are_the_curves_and_the_diffe
 
 def test_every_component_is_moved_by_the_same_amount() -> None:
     saved = the_months((3.0, 1.0, 2.0))
-    quote = by_request(EXAMPLE, saved, "ftc", RATES)
+    quote = by_request(EXAMPLE, saved, "ftc")
     for price in (quote + 0.25, quote - 1.0, 0.0, -7.5):
         got = fitted(EXAMPLE, saved, price, 12)
         assert got.fixed_price - got.curve_price == pytest.approx(price - quote, abs=1e-11)
@@ -295,7 +295,7 @@ def test_the_average_is_within_half_a_step_of_the_agreed_price(
     saved = the_months(quantities)
     got = fitted(EXAMPLE, saved, price, decimals)
     step = 10.0**-decimals
-    moved = got.curve_price + (price - by_request(EXAMPLE, saved, "ftc", RATES))
+    moved = got.curve_price + (price - by_request(EXAMPLE, saved, "ftc"))
     assert (np.abs(got.fixed_price - moved) <= step / 2 + 1e-12).all()
     assert abs(got.difference) <= step / 2 + 1e-12
 
@@ -423,11 +423,13 @@ def test_the_worksheet_function_spills_the_check_over_the_months_through_the_sea
     weekends = seam_key(ENTRY["_CreateHolidayCalendar"](a_name(), column([serial("2030-01-01")])))
     template = ENTRY["_CreateQuoteTemplate"](
         "fixed_float",
-        row(*FIELDS),
-        row("cleared", "financial", "asian", "month", "+1bd", weekends, "monthly", 1.0),
+        row(*FIELDS, "quantity_unit"),
+        row("cleared", "financial", "asian", "month", "+1bd", weekends, "monthly", 1.0, "BBL"),
     )
     ticket = cells_of(*[[code, quantity] for code, quantity in zip(CODES, EQUAL, strict=True)])
-    saved = ENTRY["_CreateRFQ"](template, ix, row("contract_code", "quantity"), ticket)
+    saved = ENTRY["_CreateRFQ"](
+        template, ix, row("contract_code", "quantity"), ticket, bridge.MISSING
+    )
     table = spilled(ENTRY["_QuoteFTCPrices"](saved, market, AGREED, 2.0))
     assert table[0][0] == "agreed_price" and table[0][1] == AGREED
     assert table[1][0] == "average_fixed_price"
@@ -443,7 +445,7 @@ def test_the_worksheet_function_spills_the_check_over_the_months_through_the_sea
     assert [each[3] for each in table[5:]] == [4.52, 4.32, 3.02]
     assert len(table) == 8 and {len(each) for each in table} == {4}
     # The agreed price the quote's own cell: the curve's prices and a difference of zero.
-    quote = ENTRY["_QuoteRFQ"](saved, market, "ftc", bridge.MISSING)
+    quote = ENTRY["_QuoteRFQ"](saved, market, "ftc")
     at_quote = spilled(ENTRY["_QuoteFTCPrices"](saved, market, quote, 2.0))
     assert at_quote[2][1] == 0.0
     assert [each[3] for each in at_quote[5:]] == list(PRICES)

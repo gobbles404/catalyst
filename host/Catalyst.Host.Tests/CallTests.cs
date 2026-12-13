@@ -388,22 +388,22 @@ namespace Catalyst.Host.Tests
             // fractional-quantities.md: a quantity's rule follows the settlement method, so the fraction is refused where the template settles physically, in the words a template always gave.
             yield return new object[] { "_CreateTradeTemplate", new object[] { "fixed_float", Row("settlement_method", "quantity"), Row("physical", 1.5) }, "#ERROR _CreateTradeTemplate: ValueError: quantity is 1.5, expected a whole number" };
             // The quote template, template-based-quoting.md: a booking field and a blank period header refused by name, the cashflow refused as no instrument a quote prices, a value by the trade template's rule; and the quote's arguments in the seam's words, the template or the request, the first argument since issue 289, left out or naming nothing.
-            yield return new object[] { "_CreateQuoteTemplate", new object[] { "fixed_float", Row("route", "quantity"), Row("cleared", 10.0), ExcelMissing.Value }, "#ERROR _CreateQuoteTemplate: ValueError: quantity is a field of booking alone, expected one a quote template holds: schedule_method, route, settlement_method, discount_curve_key, quantity_per, second_schedule_method, payment_day, payment_holiday_key, settlement_frequency, nearby" };
-            yield return new object[] { "_CreateQuoteTemplate", new object[] { "fixed_float", Row("contract_code", "route"), Row(ExcelEmpty.Value, "cleared"), ExcelMissing.Value }, "#ERROR _CreateQuoteTemplate: ValueError: contract_code is a field of booking alone, expected one a quote template holds: schedule_method, route, settlement_method, discount_curve_key, quantity_per, second_schedule_method, payment_day, payment_holiday_key, settlement_frequency, nearby" };
+            yield return new object[] { "_CreateQuoteTemplate", new object[] { "fixed_float", Row("route", "quantity"), Row("cleared", 10.0), ExcelMissing.Value }, "#ERROR _CreateQuoteTemplate: ValueError: quantity is a field of booking alone, expected one a quote template holds: schedule_method, route, settlement_method, discount_curve_key, quantity_unit, quantity_per, second_schedule_method, payment_day, payment_holiday_key, settlement_frequency, nearby" };
+            yield return new object[] { "_CreateQuoteTemplate", new object[] { "fixed_float", Row("contract_code", "route"), Row(ExcelEmpty.Value, "cleared"), ExcelMissing.Value }, "#ERROR _CreateQuoteTemplate: ValueError: contract_code is a field of booking alone, expected one a quote template holds: schedule_method, route, settlement_method, discount_curve_key, quantity_unit, quantity_per, second_schedule_method, payment_day, payment_holiday_key, settlement_frequency, nearby" };
             yield return new object[] { "_CreateQuoteTemplate", new object[] { "cashflow", Row("currency"), "USD", ExcelMissing.Value }, "#ERROR _CreateQuoteTemplate: ValueError: instrument is 'cashflow', expected one a quote prices: 'fixed_float', 'float_float'" };
             yield return new object[] { "_CreateQuoteTemplate", new object[] { "fixed_float", Row("route"), "Cleared", ExcelMissing.Value }, "#ERROR _CreateQuoteTemplate: ValueError: route is 'Cleared', expected cleared or bilateral" };
             yield return new object[] { "_Quote", new object[] { ExcelMissing.Value, ExcelMissing.Value, "F27", "flat", ExcelMissing.Value }, "#ERROR _Quote: template is missing, expected quote template handle" };
             yield return new object[] { "_Quote", new object[] { "y:quote_template:9", "x:market:gas:9", "F27", "flat", ExcelMissing.Value }, "#ERROR _Quote: template is text 'y:quote_template:9' naming no live object, expected quote template handle" };
             yield return new object[] { "_QuoteByDates", new object[] { ExcelMissing.Value, ExcelMissing.Value, 46168.0, 46198.0, "flat", ExcelMissing.Value }, "#ERROR _QuoteByDates: template is missing, expected quote template handle" };
             yield return new object[] { "_QuoteByDates", new object[] { "y:quote_template:9", "x:market:gas:9", "26-May-2026", 46198.0, "flat", ExcelMissing.Value }, "#ERROR _QuoteByDates: template is text 'y:quote_template:9' naming no live object, expected quote template handle" };
-            yield return new object[] { "_CreateRFQ", new object[] { ExcelMissing.Value, ExcelMissing.Value, Row("contract_code", "quantity"), Row("F27", 1.0) }, "#ERROR _CreateRFQ: template is missing, expected quote template handle" };
-            yield return new object[] { "_CreateRFQ", new object[] { "y:quote_template:9", "x:index:gas:9", Row("contract_code", "quantity"), Row("F27", 1.0) }, "#ERROR _CreateRFQ: template is text 'y:quote_template:9' naming no live object, expected quote template handle" };
-            yield return new object[] { "_QuoteRFQ", new object[] { ExcelMissing.Value, "x:market:gas:9", "flat", ExcelMissing.Value }, "#ERROR _QuoteRFQ: rfq is missing, expected rfq handle" };
-            yield return new object[] { "_QuoteRFQ", new object[] { "x:rfq:gas:9", "x:market:gas:9", "flat", ExcelMissing.Value }, "#ERROR _QuoteRFQ: rfq is text 'x:rfq:gas:9' naming no live object, expected rfq handle" };
+            yield return new object[] { "_CreateRFQ", new object[] { ExcelMissing.Value, ExcelMissing.Value, Row("contract_code", "quantity"), Row("F27", 1.0), ExcelMissing.Value }, "#ERROR _CreateRFQ: template is missing, expected quote template handle" };
+            yield return new object[] { "_CreateRFQ", new object[] { "y:quote_template:9", "x:index:gas:9", Row("contract_code", "quantity"), Row("F27", 1.0), ExcelMissing.Value }, "#ERROR _CreateRFQ: template is text 'y:quote_template:9' naming no live object, expected quote template handle" };
+            yield return new object[] { "_QuoteRFQ", new object[] { ExcelMissing.Value, "x:market:gas:9", "flat" }, "#ERROR _QuoteRFQ: rfq is missing, expected rfq handle" };
+            yield return new object[] { "_QuoteRFQ", new object[] { "x:rfq:gas:9", "x:market:gas:9", "flat" }, "#ERROR _QuoteRFQ: rfq is text 'x:rfq:gas:9' naming no live object, expected rfq handle" };
             yield return new object[] { "_QuoteFTCPrices", new object[] { ExcelMissing.Value, "x:market:gas:9", 3.95, 2.0 }, "#ERROR _QuoteFTCPrices: rfq is missing, expected rfq handle" };
             yield return new object[] { "_QuoteFTCPrices", new object[] { "x:rfq:gas:9", "x:market:gas:9", 3.95, 2.0 }, "#ERROR _QuoteFTCPrices: rfq is text 'x:rfq:gas:9' naming no live object, expected rfq handle" };
-            yield return new object[] { "util_MarginValue", new object[] { ExcelMissing.Value, 0.02, ExcelMissing.Value }, "#ERROR util_MarginValue: rfq is missing, expected rfq handle" };
-            yield return new object[] { "util_MarginValue", new object[] { "x:rfq:gas:9", 0.02, ExcelMissing.Value }, "#ERROR util_MarginValue: rfq is text 'x:rfq:gas:9' naming no live object, expected rfq handle" };
+            yield return new object[] { "util_MarginValue", new object[] { ExcelMissing.Value, 0.02 }, "#ERROR util_MarginValue: rfq is missing, expected rfq handle" };
+            yield return new object[] { "util_MarginValue", new object[] { "x:rfq:gas:9", 0.02 }, "#ERROR util_MarginValue: rfq is text 'x:rfq:gas:9' naming no live object, expected rfq handle" };
             yield return new object[] { "_CreateTrades", new object[] { ExcelMissing.Value, ExcelMissing.Value, Row("quantity"), 1.0, ExcelMissing.Value }, "#ERROR _CreateTrades: template is missing, expected trade template handle" };
             yield return new object[] { "_CreateTrades", new object[] { "y:trade_template:9", "x:index:gas:9", Row("quantity"), 1.0, ExcelMissing.Value }, "#ERROR _CreateTrades: template is text 'y:trade_template:9' naming no live object, expected trade template handle" };
             // The valuation path: the handles left out, naming nothing or of another kind, in the seam's words; the batch itself is in the fact below.
@@ -963,8 +963,8 @@ namespace Catalyst.Host.Tests
             var marketA = (string)Seam.Call("_CreateMarket", historyA, (string)Seam.Call("_CreatePriceVector", "A", Column(3.50, 3.60)));
             var marketB = (string)Seam.Call("_CreateMarket", historyB, (string)Seam.Call("_CreatePriceVector", "B", Column(-0.38, -0.40, -0.42)));
             var weekends = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), 47484.0);
-            var pair = (string)Template("_CreateQuoteTemplate", "fixed_float", Row("route", "settlement_method", "schedule_method", "second_schedule_method", "quantity_per", "payment_day", "payment_holiday_key", "discount_curve_key", "settlement_frequency", "nearby"), Row("bilateral", "financial", "lastday", "lastday", "month", "+1bd", weekends, "SOFR", "monthly", 1.0));
-            var outright = (string)Template("_CreateQuoteTemplate", "fixed_float", Row("route", "settlement_method", "schedule_method", "quantity_per", "payment_day", "payment_holiday_key", "discount_curve_key", "settlement_frequency", "nearby"), Row("bilateral", "financial", "lastday", "month", "+1bd", weekends, "SOFR", "monthly", 1.0));
+            var pair = (string)Template("_CreateQuoteTemplate", "fixed_float", Row("route", "settlement_method", "schedule_method", "second_schedule_method", "quantity_per", "payment_day", "payment_holiday_key", "discount_curve_key", "settlement_frequency", "nearby", "quantity_unit"), Row("bilateral", "financial", "lastday", "lastday", "month", "+1bd", weekends, "SOFR", "monthly", 1.0, "NYMEX NG"));
+            var outright = (string)Template("_CreateQuoteTemplate", "fixed_float", Row("route", "settlement_method", "schedule_method", "quantity_per", "payment_day", "payment_holiday_key", "discount_curve_key", "settlement_frequency", "nearby", "quantity_unit"), Row("bilateral", "financial", "lastday", "month", "+1bd", weekends, "SOFR", "monthly", 1.0, "NYMEX NG"));
             var rates = (string)Seam.Call("_CollectDiscountCurves", (string)Seam.Call("_CreateDiscountCurve", "SOFR", Row("date", "discount_factor"), new object[,] { { 46391.0, 1.0 }, { 46420.0, 0.99 }, { 46448.0, 0.98 } }));
             var flat = (0.99 * 3.10 + 0.98 * 3.18) / 1.97;
             Assert.Equal(flat, (double)Seam.Call("_Quote", pair, Column(marketA, marketB), "G27-H27", "flat", rates), 12);
@@ -1003,17 +1003,17 @@ namespace Catalyst.Host.Tests
             var marketA = (string)Seam.Call("_CreateMarket", historyA, (string)Seam.Call("_CreatePriceVector", "A", Column(3.50, 3.60)));
             var marketB = (string)Seam.Call("_CreateMarket", historyB, (string)Seam.Call("_CreatePriceVector", "B", Column(-0.38, -0.40, -0.42)));
             var weekends = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), 47484.0);
-            var pair = (string)Template("_CreateQuoteTemplate", "fixed_float", Row("route", "settlement_method", "schedule_method", "second_schedule_method", "quantity_per", "payment_day", "payment_holiday_key", "discount_curve_key", "settlement_frequency", "nearby"), Row("bilateral", "financial", "lastday", "lastday", "month", "+1bd", weekends, "SOFR", "monthly", 1.0));
-            var outright = (string)Template("_CreateQuoteTemplate", "fixed_float", Row("route", "settlement_method", "schedule_method", "quantity_per", "payment_day", "payment_holiday_key", "discount_curve_key", "settlement_frequency", "nearby"), Row("bilateral", "financial", "lastday", "month", "+1bd", weekends, "SOFR", "monthly", 1.0));
+            var pair = (string)Template("_CreateQuoteTemplate", "fixed_float", Row("route", "settlement_method", "schedule_method", "second_schedule_method", "quantity_per", "payment_day", "payment_holiday_key", "discount_curve_key", "settlement_frequency", "nearby", "quantity_unit"), Row("bilateral", "financial", "lastday", "lastday", "month", "+1bd", weekends, "SOFR", "monthly", 1.0, "NYMEX NG"));
+            var outright = (string)Template("_CreateQuoteTemplate", "fixed_float", Row("route", "settlement_method", "schedule_method", "quantity_per", "payment_day", "payment_holiday_key", "discount_curve_key", "settlement_frequency", "nearby", "quantity_unit"), Row("bilateral", "financial", "lastday", "month", "+1bd", weekends, "SOFR", "monthly", 1.0, "NYMEX NG"));
             var rates = (string)Seam.Call("_CollectDiscountCurves", (string)Seam.Call("_CreateDiscountCurve", "SOFR", Row("date", "discount_factor"), new object[,] { { 46391.0, 1.0 }, { 46420.0, 0.99 }, { 46448.0, 0.98 } }));
             var fields = Row("contract_code", "quantity");
             var rows = new object[,] { { "G27", 1.0 }, { "H27", 3.0 } };
-            var saved = (string)Seam.Call("_CreateRFQ", pair, Column(a, b), fields, rows);
+            var saved = (string)Seam.Call("_CreateRFQ", pair, Column(a, b), fields, rows, rates);
             Assert.StartsWith(Pid + ":rfq:A+B:", saved);
             var flat = (0.99 * 3.10 + 3 * 0.98 * 3.18) / 3.93;
-            Assert.Equal(flat, (double)Seam.Call("_QuoteRFQ", saved, Column(marketA, marketB), "flat", rates), 12);
-            Assert.Equal(flat, (double)Seam.Call("_QuoteRFQ", saved, Row(marketB, marketA), "flat", rates), 12);
-            Assert.Equal(3.16, (double)Seam.Call("_QuoteRFQ", saved, Column(marketA, marketB), "ftc", rates), 12);
+            Assert.Equal(flat, (double)Seam.Call("_QuoteRFQ", saved, Column(marketA, marketB), "flat"), 12);
+            Assert.Equal(flat, (double)Seam.Call("_QuoteRFQ", saved, Row(marketB, marketA), "flat"), 12);
+            Assert.Equal(3.16, (double)Seam.Call("_QuoteRFQ", saved, Column(marketA, marketB), "ftc"), 12);
             var read = (object[,])Seam.Call("util_ReadHandle", saved);
             Assert.Equal(4, read.GetLength(0));
             Assert.Equal("A", read[2, Heading(read, "index")]);
@@ -1026,22 +1026,22 @@ namespace Catalyst.Host.Tests
             Assert.Equal(3.14, (double)fitted[5, 3], 12);
             Assert.Equal(3.22, (double)fitted[6, 3], 12);
             Assert.Equal(0.0, (double)fitted[2, 1], 12);
-            Assert.Equal(0.02 * 3.93, (double)Seam.Call("util_MarginValue", saved, 0.02, rates), 12);
-            var alone = (string)Seam.Call("_CreateRFQ", outright, a, fields, rows);
+            Assert.Equal(0.02 * 3.93, (double)Seam.Call("util_MarginValue", saved, 0.02), 12);
+            var alone = (string)Seam.Call("_CreateRFQ", outright, a, fields, rows, rates);
             Assert.StartsWith(Pid + ":rfq:A:", alone);
             Assert.Equal(-1, Heading((object[,])Seam.Call("util_ReadHandle", alone), "second_index"));
-            Assert.Equal((3.50 + 3 * 3.60) / 4, (double)Seam.Call("_QuoteRFQ", alone, marketA, "ftc", rates), 12);
-            Assert.Equal("#ERROR _QuoteRFQ: ValueError: markets are 1, expected 2, one per index of the request", Seam.Call("_QuoteRFQ", saved, marketA, "flat", rates));
-            Assert.Equal("#ERROR _QuoteRFQ: ValueError: market 2 is over index 'A' as market 1 is, expected one market per index of the request", Seam.Call("_QuoteRFQ", saved, Column(marketA, marketA), "flat", rates));
-            Assert.Equal("#ERROR _QuoteRFQ: ValueError: markets are 2, expected 1, one per index of the request", Seam.Call("_QuoteRFQ", alone, Column(marketA, marketB), "flat", rates));
+            Assert.Equal((3.50 + 3 * 3.60) / 4, (double)Seam.Call("_QuoteRFQ", alone, marketA, "ftc"), 12);
+            Assert.Equal("#ERROR _QuoteRFQ: ValueError: markets are 1, expected 2, one per index of the request", Seam.Call("_QuoteRFQ", saved, marketA, "flat"));
+            Assert.Equal("#ERROR _QuoteRFQ: ValueError: market 2 is over index 'A' as market 1 is, expected one market per index of the request", Seam.Call("_QuoteRFQ", saved, Column(marketA, marketA), "flat"));
+            Assert.Equal("#ERROR _QuoteRFQ: ValueError: markets are 2, expected 1, one per index of the request", Seam.Call("_QuoteRFQ", alone, Column(marketA, marketB), "flat"));
             Assert.Equal("#ERROR _QuoteFTCPrices: ValueError: markets are 1, expected 2, one per index of the request", Seam.Call("_QuoteFTCPrices", saved, marketB, 3.20, 2.0));
-            Assert.Equal("#ERROR _CreateRFQ: ValueError: second_schedule_method is 'lastday', expected none in the quote template unless two indexes", Seam.Call("_CreateRFQ", pair, a, fields, rows));
-            Assert.Equal("#ERROR _CreateRFQ: ValueError: second_schedule_method is missing, expected it in the quote template with two indexes", Seam.Call("_CreateRFQ", outright, Column(a, b), fields, rows));
-            Assert.Equal("#ERROR _CreateRFQ: ValueError: index 2 is index 1, 'A', again, expected two distinct indexes; a pair of one index is outside this version", Seam.Call("_CreateRFQ", pair, Column(a, a), fields, rows));
-            Assert.Equal("#ERROR _CreateRFQ: indexes is 2x2 array, expected one cell, one row or one column of index handles", Seam.Call("_CreateRFQ", pair, new object[,] { { a, b }, { a, b } }, fields, rows));
-            Assert.Equal("#ERROR _CreateRFQ: indexes cell (2, 1) is market handle '" + marketB + "', expected index handle", Seam.Call("_CreateRFQ", pair, Column(a, marketB), fields, rows));
-            Assert.Equal("#ERROR _QuoteRFQ: markets cell (1, 2) is market history handle '" + historyB + "', expected market handle", Seam.Call("_QuoteRFQ", saved, Row(marketA, historyB), "flat", rates));
-            Assert.Equal("#ERROR _CreateRFQ: indexes is blank, expected index handles in a cell, a row or a column", Seam.Call("_CreateRFQ", pair, ExcelEmpty.Value, fields, rows));
+            Assert.Equal("#ERROR _CreateRFQ: ValueError: second_schedule_method is 'lastday', expected none in the quote template unless two indexes", Seam.Call("_CreateRFQ", pair, a, fields, rows, rates));
+            Assert.Equal("#ERROR _CreateRFQ: ValueError: second_schedule_method is missing, expected it in the quote template with two indexes", Seam.Call("_CreateRFQ", outright, Column(a, b), fields, rows, rates));
+            Assert.Equal("#ERROR _CreateRFQ: ValueError: index 2 is index 1, 'A', again, expected two distinct indexes; a pair of one index is outside this version", Seam.Call("_CreateRFQ", pair, Column(a, a), fields, rows, rates));
+            Assert.Equal("#ERROR _CreateRFQ: indexes is 2x2 array, expected one cell, one row or one column of index handles", Seam.Call("_CreateRFQ", pair, new object[,] { { a, b }, { a, b } }, fields, rows, rates));
+            Assert.Equal("#ERROR _CreateRFQ: indexes cell (2, 1) is market handle '" + marketB + "', expected index handle", Seam.Call("_CreateRFQ", pair, Column(a, marketB), fields, rows, rates));
+            Assert.Equal("#ERROR _QuoteRFQ: markets cell (1, 2) is market history handle '" + historyB + "', expected market handle", Seam.Call("_QuoteRFQ", saved, Row(marketA, historyB), "flat"));
+            Assert.Equal("#ERROR _CreateRFQ: indexes is blank, expected index handles in a cell, a row or a column", Seam.Call("_CreateRFQ", pair, ExcelEmpty.Value, fields, rows, rates));
         }
 
         // float-float-spread.md: the pair's two indexes under a float_float, A less B against one spread price.
@@ -1323,10 +1323,10 @@ namespace Catalyst.Host.Tests
             var marketRb = (string)Seam.Call("_CreateMarket", historyRb, (string)Seam.Call("_CreatePriceVector", "RB", Column(2.10, 2.14)));
             var marketWti = (string)Seam.Call("_CreateMarket", historyWti, (string)Seam.Call("_CreatePriceVector", "WTI", Column(70.00, 71.00)));
             var curves = (string)Seam.Call("_CollectDiscountCurves", (string)Seam.Call("_CreateDiscountCurve", "SOFR", Row("date", "discount_factor"), new object[,] { { 46391.0, 1.0 }, { 46756.0, 0.95 } }));
-            var fields = Row("route", "discount_curve_key", "settlement_method", "schedule_method", "second_schedule_method", "quantity_per", "settlement_frequency", "nearby", "payment_day", "payment_holiday_key", "spread_price_currency_unit", "spread_price_quantity_unit");
+            var fields = Row("route", "discount_curve_key", "settlement_method", "schedule_method", "second_schedule_method", "quantity_per", "settlement_frequency", "nearby", "payment_day", "payment_holiday_key", "spread_price_currency_unit", "spread_price_quantity_unit", "quantity_unit");
             string Spread(string route, string method, string per, string frequency, string currency, string unit)
             {
-                return (string)Template("_CreateQuoteTemplate", "float_float", fields, Row(route, "SOFR", "financial", method, method, per, frequency, 1.0, 46756.0, holidays, currency, unit));
+                return (string)Template("_CreateQuoteTemplate", "float_float", fields, Row(route, "SOFR", "financial", method, method, per, frequency, 1.0, 46756.0, holidays, currency, unit, "BBL"));
             }
             var monthly = Spread("bilateral", "lastday", "month", "monthly", "DOLLAR", "BBL");
             Assert.StartsWith(Pid + ":quote_template:", monthly);
@@ -1355,24 +1355,28 @@ namespace Catalyst.Host.Tests
             // margin value charges the quantity once; one index is refused as booking refuses it.
             var requestFields = Row("contract_code", "quantity");
             var requestRows = new object[,] { { "G27", 1.0 }, { "H27", 3.0 } };
-            var saved = (string)Seam.Call("_CreateRFQ", cents, Column(rb, wti), requestFields, requestRows);
+            var saved = (string)Seam.Call("_CreateRFQ", cents, Column(rb, wti), requestFields, requestRows, curves);
             Assert.StartsWith(Pid + ":rfq:RB-WTI:", saved);
-            Assert.Equal(100 * 18.71 / 42, (double)Seam.Call("_QuoteRFQ", saved, Column(marketRb, marketWti), "flat", curves), 12);
-            Assert.Equal(100 * 18.71 / 42, (double)Seam.Call("_QuoteRFQ", saved, Row(marketWti, marketRb), "ftc", curves), 12);
+            Assert.Equal(100 * 18.71 / 42, (double)Seam.Call("_QuoteRFQ", saved, Column(marketRb, marketWti), "flat"), 12);
+            Assert.Equal(100 * 18.71 / 42, (double)Seam.Call("_QuoteRFQ", saved, Row(marketWti, marketRb), "ftc"), 12);
             var read = (object[,])Seam.Call("util_ReadHandle", saved);
             Assert.Equal("RB", read[2, Heading(read, "index")]);
             Assert.Equal("WTI", read[2, Heading(read, "second_index")]);
             Assert.Equal("CENT per GAL", read[2, Heading(read, "quote_unit")]);
-            var barrels = (string)Seam.Call("_CreateRFQ", monthly, Column(rb, wti), requestFields, requestRows);
+            // One barrel entered is 42 of the first index's gallons, and the readback says gallons.
+            Assert.Equal("BBL", read[2, Heading(read, "quantity_unit")]);
+            Assert.Equal(42.0, (double)read[2, Heading(read, "quote_quantity")], 9);
+            Assert.Equal("GAL", read[2, Heading(read, "quote_quantity_unit")]);
+            var barrels = (string)Seam.Call("_CreateRFQ", monthly, Column(rb, wti), requestFields, requestRows, curves);
             var fitted = (object[,])Seam.Call("_QuoteFTCPrices", barrels, Column(marketRb, marketWti), 15.0, 2.0);
             Assert.Equal("average_spread_price", fitted[1, 0]);
             Assert.Equal(15.0, (double)fitted[1, 1], 12);
             Assert.Equal("spread_price", fitted[3, 3]);
             Assert.Equal(14.49, (double)fitted[5, 3], 12);
             Assert.Equal(15.17, (double)fitted[6, 3], 12);
-            Assert.Equal(0.02 * 4 * 0.95, (double)Seam.Call("util_MarginValue", barrels, 0.02, curves), 12);
-            Assert.Equal("#ERROR _CreateRFQ: ValueError: indexes are 1, expected two with a float_float; a spread is the first index's price less the second's", Seam.Call("_CreateRFQ", monthly, rb, requestFields, requestRows));
-            Assert.Equal("#ERROR _QuoteRFQ: ValueError: markets are 1, expected 2, one per index of the request", Seam.Call("_QuoteRFQ", saved, marketRb, "flat", curves));
+            Assert.Equal(0.02 * 4 * 0.95, (double)Seam.Call("util_MarginValue", barrels, 0.02), 12);
+            Assert.Equal("#ERROR _CreateRFQ: ValueError: indexes are 1, expected two with a float_float; a spread is the first index's price less the second's", Seam.Call("_CreateRFQ", monthly, rb, requestFields, requestRows, curves));
+            Assert.Equal("#ERROR _QuoteRFQ: ValueError: markets are 1, expected 2, one per index of the request", Seam.Call("_QuoteRFQ", saved, marketRb, "flat"));
             // Two rows of one crack book at one price: G27 at 42 * 2.0475 less 77.87 and H27 at 42 * 1.9875 less
             // 75.35 are both 8.125, in equal volumes, and agreed at 8.125 with two decimals both show 8.13 and
             // the check half a cent, where the plain arithmetic, a hair under in one row and a hair over in the
@@ -1381,7 +1385,7 @@ namespace Catalyst.Host.Tests
             var evenWti = (string)Seam.Call("_CreateMarket", historyWti, (string)Seam.Call("_CreatePriceVector", "WTI", Column(77.87, 75.35)));
             Assert.Equal(8.125, (double)Seam.Call("_Quote", monthly, Column(evenRb, evenWti), "G27", "flat", curves));
             Assert.Equal(8.125, (double)Seam.Call("_Quote", monthly, Column(evenRb, evenWti), "H27", "flat", curves));
-            var level = (string)Seam.Call("_CreateRFQ", monthly, Column(rb, wti), requestFields, new object[,] { { "G27", 1.0 }, { "H27", 1.0 } });
+            var level = (string)Seam.Call("_CreateRFQ", monthly, Column(rb, wti), requestFields, new object[,] { { "G27", 1.0 }, { "H27", 1.0 } }, curves);
             var booked = (object[,])Seam.Call("_QuoteFTCPrices", level, Column(evenRb, evenWti), 8.125, 2.0);
             Assert.Equal(8.13, (double)booked[5, 3]);
             Assert.Equal(8.13, (double)booked[6, 3]);
@@ -2197,38 +2201,42 @@ namespace Catalyst.Host.Tests
             var history = (string)Seam.Call("_CreateMarketHistory", (string)Seam.Call("_CreateCalendar", date, index), fixings);
             var market = (string)Seam.Call("_CreateMarket", history, (string)Seam.Call("_CreatePriceVector", "STRIP", Column(30.0, 60.0)));
             var weekends = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), 47484.0);
-            var fields = Row("route", "settlement_method", "schedule_method", "quantity_per", "payment_day", "payment_holiday_key", "discount_curve_key", "settlement_frequency", "nearby");
-            var otc = (string)Template("_CreateQuoteTemplate", "fixed_float", fields, Row("bilateral", "financial", "asian", "month", "+1bd", weekends, "SOFR", "monthly", 1.0));
-            var cleared = (string)Template("_CreateQuoteTemplate", "fixed_float", Row("route", "settlement_method", "schedule_method", "quantity_per", "payment_day", "payment_holiday_key", "settlement_frequency", "nearby"), Row("cleared", "financial", "asian", "calday", "+1bd", weekends, "monthly", 1.0));
+            var fields = Row("route", "settlement_method", "schedule_method", "quantity_per", "payment_day", "payment_holiday_key", "discount_curve_key", "settlement_frequency", "nearby", "quantity_unit");
+            var otc = (string)Template("_CreateQuoteTemplate", "fixed_float", fields, Row("bilateral", "financial", "asian", "month", "+1bd", weekends, "SOFR", "monthly", 1.0, "NYMEX NG"));
+            var cleared = (string)Template("_CreateQuoteTemplate", "fixed_float", Row("route", "settlement_method", "schedule_method", "quantity_per", "payment_day", "payment_holiday_key", "settlement_frequency", "nearby", "quantity_unit"), Row("cleared", "financial", "asian", "calday", "+1bd", weekends, "monthly", 1.0, "NYMEX NG"));
             var sofr = (string)Seam.Call("_CreateDiscountCurve", "SOFR", Row("date", "discount_factor"), new object[,] { { 46387.0, 1.0 }, { 46419.0, 0.99 }, { 46447.0, 0.98 } });
             var rates = (string)Seam.Call("_CollectDiscountCurves", sofr);
             var byCode = Row("contract_code", "quantity");
             var ticket = new object[,] { { "F27", 100000.0 }, { "G27", 300000.0 } };
-            var saved = (string)Seam.Call("_CreateRFQ", otc, index, byCode, ticket);
+            var saved = (string)Seam.Call("_CreateRFQ", otc, index, byCode, ticket, rates);
             Assert.StartsWith(Pid + ":rfq:STRIP:", saved);
             var withDays = Row("contract_code", "quantity", "payment_day");
-            var rowedFields = Row("route", "settlement_method", "schedule_method", "quantity_per", "payment_holiday_key", "discount_curve_key", "settlement_frequency", "nearby");
-            var rowed = (string)Template("_CreateQuoteTemplate", "fixed_float", rowedFields, Row("bilateral", "financial", "asian", "month", weekends, "SOFR", "monthly", 1.0));
-            var dated = (string)Seam.Call("_CreateRFQ", rowed, index, withDays, new object[,] { { "F27", 100000.0, 46426.0 }, { "G27", 300000.0, 46447.0 } });
+            var rowedFields = Row("route", "settlement_method", "schedule_method", "quantity_per", "payment_holiday_key", "discount_curve_key", "settlement_frequency", "nearby", "quantity_unit");
+            var rowed = (string)Template("_CreateQuoteTemplate", "fixed_float", rowedFields, Row("bilateral", "financial", "asian", "month", weekends, "SOFR", "monthly", 1.0, "NYMEX NG"));
+            var dated = (string)Seam.Call("_CreateRFQ", rowed, index, withDays, new object[,] { { "F27", 100000.0, 46426.0 }, { "G27", 300000.0, 46447.0 } }, rates);
             Assert.StartsWith(Pid + ":rfq:STRIP:", dated);
-            var daily = (string)Seam.Call("_CreateRFQ", cleared, index, byCode, ticket);
-            Assert.Equal(20610000.0 / 393000.0, (double)Seam.Call("_QuoteRFQ", saved, market, "flat", rates), 12);
-            Assert.Equal(20602500.0 / 392750.0, (double)Seam.Call("_QuoteRFQ", dated, market, "flat", rates), 12);
-            Assert.Equal(597.0 / 11.5, (double)Seam.Call("_QuoteRFQ", daily, market, "flat", ExcelMissing.Value), 12);
-            // Since issue 316 the cleared request beside the collection the bilateral ones read, the one
-            // cell: the same price with it, without it and with util_None's word, under either pricing.
+            var daily = (string)Seam.Call("_CreateRFQ", cleared, index, byCode, ticket, ExcelMissing.Value);
+            Assert.Equal(20610000.0 / 393000.0, (double)Seam.Call("_QuoteRFQ", saved, market, "flat"), 12);
+            Assert.Equal(20602500.0 / 392750.0, (double)Seam.Call("_QuoteRFQ", dated, market, "flat"), 12);
+            Assert.Equal(597.0 / 11.5, (double)Seam.Call("_QuoteRFQ", daily, market, "flat"), 12);
+            // Since issue 316 the cleared request beside the collection the bilateral ones keep their
+            // curve of, the one cell, and since issue 321 on the formula that makes the request: the
+            // same price made with it, without it and with util_None's word, under either pricing.
+            var beside = (string)Seam.Call("_CreateRFQ", cleared, index, byCode, ticket, rates);
+            var worded = (string)Seam.Call("_CreateRFQ", cleared, index, byCode, ticket, "#NONE");
             foreach (var pricing in new[] { "flat", "ftc" })
             {
-                var alone = Seam.Call("_QuoteRFQ", daily, market, pricing, ExcelMissing.Value);
-                Assert.Equal(alone, Seam.Call("_QuoteRFQ", daily, market, pricing, rates));
-                Assert.Equal(alone, Seam.Call("_QuoteRFQ", daily, market, pricing, "#NONE"));
+                var alone = Seam.Call("_QuoteRFQ", daily, market, pricing);
+                Assert.Equal(alone, Seam.Call("_QuoteRFQ", beside, market, pricing));
+                Assert.Equal(alone, Seam.Call("_QuoteRFQ", worded, market, pricing));
             }
-            Assert.Equal("#ERROR _QuoteRFQ: discount_curve_set is blank, expected discount curve set handle", Seam.Call("_QuoteRFQ", daily, market, "flat", ExcelEmpty.Value));
+            Assert.Equal("#ERROR _CreateRFQ: discount_curve_set is blank, expected discount curve set handle", Seam.Call("_CreateRFQ", cleared, index, byCode, ticket, ExcelEmpty.Value));
+            Assert.Equal($"#ERROR _CreateRFQ: discount_curve_set is market handle '{market}', expected discount curve set handle", Seam.Call("_CreateRFQ", cleared, index, byCode, ticket, market));
             // Since fit-to-curve-price.md the same saved requests under ftc: the quantities alone, 21,000,000
             // over 400,000, whichever days they pay on; the cleared one the same under either.
-            Assert.Equal(52.5, (double)Seam.Call("_QuoteRFQ", saved, market, "ftc", rates), 12);
-            Assert.Equal(52.5, (double)Seam.Call("_QuoteRFQ", dated, market, "ftc", rates), 12);
-            Assert.Equal(597.0 / 11.5, (double)Seam.Call("_QuoteRFQ", daily, market, "ftc", ExcelMissing.Value), 12);
+            Assert.Equal(52.5, (double)Seam.Call("_QuoteRFQ", saved, market, "ftc"), 12);
+            Assert.Equal(52.5, (double)Seam.Call("_QuoteRFQ", dated, market, "ftc"), 12);
+            Assert.Equal(597.0 / 11.5, (double)Seam.Call("_QuoteRFQ", daily, market, "ftc"), 12);
             // Since ftc-monthly-prices.md the months' fixed prices from one agreed price: agreed at 52.63
             // against the quote of 52.5 each month takes 13 cents, 30.13 and 60.13, which round at one
             // decimal to 30.1 and 60.1 and come back to 21,040,000 over 400,000, 52.6, three cents under;
@@ -2256,7 +2264,7 @@ namespace Catalyst.Host.Tests
             Assert.Equal("G27", prices[6, 0]);
             Assert.Equal(300000.0, prices[6, 1]);
             Assert.Equal(60.1, prices[6, 3]);
-            var quoted = (double)Seam.Call("_QuoteRFQ", daily, market, "ftc", ExcelMissing.Value);
+            var quoted = (double)Seam.Call("_QuoteRFQ", daily, market, "ftc");
             var atQuote = (object[,])Seam.Call("_QuoteFTCPrices", daily, market, quoted, 0.0);
             Assert.Equal(0.0, atQuote[2, 1]);
             Assert.Equal(3100000.0, atQuote[5, 1]);
@@ -2271,23 +2279,31 @@ namespace Catalyst.Host.Tests
             // on the 393,000 the flat quote divides by, 99,000 and 294,000 at the template's days; on
             // 392,750 at the request's own; and on the cleared calendar-day request's 11,500,000 as they
             // are, no collection taken. A blank rate is not a rate of nothing.
-            Assert.Equal(7860.0, (double)Seam.Call("util_MarginValue", saved, 0.02, rates), 9);
-            Assert.Equal(393000.0, (double)Seam.Call("util_MarginValue", saved, 1.0, rates), 9);
-            Assert.Equal(7855.0, (double)Seam.Call("util_MarginValue", dated, 0.02, rates), 9);
-            Assert.Equal(230000.0, (double)Seam.Call("util_MarginValue", daily, 0.02, ExcelMissing.Value), 9);
-            Assert.Equal(0.0, Seam.Call("util_MarginValue", saved, 0.0, rates));
-            Assert.Equal("#ERROR util_MarginValue: margin_rate is blank, expected number", Seam.Call("util_MarginValue", saved, ExcelEmpty.Value, rates));
-            Assert.Equal("#ERROR util_MarginValue: margin_rate is missing, expected number", Seam.Call("util_MarginValue", saved, ExcelMissing.Value, rates));
-            Assert.Equal("#ERROR util_MarginValue: margin_rate is text '0.02', expected number", Seam.Call("util_MarginValue", saved, "0.02", rates));
-            Assert.Equal("#ERROR util_MarginValue: ValueError: margin_rate is -0.02, expected a finite amount of zero or more", Seam.Call("util_MarginValue", saved, -0.02, rates));
-            Assert.Equal("#ERROR util_MarginValue: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral", Seam.Call("util_MarginValue", saved, 0.02, ExcelMissing.Value));
-            // Since issue 316 a cleared request given the collection reads none of it.
-            Assert.Equal(Seam.Call("util_MarginValue", daily, 0.02, ExcelMissing.Value), Seam.Call("util_MarginValue", daily, 0.02, rates));
-            Assert.Equal($"#ERROR util_MarginValue: rfq is market handle '{market}', expected rfq handle", Seam.Call("util_MarginValue", market, 0.02, rates));
+            Assert.Equal(7860.0, (double)Seam.Call("util_MarginValue", saved, 0.02), 9);
+            Assert.Equal(393000.0, (double)Seam.Call("util_MarginValue", saved, 1.0), 9);
+            Assert.Equal(7855.0, (double)Seam.Call("util_MarginValue", dated, 0.02), 9);
+            Assert.Equal(230000.0, (double)Seam.Call("util_MarginValue", daily, 0.02), 9);
+            Assert.Equal(0.0, Seam.Call("util_MarginValue", saved, 0.0));
+            Assert.Equal("#ERROR util_MarginValue: margin_rate is blank, expected number", Seam.Call("util_MarginValue", saved, ExcelEmpty.Value));
+            Assert.Equal("#ERROR util_MarginValue: margin_rate is missing, expected number", Seam.Call("util_MarginValue", saved, ExcelMissing.Value));
+            Assert.Equal("#ERROR util_MarginValue: margin_rate is text '0.02', expected number", Seam.Call("util_MarginValue", saved, "0.02"));
+            Assert.Equal("#ERROR util_MarginValue: ValueError: margin_rate is -0.02, expected a finite amount of zero or more", Seam.Call("util_MarginValue", saved, -0.02));
+            // Since issue 316 a cleared request made beside the collection reads none of it.
+            Assert.Equal(Seam.Call("util_MarginValue", daily, 0.02), Seam.Call("util_MarginValue", beside, 0.02));
+            Assert.Equal($"#ERROR util_MarginValue: rfq is market handle '{market}', expected rfq handle", Seam.Call("util_MarginValue", market, 0.02));
             var shown = (object[,])Seam.Call("util_ReadHandle", dated);
             Assert.Equal(4, shown.GetLength(0));
-            Assert.Equal(15, shown.GetLength(1));  // nearby last, since nearby-selection.md
+            // Eighteen columns since issue 321: after the nearby, the unit the quantities are in, the
+            // row's quantity as a number of the index's quote unit, 100,000 lots of 10,000 MMBTU, and
+            // that unit by name.
+            Assert.Equal(18, shown.GetLength(1));
             Assert.Equal("row", shown[0, 0]);
+            Assert.Equal("quantity_unit", shown[0, 15]);
+            Assert.Equal("NYMEX NG", shown[2, 15]);
+            Assert.Equal("quote_quantity", shown[0, 16]);
+            Assert.Equal(1000000000.0, shown[2, 16]);
+            Assert.Equal("quote_quantity_unit", shown[0, 17]);
+            Assert.Equal("MMBTU", shown[2, 17]);
             Assert.Equal("period", shown[0, 1]);
             Assert.Equal("payment_source", shown[0, 5]);
             Assert.Equal("datetime64[D]", shown[1, 6]);
@@ -2303,44 +2319,51 @@ namespace Catalyst.Host.Tests
             Assert.Equal("template", byTemplate[2, 5]);
             Assert.Equal(46419.0, byTemplate[2, 6]);
             Assert.Equal(3100000.0, ((object[,])Seam.Call("util_ReadHandle", daily))[2, 4]);
-            var onetime = (string)Template("_CreateQuoteTemplate", "fixed_float", rowedFields, Row("bilateral", "financial", "asian", "period", weekends, "SOFR", "onetime", 1.0));
-            var windows = (string)Seam.Call("_CreateRFQ", onetime, index, Row("start_date", "end_date", "quantity", "payment_day"), new object[,] { { 46398.0, 46444.0, 100000.0, 46447.0 }, { 46419.0, 46430.0, 300000.0, 46433.0 } });
-            Assert.Equal(22350000.0 / 393500.0, (double)Seam.Call("_QuoteRFQ", windows, market, "flat", rates), 9);
-            Assert.Equal((100000.0 * 1650.0 / 35.0 + 300000.0 * 60.0) / 400000.0, (double)Seam.Call("_QuoteRFQ", windows, market, "ftc", rates), 9);
+            var onetime = (string)Template("_CreateQuoteTemplate", "fixed_float", rowedFields, Row("bilateral", "financial", "asian", "period", weekends, "SOFR", "onetime", 1.0, "NYMEX NG"));
+            var windows = (string)Seam.Call("_CreateRFQ", onetime, index, Row("start_date", "end_date", "quantity", "payment_day"), new object[,] { { 46398.0, 46444.0, 100000.0, 46447.0 }, { 46419.0, 46430.0, 300000.0, 46433.0 } }, rates);
+            Assert.Equal(22350000.0 / 393500.0, (double)Seam.Call("_QuoteRFQ", windows, market, "flat"), 9);
+            Assert.Equal((100000.0 * 1650.0 / 35.0 + 300000.0 * 60.0) / 400000.0, (double)Seam.Call("_QuoteRFQ", windows, market, "ftc"), 9);
             var byDates = (object[,])Seam.Call("util_ReadHandle", windows);
             Assert.Equal("2027-01-11 to 2027-02-26", byDates[2, 1]);
             Assert.Equal("2027-02-01 to 2027-02-12", byDates[3, 1]);
             Assert.Equal("onetime", byDates[3, 13]);
-            Assert.Equal("#ERROR _CreateRFQ: ValueError: trade_id is a field of booking alone, expected one a request's rows hold: contract_code, start_date, end_date, quantity, payment_day", Seam.Call("_CreateRFQ", otc, index, Row("trade_id", "quantity"), Row(1.0, 100000.0)));
-            Assert.Equal("#ERROR _CreateRFQ: ValueError: nearby is a field of the quote template, expected one a request's rows hold: contract_code, start_date, end_date, quantity, payment_day; supply nearby on the quote template", Seam.Call("_CreateRFQ", otc, index, Row("contract_code", "quantity", "nearby"), Row("F27", 100000.0, 2.0)));
-            Assert.Equal("#ERROR _CreateRFQ: rows cell (2, 2) is text 'ten', expected number", Seam.Call("_CreateRFQ", otc, index, byCode, new object[,] { { "F27", 1.0 }, { "G27", "ten" } }));
-            Assert.Equal($"#ERROR _CreateRFQ: template is market handle '{market}', expected quote template handle", Seam.Call("_CreateRFQ", market, index, byCode, ticket));
-            Assert.Equal("#ERROR _CreateRFQ: ValueError: payment_day is '+1bd' in the quote template and a column of the request, expected it in one of the two; a request's payment day has one source, its template or its own rows", Seam.Call("_CreateRFQ", otc, index, withDays, Row("F27", 100000.0, "+2bd")));
-            Assert.Equal("#ERROR _CreateRFQ: ValueError: payment_day is '+1bd' in the quote template and a column of the request, expected it in one of the two; a request's payment day has one source, its template or its own rows", Seam.Call("_CreateRFQ", otc, index, withDays, Row("F27", 100000.0, 46426.0)));
-            Assert.Equal("#ERROR _CreateRFQ: ValueError: payment_day is missing, expected it in the quote template when settlement_method = financial, or a payment_day column in the request", Seam.Call("_CreateRFQ", rowed, index, byCode, ticket));
+            Assert.Equal("#ERROR _CreateRFQ: ValueError: trade_id is a field of booking alone, expected one a request's rows hold: contract_code, start_date, end_date, quantity, payment_day", Seam.Call("_CreateRFQ", otc, index, Row("trade_id", "quantity"), Row(1.0, 100000.0), rates));
+            Assert.Equal("#ERROR _CreateRFQ: ValueError: nearby is a field of the quote template, expected one a request's rows hold: contract_code, start_date, end_date, quantity, payment_day; supply nearby on the quote template", Seam.Call("_CreateRFQ", otc, index, Row("contract_code", "quantity", "nearby"), Row("F27", 100000.0, 2.0), rates));
+            Assert.Equal("#ERROR _CreateRFQ: rows cell (2, 2) is text 'ten', expected number", Seam.Call("_CreateRFQ", otc, index, byCode, new object[,] { { "F27", 1.0 }, { "G27", "ten" } }, rates));
+            Assert.Equal($"#ERROR _CreateRFQ: template is market handle '{market}', expected quote template handle", Seam.Call("_CreateRFQ", market, index, byCode, ticket, rates));
+            Assert.Equal("#ERROR _CreateRFQ: ValueError: payment_day is '+1bd' in the quote template and a column of the request, expected it in one of the two; a request's payment day has one source, its template or its own rows", Seam.Call("_CreateRFQ", otc, index, withDays, Row("F27", 100000.0, "+2bd"), rates));
+            Assert.Equal("#ERROR _CreateRFQ: ValueError: payment_day is '+1bd' in the quote template and a column of the request, expected it in one of the two; a request's payment day has one source, its template or its own rows", Seam.Call("_CreateRFQ", otc, index, withDays, Row("F27", 100000.0, 46426.0), rates));
+            Assert.Equal("#ERROR _CreateRFQ: ValueError: payment_day is missing, expected it in the quote template when settlement_method = financial, or a payment_day column in the request", Seam.Call("_CreateRFQ", rowed, index, byCode, ticket, rates));
             // A row's own rule beside a row's own date: +2bd from Friday 29 January, and 8 March.
-            var ruled = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateRFQ", rowed, index, withDays, new object[,] { { "F27", 100000.0, "+2bd" }, { "G27", 300000.0, 46454.0 } }));
+            var ruled = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateRFQ", rowed, index, withDays, new object[,] { { "F27", 100000.0, "+2bd" }, { "G27", 300000.0, 46454.0 } }, rates));
             Assert.Equal("request", ruled[2, 5]);
             Assert.Equal(46420.0, ruled[2, 6]);
             Assert.Equal(46454.0, ruled[3, 6]);
             // The template's own +1bd typed on each row is the template's request, to the last digit.
-            var inRows = (string)Seam.Call("_CreateRFQ", rowed, index, withDays, new object[,] { { "F27", 100000.0, "+1bd" }, { "G27", 300000.0, "+1bd" } });
-            Assert.Equal((double)Seam.Call("_QuoteRFQ", saved, market, "flat", rates), (double)Seam.Call("_QuoteRFQ", inRows, market, "flat", rates));
-            Assert.Equal("#ERROR _CreateRFQ: ValueError: payment_day row 2 is '2bd', expected one or more of a sign, a whole count and bd, cd or em, such as +1bd, -1bd, +7cd, +0em or +3em+25cd-1bd+1bd", Seam.Call("_CreateRFQ", rowed, index, withDays, new object[,] { { "F27", 100000.0, "+2bd" }, { "G27", 300000.0, "2bd" } }));
-            Assert.Equal("#ERROR _CreateRFQ: rows cell (2, 3) is blank, expected date or text", Seam.Call("_CreateRFQ", rowed, index, withDays, new object[,] { { "F27", 100000.0, "+2bd" }, { "G27", 300000.0, ExcelEmpty.Value } }));
-            Assert.Equal("#ERROR _CreateRFQ: ValueError: contract_code row 2 is 'H27', expected months the index's schedule has a contract for; it has none for 2027-03", Seam.Call("_CreateRFQ", otc, index, byCode, new object[,] { { "F27", 1.0 }, { "H27", 1.0 } }));
+            var inRows = (string)Seam.Call("_CreateRFQ", rowed, index, withDays, new object[,] { { "F27", 100000.0, "+1bd" }, { "G27", 300000.0, "+1bd" } }, rates);
+            Assert.Equal((double)Seam.Call("_QuoteRFQ", saved, market, "flat"), (double)Seam.Call("_QuoteRFQ", inRows, market, "flat"));
+            Assert.Equal("#ERROR _CreateRFQ: ValueError: payment_day row 2 is '2bd', expected one or more of a sign, a whole count and bd, cd or em, such as +1bd, -1bd, +7cd, +0em or +3em+25cd-1bd+1bd", Seam.Call("_CreateRFQ", rowed, index, withDays, new object[,] { { "F27", 100000.0, "+2bd" }, { "G27", 300000.0, "2bd" } }, rates));
+            Assert.Equal("#ERROR _CreateRFQ: rows cell (2, 3) is blank, expected date or text", Seam.Call("_CreateRFQ", rowed, index, withDays, new object[,] { { "F27", 100000.0, "+2bd" }, { "G27", 300000.0, ExcelEmpty.Value } }, rates));
+            Assert.Equal("#ERROR _CreateRFQ: ValueError: contract_code row 2 is 'H27', expected months the index's schedule has a contract for; it has none for 2027-03", Seam.Call("_CreateRFQ", otc, index, byCode, new object[,] { { "F27", 1.0 }, { "H27", 1.0 } }, rates));
             // Since issue 290 a bilateral request may pay on its month's last observation, 29 January,
             // the day kept as entered; the day before is refused by the month and its row.
-            var onTheDay = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateRFQ", rowed, index, withDays, Row("F27", 100000.0, 46416.0)));
+            var onTheDay = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateRFQ", rowed, index, withDays, Row("F27", 100000.0, 46416.0), rates));
             Assert.Equal(46416.0, onTheDay[2, 6]);
-            Assert.Equal("#ERROR _CreateRFQ: ValueError: F27 of row 1 pays on 2027-01-28, expected its last observation, 2027-01-29, or a day after it; with route = bilateral a payment may fall on the day its final price exists and never before it", Seam.Call("_CreateRFQ", rowed, index, withDays, Row("F27", 100000.0, 46415.0)));
-            Assert.Equal("#ERROR _QuoteRFQ: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral, under flat and ftc alike", Seam.Call("_QuoteRFQ", saved, market, "flat", ExcelMissing.Value));
-            Assert.Equal($"#ERROR _QuoteRFQ: rfq is quote template handle '{otc}', expected rfq handle", Seam.Call("_QuoteRFQ", otc, market, "flat", rates));
-            Assert.Equal("#ERROR _QuoteRFQ: ValueError: pricing is 'both', expected flat or ftc", Seam.Call("_QuoteRFQ", saved, market, "both", rates));
-            Assert.Equal($"#ERROR _QuoteRFQ: ValueError: pricing is '{rates}', expected flat or ftc", Seam.Call("_QuoteRFQ", saved, market, rates, ExcelMissing.Value));
+            Assert.Equal("#ERROR _CreateRFQ: ValueError: F27 of row 1 pays on 2027-01-28, expected its last observation, 2027-01-29, or a day after it; with route = bilateral a payment may fall on the day its final price exists and never before it", Seam.Call("_CreateRFQ", rowed, index, withDays, Row("F27", 100000.0, 46415.0), rates));
+            // Since issue 321 the request holds its unit and its curve, so both are asked for when it
+            // is made: the collection left out of a bilateral request, a template naming no unit,
+            // and a unit the index does not define.
+            Assert.Equal("#ERROR _CreateRFQ: ValueError: discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' with route = bilateral", Seam.Call("_CreateRFQ", otc, index, byCode, ticket, ExcelMissing.Value));
+            var unitless = (string)Template("_CreateQuoteTemplate", "fixed_float", Row("route", "settlement_method", "schedule_method", "quantity_per", "payment_day", "payment_holiday_key", "discount_curve_key", "settlement_frequency", "nearby"), Row("bilateral", "financial", "asian", "month", "+1bd", weekends, "SOFR", "monthly", 1.0));
+            Assert.Equal("#ERROR _CreateRFQ: ValueError: quantity_unit is missing, expected it in the quote template of a request for quote: the unit the request's quantities are in, a specification of the index", Seam.Call("_CreateRFQ", unitless, index, byCode, ticket, rates));
+            var inBarrels = (string)Template("_CreateQuoteTemplate", "fixed_float", fields, Row("bilateral", "financial", "asian", "month", "+1bd", weekends, "SOFR", "monthly", 1.0, "BBL"));
+            Assert.Equal("#ERROR _CreateRFQ: ValueError: quantity_unit is 'BBL', expected one of the index's specifications: 'NYMEX NG'", Seam.Call("_CreateRFQ", inBarrels, index, byCode, ticket, rates));
+            Assert.Equal($"#ERROR _QuoteRFQ: rfq is quote template handle '{otc}', expected rfq handle", Seam.Call("_QuoteRFQ", otc, market, "flat"));
+            Assert.Equal("#ERROR _QuoteRFQ: ValueError: pricing is 'both', expected flat or ftc", Seam.Call("_QuoteRFQ", saved, market, "both"));
+            Assert.Equal($"#ERROR _QuoteRFQ: ValueError: pricing is '{rates}', expected flat or ftc", Seam.Call("_QuoteRFQ", saved, market, rates));
             var other = Index(schedule, holidays, "OTHER");
             var elsewhere = (string)Seam.Call("_CreateMarket", (string)Seam.Call("_CreateMarketHistory", (string)Seam.Call("_CreateCalendar", date, other), (string)Seam.Call("_CreateFuturesFixings", Column(46386.0, 46385.0, 46384.0, 46381.0, 46380.0, 46379.0, 46378.0, 46377.0, 46374.0, 46373.0, 46372.0), Column(3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0), other)), (string)Seam.Call("_CreatePriceVector", "OTHER", Column(30.0, 60.0)));
-            Assert.StartsWith("#ERROR _QuoteRFQ: ValueError: market is over another index, 'OTHER', expected the request's, 'STRIP'", (string)Seam.Call("_QuoteRFQ", saved, elsewhere, "flat", rates));
+            Assert.StartsWith("#ERROR _QuoteRFQ: ValueError: market is over another index, 'OTHER', expected the request's, 'STRIP'", (string)Seam.Call("_QuoteRFQ", saved, elsewhere, "flat"));
         }
 
         // Since payment-day-date-or-rule.md the payment field holds a date or a rule: the ticket's two

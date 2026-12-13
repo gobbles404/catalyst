@@ -6,8 +6,9 @@ a trade template holds its defaults, and no index, market, period or quantity: a
 contract or strip on the market it is given, and nothing is booked. Which fields it may hold is
 the definition's own metadata, the quote_allowed row of _ShowInstrument: the codes, the
 curve key and the two payment fields, on a float_float the two codes of the unit its answer is
-in besides, so a booking fact, an identifier, a date, the quantity and
-its unit, the price, a label or the reserve, is refused by name, and so is a period field, whose
+in besides, and since issue 321 the quantity unit, which a request for quote reads its rows'
+quantities in and a quote reads none of, so a booking fact, an identifier, a date, the
+quantity, the price, a label or the reserve, is refused by name, and so is a period field, whose
 cell may be blank for a trade template and here owns nothing, the quote's own argument being the
 period. Each value is read once for the rule intrinsic to its field by the trade template's
 reader, the same word meaning the same thing in a quote and in a booking. Nothing is required: a

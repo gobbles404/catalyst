@@ -193,7 +193,7 @@ HEADERS = Cells.from_rows([["date", "product", "quantity", "cleared"]])
             "values is #NONE, expected one row of field values",
         ),
         # A handle of one kind, of any kind, and a vector of them.
-        ("util_MarginValue", [NONE, 0.02, MISSING], "rfq is #NONE, expected rfq handle"),
+        ("util_MarginValue", [NONE, 0.02], "rfq is #NONE, expected rfq handle"),
         ("util_ReadHandle", [NONE], "handle is #NONE, expected a handle"),
         (
             "_CollectHolidayCalendars",

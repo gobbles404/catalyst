@@ -261,7 +261,7 @@ def resolution_ledger(distinct: int) -> dict[str, int]:
         "_fields": 1,
         "_the_required": 1,
         "_the_required.<locals>.<genexpr>": 2,  # a period field looked for, the code found first
-        "_the_specification": 1,  # once per distinct unit, one here
+        "the_specification": 1,  # once per distinct unit, one here
         "_the_conditions": 1,
         "observed": 1,  # the methods' observations, made here so that payment counts from them
         "requires_whole_month": 1,  # the methods' two facts the observations read, once each
@@ -351,7 +351,8 @@ def resolution_ledger(distinct: int) -> dict[str, int]:
         "FieldValues.dates": 1,
         "resolved_trades": 1,
         "_the_leg_fields": 1,  # two-index-fixed-float.md: the second leg's field, its method
-        "_owner": 1,  # the words naming an index's specifications and schedule in a refusal
+        # The words naming an index's specifications and its schedule in a refusal.
+        "specification_words": 1,
         "_schedule_of": 1,
         "_the_payments": 1,  # the payment anchors, the later of the legs' last observations
         "_the_leg": 1,  # the leg's columns copied and frozen
@@ -792,7 +793,7 @@ def test_the_creator_binds_once_per_column_resolves_once_and_publishes_once(
         "_the_amounts": 1,  # two-index-fixed-float.md: the leg's two amounts per component
         # float-float-units.md: the selected specifications' sizes in the quote unit, the
         # conversions the amounts made inline before, one factor per distinct selection still
-        "_the_sizes": 1,
+        "the_sizes": 1,
         # #273: what the fixed price multiplies, the leg's own coefficient handed back where
         # every row is priced in the unit the index quotes in, nothing converted again
         "_the_fixed_coefficient": 1,
@@ -1268,7 +1269,7 @@ def test_a_mixed_ticket_reads_each_distinct_choice_once_and_nothing_per_row(
     ) == {
         **resolution_ledger(contracts),
         **WHOLE_MONTHS,
-        "_the_specification": 2,  # two distinct units
+        "the_specification": 2,  # two distinct units
         "schedule_method_of": 4,  # four distinct methods
         "quantity_per_of": 2,  # two distinct bases
         "choice": 9,  # the methods, the bases, the frequency, the route and the settlement

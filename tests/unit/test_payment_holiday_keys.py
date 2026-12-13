@@ -372,7 +372,7 @@ def test_a_quote_template_binds_its_key_once_and_every_quote_under_it_uses_the_c
     ):
         saved = request(template=template)
         assert under(grid(saved), "payment_date") == [serial(each) for each in pays]
-        assert price(MARKET, saved, RATES) == pytest.approx(hand, **CLOSE)
+        assert price(MARKET, saved) == pytest.approx(hand, **CLOSE)
     # A direct quote of the two months, one a month under `month`, weighed by each payment's
     # factor: (0.99 x 1.00 + 0.97 x 1.20) / 1.96 and (0.98 x 1.00 + 0.96 x 1.20) / 1.94.
     for template, hand in ((week, 2.154 / 1.96), (fifths, 2.132 / 1.94), (both, 2.132 / 1.94)):

@@ -252,7 +252,10 @@ FIXED_FLOAT = Instrument(
             FieldType.TEXT,
             "the index's specification names",
             "Selects the lot size and unit from the index given to _CreateTrades, exactly as "
-            "named there; the template may supply it, and the index owns what it means",
+            "named there; the template may supply it, and the index owns what it means; a "
+            "quote template holds it for _CreateRFQ, which requires it and reads the request's "
+            "quantities in it, and _Quote and _QuoteByDates read none",
+            quote_allowed=True,
         ),
         Field(
             "quantity_per",
@@ -527,7 +530,10 @@ FLOAT_FLOAT = Instrument(
             "a specification name both indexes define",
             "Selects the lot size and unit on each index given to _CreateTrades, exactly as named "
             "there, the two one amount, compared in the spread price's quantity unit; the "
-            "template may supply it, and the indexes own what it means",
+            "template may supply it, and the indexes own what it means; a quote template holds "
+            "it for _CreateRFQ, which requires it and reads the request's quantities in it, "
+            "and _Quote and _QuoteByDates read none",
+            quote_allowed=True,
         ),
         _as_booked("quantity_per"),
         Field(

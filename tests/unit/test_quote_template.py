@@ -156,7 +156,7 @@ BILATERAL: dict[str, object] = {
     "discount_curve_key": "SOFR",
 }
 ALLOWED = (
-    "schedule_method, route, settlement_method, discount_curve_key, quantity_per, "
+    "schedule_method, route, settlement_method, discount_curve_key, quantity_unit, quantity_per, "
     "second_schedule_method, payment_day, payment_holiday_key, settlement_frequency, nearby"
 )
 
@@ -309,7 +309,6 @@ REFUSED: list[tuple[str, object]] = [
     ("counterparty", "ACME Trading"),
     ("broker", "none"),
     ("quantity", 10.0),
-    ("quantity_unit", "NYMEX NG"),
     ("fixed_price", 3.0),
     ("marketing_reserve", 0.0),
     ("cva_reserve", -25.0),
@@ -327,6 +326,20 @@ def test_a_booking_field_or_a_period_field_is_refused_by_name_whatever_its_cell_
     assert create("fixed_float", row("route", name), row("cleared", value)) == (
         f"#ERROR _CreateQuoteTemplate: ValueError: {name} is a field of booking alone, expected "
         f"one a quote template holds: {ALLOWED}"
+    )
+
+
+def test_a_template_may_hold_the_quantity_unit_a_request_reads_and_a_quote_does_not() -> None:
+    # Issue 321: the quantity unit is a quote template's to hold, since a request for quote
+    # reads its rows' quantities in it; the template takes the name as text and checks it
+    # against no index, holding none, and nothing requires it of a template.
+    held = create("fixed_float", row("route", "quantity_unit"), row("cleared", "NYMEX NG"))
+    assert re.fullmatch(r"\d+:quote_template:\d+", str(held))
+    assert create("fixed_float", row("route", "quantity_unit"), row("cleared", 10.0)) == (
+        "#ERROR _CreateQuoteTemplate: values cell (1, 2) is number 10.0, expected text"
+    )
+    assert create("fixed_float", row("route", "quantity_unit"), row("cleared", None)) == (
+        "#ERROR _CreateQuoteTemplate: values cell (1, 2) is blank, expected text"
     )
 
 

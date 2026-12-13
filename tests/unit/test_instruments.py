@@ -187,12 +187,15 @@ def test_the_float_float_is_the_fixed_float_with_a_spread_price_and_both_methods
     assert by_name["spread_price"].type is FieldType.NUMBER
     # Since issue 280 a quote prices a spread: the fields a quote reads are allowed in a
     # quote template, the instrument's own eight always required of one, and the three it
-    # books as a fixed_float does required as a fixed_float's quote requires them.
+    # books as a fixed_float does required as a fixed_float's quote requires them. Since
+    # issue 321 the quantity unit too, which a request for quote requires of its template
+    # and a quote never does.
     assert [field.name for field in FLOAT_FLOAT.fields if field.quote_allowed] == [
         "schedule_method",
         "route",
         "settlement_method",
         "discount_curve_key",
+        "quantity_unit",
         "quantity_per",
         "spread_price_currency_unit",
         "spread_price_quantity_unit",
@@ -252,13 +255,16 @@ def test_the_quote_metadata_says_what_a_quote_template_may_hold_and_a_quote_requ
     # quote reads, the nearby since nearby-selection.md, and none of the booking facts; six are
     # always required, the two payment
     # fields with a financial settlement and the curve key on the bilateral route; a cashflow
-    # has no quote.
+    # has no quote. Since issue 321 it may hold the quantity unit too, required by no quote:
+    # a request for quote requires it of its template, the request's own rule.
     by_name = {field.name: field for field in FIXED_FLOAT.fields}
+    assert not by_name["quantity_unit"].quote_required
     assert [field.name for field in FIXED_FLOAT.fields if field.quote_allowed] == [
         "schedule_method",
         "route",
         "settlement_method",
         "discount_curve_key",
+        "quantity_unit",
         "quantity_per",
         "second_schedule_method",
         "payment_day",

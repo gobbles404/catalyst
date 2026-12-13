@@ -30,6 +30,7 @@ from test_quote import (
     physical,
     priced,
     quote_on,
+    united,
 )
 from test_quote import (
     ENTRY as QUOTE_ENTRY,
@@ -147,11 +148,15 @@ def request(
     counter: WorkCounter | None = None,
     starts: Sequence[str | None] | None = None,
     ends: Sequence[str | None] | None = None,
+    curves: DiscountCurveSet | None = RATES,
 ) -> Rfq:
     """The request from a ticket of the columns given, a None in a period column a cell the row
     left unsupplied. `pays` is the request's own payment_day column, each row a date, typed as
     one, or any other text as the cell holds it, a rule; the template is then taken without
-    its own payment_day, rowed, since a request's payment day has one source."""
+    its own payment_day, rowed, since a request's payment day has one source. Since issue 321
+    the template names the index's one specification as its quantity unit unless it names its
+    own, and the request is made beside the ticket's collection unless another is given, a
+    bilateral request keeping its curve of it and a cleared one reading none."""
     columns: dict[str, list[object]] = {}
     if codes is not None:
         columns["contract_code"] = list(codes)
@@ -166,16 +171,12 @@ def request(
             day(text) if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text) else text for text in pays
         ]
         made = rowed(made)
-    return rfq((ix,), a_ticket(columns), made, UNITS, counter or WorkCounter())
+    made = united(made, ix.specifications.names[0])
+    return rfq((ix,), a_ticket(columns), made, curves, UNITS, counter or WorkCounter())
 
 
-def price(
-    market: Market,
-    saved: Rfq,
-    curves: DiscountCurveSet | None = None,
-    counter: WorkCounter | None = None,
-) -> float:
-    return quote_rfq((market,), saved, "flat", curves, counter or WorkCounter())
+def price(market: Market, saved: Rfq, counter: WorkCounter | None = None) -> float:
+    return quote_rfq((market,), saved, "flat", counter or WorkCounter())
 
 
 def refused(message: str, **made: Any) -> None:
@@ -183,11 +184,9 @@ def refused(message: str, **made: Any) -> None:
         request(**made)
 
 
-def refused_price(
-    market: Market, saved: Rfq, message: str, curves: DiscountCurveSet | None = None
-) -> None:
+def refused_price(market: Market, saved: Rfq, message: str) -> None:
     with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
-        price(market, saved, curves)
+        price(market, saved)
 
 
 def grid(saved: Rfq) -> list[list[object]]:
@@ -225,6 +224,9 @@ HEADINGS = [
     "discount_curve_key",
     "settlement_frequency",
     "nearby",
+    "quantity_unit",
+    "quote_quantity",
+    "quote_quantity_unit",
 ]
 
 
@@ -236,18 +238,16 @@ def test_the_tickets_cases_by_hand() -> None:
     assert price(MARKET, request()) == pytest.approx(CLEARED_PRICE, **CLOSE)
     assert price(MARKET, request(pays=EXPLICIT)) == pytest.approx(CLEARED_PRICE, **CLOSE)
     # Bilateral on the template's +5bd, 5 February and 5 March at 0.99 and 0.97.
-    assert price(MARKET, request(template=otc()), RATES) == pytest.approx(DEFAULT_PRICE, **CLOSE)
+    assert price(MARKET, request(template=otc())) == pytest.approx(DEFAULT_PRICE, **CLOSE)
     # Bilateral on the request's own dates, 8 February and 8 March at 0.98 and 0.96, under the
     # same terms with no payment day in the template.
     explicit = request(template=otc(), pays=EXPLICIT)
-    assert price(MARKET, explicit, RATES) == pytest.approx(EXPLICIT_PRICE, **CLOSE)
+    assert price(MARKET, explicit) == pytest.approx(EXPLICIT_PRICE, **CLOSE)
     # Both payments deferred to 8 March: one factor on every month cancels.
     deferred = request(template=otc(), pays=("2027-03-08", "2027-03-08"))
-    assert price(MARKET, deferred, RATES) == pytest.approx(CLEARED_PRICE, **CLOSE)
+    assert price(MARKET, deferred) == pytest.approx(CLEARED_PRICE, **CLOSE)
     # A tick on February to 1.30 reprices the same request: nothing of it is made again.
-    assert price(market_on(DEC_31, 1.0, 1.3), explicit, RATES) == pytest.approx(
-        472_400 / 386_000, **CLOSE
-    )
+    assert price(market_on(DEC_31, 1.0, 1.3), explicit) == pytest.approx(472_400 / 386_000, **CLOSE)
     # The readback shows each row's period, the effective dates and their source, the entered
     # quantities and the resolved components, and prices nothing.
     table = grid(explicit)
@@ -264,6 +264,12 @@ def test_the_tickets_cases_by_hand() -> None:
     assert under(table, "discount_curve_key") == ["SOFR", "SOFR"]
     assert under(table, "settlement_frequency") == ["monthly", "monthly"]
     assert under(table, "nearby") == [1.0, 1.0]
+    # Since issue 321 the unit the quantities are in, the template's, and each component's
+    # quantity as a number of the index's quote unit, named beside it, a barrel being one
+    # barrel here.
+    assert under(table, "quantity_unit") == ["BBL", "BBL"]
+    assert under(table, "quote_quantity") == [100_000.0, 300_000.0]
+    assert under(table, "quote_quantity_unit") == ["BBL", "BBL"]
     by_template = grid(request(template=otc()))
     assert under(by_template, "payment_source") == ["template", "template"]
     assert under(by_template, "payment_date") == [serial("2027-02-05"), serial("2027-03-05")]
@@ -272,15 +278,11 @@ def test_the_tickets_cases_by_hand() -> None:
 
 def test_a_single_month_quotes_its_floating_price_whatever_its_quantity() -> None:
     for per in ("month", "calday"):
-        for template, curves in ((cleared(per), None), (otc(per), RATES)):
-            assert price(MARKET, request(("G27",), (7.0,), template), curves) == pytest.approx(
-                1.2, **CLOSE
-            )
-            assert price(MARKET, request(("F27",), (1e6,), template), curves) == pytest.approx(
-                1.0, **CLOSE
-            )
+        for template in (cleared(per), otc(per)):
+            assert price(MARKET, request(("G27",), (7.0,), template)) == pytest.approx(1.2, **CLOSE)
+            assert price(MARKET, request(("F27",), (1e6,), template)) == pytest.approx(1.0, **CLOSE)
             dated = request(("G27",), (1.0,), template, EXPLICIT[1:])
-            assert price(MARKET, dated, curves) == pytest.approx(1.2, **CLOSE)
+            assert price(MARKET, dated) == pytest.approx(1.2, **CLOSE)
 
 
 def test_calday_quantities_count_each_months_calendar_days() -> None:
@@ -303,21 +305,21 @@ def test_an_equal_quantity_request_matches_the_quote_on_the_strip(per: str, meth
     # request's rows and the quote's quantities one or the days.
     for route_template, curves in ((cleared(per, method), None), (otc(per, method), RATES)):
         expected = quote_on(MARKET, "F27-G27", route_template, curves)
-        assert price(MARKET, request(CODES, (1.0, 1.0), route_template), curves) == (
+        assert price(MARKET, request(CODES, (1.0, 1.0), route_template)) == (
             pytest.approx(expected, **CLOSE)
         )
-        assert price(MARKET, request(CODES, (2.5, 2.5), route_template), curves) == (
+        assert price(MARKET, request(CODES, (2.5, 2.5), route_template)) == (
             pytest.approx(expected, **CLOSE)
         )
         # A strip in one row is its months at the row's quantity, as a booking's strip row is.
-        assert price(MARKET, request(("F27-G27",), (2.5,), route_template), curves) == (
+        assert price(MARKET, request(("F27-G27",), (2.5,), route_template)) == (
             pytest.approx(expected, **CLOSE)
         )
 
 
 def test_rows_in_any_order_repeated_and_zero() -> None:
     reversed_rows = request(("G27", "F27"), (300_000.0, 100_000.0), otc(), EXPLICIT[::-1])
-    assert price(MARKET, reversed_rows, RATES) == pytest.approx(EXPLICIT_PRICE, **CLOSE)
+    assert price(MARKET, reversed_rows) == pytest.approx(EXPLICIT_PRICE, **CLOSE)
     assert under(grid(reversed_rows), "period") == ["G27", "F27"]
     # A month twice counts twice: F27 at 100,000 twice is F27 at 200,000.
     twice = request(
@@ -327,7 +329,7 @@ def test_rows_in_any_order_repeated_and_zero() -> None:
         EXPLICIT[:1] * 2 + EXPLICIT[1:],
     )
     once = request(CODES, (200_000.0, 300_000.0), otc(), EXPLICIT)
-    assert price(MARKET, twice, RATES) == pytest.approx(price(MARKET, once, RATES), **CLOSE)
+    assert price(MARKET, twice) == pytest.approx(price(MARKET, once), **CLOSE)
     # The same month paying on two days keeps two factors: February at 150,000 on 5 March and
     # 150,000 on 8 March beside January on 8 February.
     split = request(
@@ -336,11 +338,11 @@ def test_rows_in_any_order_repeated_and_zero() -> None:
         otc(),
         ("2027-02-08", "2027-03-05", "2027-03-08"),
     )
-    assert price(MARKET, split, RATES) == pytest.approx(445_400 / 387_500, **CLOSE)
-    assert price(MARKET, split, RATES) != pytest.approx(EXPLICIT_PRICE, **CLOSE)
+    assert price(MARKET, split) == pytest.approx(445_400 / 387_500, **CLOSE)
+    assert price(MARKET, split) != pytest.approx(EXPLICIT_PRICE, **CLOSE)
     # A zero row has no weight and is checked like any other: its month, its date.
     with_zero = request(("F27", "G27"), (0.0, 300_000.0), otc(), EXPLICIT)
-    assert price(MARKET, with_zero, RATES) == pytest.approx(1.2, **CLOSE)
+    assert price(MARKET, with_zero) == pytest.approx(1.2, **CLOSE)
     assert under(grid(with_zero), "quantity") == [0.0, 300_000.0]
     refused(
         "contract_code row 1 is 'H27', expected months the index's schedule has a contract for; "
@@ -387,35 +389,39 @@ LONGER = an_index(
 
 
 def test_the_markets_states_reuse_the_request() -> None:
-    # The same request priced as the days pass: January half fixed at 3.00, then fixed and
+    # The same rows priced as the days pass: January half fixed at 3.00, then fixed and
     # paying ahead, then both months paid; each equal to the quote on that day's market, the
-    # request never shortened, and a corrected fixing read on the next call.
-    saved = request(CODES, (1.0, 1.0), otc(), ix=LONGER)  # one of each month, the quote's weights
+    # request never shortened. A request keeps the curve it was made beside, issue 321, and
+    # a curve starts on its day, so each day's request is made beside that day's curve; on
+    # one day the one request is priced again, a corrected fixing read on the next call.
+    def saved(rates: DiscountCurveSet) -> Rfq:
+        # One of each month, the quote's weights.
+        return request(CODES, (1.0, 1.0), otc(), ix=LONGER, curves=rates)
+
     for as_of, quotes in (
         ("2027-01-15", (1.0, 1.2, 1.3)),
         ("2027-02-02", (1.2, 1.3)),
         ("2027-03-10", (1.4,)),
     ):
         m, rates = priced(LONGER, as_of, 3.0, *quotes), rates_on(as_of)
-        assert price(m, saved, rates) == pytest.approx(
+        assert price(m, saved(rates)) == pytest.approx(
             quote_on(m, "F27-G27", otc(), rates), **CLOSE
         )
     corrected = priced(LONGER, "2027-01-15", 4.0, 1.0, 1.2, 1.3)
     rates = rates_on("2027-01-15")
-    assert price(corrected, saved, rates) == pytest.approx(
+    held = saved(rates)
+    assert price(corrected, held) == pytest.approx(
         quote_on(corrected, "F27-G27", otc(), rates), **CLOSE
     )
-    assert price(corrected, saved, rates) > price(
-        priced(LONGER, "2027-01-15", 3.0, 1.0, 1.2, 1.3), saved, rates
-    )
+    assert price(corrected, held) > price(priced(LONGER, "2027-01-15", 3.0, 1.0, 1.2, 1.3), held)
     # Every payment paid: the cleared price, every factor one, whatever the curve's day.
     paid = priced(LONGER, "2027-03-10", 3.0, 1.4)
     flat = curve_set(curve_of(("2027-03-10", 1.0), ("2027-04-01", 0.9)))
-    weighted = request(template=otc(), ix=LONGER)
-    assert price(paid, weighted, flat) == pytest.approx(
+    weighted = request(template=otc(), ix=LONGER, curves=flat)
+    assert price(paid, weighted) == pytest.approx(
         price(paid, request(template=cleared(), ix=LONGER)), **CLOSE
     )
-    assert price(paid, weighted, flat) == pytest.approx(3.0, **CLOSE)  # both months at the settle
+    assert price(paid, weighted) == pytest.approx(3.0, **CLOSE)  # both months at the settle
 
 
 @pytest.mark.parametrize("quantities", [QUANTITIES, (1.5, 0.25)], ids=["whole", "fractional"])
@@ -430,7 +436,7 @@ def test_a_trade_booked_at_the_request_price_marks_zero_with_every_payment_ahead
         (Route.CLEARED, cleared(), None),
         (Route.BILATERAL, otc(), RATES),
     ):
-        k = price(MARKET, request(quantities=quantities, template=template), curves)
+        k = price(MARKET, request(quantities=quantities, template=template))
         contract = rows(1, 2)
         bilateral_only = route is Route.BILATERAL
         terms = resolved_trades(
@@ -478,7 +484,7 @@ def both_sources(template: QuoteTemplate, days: Sequence[object]) -> str:
         {"contract_code": list(CODES), "quantity": [1.0, 3.0], "payment_day": list(days)}
     )
     with pytest.raises(ValueError) as twice:
-        rfq((STRIP,), ticket, template, UNITS, WorkCounter())
+        rfq((STRIP,), ticket, template, RATES, UNITS, WorkCounter())
     return str(twice.value)
 
 
@@ -500,7 +506,7 @@ def test_a_requests_payment_day_has_one_source() -> None:
     assert by_template.payment_source is PaymentSource.TEMPLATE
     by_rows = request(template=otc(), pays=EXPLICIT)
     assert by_rows.payment_source is PaymentSource.REQUEST
-    assert price(MARKET, by_rows, RATES) == pytest.approx(EXPLICIT_PRICE, **CLOSE)
+    assert price(MARKET, by_rows) == pytest.approx(EXPLICIT_PRICE, **CLOSE)
     terms = by_rows.request.terms
     assert terms.payment_day is None and terms.payment_rule is None
     assert terms.payment_calendar is WEEKENDS_ONLY
@@ -547,7 +553,7 @@ def test_a_row_pays_on_its_own_date_or_its_own_rule() -> None:
     mixed = request(CODES, (1.0, 3.0), otc(), ("+5bd", "2027-03-08"))
     assert paid_on(mixed) == [serial("2027-02-05"), serial("2027-03-08")]
     assert under(grid(mixed), "payment_source") == ["request", "request"]
-    assert price(MARKET, mixed, RATES) == pytest.approx(
+    assert price(MARKET, mixed) == pytest.approx(
         (0.99 * 1.0 + 3 * 0.96 * 1.2) / (0.99 + 3 * 0.96), **CLOSE
     )
     # February's date replaced by the rule in place: 5 March, January as it was, and the
@@ -556,7 +562,7 @@ def test_a_row_pays_on_its_own_date_or_its_own_rule() -> None:
     by_template = request(CODES, (1.0, 3.0), otc())
     assert paid_on(ruled) == [serial("2027-02-05"), serial("2027-03-05")]
     assert paid_on(ruled) == paid_on(by_template)
-    assert price(MARKET, ruled, RATES) == price(MARKET, by_template, RATES)
+    assert price(MARKET, ruled) == price(MARKET, by_template)
     assert under(grid(by_template), "payment_source") == ["template", "template"]
     # One strip row: its rule is each month's, counted from that month's own last observation;
     # a date typed on it is every month's day.
@@ -576,7 +582,7 @@ def test_a_row_pays_on_its_own_date_or_its_own_rule() -> None:
     assert paid_on(saturday)[0] == serial("2027-02-06")
     factor = float(factors_on(SOFR, dates("2027-02-06"))[0])
     assert 0.98 < factor < 0.99
-    assert price(MARKET, saturday, RATES) == pytest.approx(
+    assert price(MARKET, saturday) == pytest.approx(
         (100_000 * factor * 1.0 + 300_000 * 0.96 * 1.2) / (100_000 * factor + 300_000 * 0.96),
         **CLOSE,
     )
@@ -709,6 +715,7 @@ def windows(
     template: QuoteTemplate | None = None,
     pays: Sequence[str] | None = PAYS,
     spans: Sequence[tuple[str, str]] = (WINDOW, SHORT),
+    curves: DiscountCurveSet | None = RATES,
 ) -> Rfq:
     """A request of windows, one row each, by their two dates."""
     return request(
@@ -718,6 +725,7 @@ def windows(
         pays,
         starts=[start for start, _ in spans],
         ends=[end for _, end in spans],
+        curves=curves,
     )
 
 
@@ -729,8 +737,8 @@ def test_a_one_row_window_quotes_as_the_quote_by_dates_does() -> None:
         for route, curves in (("cleared", None), ("bilateral", RATES)):
             template = onetime(per, route)
             saved = request(None, (7.0,), template, starts=[WINDOW[0]], ends=[WINDOW[1]])
-            assert price(MARKET, saved, curves) == pytest.approx(WINDOW_PRICE, **CLOSE)
-            assert price(MARKET, saved, curves) == pytest.approx(
+            assert price(MARKET, saved) == pytest.approx(WINDOW_PRICE, **CLOSE)
+            assert price(MARKET, saved) == pytest.approx(
                 quote_by_dates(
                     (MARKET,),
                     day(WINDOW[0]),
@@ -762,15 +770,15 @@ def test_windows_weigh_by_quantity_and_factor_and_match_the_booked_portfolio() -
     # factor-weighted mean of their averages, the same in either row order, a window repeated at
     # half its quantity the same as once, and the portfolio booked at the price marking zero on
     # either route while every payment is ahead.
-    assert price(MARKET, windows(), RATES) == pytest.approx(WINDOWS_PRICE, **CLOSE)
+    assert price(MARKET, windows()) == pytest.approx(WINDOWS_PRICE, **CLOSE)
     reordered = windows((300_000.0, 100_000.0), pays=PAYS[::-1], spans=(SHORT, WINDOW))
-    assert price(MARKET, reordered, RATES) == pytest.approx(WINDOWS_PRICE, **CLOSE)
+    assert price(MARKET, reordered) == pytest.approx(WINDOWS_PRICE, **CLOSE)
     repeated = windows(
         (100_000.0, 150_000.0, 150_000.0),
         pays=(PAYS[0], PAYS[1], PAYS[1]),
         spans=(WINDOW, SHORT, SHORT),
     )
-    assert price(MARKET, repeated, RATES) == pytest.approx(WINDOWS_PRICE, **CLOSE)
+    assert price(MARKET, repeated) == pytest.approx(WINDOWS_PRICE, **CLOSE)
     short_words = "2027-02-01 to 2027-02-12"
     assert under(grid(repeated), "period") == [WINDOW_WORDS, short_words, short_words]
     cleared_price = (100_000 * WINDOW_PRICE + 300_000 * 1.2) / 400_000
@@ -817,7 +825,7 @@ def test_a_dated_row_follows_the_templates_frequency() -> None:
     # together, each paying +5bd from its own last observation.
     dated = request(None, (7.0,), otc(), starts=[WINDOW[0]], ends=[WINDOW[1]])
     two = request(CODES, (7.0, 7.0), otc())
-    assert price(MARKET, dated, RATES) == pytest.approx(price(MARKET, two, RATES), **CLOSE)
+    assert price(MARKET, dated) == pytest.approx(price(MARKET, two), **CLOSE)
     table = grid(dated)
     assert under(table, "row") == [1.0, 1.0]
     assert under(table, "period") == ["F27", "G27"]
@@ -826,21 +834,21 @@ def test_a_dated_row_follows_the_templates_frequency() -> None:
     per_day = request(None, (100.0,), otc("calday"), starts=[WINDOW[0]], ends=[WINDOW[1]])
     assert per_day.component_quantity.tolist() == [2_100.0, 2_600.0]
     by_code = request(("F27",), (5.0,), onetime())
-    assert price(MARKET, by_code, RATES) == pytest.approx(1.0, **CLOSE)
+    assert price(MARKET, by_code) == pytest.approx(1.0, **CLOSE)
     assert under(grid(by_code), "period") == ["2027-01-01 to 2027-01-31"]
     mixed = request(
         ("F27", None), QUANTITIES, onetime(), starts=[None, SHORT[0]], ends=[None, SHORT[1]]
     )
     first = float(factors_on(SOFR, dates("2027-02-05"))[0])  # +5bd from Friday 29 January
     second = float(factors_on(SOFR, dates("2027-02-19"))[0])  # +5bd from Friday 12 February
-    assert price(MARKET, mixed, RATES) == pytest.approx(
+    assert price(MARKET, mixed) == pytest.approx(
         (100_000 * first * 1.0 + 300_000 * second * 1.2) / (100_000 * first + 300_000 * second),
         **CLOSE,
     )
     assert under(grid(mixed), "period") == ["2027-01-01 to 2027-01-31", "2027-02-01 to 2027-02-12"]
     # Both dates beside a code: the dates book the row and the code is never read.
     overridden = request(("nonsense",), (7.0,), otc(), starts=[WINDOW[0]], ends=[WINDOW[1]])
-    assert price(MARKET, overridden, RATES) == pytest.approx(price(MARKET, two, RATES), **CLOSE)
+    assert price(MARKET, overridden) == pytest.approx(price(MARKET, two), **CLOSE)
 
 
 # --- the rules ---------------------------------------------------------------------------------
@@ -916,6 +924,7 @@ def test_each_row_takes_its_period_by_the_bookings_rule() -> None:
             (STRIP,),
             a_ticket({"trade_id": [1.0], "quantity": [1.0]}),
             cleared(),
+            RATES,
             UNITS,
             WorkCounter(),
         )
@@ -932,14 +941,14 @@ def test_each_row_takes_its_period_by_the_bookings_rule() -> None:
             name: [value],
         }
         with pytest.raises(ValueError) as template_field:
-            rfq((STRIP,), a_ticket(columns), cleared(), UNITS, WorkCounter())
+            rfq((STRIP,), a_ticket(columns), cleared(), RATES, UNITS, WorkCounter())
         assert str(template_field.value) == (
             f"{name} is a field of the quote template, expected one a request's rows hold: "
             "contract_code, start_date, end_date, quantity, payment_day; "
             f"supply {name} on the quote template"
         )
     with pytest.raises(ValueError) as unweighted:
-        rfq((STRIP,), a_ticket({"contract_code": ["F27"]}), cleared(), UNITS, WorkCounter())
+        rfq((STRIP,), a_ticket({"contract_code": ["F27"]}), cleared(), RATES, UNITS, WorkCounter())
     assert str(unweighted.value) == (
         "quantity is missing, expected a column of the request, one per row"
     )
@@ -972,12 +981,12 @@ def test_quantities_are_finite_nonnegative_and_not_all_zero() -> None:
     # quantities kept as entered, and one month cancels at any scale.
     for scale in (1e-300, 1e-6, 1.0, 1e6, 1e300):
         scaled = request(CODES, (100_000.0 * scale, 300_000.0 * scale), otc(), EXPLICIT)
-        assert price(MARKET, scaled, RATES) == pytest.approx(EXPLICIT_PRICE, **CLOSE)
+        assert price(MARKET, scaled) == pytest.approx(EXPLICIT_PRICE, **CLOSE)
         assert scaled.request.quantity is scaled.component_quantity
     tiny_beside_huge = request(CODES, (1e-300, 1e300), otc(), EXPLICIT)
-    assert price(MARKET, tiny_beside_huge, RATES) == pytest.approx(1.2, **CLOSE)
+    assert price(MARKET, tiny_beside_huge) == pytest.approx(1.2, **CLOSE)
     # Fractions stand: a request's quantities are weights, not a booking's whole counts.
-    assert price(MARKET, request(CODES, (0.5, 1.5), otc(), EXPLICIT), RATES) == pytest.approx(
+    assert price(MARKET, request(CODES, (0.5, 1.5), otc(), EXPLICIT)) == pytest.approx(
         EXPLICIT_PRICE, **CLOSE
     )
 
@@ -1038,45 +1047,45 @@ def test_the_template_the_index_and_the_market_refuse_as_a_quote_does() -> None:
         ),
         "market is over another index, 'STRIP', expected the request's, 'TWIN'",
     )
-    saved = request(template=otc())
-    refused_price(
-        MARKET,
-        saved,
+    # Since issue 321 a bilateral request's curve is bound when the request is made: without
+    # its collection, or beside one holding no curve of its key, there is no request, whatever
+    # pricing would have been asked of it.
+    refused(
         "discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' "
-        "with route = bilateral, under flat and ftc alike",
+        "with route = bilateral",
+        template=otc(),
+        curves=None,
     )
-    # A bilateral request without its collection is refused under ftc as under flat.
-    with pytest.raises(ValueError) as left_out:
-        quote_rfq((MARKET,), saved, "ftc", None, WorkCounter())
-    assert str(left_out.value) == (
-        "discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' "
-        "with route = bilateral, under flat and ftc alike"
-    )
-    refused_price(
-        MARKET,
-        saved,
+    refused(
         "discount_curve_key 'SOFR' names no curve of the collection, which holds 'FFOIS'; "
         "expected a curve of that name",
-        curve_set(curve_of((DEC_31, 1.0), ("2027-03-08", 0.9), name="FFOIS")),
+        template=otc(),
+        curves=curve_set(curve_of((DEC_31, 1.0), ("2027-03-08", 0.9), name="FFOIS")),
     )
+    # The curve's days are asked where they are read: a request is made beside a curve that
+    # stops short, and a flat price needing a factor past it is refused by its month.
     short = curve_set(curve_of((DEC_31, 1.0), ("2027-02-05", 0.99), ("2027-03-05", 0.97)))
     refused_price(
         MARKET,
-        request(template=otc(), pays=EXPLICIT),
+        request(template=otc(), pays=EXPLICIT, curves=short),
         "the payment of G27 on 2027-03-08 on SOFR is past the discount curve 'SOFR', which runs "
         "from 2026-12-31 to 2027-03-05; expected every payment day after the valuation date "
         "covered",
-        short,
     )
     refused_price(
         MARKET,
-        windows(),
+        windows(curves=short),
         f"the payment of {WINDOW_WORDS} on 2027-03-08 on SOFR is past the discount curve 'SOFR', "
         "which runs from 2026-12-31 to 2027-03-05; expected every payment day after the "
         "valuation date covered",
-        short,
     )
-    assert price(MARKET, saved, short) == pytest.approx(DEFAULT_PRICE, **CLOSE)
+    saved = request(template=otc(), curves=short)
+    assert price(MARKET, saved) == pytest.approx(DEFAULT_PRICE, **CLOSE)
+    # A fit-to-curve price reads no factor and so asks no day past the curve's last.
+    past_it = request(template=otc(), pays=EXPLICIT, curves=short)
+    assert quote_rfq((MARKET,), past_it, "ftc", WorkCounter()) == pytest.approx(
+        CLEARED_PRICE, **CLOSE
+    )
     refused_price(
         quoted(MARKET.market_history, 1.0),
         request(),
@@ -1091,37 +1100,79 @@ def test_the_template_the_index_and_the_market_refuse_as_a_quote_does() -> None:
 
 
 def test_a_cleared_request_takes_a_collection_and_reads_none_of_it() -> None:
-    # Issue 316, so that one formula naming one collection fills down a sheet of both routes:
-    # the cleared two months at 1.15 with the collection left out, with the ticket's own, and
-    # with one of another day that stops before the last payment, which a bilateral request
-    # is refused on, under flat and under ftc; no curve selected and no factor read.
+    # Issue 316, so that one formula naming one collection fills down a sheet of both routes,
+    # and since issue 321 the formula that makes the request: the cleared two months at 1.15
+    # made with the collection left out, beside the ticket's own, beside one of another day
+    # that stops before the last payment, which a bilateral request is refused on, and beside
+    # one holding no curve a key could name, under flat and under ftc; the request keeps no
+    # curve, none is selected when it is made and no factor is read when it is priced.
     stale = curve_set(curve_of(("2027-01-04", 1.0), ("2027-02-01", 0.5)))
-    plain = request()
+    other = curve_set(curve_of((DEC_31, 1.0), ("2027-03-08", 0.9), name="FFOIS"))
+    left_out = request(curves=None)
+    assert left_out.curve is None
     for pricing in ("flat", "ftc"):
-        alone = quote_rfq((MARKET,), plain, pricing, None, WorkCounter())
+        alone = quote_rfq((MARKET,), left_out, pricing, WorkCounter())
         assert alone == pytest.approx(CLEARED_PRICE, **CLOSE)
-        for curves in (RATES, stale):
+        for curves in (RATES, stale, other):
+            made = WorkCounter()
+            plain = request(curves=curves, counter=made)
+            assert plain.curve is None
+            assert "curves_selected" not in made.freeze().as_dict()
             counter = WorkCounter()
-            assert quote_rfq((MARKET,), plain, pricing, curves, counter) == alone
+            assert quote_rfq((MARKET,), plain, pricing, counter) == alone
             counts = counter.freeze().as_dict()
             assert "curves_selected" not in counts and "payment_factors_read" not in counts
-            assert counts == counted_quote(plain, pricing, None)
-    # The same collection beside a bilateral request keyed to SOFR prices it, and the stale
-    # one is refused there as it always was.
-    bilateral_request = request(template=otc())
-    assert price(MARKET, bilateral_request, RATES) == pytest.approx(DEFAULT_PRICE, **CLOSE)
-    refused_price(
-        MARKET,
-        bilateral_request,
-        "discount curve 'SOFR' starts on 2027-01-04, expected 2026-12-31, the valuation date; a "
-        "curve is never rebased",
-        stale,
+            assert counts == counted_quote(left_out, pricing)
+    # The same collection beside a bilateral request keyed to SOFR gives it its curve, the
+    # one object, selected once and when the request is made, and no price selects it again.
+    made = WorkCounter()
+    bilateral_request = request(template=otc(), counter=made)
+    assert bilateral_request.curve is SOFR
+    assert made.freeze().as_dict()["curves_selected"] == 1
+    assert price(MARKET, bilateral_request) == pytest.approx(DEFAULT_PRICE, **CLOSE)
+    for pricing in ("flat", "ftc"):
+        assert "curves_selected" not in counted_quote(bilateral_request, pricing)
+    # A request made beside the stale curve keeps it, and is held to the market's day when it
+    # is priced, under ftc as under flat, as a quote's curve always was.
+    kept = request(template=otc(), curves=stale)
+    for pricing in ("flat", "ftc"):
+        with pytest.raises(ValueError) as another_day:
+            quote_rfq((MARKET,), kept, pricing, WorkCounter())
+        assert str(another_day.value) == (
+            "discount curve 'SOFR' starts on 2027-01-04, expected 2026-12-31, the valuation "
+            "date; a curve is never rebased"
+        )
+
+
+def test_a_request_keeps_the_curve_it_was_made_beside_and_a_new_curve_is_a_new_request() -> None:
+    # Issue 321: a rate scenario is another request. The ticket's two months made beside the
+    # ticket's curve and beside one a touch lower on both payment days: each prices on its
+    # own, the first unmoved by the second's existence, and a tick on February reprices each
+    # saved request with nothing of it made again.
+    bumped = curve_set(
+        curve_of((DEC_31, 1.0), ("2027-02-05", 0.98), ("2027-03-05", 0.94), name="SOFR")
     )
+    first = request(template=otc())
+    second = request(template=otc(), curves=bumped)
+    assert first.curve is SOFR and second.curve is bumped.curves[0]
+    assert price(MARKET, first) == pytest.approx(DEFAULT_PRICE, **CLOSE)
+    lower = (98_000 * 1.0 + 282_000 * 1.2) / 380_000
+    assert price(MARKET, second) == pytest.approx(lower, **CLOSE)
+    assert price(MARKET, first) == pytest.approx(DEFAULT_PRICE, **CLOSE)
+    ticked = market_on(DEC_31, 1.0, 1.3)
+    assert price(ticked, first) == pytest.approx((99_000 + 291_000 * 1.3) / 390_000, **CLOSE)
+    assert price(ticked, second) == pytest.approx((98_000 + 282_000 * 1.3) / 380_000, **CLOSE)
+    # A curve nobody selects costs nothing and is held to no day: the collection may hold one
+    # of another day beside the one the key names.
+    unrelated = curve_of(("2030-06-03", 1.0), ("2030-07-01", 0.5), name="FFOIS")
+    beside = request(template=otc(), curves=curve_set(SOFR, unrelated))
+    assert beside.curve is SOFR
+    assert price(MARKET, beside) == pytest.approx(DEFAULT_PRICE, **CLOSE)
 
 
-def counted_quote(saved: Rfq, pricing: str, curves: DiscountCurveSet | None) -> dict[str, int]:
+def counted_quote(saved: Rfq, pricing: str) -> dict[str, int]:
     counter = WorkCounter()
-    quote_rfq((MARKET,), saved, pricing, curves, counter)
+    quote_rfq((MARKET,), saved, pricing, counter)
     return counter.freeze().as_dict()
 
 
@@ -1144,7 +1195,7 @@ def test_the_page_example_through_the_seam_and_the_seams_refusals() -> None:
     history = seam_history(ix, "2026-12-16", DEC_31, ["2027-01-01"], {})
     market = seam_market(history, "SEAM", 1.0, 1.2)
     weekends = seam_key(ENTRY["_CreateHolidayCalendar"](a_name(), column([serial("2030-01-01")])))
-    fields = row(
+    names = (
         "route",
         "settlement_method",
         "schedule_method",
@@ -1154,11 +1205,12 @@ def test_the_page_example_through_the_seam_and_the_seams_refusals() -> None:
         "discount_curve_key",
         "settlement_frequency",
         "nearby",
+        "quantity_unit",
     )
+    fields = row(*names)
+    otc_values = ("bilateral", "financial", "asian", "month", "+5bd", weekends, "SOFR")
     otc_template = ENTRY["_CreateQuoteTemplate"](
-        "fixed_float",
-        fields,
-        row("bilateral", "financial", "asian", "month", "+5bd", weekends, "SOFR", "monthly", 1.0),
+        "fixed_float", fields, row(*otc_values, "monthly", 1.0, "BBL")
     )
     cleared_template = ENTRY["_CreateQuoteTemplate"](
         "fixed_float",
@@ -1171,8 +1223,9 @@ def test_the_page_example_through_the_seam_and_the_seams_refusals() -> None:
             "payment_holiday_key",
             "settlement_frequency",
             "nearby",
+            "quantity_unit",
         ),
-        row("cleared", "financial", "asian", "month", "+5bd", weekends, "monthly", 1.0),
+        row("cleared", "financial", "asian", "month", "+5bd", weekends, "monthly", 1.0, "BBL"),
     )
     # The same terms with no payment_day, for the requests whose rows hold their own.
     rowed_fields = row(
@@ -1184,16 +1237,17 @@ def test_the_page_example_through_the_seam_and_the_seams_refusals() -> None:
         "discount_curve_key",
         "settlement_frequency",
         "nearby",
+        "quantity_unit",
     )
     rowed_template = ENTRY["_CreateQuoteTemplate"](
         "fixed_float",
         rowed_fields,
-        row("bilateral", "financial", "asian", "month", weekends, "SOFR", "monthly", 1.0),
+        row("bilateral", "financial", "asian", "month", weekends, "SOFR", "monthly", 1.0, "BBL"),
     )
     onetime_template = ENTRY["_CreateQuoteTemplate"](
         "fixed_float",
         rowed_fields,
-        row("bilateral", "financial", "asian", "period", weekends, "SOFR", "onetime", 1.0),
+        row("bilateral", "financial", "asian", "period", weekends, "SOFR", "onetime", 1.0, "BBL"),
     )
     sofr = ENTRY["_CreateDiscountCurve"](
         "SOFR",
@@ -1209,7 +1263,7 @@ def test_the_page_example_through_the_seam_and_the_seams_refusals() -> None:
     rates = ENTRY["_CollectDiscountCurves"](cells_of([sofr]))
     by_code = row("contract_code", "quantity")
     ticket = cells_of(["F27", 100_000.0], ["G27", 300_000.0])
-    saved = ENTRY["_CreateRFQ"](otc_template, ix, by_code, ticket)
+    saved = ENTRY["_CreateRFQ"](otc_template, ix, by_code, ticket, rates)
     assert re.fullmatch(rf"{os.getpid()}:rfq:SEAM:\d+", str(saved))
     with_days = row("contract_code", "quantity", "payment_day")
     dated = ENTRY["_CreateRFQ"](
@@ -1219,6 +1273,7 @@ def test_the_page_example_through_the_seam_and_the_seams_refusals() -> None:
         cells_of(
             ["F27", 100_000.0, serial("2027-02-08")], ["G27", 300_000.0, serial("2027-03-08")]
         ),
+        rates,
     )
     # A rule in a row's cell beside a date in the next: +5bd from 29 January, and 8 March.
     ruled = ENTRY["_CreateRFQ"](
@@ -1226,35 +1281,41 @@ def test_the_page_example_through_the_seam_and_the_seams_refusals() -> None:
         ix,
         with_days,
         cells_of(["F27", 1.0, "+5bd"], ["G27", 3.0, serial("2027-03-08")]),
+        rates,
     )
     paid = spilled(ENTRY["util_ReadHandle"](ruled))
     assert [line[5:7] for line in paid[2:]] == [
         ["request", serial("2027-02-05")],
         ["request", serial("2027-03-08")],
     ]
-    assert ENTRY["_QuoteRFQ"](saved, market, "flat", rates) == pytest.approx(DEFAULT_PRICE, **CLOSE)
-    assert ENTRY["_QuoteRFQ"](dated, market, "flat", rates) == pytest.approx(
-        EXPLICIT_PRICE, **CLOSE
+    assert ENTRY["_QuoteRFQ"](saved, market, "flat") == pytest.approx(DEFAULT_PRICE, **CLOSE)
+    assert ENTRY["_QuoteRFQ"](dated, market, "flat") == pytest.approx(EXPLICIT_PRICE, **CLOSE)
+    one_cell = ENTRY["_CreateRFQ"](
+        cleared_template, ix, by_code, cells_of(["G27", 5.0]), bridge.MISSING
     )
-    one_cell = ENTRY["_CreateRFQ"](cleared_template, ix, by_code, cells_of(["G27", 5.0]))
-    assert ENTRY["_QuoteRFQ"](one_cell, market, "flat", bridge.MISSING) == pytest.approx(
-        1.2, **CLOSE
-    )
-    # Issue 316: the cleared two months with the collection left out, with util_None's word
-    # in its place and with the collection the bilateral request beside it reads, the same
-    # cell: one price under each pricing, and the bilateral request priced on that cell too.
-    both = ENTRY["_CreateRFQ"](cleared_template, ix, by_code, ticket)
+    assert ENTRY["_QuoteRFQ"](one_cell, market, "flat") == pytest.approx(1.2, **CLOSE)
+    # Issue 316, and since issue 321 on the formula that makes the request: the cleared two
+    # months made with the collection left out, with util_None's word in its place and with
+    # the collection the bilateral request beside it keeps its curve of, the same cell: one
+    # price under each pricing.
+    left_out = ENTRY["_CreateRFQ"](cleared_template, ix, by_code, ticket, bridge.MISSING)
     for pricing in ("flat", "ftc"):
-        left_out = ENTRY["_QuoteRFQ"](both, market, pricing, bridge.MISSING)
-        assert left_out == pytest.approx(CLEARED_PRICE, **CLOSE)
-        assert ENTRY["_QuoteRFQ"](both, market, pricing, "#NONE") == left_out
-        assert ENTRY["_QuoteRFQ"](both, market, pricing, rates) == left_out
-    assert ENTRY["_QuoteRFQ"](both, market, "flat", None) == (
-        "#ERROR _QuoteRFQ: discount_curve_set is blank, expected discount curve set handle"
+        alone = ENTRY["_QuoteRFQ"](left_out, market, pricing)
+        assert alone == pytest.approx(CLEARED_PRICE, **CLOSE)
+        for beside in ("#NONE", rates):
+            both = ENTRY["_CreateRFQ"](cleared_template, ix, by_code, ticket, beside)
+            assert ENTRY["_QuoteRFQ"](both, market, pricing) == alone
+    assert ENTRY["_CreateRFQ"](cleared_template, ix, by_code, ticket, None) == (
+        "#ERROR _CreateRFQ: discount_curve_set is blank, expected discount curve set handle"
     )
-    assert ENTRY["_QuoteRFQ"](both, market, "flat", market) == (
-        f"#ERROR _QuoteRFQ: discount_curve_set is market handle {market!r}, expected discount "
+    assert ENTRY["_CreateRFQ"](cleared_template, ix, by_code, ticket, market) == (
+        f"#ERROR _CreateRFQ: discount_curve_set is market handle {market!r}, expected discount "
         "curve set handle"
+    )
+    # The quote takes the request, its markets and the pricing and nothing more: the
+    # collection the formula used to end in is one argument too many.
+    assert ENTRY["_QuoteRFQ"](left_out, market, "flat", rates) == (
+        "#ERROR _QuoteRFQ: expected 3 arguments, got 4"
     )
     by_dates = row("start_date", "end_date", "quantity", "payment_day")
     windowed = ENTRY["_CreateRFQ"](
@@ -1265,10 +1326,9 @@ def test_the_page_example_through_the_seam_and_the_seams_refusals() -> None:
             [serial(WINDOW[0]), serial(WINDOW[1]), 100_000.0, serial(PAYS[0])],
             [serial(SHORT[0]), serial(SHORT[1]), 300_000.0, serial(PAYS[1])],
         ),
+        rates,
     )
-    assert ENTRY["_QuoteRFQ"](windowed, market, "flat", rates) == pytest.approx(
-        WINDOWS_PRICE, **CLOSE
-    )
+    assert ENTRY["_QuoteRFQ"](windowed, market, "flat") == pytest.approx(WINDOWS_PRICE, **CLOSE)
     table = spilled(ENTRY["util_ReadHandle"](dated))
     assert table[0][:7] == [
         "row",
@@ -1295,80 +1355,104 @@ def test_the_page_example_through_the_seam_and_the_seams_refusals() -> None:
         "SOFR",
         "monthly",
         1.0,
+        "BBL",
+        100_000.0,
+        "BBL",
     ]
     assert table[3][5:7] == ["request", serial("2027-03-08")]
     assert spilled(ENTRY["util_ReadHandle"](saved))[2][5:7] == ["template", serial("2027-02-05")]
     assert spilled(ENTRY["util_ReadHandle"](windowed))[2][1] == WINDOW_WORDS
     # The seam's refusals in signature order, then the library's with its prefix.
-    assert ENTRY["_CreateRFQ"](otc_template, None, by_code, ticket) == (
+    assert ENTRY["_CreateRFQ"](otc_template, None, by_code, ticket, rates) == (
         "#ERROR _CreateRFQ: indexes is blank, expected index handles in a cell, a row or a column"
     )
     assert str(
-        ENTRY["_CreateRFQ"](otc_template, ix, row("contract_codes", "quantity"), ticket)
+        ENTRY["_CreateRFQ"](otc_template, ix, row("contract_codes", "quantity"), ticket, rates)
     ).startswith(
         "#ERROR _CreateRFQ: fields cell (1, 1) is text 'contract_codes', expected a field of "
         "fixed_float: "
     )
     assert ENTRY["_CreateRFQ"](
-        otc_template, ix, by_code, cells_of(["F27", 1.0], ["G27", "ten"])
+        otc_template, ix, by_code, cells_of(["F27", 1.0], ["G27", "ten"]), rates
     ) == ("#ERROR _CreateRFQ: rows cell (2, 2) is text 'ten', expected number")
     assert ENTRY["_CreateRFQ"](
-        otc_template, ix, by_code, cells_of(["F27", 1.0], ["G27", None])
+        otc_template, ix, by_code, cells_of(["F27", 1.0], ["G27", None]), rates
     ) == ("#ERROR _CreateRFQ: rows cell (2, 2) is blank, expected number")
-    assert ENTRY["_CreateRFQ"](market, ix, by_code, ticket) == (
+    assert ENTRY["_CreateRFQ"](market, ix, by_code, ticket, rates) == (
         f"#ERROR _CreateRFQ: template is market handle {market!r}, expected quote template handle"
     )
     # The template leads since issue 289: of a bad template and a bad index the template is the
     # one named, and a call in the order before it, the index first, is refused at once.
-    assert ENTRY["_CreateRFQ"](None, None, by_code, ticket) == (
+    assert ENTRY["_CreateRFQ"](None, None, by_code, ticket, rates) == (
         "#ERROR _CreateRFQ: template is blank, expected quote template handle"
     )
-    assert ENTRY["_CreateRFQ"](ix, by_code, ticket, otc_template) == (
+    assert ENTRY["_CreateRFQ"](ix, by_code, ticket, otc_template, rates) == (
         f"#ERROR _CreateRFQ: template is index handle {ix!r}, expected quote template handle"
     )
     assert ENTRY["_CreateRFQ"](
-        otc_template, ix, row("trade_id", "quantity"), cells_of([1.0, 1.0])
+        otc_template, ix, row("trade_id", "quantity"), cells_of([1.0, 1.0]), rates
     ) == (
         "#ERROR _CreateRFQ: ValueError: trade_id is a field of booking alone, expected one a "
         "request's rows hold: contract_code, start_date, end_date, quantity, payment_day"
     )
     # The payment day in both places is refused naming both, a rule the grammar does not read
     # by its row, and a blank cell of the column in the seam's words, by the cell.
-    assert ENTRY["_CreateRFQ"](otc_template, ix, with_days, cells_of(["F27", 1.0, "+5bd"])) == (
+    assert ENTRY["_CreateRFQ"](
+        otc_template, ix, with_days, cells_of(["F27", 1.0, "+5bd"]), rates
+    ) == (
         "#ERROR _CreateRFQ: ValueError: payment_day is '+5bd' in the quote template and a column "
         "of the request, expected it in one of the two; a request's payment day has one source, "
         "its template or its own rows"
     )
     assert ENTRY["_CreateRFQ"](
-        rowed_template, ix, with_days, cells_of(["F27", 1.0, "+5bd"], ["G27", 3.0, "5 days"])
+        rowed_template, ix, with_days, cells_of(["F27", 1.0, "+5bd"], ["G27", 3.0, "5 days"]), rates
     ) == (
         "#ERROR _CreateRFQ: ValueError: payment_day row 2 is '5 days', expected one or more of "
         "a sign, a whole count and bd, cd or em, such as +1bd, -1bd, +7cd, +0em or "
         "+3em+25cd-1bd+1bd"
     )
     assert ENTRY["_CreateRFQ"](
-        rowed_template, ix, with_days, cells_of(["F27", 1.0, "+5bd"], ["G27", 3.0, None])
+        rowed_template, ix, with_days, cells_of(["F27", 1.0, "+5bd"], ["G27", 3.0, None]), rates
     ) == ("#ERROR _CreateRFQ: rows cell (2, 3) is blank, expected date or text")
-    assert ENTRY["_CreateRFQ"](rowed_template, ix, by_code, ticket) == (
+    assert ENTRY["_CreateRFQ"](rowed_template, ix, by_code, ticket, rates) == (
         "#ERROR _CreateRFQ: ValueError: payment_day is missing, expected it in the quote "
         "template when settlement_method = financial, or a payment_day column in the request"
     )
-    assert ENTRY["_QuoteRFQ"](saved, market, "flat", bridge.MISSING) == (
-        "#ERROR _QuoteRFQ: ValueError: discount_curve_set is missing, expected a collection of "
-        "discount curves holding 'SOFR' with route = bilateral, under flat and ftc alike"
+    # Since issue 321 the request holds its unit and its curve, so both are asked for when it
+    # is made: a bilateral request with its collection left out, or with util_None's word
+    # there, a template that names no quantity unit, and a unit the index does not define.
+    for left_out_as in (bridge.MISSING, "#NONE"):
+        assert ENTRY["_CreateRFQ"](otc_template, ix, by_code, ticket, left_out_as) == (
+            "#ERROR _CreateRFQ: ValueError: discount_curve_set is missing, expected a collection "
+            "of discount curves holding 'SOFR' with route = bilateral"
+        )
+    unitless = ENTRY["_CreateQuoteTemplate"](
+        "fixed_float", row(*names[:-1]), row(*otc_values, "monthly", 1.0)
     )
-    assert ENTRY["_QuoteRFQ"](otc_template, market, "flat", rates) == (
+    assert ENTRY["_CreateRFQ"](unitless, ix, by_code, ticket, rates) == (
+        "#ERROR _CreateRFQ: ValueError: quantity_unit is missing, expected it in the quote "
+        "template of a request for quote: the unit the request's quantities are in, a "
+        "specification of the index"
+    )
+    in_lots = ENTRY["_CreateQuoteTemplate"](
+        "fixed_float", fields, row(*otc_values, "monthly", 1.0, "LOT")
+    )
+    assert ENTRY["_CreateRFQ"](in_lots, ix, by_code, ticket, rates) == (
+        "#ERROR _CreateRFQ: ValueError: quantity_unit is 'LOT', expected one of the index's "
+        "specifications: 'BBL'"
+    )
+    assert ENTRY["_QuoteRFQ"](otc_template, market, "flat") == (
         f"#ERROR _QuoteRFQ: rfq is quote template handle {otc_template!r}, expected rfq handle"
     )
-    assert ENTRY["_QuoteRFQ"](saved, history, "flat", rates) == (
+    assert ENTRY["_QuoteRFQ"](saved, history, "flat") == (
         f"#ERROR _QuoteRFQ: markets is market history handle {history!r}, expected market handle"
     )
     # The request leads since issue 289: named before a bad market, and the order before it,
     # the market first, refused at once.
-    assert ENTRY["_QuoteRFQ"](otc_template, history, "flat", rates) == (
+    assert ENTRY["_QuoteRFQ"](otc_template, history, "flat") == (
         f"#ERROR _QuoteRFQ: rfq is quote template handle {otc_template!r}, expected rfq handle"
     )
-    assert ENTRY["_QuoteRFQ"](market, saved, "flat", rates) == (
+    assert ENTRY["_QuoteRFQ"](market, saved, "flat") == (
         f"#ERROR _QuoteRFQ: rfq is market handle {market!r}, expected rfq handle"
     )
     assert isinstance(saved, str) and PaymentSource.REQUEST.value == "request"
@@ -1390,14 +1474,16 @@ def test_a_factor_as_small_as_the_curve_allows_weighs_every_month_exactly(tiny: 
         ((1e6, 3e6), 1.15),
         ((1.0, 1.0), 1.1),
     ):
-        saved = request(CODES, quantities, otc())
-        assert price(MARKET, saved, rates) == pytest.approx(expected, **CLOSE)
+        saved = request(CODES, quantities, otc(), curves=rates)
+        assert price(MARKET, saved) == pytest.approx(expected, **CLOSE)
     assert quote_on(MARKET, "F27-G27", otc(), rates) == pytest.approx(1.1, **CLOSE)
     # One factor near the smallest beside one of one: the tiny month's share is nothing, the
     # price the other month's, and the scaled weights stay finite.
     lopsided = curve_set(curve_of((DEC_31, 1.0), ("2027-02-05", 1.0), ("2027-03-05", tiny)))
-    assert price(MARKET, request(CODES, (1.0, 1.0), otc()), lopsided) == pytest.approx(1.0, **CLOSE)
-    assert price(MARKET, request(CODES, (1.0, 1.0), otc(), EXPLICIT), RATES) == pytest.approx(
+    assert price(MARKET, request(CODES, (1.0, 1.0), otc(), curves=lopsided)) == pytest.approx(
+        1.0, **CLOSE
+    )
+    assert price(MARKET, request(CODES, (1.0, 1.0), otc(), EXPLICIT)) == pytest.approx(
         (0.98 * 1.0 + 0.96 * 1.2) / (0.98 + 0.96), **CLOSE
     )
 
@@ -1412,18 +1498,20 @@ def test_the_reviews_cases_a_row_of_nothing_and_a_tiny_quantity_beside_the_small
     # where a quantity scaled by the largest once became nothing: 1.166333687 by hand.
     smallest = float(np.finfo(np.float64).smallest_subnormal)
     lopsided = curve_set(curve_of((DEC_31, 1.0), ("2027-02-05", 1.0), ("2027-03-05", smallest)))
-    nothing_beside = request(CODES, (0.0, 1.0), otc())
-    assert price(MARKET, nothing_beside, lopsided) == pytest.approx(1.2, **CLOSE)
-    both = request(CODES, (1e-100, 1e224), otc())
+    nothing_beside = request(CODES, (0.0, 1.0), otc(), curves=lopsided)
+    assert price(MARKET, nothing_beside) == pytest.approx(1.2, **CLOSE)
+    both = request(CODES, (1e-100, 1e224), otc(), curves=lopsided)
     second = 1e224 * smallest
-    assert price(MARKET, both, lopsided) == pytest.approx(
+    assert price(MARKET, both) == pytest.approx(
         (1e-100 * 1.0 + second * 1.2) / (1e-100 + second), **CLOSE
     )
-    assert price(MARKET, both, lopsided) == pytest.approx(1.166333687, abs=5e-10)
+    assert price(MARKET, both) == pytest.approx(1.166333687, abs=5e-10)
     # The same two with the factors the other way round, and at the largest quantities.
-    assert price(MARKET, request(CODES, (1.0, 0.0), otc()), lopsided) == pytest.approx(1.0, **CLOSE)
-    huge = request(CODES, (1.7e308, 1.7e308), otc())
-    assert price(MARKET, huge, lopsided) == pytest.approx(1.0, **CLOSE)
-    assert price(MARKET, huge, RATES) == pytest.approx(
+    assert price(MARKET, request(CODES, (1.0, 0.0), otc(), curves=lopsided)) == pytest.approx(
+        1.0, **CLOSE
+    )
+    huge = request(CODES, (1.7e308, 1.7e308), otc(), curves=lopsided)
+    assert price(MARKET, huge) == pytest.approx(1.0, **CLOSE)
+    assert price(MARKET, request(CODES, (1.7e308, 1.7e308), otc())) == pytest.approx(
         (0.99 * 1.0 + 0.97 * 1.2) / (0.99 + 0.97), **CLOSE
     )

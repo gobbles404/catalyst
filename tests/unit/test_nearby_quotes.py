@@ -12,6 +12,7 @@ from test_create_trades import a_ticket, created, key_of
 from test_nearby_fixings import JUNE_17, ROLL, history_on
 from test_nearby_trades import JUNE_12, JUNE_16, WINDOW, rows_over, valued
 from test_quote import a_template as a_quote_template
+from test_quote import united
 from test_trades import day, quoted
 
 from catalyst.excel.utilities import shown
@@ -157,6 +158,7 @@ def test_a_requests_row_is_told_to_supply_nearby_on_the_quote_template() -> None
             (ROLL,),
             a_ticket({"contract_code": ["N26"], "quantity": [1_000.0], "nearby": [2.0]}),
             monthly_quote(2),
+            None,
             UNITS,
             WorkCounter(),
         )
@@ -178,19 +180,27 @@ def test_a_label_and_a_request_read_the_next_contract_on_every_day_of_the_month(
         (market,), "N26", monthly_quote(2), "flat", None, UNITS, WorkCounter()
     ) == pytest.approx(JULY_SECOND)
     # The same month as a request's row, the request saved once and priced on the market, and its
-    # readback showing the nearby last.
+    # readback showing the nearby, then since issue 321 the request's unit, the row's
+    # quantity in the index's quote unit and that unit's name, last.
     saved = rfq(
         (ROLL,),
         a_ticket({"contract_code": ["N26"], "quantity": [1_000.0]}),
-        monthly_quote(2),
+        united(monthly_quote(2), ROLL.specifications.names[0]),
+        None,
         UNITS,
         WorkCounter(),
     )
-    assert quote_rfq((market,), saved, "flat", None, WorkCounter()) == pytest.approx(JULY_SECOND)
+    assert quote_rfq((market,), saved, "flat", WorkCounter()) == pytest.approx(JULY_SECOND)
     table = shown(saved)
     width = table.kinds.shape[1]
-    assert list(table.texts)[width - 2 : width] == ["settlement_frequency", "nearby"]
-    assert table.numeric_slots[2, -1] == 2.0
+    assert list(table.texts)[width - 5 : width] == [
+        "settlement_frequency",
+        "nearby",
+        "quantity_unit",
+        "quote_quantity",
+        "quote_quantity_unit",
+    ]
+    assert table.numeric_slots[2, -4] == 2.0
 
 
 def test_a_later_nearby_is_refused_by_name_where_a_quote_does_not_price_it() -> None:
@@ -203,6 +213,7 @@ def test_a_later_nearby_is_refused_by_name_where_a_quote_does_not_price_it() -> 
             (ROLL,),
             a_ticket({"contract_code": ["N26"], "quantity": [1_000.0]}),
             monthly_quote(2, "lastday"),
+            None,
             UNITS,
             WorkCounter(),
         )

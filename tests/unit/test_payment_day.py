@@ -729,6 +729,8 @@ def test_the_same_day_rule_is_the_routes_for_a_batch_a_quote_and_a_request(
         "nearby": 1.0,
         "payment_holiday_key": aup["key"],
         "discount_curve_key": "SOFR",
+        # A request's unit, issue 321, which a quote reads none of: the index's one lot.
+        "quantity_unit": "LOT",
     }
 
     def template(**changed: object) -> object:
@@ -751,20 +753,24 @@ def test_the_same_day_rule_is_the_routes_for_a_batch_a_quote_and_a_request(
     create, price = bridge.entry("_CreateRFQ"), bridge.entry("_QuoteRFQ")
     headers = row("contract_code", "quantity", "payment_day")
     saved = create(
-        template(), index, headers, rows(["J27", 1.0, serial(MAY_4)], ["J27", 3.0, "+0bd"])
+        template(), index, headers, rows(["J27", 1.0, serial(MAY_4)], ["J27", 3.0, "+0bd"]), rates
     )
     assert read_column(saved, "payment_date") == [serial(MAY_4), serial(MAY_4)]
-    assert price(saved, market, "flat", rates) == pytest.approx(110.0)
-    assert create(template(), index, headers, rows(["J27", 1.0, serial(MAY_3)])) == (
+    assert price(saved, market, "flat") == pytest.approx(110.0)
+    assert create(template(), index, headers, rows(["J27", 1.0, serial(MAY_3)]), rates) == (
         "#ERROR _CreateRFQ: ValueError: " + BEFORE.format(who="J27 of row 1", day=MAY_3, last=MAY_4)
     )
     plain = template(route="cleared", discount_curve_key=None)
-    assert create(plain, index, headers, rows(["J27", 1.0, serial(MAY_4)])) == (
+    assert create(plain, index, headers, rows(["J27", 1.0, serial(MAY_4)]), rates) == (
         "#ERROR _CreateRFQ: ValueError: " + AFTER.format(who="J27 of row 1", day=MAY_4, last=MAY_4)
     )
     # The request by the template's own +0bd is the same.
     by_template = create(
-        template(payment_day="+0bd"), index, row("contract_code", "quantity"), rows(["J27", 1.0])
+        template(payment_day="+0bd"),
+        index,
+        row("contract_code", "quantity"),
+        rows(["J27", 1.0]),
+        rates,
     )
     assert read_column(by_template, "payment_date") == [serial(MAY_4)]
 

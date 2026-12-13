@@ -72,20 +72,13 @@ RATE = 0.02
 DEFAULT, OWN = (0.99, 0.97), (0.98, 0.96)
 
 
-def worth(
-    saved: Rfq,
-    rate: float = RATE,
-    curves: DiscountCurveSet | None = None,
-    counter: WorkCounter | None = None,
-) -> float:
-    return margin_value(saved, rate, curves, counter or WorkCounter())
+def worth(saved: Rfq, rate: float = RATE, counter: WorkCounter | None = None) -> float:
+    return margin_value(saved, rate, counter or WorkCounter())
 
 
-def refused(
-    saved: Rfq, message: str, rate: float = RATE, curves: DiscountCurveSet | None = None
-) -> None:
+def refused(saved: Rfq, message: str, rate: float = RATE) -> None:
     with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
-        worth(saved, rate, curves)
+        worth(saved, rate)
 
 
 # --- the issue's cases ---------------------------------------------------------------------------
@@ -93,17 +86,17 @@ def refused(
 
 def test_the_issues_six_cases_by_hand() -> None:
     # 1. Bilateral on the template's +5bd: 99,000 and 291,000, 390,000 at two cents.
-    assert worth(request(template=otc()), RATE, RATES) == 7_800.0
+    assert worth(request(template=otc()), RATE) == 7_800.0
     # 2. The same rows cleared, no collection given: 400,000, nothing discounted.
     assert worth(request()) == 8_000.0
     # 3. One strip row, 100,000 a month: 99,000 and 97,000.
     strip = request(("F27-G27",), (100_000.0,), otc())
-    assert worth(strip, RATE, RATES) == 3_920.0
+    assert worth(strip, RATE) == 3_920.0
     # 4. The same strip at 1,000 a calendar day, 31,000 and 28,000: 30,690 and 27,160.
     daily = request(("F27-G27",), (1_000.0,), otc("calday"))
-    assert worth(daily, RATE, RATES) == 1_157.0
+    assert worth(daily, RATE) == 1_157.0
     # 5. The first rows on the request's own dates, 8 February and 8 March: 98,000 and 288,000.
-    assert worth(request(template=otc(), pays=EXPLICIT), RATE, RATES) == 7_720.0
+    assert worth(request(template=otc(), pays=EXPLICIT), RATE) == 7_720.0
     # 6. One window, 11 January to 26 February, 100,000 for the period, paid 8 March: 96,000.
     window = request(
         None,
@@ -113,9 +106,9 @@ def test_the_issues_six_cases_by_hand() -> None:
         starts=("2027-01-11",),
         ends=("2027-02-26",),
     )
-    assert worth(window, RATE, RATES) == 1_920.0
+    assert worth(window, RATE) == 1_920.0
     # The first at half a cent.
-    assert worth(request(template=otc()), 0.005, RATES) == 1_950.0
+    assert worth(request(template=otc()), 0.005) == 1_950.0
 
 
 def test_the_number_is_the_rate_times_the_weights_sum_a_flat_quote_divides_by() -> None:
@@ -123,12 +116,12 @@ def test_the_number_is_the_rate_times_the_weights_sum_a_flat_quote_divides_by() 
     # 448,200 over 390,000: at a rate of one the cell shows that sum, the request's discounted
     # quantity, and at any rate the rate times it.
     saved = request(template=otc())
-    assert worth(saved, 1.0, RATES) == 390_000.0
-    assert price(MARKET, saved, RATES) * worth(saved, 1.0, RATES) == pytest.approx(448_200.0)
-    assert worth(request(template=otc(), pays=EXPLICIT), 1.0, RATES) == 386_000.0
+    assert worth(saved, 1.0) == 390_000.0
+    assert price(MARKET, saved) * worth(saved, 1.0) == pytest.approx(448_200.0)
+    assert worth(request(template=otc(), pays=EXPLICIT), 1.0) == 386_000.0
     # A rate of nothing is worth nothing, and never minus nothing.
     for nothing in (0.0, -0.0):
-        value = worth(saved, nothing, RATES)
+        value = worth(saved, nothing)
         assert value == 0.0 and math.copysign(1.0, value) == 1.0
 
 
@@ -144,18 +137,18 @@ def test_any_quantities_at_any_rate(quantities: tuple[float, float], rate: float
     for template, pays, factors in ((otc(), None, DEFAULT), (otc(), EXPLICIT, OWN)):
         saved = request(CODES, quantities, template, pays)
         expected = rate * (january * factors[0] + february * factors[1])
-        once = worth(saved, rate, RATES)
+        once = worth(saved, rate)
         assert once == pytest.approx(expected, rel=1e-14, abs=1e-300)
         # Twice the rate, twice the number, exactly: a doubling moves the exponent alone. Below
         # the smallest normal number, 2.2e-308, no exponent is left to move and the last digit
         # rounds instead, so the rule is claimed above it.
         if once > sys.float_info.min:
-            assert worth(saved, 2.0 * rate, RATES) == 2.0 * once
+            assert worth(saved, 2.0 * rate) == 2.0 * once
     # Cleared: the rate times the quantities as they are, and never less than a discounted one
     # on a curve whose factors are below one.
     flat = worth(request(CODES, quantities, cleared()), rate)
     assert flat == pytest.approx(rate * (january + february), rel=1e-14, abs=1e-300)
-    assert worth(request(CODES, quantities, otc()), rate, RATES) <= flat
+    assert worth(request(CODES, quantities, otc()), rate) <= flat
 
 
 @pytest.mark.parametrize("quantities", [QUANTITIES, (1.5, 0.25)], ids=["whole", "fractional"])
@@ -171,7 +164,7 @@ def test_a_rate_added_to_the_flat_quote_is_worth_the_number_on_the_booked_rows(
         (Route.BILATERAL, otc(), RATES),
     ):
         saved = request(quantities=quantities, template=template)
-        at = price(MARKET, saved, curves) + RATE
+        at = price(MARKET, saved) + RATE
         contract = rows(1, 2)
         bilateral_only = route is Route.BILATERAL
         terms = resolved_trades(
@@ -206,36 +199,41 @@ def test_a_rate_added_to_the_flat_quote_is_worth_the_number_on_the_booked_rows(
             WorkCounter(),
         )
         mark = trade_results(prep, (MARKET,), WorkCounter(), curves).mark
-        assert -mark == pytest.approx(worth(saved, RATE, curves), rel=1e-9)
+        assert -mark == pytest.approx(worth(saved, RATE), rel=1e-9)
 
 
 # --- the day, the rows and the routes ------------------------------------------------------------
 
 
 def test_the_curves_first_day_is_the_day_and_a_component_paid_by_then_counts_whole() -> None:
-    # No market is taken, so the day is the curve's own first day. On 6 February January has
-    # paid, at a factor of one, the quote's rule, and February is ahead at 0.97: 100,000 and
-    # 291,000. A payment on the curve's first day itself has paid too. Once both have paid the
-    # number is the cleared one, whatever the curve holds beyond.
-    saved = request(template=otc(), ix=LONGER)
-    assert worth(saved, RATE, rates_on("2027-02-06")) == pytest.approx(7_820.0, **CLOSE)
-    assert worth(saved, RATE, rates_on("2027-02-05")) == pytest.approx(7_820.0, **CLOSE)
+    # No market is taken, so the day is the curve's own first day, and since issue 321 the
+    # curve is the request's own, the one it was made beside. Beside 6 February's curve
+    # January has paid, at a factor of one, the quote's rule, and February is ahead at 0.97:
+    # 100,000 and 291,000. A payment on the curve's first day itself has paid too. Once both
+    # have paid the number is the cleared one, whatever the curve holds beyond.
+    def made(rates: DiscountCurveSet) -> Rfq:
+        return request(template=otc(), ix=LONGER, curves=rates)
+
+    assert worth(made(rates_on("2027-02-06"))) == pytest.approx(7_820.0, **CLOSE)
+    assert worth(made(rates_on("2027-02-05"))) == pytest.approx(7_820.0, **CLOSE)
     late = curve_set(curve_of(("2027-03-10", 1.0), ("2027-04-01", 0.9)))
-    assert worth(saved, RATE, late) == 8_000.0
-    # A new collection reprices the same request, which is made once and changed by nothing.
+    assert worth(made(late)) == 8_000.0
+    # A new collection is a new request: the same rows beside a lower curve are worth less,
+    # and the request made before it keeps its own curve and its own number.
+    first = made(RATES)
     lower = curve_set(curve_of((DEC_31, 1.0), ("2027-02-05", 0.9), ("2027-03-05", 0.8)))
-    assert worth(saved, RATE, lower) == pytest.approx(0.02 * (90_000 + 240_000), **CLOSE)
-    assert worth(saved, RATE, RATES) == 7_800.0
+    assert worth(made(lower)) == pytest.approx(0.02 * (90_000 + 240_000), **CLOSE)
+    assert worth(first) == 7_800.0
 
 
 def test_rows_of_nothing_in_any_order_and_a_physical_request() -> None:
     # A row of nothing adds nothing; the rows in either order and a month repeated are their
     # sum, each at its own factor.
-    assert worth(request(CODES, (0.0, 300_000.0), otc()), RATE, RATES) == 5_820.0
+    assert worth(request(CODES, (0.0, 300_000.0), otc()), RATE) == 5_820.0
     turned = request(("G27", "F27"), (300_000.0, 100_000.0), otc())
-    assert worth(turned, RATE, RATES) == 7_800.0
+    assert worth(turned, RATE) == 7_800.0
     repeated = request(("F27", "F27", "G27"), (60_000.0, 40_000.0, 300_000.0), otc())
-    assert worth(repeated, RATE, RATES) == pytest.approx(7_800.0, **CLOSE)
+    assert worth(repeated, RATE) == pytest.approx(7_800.0, **CLOSE)
     # A physical request clears, pays on no day and is discounted by nothing.
     delivered = request(CODES, (10.0, 30.0), physical())
     assert worth(delivered, 0.5) == 20.0
@@ -246,9 +244,11 @@ def test_a_factor_as_small_as_the_curve_allows(tiny: float) -> None:
     # One month at a factor near the smallest number beside one at a factor of one: the tiny
     # month adds what it is worth, next to nothing, and the number stays the other month's.
     lopsided = curve_set(curve_of((DEC_31, 1.0), ("2027-02-05", 1.0), ("2027-03-05", tiny)))
-    assert worth(request(template=otc()), RATE, lopsided) == pytest.approx(2_000.0, **CLOSE)
+    assert worth(request(template=otc(), curves=lopsided)) == pytest.approx(2_000.0, **CLOSE)
     both = curve_set(curve_of((DEC_31, 1.0), ("2027-02-05", tiny), ("2027-03-05", tiny)))
-    assert worth(request(template=otc()), 1.0, both) == pytest.approx(400_000.0 * tiny, rel=1e-9)
+    assert worth(request(template=otc(), curves=both), 1.0) == pytest.approx(
+        400_000.0 * tiny, rel=1e-9
+    )
 
 
 # --- the rules -----------------------------------------------------------------------------------
@@ -266,51 +266,43 @@ def test_the_rate_is_a_finite_amount_of_zero_or_more() -> None:
             saved,
             f"margin_rate is {shown}, expected a finite amount of zero or more",
             bad,
-            RATES,
         )
-    # The rate is judged first: a bad rate is refused whatever the collection.
-    refused(saved, "margin_rate is -1.0, expected a finite amount of zero or more", -1.0)
-
-
-def test_the_collection_is_taken_as_the_requests_quote_takes_it() -> None:
-    bilateral, plain = request(template=otc()), request()
+    # The rate is judged first: a bad rate is refused before any factor is read, on a
+    # request whose curve stops short of its payments too.
+    short = curve_set(curve_of((DEC_31, 1.0), ("2027-02-05", 0.99)))
     refused(
-        bilateral,
-        "discount_curve_set is missing, expected a collection of discount curves holding 'SOFR' "
-        "with route = bilateral",
+        request(template=otc(), curves=short),
+        "margin_rate is -1.0, expected a finite amount of zero or more",
+        -1.0,
     )
+
+
+def test_the_curve_read_is_the_requests_own_and_none_is_selected() -> None:
+    # Since issue 321 the collection is taken when the request is made, the request's own
+    # rules and tests: the margin reads the curve the request kept, its two factors, and
+    # selects none.
+    counter = WorkCounter()
+    assert worth(request(template=otc()), RATE, counter) == 7_800.0
+    assert counter.freeze().as_dict() == {"payment_factors_read": 2, "quantities_summed": 2}
+    # A cleared request keeps no curve whatever it was made beside, issue 316: the 8,000 of
+    # the collection left out, beside the ticket's and beside one holding no curve a key of
+    # these tests names, no factor read.
     two = curve_set(
         curve_of((DEC_31, 1.0), ("2027-03-05", 0.9), name="FFOIS"),
         curve_of((DEC_31, 1.0), ("2027-03-05", 0.9), name="SONIA"),
     )
-    # Since issue 316 a cleared request given a collection reads none of it, as its quote
-    # does: the 8,000 of the collection left out, whatever is given, no curve selected and no
-    # factor read.
-    for curves in (RATES, two):
+    for curves in (None, RATES, two):
         counter = WorkCounter()
-        assert worth(plain, RATE, curves, counter) == worth(plain) == 8_000.0
+        assert worth(request(curves=curves), RATE, counter) == 8_000.0
         assert counter.freeze().as_dict() == {"quantities_summed": 2}
-    # The key is bound exactly, case and all, with no fallback to a collection's one curve.
-    refused(
-        bilateral,
-        "discount_curve_key 'SOFR' names no curve of the collection, which holds 'FFOIS' and "
-        "'SONIA'; expected a curve of that name",
-        curves=two,
-    )
-    refused(
-        bilateral,
-        "discount_curve_key 'SOFR' names no curve of the collection, which holds 'sofr'; "
-        "expected a curve of that name",
-        curves=curve_set(curve_of((DEC_31, 1.0), ("2027-03-05", 0.9), name="sofr")),
-    )
-    # A payment past the curve is refused by its component, as a flat quote refuses it.
+    # A payment past the request's curve is refused by its component, as a flat quote
+    # refuses it.
     short = curve_set(curve_of((DEC_31, 1.0), ("2027-02-05", 0.99)))
     refused(
-        bilateral,
+        request(template=otc(), curves=short),
         "the payment of G27 on 2027-03-05 on SOFR is past the discount curve 'SOFR', which runs "
         "from 2026-12-31 to 2027-02-05; expected every payment day after the valuation date "
         "covered",
-        curves=short,
     )
     window = request(
         None,
@@ -319,13 +311,13 @@ def test_the_collection_is_taken_as_the_requests_quote_takes_it() -> None:
         ("2027-03-08",),
         starts=("2027-01-11",),
         ends=("2027-02-26",),
+        curves=short,
     )
     refused(
         window,
         "the payment of 2027-01-11 to 2027-02-26 on 2027-03-08 on SOFR is past the discount "
         "curve 'SOFR', which runs from 2026-12-31 to 2027-02-05; expected every payment day "
         "after the valuation date covered",
-        curves=short,
     )
 
 
@@ -340,7 +332,7 @@ def test_a_number_past_the_largest_is_refused_and_never_shown() -> None:
     refused(huge, past)
     refused(huge, past, rate=0.0)  # and no rate of nothing turns it into a number
     flat = curve_set(curve_of((DEC_31, 1.0), ("2027-03-05", 1.0)))
-    refused(request(CODES, (1e308, 1e308), otc()), past, curves=flat)
+    refused(request(CODES, (1e308, 1e308), otc(), curves=flat), past)
     large = request(CODES, (1e300, 1e300))
     assert worth(large, 1e-300) == pytest.approx(2.0, **CLOSE)
     refused(
@@ -375,11 +367,11 @@ def test_the_page_example_through_the_seam_and_the_seams_refusals() -> None:
         "discount_curve_key",
         "settlement_frequency",
         "nearby",
+        "quantity_unit",
     )
+    otc_values = ("bilateral", "financial", "asian", "month", "+5bd", weekends, "SOFR")
     otc_template = ENTRY["_CreateQuoteTemplate"](
-        "fixed_float",
-        fields,
-        row("bilateral", "financial", "asian", "month", "+5bd", weekends, "SOFR", "monthly", 1.0),
+        "fixed_float", fields, row(*otc_values, "monthly", 1.0, "BBL")
     )
     cleared_template = ENTRY["_CreateQuoteTemplate"](
         "fixed_float",
@@ -392,8 +384,9 @@ def test_the_page_example_through_the_seam_and_the_seams_refusals() -> None:
             "payment_holiday_key",
             "settlement_frequency",
             "nearby",
+            "quantity_unit",
         ),
-        row("cleared", "financial", "asian", "month", "+5bd", weekends, "monthly", 1.0),
+        row("cleared", "financial", "asian", "month", "+5bd", weekends, "monthly", 1.0, "BBL"),
     )
     sofr = ENTRY["_CreateDiscountCurve"](
         "SOFR",
@@ -407,54 +400,49 @@ def test_the_page_example_through_the_seam_and_the_seams_refusals() -> None:
     rates = ENTRY["_CollectDiscountCurves"](cells_of([sofr]))
     by_code = row("contract_code", "quantity")
     ticket = cells_of(["F27", 100_000.0], ["G27", 300_000.0])
-    saved = ENTRY["_CreateRFQ"](otc_template, ix, by_code, ticket)
-    plain = ENTRY["_CreateRFQ"](cleared_template, ix, by_code, ticket)
+    saved = ENTRY["_CreateRFQ"](otc_template, ix, by_code, ticket, rates)
+    plain = ENTRY["_CreateRFQ"](cleared_template, ix, by_code, ticket, bridge.MISSING)
+    beside = ENTRY["_CreateRFQ"](cleared_template, ix, by_code, ticket, rates)
     live = bridge.live_handles()
-    # The page's sheet: the request, its flat quote and a margin of two cents on it.
-    assert ENTRY["_QuoteRFQ"](saved, market, "flat", rates) == pytest.approx(448_200 / 390_000)
-    assert ENTRY["util_MarginValue"](saved, 0.02, rates) == 7_800.0
-    assert ENTRY["util_MarginValue"](saved, 0.005, rates) == 1_950.0
-    assert ENTRY["util_MarginValue"](plain, 0.02, bridge.MISSING) == 8_000.0
-    assert ENTRY["util_MarginValue"](saved, 0.0, rates) == 0.0
+    # The page's sheet: the request, its flat quote and a margin of two cents on it, each
+    # read off the request and its own curve, issue 321.
+    assert ENTRY["_QuoteRFQ"](saved, market, "flat") == pytest.approx(448_200 / 390_000)
+    assert ENTRY["util_MarginValue"](saved, 0.02) == 7_800.0
+    assert ENTRY["util_MarginValue"](saved, 0.005) == 1_950.0
+    assert ENTRY["util_MarginValue"](plain, 0.02) == 8_000.0
+    assert ENTRY["util_MarginValue"](saved, 0.0) == 0.0
     # The seam's refusals in signature order, each argument alone, then the library's with its
     # prefix: a blank rate is not a rate of nothing, and text is never a number.
-    assert ENTRY["util_MarginValue"](None, 0.02, rates) == (
+    assert ENTRY["util_MarginValue"](None, 0.02) == (
         "#ERROR util_MarginValue: rfq is blank, expected rfq handle"
     )
-    assert ENTRY["util_MarginValue"](otc_template, 0.02, rates) == (
+    assert ENTRY["util_MarginValue"](otc_template, 0.02) == (
         f"#ERROR util_MarginValue: rfq is quote template handle {otc_template!r}, expected rfq "
         "handle"
     )
-    assert ENTRY["util_MarginValue"](saved, None, rates) == (
+    assert ENTRY["util_MarginValue"](saved, None) == (
         "#ERROR util_MarginValue: margin_rate is blank, expected number"
     )
-    assert ENTRY["util_MarginValue"](saved, bridge.MISSING, rates) == (
+    assert ENTRY["util_MarginValue"](saved, bridge.MISSING) == (
         "#ERROR util_MarginValue: margin_rate is missing, expected number"
     )
-    assert ENTRY["util_MarginValue"](saved, "0.02", rates) == (
+    assert ENTRY["util_MarginValue"](saved, "0.02") == (
         "#ERROR util_MarginValue: margin_rate is text '0.02', expected number"
     )
-    assert ENTRY["util_MarginValue"](saved, True, rates) == (
+    assert ENTRY["util_MarginValue"](saved, True) == (
         "#ERROR util_MarginValue: margin_rate is boolean TRUE, expected number"
     )
-    assert ENTRY["util_MarginValue"](saved, 0.02, None) == (
-        "#ERROR util_MarginValue: discount_curve_set is blank, expected discount curve set handle"
+    # The collection is the request's to take, when it is made: here it is one argument too
+    # many.
+    assert ENTRY["util_MarginValue"](saved, 0.02, rates) == (
+        "#ERROR util_MarginValue: expected 2 arguments, got 3"
     )
-    assert ENTRY["util_MarginValue"](saved, 0.02, market) == (
-        f"#ERROR util_MarginValue: discount_curve_set is market handle {market!r}, expected "
-        "discount curve set handle"
-    )
-    assert ENTRY["util_MarginValue"](saved, -0.02, rates) == (
+    assert ENTRY["util_MarginValue"](saved, -0.02) == (
         "#ERROR util_MarginValue: ValueError: margin_rate is -0.02, expected a finite amount of "
         "zero or more"
     )
-    assert ENTRY["util_MarginValue"](saved, 0.02, bridge.MISSING) == (
-        "#ERROR util_MarginValue: ValueError: discount_curve_set is missing, expected a "
-        "collection of discount curves holding 'SOFR' with route = bilateral"
-    )
-    # A cleared request beside the same collection: ignored, the number of the cell with none.
-    assert ENTRY["util_MarginValue"](plain, 0.02, rates) == ENTRY["util_MarginValue"](
-        plain, 0.02, bridge.MISSING
-    )
+    # A cleared request made beside the same collection: ignored, the number of the one made
+    # with none.
+    assert ENTRY["util_MarginValue"](beside, 0.02) == ENTRY["util_MarginValue"](plain, 0.02)
     # Nothing is published and nothing retained.
     assert bridge.live_handles() == live
