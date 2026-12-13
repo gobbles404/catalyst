@@ -869,8 +869,9 @@ def trade_schedule_of(index: Index) -> TradeSchedule:
 def reporting_lot_of(index: Index) -> ReportingLot:
     """The specification the index reports delta in lots of, named when the index was made: a
     batch's delta is a count of it, so an index made without one is refused, in the resolution
-    of a batch and in the kernel alike, before any row is read; a market needs none, and an
-    index that only builds markets is made without one."""
+    of a batch and in the kernel alike, before any row is read, and since issue 305 by a
+    request's lots by contract, counted in it too; a market and a request's price need none,
+    and an index that only builds markets is made without one."""
     if index.reporting_lot is None:
         raise ValueError(
             f"index {index.name!r} has no reporting_lot, expected one of its specifications named "

@@ -1099,7 +1099,7 @@ def component_prices(
             minlength=components,
         )
         if request.payment_date is None:
-            _not_expired(observations, is_fixed, calendar.valuation_date.as_of, request.component)
+            not_expired(observations, is_fixed, calendar.valuation_date.as_of, request.component)
         prices += (own,)
     return prices
 
@@ -1155,13 +1155,14 @@ def _the_prices(
     return prices
 
 
-def _not_expired(
+def not_expired(
     observations: Observations,
     is_fixed: NDArray[np.bool_],
     as_of: np.datetime64,
     component: Callable[[int], str],
 ) -> None:
-    """A physical quote's contracts have not expired: under lastday, the one method a physical
+    """A physical quote's contracts have not expired, the check a quote's prices and, since
+    issue 305, a request's lots by contract share: under lastday, the one method a physical
     settlement takes, each month's one observation is its contract's expiry day, so a fixed
     observation is an expired contract, refused as the batch refuses one; the expiry day itself
     is live, as the calendar says."""
@@ -1181,8 +1182,9 @@ def the_factors(
     component: Callable[[int], str],
     counter: WorkCounter,
 ) -> NDArray[np.float64]:
-    """Each month's payment factor, the step a flat price and a request's margin value share,
-    margin_value.py its second caller: one on a cleared quote, which discounts nothing; on a
+    """Each month's payment factor, the step a flat price, a request's margin value and a
+    request's lots by contract share, margin_value.py and risk.py its other callers: one on a
+    cleared quote, which discounts nothing; on a
     bilateral quote one for a payment on or before the valuation day, the quote's convention and
     no read of the curve, and the selected curve's factor on a later day, each distinct day read
     once, the first day past the curve refused with its month and the curve's range. Work: the
