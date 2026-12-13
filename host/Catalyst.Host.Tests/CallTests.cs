@@ -1033,10 +1033,9 @@ namespace Catalyst.Host.Tests
             Assert.Equal(0.02 * 3.93, (double)Seam.Call("util_MarginValue", saved, 0.02), 12);
             // The lots by contract of the pair, issue 313: one block of rows an index in the request's
             // order, each in its own lots of 10,000 MMBTU, one lot of G27 and three of H27 at 0.99 and
-            // 0.98, both indexes added; the calendars in either order, one per index.
-            var calendarA = (string)Seam.Call("_CreateCalendar", date, a);
-            var calendarB = (string)Seam.Call("_CreateCalendar", date, b);
-            var lots = (object[,])Seam.Call("_QuoteRisk", saved, Column(calendarA, calendarB));
+            // 0.98, both indexes added; since issue 326 on the one valuation date, read for both
+            // indexes, and no calendar.
+            var lots = (object[,])Seam.Call("_QuoteRisk", saved, date);
             Assert.Equal(10, lots.GetLength(0));
             Assert.Equal(5, lots.GetLength(1));
             Assert.Equal("index", lots[0, 0]);
@@ -1058,13 +1057,13 @@ namespace Catalyst.Host.Tests
             Assert.Equal("H27", lots[9, 2]);
             Assert.Equal(3.0, (double)lots[9, 3], 12);
             Assert.Equal(2.94, (double)lots[9, 4], 12);
-            var turned = (object[,])Seam.Call("_QuoteRisk", saved, Row(calendarB, calendarA));
-            Assert.Equal("A", turned[2, 0]);
-            Assert.Equal("B", turned[6, 0]);
-            Assert.Equal(lots[9, 4], turned[9, 4]);
-            Assert.Equal("#ERROR _QuoteRisk: ValueError: calendars are 1, expected 2, one per index of the request", Seam.Call("_QuoteRisk", saved, calendarA));
-            Assert.Equal("#ERROR _QuoteRisk: ValueError: calendar 2 is over index 'A' as calendar 1 is, expected one calendar per index of the request", Seam.Call("_QuoteRisk", saved, Column(calendarA, calendarA)));
-            Assert.Equal("#ERROR _QuoteRisk: calendars cell (2, 1) is market handle '" + marketB + "', expected calendar handle", Seam.Call("_QuoteRisk", saved, Column(calendarA, marketB)));
+            // A pair takes the one date a single index does: a date for each index, a calendar, which
+            // the function took before issue 326, and a market are each refused by the seam.
+            var calendarA = (string)Seam.Call("_CreateCalendar", date, a);
+            Assert.Equal("#ERROR _QuoteRisk: valuation_date is 2x1 array, expected valuation date handle", Seam.Call("_QuoteRisk", saved, Column(date, date)));
+            Assert.Equal("#ERROR _QuoteRisk: valuation_date is 1x2 array, expected valuation date handle", Seam.Call("_QuoteRisk", saved, Row(date, date)));
+            Assert.Equal("#ERROR _QuoteRisk: valuation_date is calendar handle '" + calendarA + "', expected valuation date handle", Seam.Call("_QuoteRisk", saved, calendarA));
+            Assert.Equal("#ERROR _QuoteRisk: valuation_date is market handle '" + marketB + "', expected valuation date handle", Seam.Call("_QuoteRisk", saved, marketB));
             var alone = (string)Seam.Call("_CreateRFQ", outright, a, fields, rows, rates);
             Assert.StartsWith(Pid + ":rfq:A:", alone);
             Assert.Equal(-1, Heading((object[,])Seam.Call("util_ReadHandle", alone), "second_index"));
@@ -1416,10 +1415,8 @@ namespace Catalyst.Host.Tests
             // The lots by contract of the spread, issue 313: one barrel of G27 and three of H27 are a
             // thousandth and three thousandths of a lot on each index, RB's 42,000 GAL and WTI's
             // 1,000 BBL, at 0.95; RB's block more than nothing and WTI's, the index taken away, less,
-            // WTI's calendar given first.
-            var calendarRb = (string)Seam.Call("_CreateCalendar", date, rb);
-            var calendarWti = (string)Seam.Call("_CreateCalendar", date, wti);
-            var apart = (object[,])Seam.Call("_QuoteRisk", barrels, Column(calendarWti, calendarRb));
+            // on the one valuation date.
+            var apart = (object[,])Seam.Call("_QuoteRisk", barrels, date);
             Assert.Equal(10, apart.GetLength(0));
             Assert.Equal("RB", apart[2, 0]);
             Assert.Equal("LOT", apart[2, 1]);
@@ -2353,15 +2350,14 @@ namespace Catalyst.Host.Tests
             // Since issue 316 a cleared request made beside the collection reads none of it.
             Assert.Equal(Seam.Call("util_MarginValue", daily, 0.02), Seam.Call("util_MarginValue", beside, 0.02));
             Assert.Equal($"#ERROR util_MarginValue: rfq is market handle '{market}', expected rfq handle", Seam.Call("util_MarginValue", market, 0.02));
-            // The lots by contract, issue 305, of the same saved request on the day's calendar and no
-            // market, unit or curves: the request holds its own. A lot is 10,000 MMBTU and the
+            // The lots by contract, issue 305, of the same saved request on the valuation date, since
+            // issue 326, and no calendar, market, unit or curves: the request holds its own. A lot is 10,000 MMBTU and the
             // quantities are typed in lots, so January's 100,000 and February's 300,000 stand on their
             // own contracts, 99,000 and 294,000 at the payments' factors; the Request row the whole
             // request, the Live row the contracts' sum, the same while nothing has fixed. Every row
             // names its index and its reporting lot. A cleared request's two columns are one, made
             // beside the collection or without it.
-            var calendar = (string)Seam.Call("_CreateCalendar", date, index);
-            var lots = (object[,])Seam.Call("_QuoteRisk", saved, calendar);
+            var lots = (object[,])Seam.Call("_QuoteRisk", saved, date);
             Assert.Equal(6, lots.GetLength(0));
             Assert.Equal(5, lots.GetLength(1));
             Assert.Equal("index", lots[0, 0]);
@@ -2391,17 +2387,31 @@ namespace Catalyst.Host.Tests
             Assert.Equal("G27", lots[5, 2]);
             Assert.Equal(300000.0, (double)lots[5, 3], 6);
             Assert.Equal(294000.0, (double)lots[5, 4], 6);
-            var plainLots = (object[,])Seam.Call("_QuoteRisk", daily, calendar);
+            var plainLots = (object[,])Seam.Call("_QuoteRisk", daily, date);
             Assert.Equal(11500000.0, (double)plainLots[2, 3], 6);
             Assert.Equal(plainLots[4, 3], plainLots[4, 4]);
             Assert.Equal(3100000.0, (double)plainLots[4, 3], 6);
-            Assert.Equal(plainLots[2, 4], ((object[,])Seam.Call("_QuoteRisk", beside, calendar))[2, 4]);
-            // The calendar in a range of one cell is that calendar; two are one too many.
-            Assert.Equal(lots[5, 4], ((object[,])Seam.Call("_QuoteRisk", saved, Column(calendar)))[5, 4]);
-            Assert.Equal("#ERROR _QuoteRisk: ValueError: calendars are 2, expected 1, one per index of the request", Seam.Call("_QuoteRisk", saved, Column(calendar, calendar)));
-            Assert.Equal($"#ERROR _QuoteRisk: calendars is market handle '{market}', expected calendar handle", Seam.Call("_QuoteRisk", saved, market));
-            Assert.Equal("#ERROR _QuoteRisk: calendars is blank, expected calendar handles in a cell, a row or a column", Seam.Call("_QuoteRisk", saved, ExcelEmpty.Value));
-            Assert.Equal("#ERROR _QuoteRisk: calendars is missing, expected calendar handles in a cell, a row or a column", Seam.Call("_QuoteRisk", saved, ExcelMissing.Value));
+            Assert.Equal(plainLots[2, 4], ((object[,])Seam.Call("_QuoteRisk", beside, date))[2, 4]);
+            // The cleared request again on 12 January 2027, made no second time: six of January's
+            // twenty pricing days have fixed, so F27 holds fourteen twentieths of its 3,100,000 and
+            // the Request row is what it was.
+            var later = (string)Seam.Call("_CreateValuationDate", 46399.0, 0.5);
+            var sixIn = (object[,])Seam.Call("_QuoteRisk", daily, later);
+            Assert.Equal(11500000.0, (double)sixIn[2, 3], 6);
+            Assert.Equal(10570000.0, (double)sixIn[3, 3], 6);
+            Assert.Equal(2170000.0, (double)sixIn[4, 3], 6);
+            Assert.Equal(8400000.0, (double)sixIn[5, 3], 6);
+            // The bilateral request keeps the curve it was made beside, which starts on 31 December.
+            Assert.Equal("#ERROR _QuoteRisk: ValueError: discount curve 'SOFR' starts on 2026-12-31, expected 2027-01-12, the valuation date; a curve is never rebased", Seam.Call("_QuoteRisk", saved, later));
+            // The day is a valuation date's handle and nothing else: a calendar, which the function
+            // took before issue 326, a market, a date typed as it is and two handles are each refused.
+            var calendar = (string)Seam.Call("_CreateCalendar", date, index);
+            Assert.Equal($"#ERROR _QuoteRisk: valuation_date is calendar handle '{calendar}', expected valuation date handle", Seam.Call("_QuoteRisk", saved, calendar));
+            Assert.Equal($"#ERROR _QuoteRisk: valuation_date is market handle '{market}', expected valuation date handle", Seam.Call("_QuoteRisk", saved, market));
+            Assert.Equal("#ERROR _QuoteRisk: valuation_date is number 46387.0, expected valuation date handle", Seam.Call("_QuoteRisk", saved, 46387.0));
+            Assert.Equal("#ERROR _QuoteRisk: valuation_date is 2x1 array, expected valuation date handle", Seam.Call("_QuoteRisk", saved, Column(date, later)));
+            Assert.Equal("#ERROR _QuoteRisk: valuation_date is blank, expected valuation date handle", Seam.Call("_QuoteRisk", saved, ExcelEmpty.Value));
+            Assert.Equal("#ERROR _QuoteRisk: valuation_date is missing, expected valuation date handle", Seam.Call("_QuoteRisk", saved, ExcelMissing.Value));
             var shown = (object[,])Seam.Call("util_ReadHandle", dated);
             Assert.Equal(4, shown.GetLength(0));
             // Eighteen columns since issue 321: after the nearby, the unit the quantities are in, the

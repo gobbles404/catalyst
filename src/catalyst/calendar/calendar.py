@@ -132,11 +132,30 @@ def _futures_calendar(
             f"expected within {MAX_DAYS} days of row 1's {expiries[0]}"
         )
     day = np.timedelta64(1, "D")
-    dates = np.arange(expiries[0] + day, expiries[-1] + day, dtype="datetime64[D]")
+    dates = np.arange(begins_on(schedule), expiries[-1] + day, dtype="datetime64[D]")
     contract = contract_on(schedule, dates)
     is_priced = open_days(holidays, dates)
-    is_fixed = dates < valuation_date.as_of
+    is_fixed = fixed_days(dates, valuation_date)
     return _frozen(valuation_date, index, dates, contract, is_priced, is_fixed)
+
+
+def begins_on(schedule: FuturesSchedule) -> np.datetime64:
+    """The first day of a futures calendar, the day after the schedule's first contract expires:
+    that contract only bounds the calendar, and nothing prices a day on or before its expiry.
+    The calendar's own start and, since issue 326, the bound a saved request's pricing days
+    are held to where no calendar is made, on_the_calendar in trades/preparation.py."""
+    return schedule.future_expiry[0] + np.timedelta64(1, "D")
+
+
+def fixed_days(days: NDArray[np.datetime64], valuation_date: ValuationDate) -> NDArray[np.bool_]:
+    """Whether each day of a futures or a published index is on the fixed side of the valuation
+    date: a day before the valuation date's day, one comparison, the day itself not fixed
+    whatever fraction of it has elapsed. The rule a futures calendar's days and a published
+    one's prints are flagged by and, since issue 326, the one a saved request's lots read
+    its own pricing days by, quoting/risk.py, with no calendar made: a pricing day is a day of
+    the calendar or the date of a print, so the flag on its row is this comparison on the day
+    itself. A Gas Daily flow day fixes by its own rule, on or before the day."""
+    return days < valuation_date.as_of
 
 
 def open_days(holidays: HolidayCalendar, days: NDArray[np.datetime64]) -> NDArray[np.bool_]:
@@ -233,7 +252,7 @@ def _published_calendar(
     _at_least_one(schedule.codes)
     dates = schedule.publication_date
     is_priced = np.ones(dates.size, dtype=bool)
-    is_fixed = dates < valuation_date.as_of
+    is_fixed = fixed_days(dates, valuation_date)
     return _frozen(valuation_date, index, dates, schedule.contract, is_priced, is_fixed)
 
 

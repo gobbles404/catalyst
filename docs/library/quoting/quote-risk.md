@@ -7,11 +7,11 @@ From [issue 305](https://github.com/gobbles404/catalyst/issues/305) and, for a r
 ```python
 def _QuoteRisk(
     rfq: Handle[Rfq],
-    calendars: Handles[Calendar],
+    valuation_date: Handle[ValuationDate],
 ) -> MixedArray: ...
 ```
 
-A gas index named `NG` whose reporting lot is 10,000 MMBTU, named `LOT`, each month priced on its own contract's expiry day. The request is three rows, `F27`, `G27` and `H27`, at 100,000, 80,000 and 60,000 MMBTU under a cleared `lastday` template whose `quantity_unit` is `MMBTU`. With the request's handle in a cell named `request` and the index's calendar, valued 1 December 2026, in `calendar`, `=_QuoteRisk(request, calendar)` spills:
+A gas index named `NG` whose reporting lot is 10,000 MMBTU, named `LOT`, each month priced on its own contract's expiry day. The request is three rows, `F27`, `G27` and `H27`, at 100,000, 80,000 and 60,000 MMBTU under a cleared `lastday` template whose `quantity_unit` is `MMBTU`. With the request's handle in a cell named `request` and the handle of the valuation date of 1 December 2026 in `valuation_date`, `=_QuoteRisk(request, valuation_date)` spills:
 
 | index | reporting_lot | contract | nominal_delta | delta |
 |---|---|---|---:|---:|
@@ -22,9 +22,9 @@ A gas index named `NG` whose reporting lot is 10,000 MMBTU, named `LOT`, each mo
 | NG | LOT | G27 | 8 | 8 |
 | NG | LOT | H27 | 6 | 6 |
 
-At 3.00, 3.30 and 3.60 the request quotes 3.25. G27 raised by 0.03 alone makes it 3.26, its 8 lots of the 24, and moves no lot: no price is read here. On a calendar valued 30 December 2026, F27 has fixed. Its row is zero, `Live` is 14, `Request` is still 24, and the same move in G27 still adds 0.01 to the quote.
+At 3.00, 3.30 and 3.60 the request quotes 3.25. G27 raised by 0.03 alone makes it 3.26, its 8 lots of the 24, and moves no lot: no price is read here. The same request on the valuation date of 30 December 2026, made no second time: F27 has fixed. Its row is zero, `Live` is 14, `Request` is still 24, and the same move in G27 still adds 0.01 to the quote.
 
-An oil index named `OIL` whose reporting lot is 1,000 BBL, each day priced by the front contract, G27 expiring Wednesday 20 January 2027. One row, `F27`, the January month, at 100,000 BBL under a bilateral `asian` template: twenty pricing days at 5 lots a day, G27 pricing thirteen of them and H27 the seven after. The request was made beside a curve at 0.99 on its payment day, and the calendar is valued 12 January 2027, when six days have fixed, all G27's:
+An oil index named `OIL` whose reporting lot is 1,000 BBL, each day priced by the front contract, G27 expiring Wednesday 20 January 2027. One row, `F27`, the January month, at 100,000 BBL under a bilateral `asian` template: twenty pricing days at 5 lots a day, G27 pricing thirteen of them and H27 the seven after. The request was made beside a curve at 0.99 on its payment day, and the valuation date is 12 January 2027, when six days have fixed, all G27's:
 
 | index | reporting_lot | contract | nominal_delta | delta |
 |---|---|---|---:|---:|
@@ -34,7 +34,9 @@ An oil index named `OIL` whose reporting lot is 1,000 BBL, each day priced by th
 | OIL | LOT | G27 | 35 | 34.65 |
 | OIL | LOT | H27 | 35 | 34.65 |
 
-Both arguments are required. The request is the handle of [_CreateRFQ](rfq.md). It already holds everything the lots mean, [bound when it was made](rfq.md#the-unit-and-the-curve): each observation's day, its weight and the contract pricing it, the quantities and the unit they are in, the payment days, and a bilateral request's curve. The calendars are the handles of [_CreateCalendar](../calendar/calendar.md), one over each index of the request: one cell for a request on one index, and a row or a column of two for a request on two, in either order. A calendar's valuation day says which observations have fixed, and nothing else is asked of it. There is no market, no unit, no collection of curves and no `pricing` word: `flat` and `ftc` change the fixed price, not the lots.
+Both arguments are required. The request is the handle of [_CreateRFQ](rfq.md). It already holds everything the lots mean, [bound when it was made](rfq.md#the-unit-and-the-curve): each observation's day, its weight and the contract pricing it, the quantities and the unit they are in, the payment days, and a bilateral request's curve. The valuation date is the handle of [_CreateValuationDate](../globals/valuation-date.md), one cell whatever the request's indexes, [issue 326](https://github.com/gobbles404/catalyst/issues/326): its day says which observations have fixed, and nothing else is asked of it. A date typed as it is, a calendar, and a range of handles are each refused. There is no calendar, no market, no unit, no collection of curves and no `pricing` word: `flat` and `ftc` change the fixed price, not the lots.
+
+A cleared request holds no day of its own, so one request is read on any valuation date. A bilateral request keeps the curve it was made beside, and that curve starts on one day: the request is read on that day, and made again beside the next day's curve.
 
 The table has two heading rows, the names and the types, then one block of rows for each index: a `Request` row; a `Live` row; then one row per pricing contract in the schedule's order. Every row names its index and that index's reporting lot, so a row reads whole wherever it is copied. `Request` is the whole request on that index, the observations that have fixed included. `Live` is the sum of the contract rows under it, and no row is further from zero than the `Request` row of its column. A contract whose days have all fixed keeps its row, at zero. Nothing is published and nothing retained.
 
@@ -43,12 +45,12 @@ What recalculates the cell:
 | Change on the sheet | The lots |
 |---|---|
 | a price ticks, or a fixing is corrected | unchanged: neither is read |
-| the valuation day rolls | the calendars are new, and the days that fixed leave the contract rows |
+| the valuation day rolls | the valuation date is new, and the days that fixed leave the contract rows |
 | a curve is replaced | the request is made again beside it, and the `delta` column follows |
 
 ## Two indexes
 
-A request on two indexes spills one block per index, in the order the indexes were given to `_CreateRFQ`, whatever the order of the calendars. Each index's lots are counted in its own reporting lot, off its own observations and its own calendar. The two blocks are never added: a lot of one index is no lot of the other, and two contracts of one code on two indexes stay two rows.
+A request on two indexes spills one block per index, in the order the indexes were given to `_CreateRFQ`. Each index's lots are counted in its own reporting lot, off its own observations, and the one valuation date is read for both. The two blocks are never added: a lot of one index is no lot of the other, and two contracts of one code on two indexes stay two rows.
 
 The sign is the product's:
 
@@ -68,7 +70,7 @@ The minus on a spread's second index comes from the subtraction in the product. 
 | 30 December 2026 | 0.995 | 0 | 0 | 4 | 3.98 |
 | 5 January 2027 | 0.9999 | 0 | 0 | 0 | 0 |
 
-Each index's `Request` row stays 1 and 4 plain on all three days. On 28 December, `=_QuoteRisk(request, calendars)` spills:
+Each index's `Request` row stays 1 and 4 plain on all three days. On 28 December, `=_QuoteRisk(request, valuation_date)` spills:
 
 | index | reporting_lot | contract | nominal_delta | delta |
 |---|---|---|---:|---:|
@@ -92,7 +94,7 @@ Each index's `Request` row stays 1 and 4 plain on all three days. On 28 December
 | CIG | LOT | Live | -10 | -9.5 |
 | CIG | LOT | F27 | -10 | -9.5 |
 
-CIG's calendar given first is the same table. Once Waha alone has fixed, its `Live` and `F27` rows are zero and CIG's are still −10; the two `Request` rows are still 10 and −10. A cent on Waha adds a cent to the spread and a cent on CIG takes one off.
+Once Waha alone has fixed, its `Live` and `F27` rows are zero and CIG's are still −10; the two `Request` rows are still 10 and −10. A cent on Waha adds a cent to the spread and a cent on CIG takes one off.
 
 **RB less WTI.** 1,000 BBL of `G27` under a template that answers in dollars a barrel, paying at 0.95. A lot of RB is 42,000 GAL and a lot of WTI 1,000 BBL, so 1,000 BBL is one lot of each: RB's block reads 1 and 0.95, WTI's −1 and −0.95. At 2.10 a gallon and 70 a barrel the spread is 18.20 a barrel. A cent a gallon on RB moves it 42 cents, and RB's row is still one lot: the 42 gallons to the barrel restate a price and are no number of lots.
 
@@ -102,7 +104,7 @@ CIG's calendar given first is the same table. Once Waha alone has fixed, its `Li
 |---|---|
 | Function | Quotes the lots a saved request holds on each pricing contract, plain and discounted on its curve: for each index a Request row, a Live row for the days not yet fixed, then a row per contract. A spread's second index is negative. No price is read. |
 | rfq | The request handle: the cell showing _CreateRFQ's result, such as B5, or a name for it. |
-| calendars | The calendar handle of the request's index, or a row or column of two for a pair, one over each of its indexes in either order: the cells showing _CreateCalendar's results, such as B6 or B6:B7, whose valuation day says which pricing days have fixed. |
+| valuation_date | The valuation-date handle: the cell showing _CreateValuationDate's result, such as B6, or a name for it, one for every index of the request; a pricing day before its day has fixed, and a pricing day on it has not. |
 
 ## The lots
 
@@ -126,33 +128,29 @@ Why both summary rows. If 100 lots were requested and 30 have fixed, the nominal
 
 On two indexes the share is read inside one block: a contract's row over the `Request` row of its own index, a number more than nothing on either index since the two carry one sign. The quote then moves by that share times what the index's price is multiplied by in the request's price: one on each index of a `fixed_float`; on a spread the factor that restates the index's price in the unit the template answers in, 42 for RB a gallon answered a barrel, and its negative on the second index. The divisor is never a net of the two blocks, which on Waha less CIG is nothing.
 
-What has fixed is the calendar's to say. A day is live through the valuation day itself, as the [calendar](../calendar/calendar.md) says, so G27 holds its last day's lots on its expiry day and none from the day after. A bilateral payment that falls on its last observation day, [issue 290](https://github.com/gobbles404/catalyst/issues/290), is live on that day at a factor of one and gone the day after, the `Request` row unchanged.
+What has fixed is the valuation date's to say, by the [calendar](../calendar/calendar.md)'s own rule for a futures day and a published print: a pricing day before the valuation day has fixed, and a pricing day on it is live whatever fraction of the day has elapsed. So G27 holds its last day's lots on its expiry day and none from the day after. The rule is read on the request's own pricing days, each a day of the index's calendar or the date of one of its prints, so the lots are those a calendar made for the day would flag, and no calendar is made. A bilateral payment that falls on its last observation day, [issue 290](https://github.com/gobbles404/catalyst/issues/290), is live on that day at a factor of one and gone the day after, the `Request` row unchanged.
 
 The same rows booked through [_CreateTrades](../trades/create-trades.md) under a trade template of the same terms and `quantity_unit`, at any fixed price or spread price, show these lots by contract on their results, `contract_nominal_delta` and `contract_delta`, each index's on its own leg, on each valuation day through the request's fixing and its payments, the days one index has fixed and the other has not among them. They agree to the last digit or two and not always to the last: a booking sums its exposures in the settlement currency and divides by the lot once, and here each component's lots are formed first.
 
 ## The library checks
 
-The rules in this order, the first failure being the cell's text after `#ERROR _QuoteRisk: ValueError:`. The seam's come first and are each argument's alone: a blank or a missing handle, a handle of another kind by its kind and, in a range, by its cell.
+The rules in this order, the first failure being the cell's text after `#ERROR _QuoteRisk: ValueError:`. The seam's come first and are each argument's alone: a blank or a missing handle, a handle of another kind by its kind, `valuation_date is calendar handle '30512:calendar:OIL:7', expected valuation date handle`, a date typed as it is, `valuation_date is number 46387.0, expected valuation date handle`, and two handles, `valuation_date is 2x1 array, expected valuation date handle`.
 
 | Check | Refused as |
 |---|---|
-| one calendar per index of the request | `calendars are 2, expected 1, one per index of the request`; `calendars are 1, expected 2, one per index of the request` |
-| each calendar is over an index of the request, the one object | `calendar is over another index, 'TOY_GAS', expected the request's, 'STRIP'`; `calendar 2 is over another index, 'STRIP', expected the request's, 'A' and 'B'` |
-| a pair's two calendars are over its two indexes | `calendar 2 is over index 'A' as calendar 1 is, expected one calendar per index of the request` |
-| a pair's two calendars are valued on one day | `the calendar of index 'B' is valued on 2027-01-12, expected 2027-01-04, the valuation day of the calendar of index 'A'; a request's lots are read on one day` |
 | each index has a reporting lot | `index 'BARE' has no reporting_lot, expected one of its specifications named when the index was made; a batch's delta is reported in lots of it` |
-| a bilateral request's curve starts on the calendars' valuation day, the quote's rule | `discount curve 'SOFR' starts on 2026-12-31, expected 2027-01-12, the valuation date; a curve is never rebased` |
-| on a futures index every pricing day is a day of its calendar, which begins the day after the schedule's first expiry, the batch's rule, [kernel.md](../trades/kernel.md); on a pair by the index, whose schedule is the one to lengthen | `F27 observes 2026-12-21, before the calendar begins on 2026-12-22; the schedule's first contract, F27, bounds the calendar and nothing prices its days`; `F27 on index 'SHORT' observes 2026-12-21, before the calendar begins on 2026-12-22; the schedule's first contract, F27, bounds the calendar and nothing prices its days` |
+| a bilateral request's curve starts on the valuation day, the quote's rule | `discount curve 'SOFR' starts on 2026-12-31, expected 2027-01-12, the valuation date; a curve is never rebased` |
+| on a futures index every pricing day is a day a calendar over it holds, and such a calendar begins the day after the schedule's first expiry, the batch's rule, [kernel.md](../trades/kernel.md), read here off that expiry; on a pair by the index, whose schedule is the one to lengthen | `F27 observes 2026-12-21, before the calendar begins on 2026-12-22; the schedule's first contract, F27, bounds the calendar and nothing prices its days`; `F27 on index 'SHORT' observes 2026-12-21, before the calendar begins on 2026-12-22; the schedule's first contract, F27, bounds the calendar and nothing prices its days` |
 | a physical request's contracts have not expired, as its quote requires | `F27 expired 2026-12-29, before valuation date 2026-12-30; a physical fixed_float after its expiry is not supported` |
 | each component's lots, and the request's in all, are finite, on a pair by the index | `F27 has inf lots, expected a finite number of lots of GAL (1 GAL); its quantity of 1.0 BIG outruns the largest number`; `F27 has inf lots on index 'Y', expected a finite number of lots of GAL (1 GAL); its quantity of 1.0 BIG outruns the largest number`; `the request has inf lots in all, expected a finite number of lots of BBL (1 BBL); its components' lots, each finite, sum past the largest number` |
 | every payment after the valuation day is on the curve | `the payment of F27 on 2027-02-05 on SOFR is past the discount curve 'SOFR', which runs from 2026-12-31 to 2027-01-29; expected every payment day after the valuation date covered` |
 
-The unit and the curve's name are not among them: [_CreateRFQ](rfq.md#the-library-checks) checked both when the request was made, the unit as one amount on both indexes of a pair. Nor are the market's: no market is taken. A cleared request made beside a collection kept none of it and discounts nothing.
+The unit and the curve's name are not among them: [_CreateRFQ](rfq.md#the-library-checks) checked both when the request was made, the unit as one amount on both indexes of a pair. Nor are the market's: no market is taken. A cleared request made beside a collection kept none of it and discounts nothing. Nor are the rules a calendar holds a futures schedule to when one is made, a code given once and the last expiry within a sheet's rows of the first, [calendar.md](../calendar/calendar.md#the-library-checks): no calendar is made, and they would be the length of the schedule to check. An index of one contract, which makes no calendar, is refused by its one contract, which only bounds.
 
 ## Work
 
-The function reports what it did in the quote's counters: the payment factors read, one per distinct payment day ahead, once for the request whatever its indexes, as a flat quote of the request reads them; and `lots_summed`, one per observation of each index. No curve is selected and no unit resolved, both the request's since it was made. A cleared request reads no factor. No fixing and no live price is read, and nothing of the request's periods, observations or payments is made again. The budgets under `tests/performance` pin the counts, the functions it runs, once whatever the request and twice for what is an index's own on a pair, and the peak, which grows with the observations and not with the length of the schedule.
+The function reports what it did in the quote's counters: the payment factors read, one per distinct payment day ahead, once for the request whatever its indexes, as a flat quote of the request reads them; and `lots_summed`, one per observation of each index. No curve is selected and no unit resolved, both the request's since it was made. A cleared request reads no factor. No calendar is made or read, no fixing and no live price is read, and nothing of the request's periods, observations or payments is made again. The budgets under `tests/performance` pin the counts, the functions it runs, once whatever the request and twice for what is an index's own on a pair, and the peak, which grows with the observations and not with the length of the schedule.
 
 ## Not here
 
-A total across the two indexes of a request, or one index's lots restated in the other's. The desk's side, signed quantities, a buy or sell word, hedge orders, and rounding to whole lots. Bids, offers, real prices, or a contract that shows none: [issue 312](https://github.com/gobbles404/catalyst/issues/312). More than two indexes, or a weight on an index. Lots by day. DV01 and cross-gamma. A form by contract code or by dates, as `_Quote` and `_QuoteByDates` price one. A result handle or a reader.
+A total across the two indexes of a request, or one index's lots restated in the other's. The desk's side, signed quantities, a buy or sell word, hedge orders, and rounding to whole lots. Bids, offers, real prices, or a contract that shows none: [issue 312](https://github.com/gobbles404/catalyst/issues/312). More than two indexes, or a weight on an index. Lots by day. DV01 and cross-gamma. A form by contract code or by dates, as `_Quote` and `_QuoteByDates` price one. A date typed as it is, or a calendar, in place of the valuation date. A result handle or a reader.

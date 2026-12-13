@@ -6,7 +6,9 @@ the peak in the observations, and not in the schedule's length. The request is t
 2027 to 2029 on a month-matching index valued on 16 June 2027, five payments made by then and
 thirty-one ahead, under the request budgets' templates, its quantities in barrels. Since
 issue 313 a pair and a spread beside it, the request budgets' year on two indexes: a leg's
-own work twice, the calendars' matching, the curve's day and the factors once."""
+own work twice, the curve's day and the factors once. Since issue 326 the day is a valuation
+date's, one for the request whatever its indexes: no calendar is made for a measured call or
+read by one."""
 
 from collections.abc import Callable
 
@@ -14,7 +16,7 @@ import numpy as np
 import pytest
 from holiday_fixtures import closed_on, index_on
 from numpy.typing import NDArray
-from test_quote_budgets import BASIS, CAL, JUNE_16
+from test_quote_budgets import JUNE_16
 from test_rfq_budgets import (
     BILATERAL,
     CLEARED,
@@ -28,7 +30,6 @@ from test_rfq_budgets import (
 )
 from test_seam_allocation import SLACK, least_peak
 
-from catalyst.calendar.calendar import calendar
 from catalyst.excel import bridge
 from catalyst.globals.discount_curve import discount_curve
 from catalyst.globals.discount_curve_set import collect_discount_curves
@@ -81,7 +82,7 @@ LONG = month_matching(
     ("Z26", *CODES),
     np.concatenate([np.array(["2026-12-31"], dtype="datetime64[D]"), MONTH_ENDS]),
 )
-IN_JUNE = calendar(valuation_date(JUNE_16, 0.5), LONG)
+IN_JUNE = valuation_date(JUNE_16, 0.5)
 # The longest schedule two digits can name: a contract a month from F00 to Z99, 1,200 of them,
 # each expiring on its month's last day as LONG's do, so January 2027 is F27's there too.
 CENTURY = month_matching(
@@ -92,7 +93,6 @@ CENTURY = month_matching(
         - np.timedelta64(1, "D")
     ).astype("datetime64[D]"),
 )
-CENTURY_IN_JUNE = calendar(valuation_date(JUNE_16, 0.5), CENTURY)
 RATES = collect_discount_curves(
     (
         discount_curve(
@@ -126,30 +126,32 @@ def test_three_years_read_the_factors_as_a_flat_quote_does_and_no_price() -> Non
     # resolved, both the request's since it was made; no fixing and no live price is among
     # them. A cleared request reads no factor.
     assert THREE_YEARS.request.legs[0].observations.date.size == 782
-    assert counted(lambda c: quote_risk(THREE_YEARS, (IN_JUNE,), c)) == {
+    assert counted(lambda c: quote_risk(THREE_YEARS, IN_JUNE, c)) == {
         "payment_factors_read": 31,
         "lots_summed": 782,
     }
-    assert counted(lambda c: quote_risk(PLAIN, (IN_JUNE,), c)) == {"lots_summed": 782}
-    assert counted(lambda c: quote_risk(MONTH, (IN_JUNE,), c)) == {
+    assert counted(lambda c: quote_risk(PLAIN, IN_JUNE, c)) == {"lots_summed": 782}
+    assert counted(lambda c: quote_risk(MONTH, IN_JUNE, c)) == {
         "payment_factors_read": 0,  # January's payment was made in February
         "lots_summed": 21,
     }
 
 
 # The functions the lots run, once each whatever the request: the index's reporting lot, the
-# request's own curve held to the valuation day, the observations' rows of the calendar and
-# the flat quote's own factors with their one read of the curve; nothing of a market, a
+# request's own curve held to the valuation day, the observations held to the day a calendar
+# over the schedule begins on and flagged fixed by the calendar's rule, and the flat quote's
+# own factors with their one read of the curve; nothing of a calendar's making, a market, a
 # history, a price, a unit's size, a collection or the request's making.
 LEDGER = {
     "quote_risk": 1,
-    "its_calendars": 1,
     "reporting_lot_of": 1,
     "curve_starts_on": 1,
     "DiscountCurve.start_date": 2,  # the day the curve starts on, and the factors' own read
     "DiscountCurve.max_date": 1,
     "_the_magnitude": 1,  # the leg's lots before its sign and its factors
-    "calendar_rows": 1,
+    "on_the_calendar": 1,  # no pricing day before the schedule's first expiry bounds
+    "begins_on": 1,  # the day after that expiry, a futures calendar's first
+    "fixed_days": 1,  # the calendar's rule on the leg's own days
     "_by_contract": 2,  # the two columns, each summed by contract under the request's figure
     "_signed": 1,  # the leg's sign, once and last
     "the_factors": 1,
@@ -161,8 +163,11 @@ LEDGER = {
 
 def test_a_month_and_three_years_run_the_same_functions_once(call_profile: CallProfile) -> None:
     for saved in (MONTH, YEAR, THREE_YEARS):
-        assert call_profile(lambda s=saved: quote_risk(s, (IN_JUNE,), WorkCounter())) == LEDGER
+        assert call_profile(lambda s=saved: quote_risk(s, IN_JUNE, WorkCounter())) == LEDGER
     assert not {
+        "calendar",
+        "_futures_calendar",
+        "calendar_rows",
         "priced",
         "component_prices",
         "_the_prices",
@@ -176,12 +181,13 @@ def test_a_month_and_three_years_run_the_same_functions_once(call_profile: CallP
         "curve_named",
     } & set(LEDGER)
     # A cleared request holds no curve and reads no factor.
-    assert call_profile(lambda: quote_risk(PLAIN, (IN_JUNE,), WorkCounter())) == {
+    assert call_profile(lambda: quote_risk(PLAIN, IN_JUNE, WorkCounter())) == {
         "quote_risk": 1,
-        "its_calendars": 1,
         "reporting_lot_of": 1,
         "_the_magnitude": 1,
-        "calendar_rows": 1,
+        "on_the_calendar": 1,
+        "begins_on": 1,
+        "fixed_days": 1,
         "_by_contract": 1,  # the one column
         "_signed": 1,
         "WorkCounter.__init__": 1,
@@ -197,24 +203,28 @@ def test_a_month_and_three_years_run_the_same_functions_once(call_profile: CallP
 def test_the_lots_allocate_by_their_observations(saved: Rfq, observations: int) -> None:
     # Measured on 2026-12-13: 6,493 bytes for the month, 13,061 for the year and 35,135 for
     # the three years, cleared or bilateral alike: a floor of some 6,000 and under 40 bytes an
-    # observation, its row of the calendar, its fixed flag, its lots and its place among the
-    # contracts. Nothing grows with the calendar or the curve.
+    # observation, its fixed flag, its lots and its place among the contracts. The figures
+    # are the ones measured with a calendar given, before issue 326: the flag is one
+    # comparison on the request's own days where it was one gather off the calendar's, and
+    # the rows it was gathered by were let go before the peak. Nothing grows with a schedule
+    # or the curve.
     assert saved.request.legs[0].observations.date.size == observations
     assert (
-        least_peak(lambda: quote_risk(saved, (IN_JUNE,), WorkCounter()))
+        least_peak(lambda: quote_risk(saved, IN_JUNE, WorkCounter()))
         <= 6_000 + 40 * observations + SLACK
     )
 
 
 def test_a_month_on_a_schedule_of_a_century_allocates_as_on_three_years() -> None:
     # Measured on 2026-12-13: 6,493 bytes on the 1,200 contracts, the month's own figure on
-    # LONG's 37. The request's one contract's code is read off the schedule's tuple, and
-    # nothing is the length of the schedule or of its calendar's 36,500 days. Copying the
-    # schedule's codes to look one up costs some 5,500 bytes more.
+    # LONG's 37. The request's one contract's code is read off the schedule's tuple and the
+    # day its pricing days are held to off the schedule's first expiry: nothing is the length
+    # of the schedule, and no calendar is made, whose days over it would be 36,500. Copying
+    # the schedule's codes to look one up costs some 5,500 bytes more.
     assert len(CENTURY.schedule.codes) == 1_200
     assert MONTH_OF_A_CENTURY.request.legs[0].observations.date.size == 21
     assert (
-        least_peak(lambda: quote_risk(MONTH_OF_A_CENTURY, (CENTURY_IN_JUNE,), WorkCounter()))
+        least_peak(lambda: quote_risk(MONTH_OF_A_CENTURY, IN_JUNE, WorkCounter()))
         <= 6_000 + 40 * 21 + SLACK
     )
 
@@ -222,19 +232,16 @@ def test_a_month_on_a_schedule_of_a_century_allocates_as_on_three_years() -> Non
 def test_the_seam_resolves_two_handles_and_spills_one_small_table(
     call_profile: CallProfile,
 ) -> None:
-    _, saved, _, ix, _ = on_the_sheet()
-    on_the_day = PATH["_CreateCalendar"](
-        PATH["_CreateValuationDate"](serial("2026-12-31"), 0.5), ix
-    )
+    _, saved, _, _, _ = on_the_sheet()
+    on_the_day = PATH["_CreateValuationDate"](serial("2026-12-31"), 0.5)
     live = bridge.live_handles()
     assert not isinstance(PATH["_QuoteRisk"](saved, on_the_day), str)
     assert call_profile(lambda: PATH["_QuoteRisk"](saved, on_the_day)) == {
         "Registered.run": 1,
         "_arguments": 1,
-        "_validate": 2,  # the request and the calendars
+        "_validate": 2,  # the request and the valuation date
         "_text": 2,  # each handle cell's text
-        "_resolve": 2,
-        "_resolve_each": 1,  # the calendars, a cell or a range of handles
+        "_resolve": 2,  # and its one lookup
         "_QuoteRisk": 1,
         **LEDGER,
         "risk_table": 1,
@@ -249,16 +256,20 @@ def test_the_seam_resolves_two_handles_and_spills_one_small_table(
 # --- a request on a pair or a spread, issue 313 --------------------------------------------------
 # The request budgets' year on CAL and BASIS, both averaged, 261 observations a leg, valued in
 # June with seven payments ahead. What is a leg's own is done once per leg: its reporting
-# lot, its observations' rows of its own calendar, its lots summed by contract, its sign.
-# What the legs share is done once: the calendars matched to the legs, the curve held to the
-# day and the seven factors.
+# lot, its observations held to its own schedule and flagged by the one valuation date, its
+# lots summed by contract, its sign. What the legs share is done once: the curve held to the
+# day and the seven factors. The one date is read for both legs.
 
-ON_THE_PAIR = (
-    calendar(valuation_date(JUNE_16, 0.5), CAL),
-    calendar(valuation_date(JUNE_16, 0.5), BASIS),
-)
 A_PAIR, A_SPREAD = paired(), parted()
-PER_LEG = ("reporting_lot_of", "_the_magnitude", "calendar_rows", "_by_contract", "_signed")
+PER_LEG = (
+    "reporting_lot_of",
+    "_the_magnitude",
+    "on_the_calendar",
+    "begins_on",
+    "fixed_days",
+    "_by_contract",
+    "_signed",
+)
 PAIR_LEDGER = {
     **{name: count * (2 if name in PER_LEG else 1) for name, count in LEDGER.items()},
     "WorkCounter.hit": 3,  # the factors once, and each leg's lots
@@ -267,20 +278,16 @@ PAIR_LEDGER = {
 
 def test_a_pair_sums_each_legs_observations_and_reads_the_factors_once() -> None:
     work = {"payment_factors_read": 7, "lots_summed": 2 * 261}
-    assert counted(lambda c: quote_risk(A_PAIR, ON_THE_PAIR, c)) == work
-    # The calendars the other way round are matched to the same legs, for the same work, and
-    # a spread's legs are a pair's: its sign is no work a counter sees.
-    assert counted(lambda c: quote_risk(A_PAIR, ON_THE_PAIR[::-1], c)) == work
-    assert counted(lambda c: quote_risk(A_SPREAD, ON_THE_PAIR, c)) == work
+    assert counted(lambda c: quote_risk(A_PAIR, IN_JUNE, c)) == work
+    # A spread's legs are a pair's: its sign is no work a counter sees.
+    assert counted(lambda c: quote_risk(A_SPREAD, IN_JUNE, c)) == work
 
 
 def test_a_pair_runs_a_legs_functions_twice_and_the_shared_ones_once(
     call_profile: CallProfile,
 ) -> None:
     for saved in (paired(1), A_PAIR, A_SPREAD):
-        assert (
-            call_profile(lambda s=saved: quote_risk(s, ON_THE_PAIR, WorkCounter())) == PAIR_LEDGER
-        )
+        assert call_profile(lambda s=saved: quote_risk(s, IN_JUNE, WorkCounter())) == PAIR_LEDGER
     assert not {"the_coefficients", "UnitConversions.factor", "priced", "its_markets"} & set(
         PAIR_LEDGER
     )
@@ -294,11 +301,11 @@ def test_a_pairs_lots_allocate_by_both_legs_observations(n: int, observations: i
     # pair or a spread alike: some 1,300 over one index's floor, and about 22 bytes for each
     # observation of either leg, a leg's lots and their places kept while the other leg's
     # are made, and its temporaries let go. Some hundred of the floor are the words a leg's
-    # refusal names its index by, held while its days are placed. Nothing grows with the
-    # calendars.
+    # refusal names its index by, held while its days are checked. Nothing grows with either
+    # schedule.
     for saved in (paired(n), parted(n)):
         assert sum(leg.observations.date.size for leg in saved.request.legs) == observations
         assert (
-            least_peak(lambda s=saved: quote_risk(s, ON_THE_PAIR, WorkCounter()))
+            least_peak(lambda s=saved: quote_risk(s, IN_JUNE, WorkCounter()))
             <= 7_000 + 24 * observations + SLACK
         )

@@ -14,7 +14,7 @@ from typing import assert_never, cast
 import numpy as np
 from numpy.typing import NDArray
 
-from catalyst.calendar.calendar import Calendar
+from catalyst.calendar.calendar import Calendar, begins_on
 from catalyst.globals.payments import compensated, time_fractions
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
 from catalyst.index_definitions.index_conventions import IndexConventions
@@ -186,11 +186,7 @@ def calendar_rows(
             rows = (days - calendar.dates[0]).astype(np.intp)
             if (rows < 0).any():
                 s = int((rows < 0).argmax())
-                raise ValueError(
-                    f"{named(s)} observes {days[s]}, before the calendar begins on "
-                    f"{calendar.dates[0]}; the schedule's first contract, {schedule.codes[0]}, "
-                    "bounds the calendar and nothing prices its days"
-                )
+                raise _before_the_calendar(named(s), days[s], calendar.dates[0], schedule)
             return rows
         case PublishedSchedule():
             # The row whose publication date is the day given: a published calendar's rows are
@@ -198,6 +194,42 @@ def calendar_rows(
             return np.searchsorted(calendar.dates, days).astype(np.intp)
         case _:
             assert_never(schedule)
+
+
+def on_the_calendar(
+    schedule: TradeSchedule, days: NDArray[np.datetime64], named: Callable[[int], str]
+) -> None:
+    """Each day is one a calendar over the schedule holds, with no calendar made: calendar_rows'
+    rule for a reader that needs no row, since issue 326 a saved request's lots, which ask of a
+    pricing day only whether it has fixed. On a futures schedule no day is before the day a
+    calendar over it begins, begins_on, the day after the first contract's expiry, the first
+    such day refused in calendar_rows' own words, named(i) the words for the i-th day; a day
+    after the last expiry was refused when the days' references were made. On a published
+    schedule every day given is a print's date by the encoding's rule, and no print bounds the
+    others: nothing is left to check. Nothing here is the length of the schedule."""
+    match schedule:
+        case FuturesSchedule():
+            begins = begins_on(schedule)
+            early = days < begins
+            if early.any():
+                s = int(early.argmax())
+                raise _before_the_calendar(named(s), days[s], begins, schedule)
+        case PublishedSchedule():
+            return
+        case _:
+            assert_never(schedule)
+
+
+def _before_the_calendar(
+    named: str, day: np.datetime64, begins: np.datetime64, schedule: FuturesSchedule
+) -> ValueError:
+    """The one refusal of a day before a futures calendar's first, calendar_rows' and
+    on_the_calendar's: the day in the words given, the day the calendar begins and the
+    contract that bounds it."""
+    return ValueError(
+        f"{named} observes {day}, before the calendar begins on {begins}; the schedule's first "
+        f"contract, {schedule.codes[0]}, bounds the calendar and nothing prices its days"
+    )
 
 
 def _unpaid_payments(

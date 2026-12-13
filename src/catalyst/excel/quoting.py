@@ -11,7 +11,8 @@ fit-to-curve prices of a request, the fixed price of each of its months from one
 price; since issue 281 the quote of contract codes joined by slashes, each quoted alone
 and the prices combined, a calendar spread, a butterfly or a condor in one number; and since
 issue 305 the lots a request holds on each pricing contract, no price read, since issue 313
-on each of a pair's two indexes under the product's sign.
+on each of a pair's two indexes under the product's sign, and since issue 326 on one
+valuation date whatever the request's indexes, no calendar taken.
 docs/library/quoting/ holds a page per function.
 
 The docstring is what Excel shows about the function, and the words beside each parameter are
@@ -24,7 +25,6 @@ from typing import Annotated
 import numpy as np
 from numpy.typing import NDArray
 
-from catalyst.calendar.calendar import Calendar
 from catalyst.excel.bridge import (
     NUMBER_CODE,
     TEXT_CODE,
@@ -39,6 +39,7 @@ from catalyst.excel.bridge import (
 )
 from catalyst.globals.discount_curve_set import DiscountCurveSet
 from catalyst.globals.unit_conversions import UNITS
+from catalyst.globals.valuation_date import ValuationDate
 from catalyst.index_definitions.holiday_calendars import HolidayCalendars
 from catalyst.index_definitions.index import Index
 from catalyst.instrumentation.work_counts import WorkCounter
@@ -244,17 +245,17 @@ def _QuoteRisk(
         Handle[Rfq],
         "The request handle: the cell showing _CreateRFQ's result, such as B5, or a name for it.",
     ],
-    calendars: Annotated[
-        Handles[Calendar],
-        "The calendar handle of the request's index, or a row or column of two for a pair, one "
-        "over each of its indexes in either order: the cells showing _CreateCalendar's results, "
-        "such as B6 or B6:B7, whose valuation day says which pricing days have fixed.",
+    valuation_date: Annotated[
+        Handle[ValuationDate],
+        "The valuation-date handle: the cell showing _CreateValuationDate's result, such as B6, "
+        "or a name for it, one for every index of the request; a pricing day before its day has "
+        "fixed, and a pricing day on it has not.",
     ],
 ) -> MixedArray:
     """Quotes the lots a saved request holds on each pricing contract, plain and discounted on
     its curve: for each index a Request row, a Live row for the days not yet fixed, then a
     row per contract. A spread's second index is negative. No price is read."""
-    return risk_table(quote_risk(rfq, calendars, WorkCounter()))
+    return risk_table(quote_risk(rfq, valuation_date, WorkCounter()))
 
 
 def risk_table(legs: tuple[LegRisk, ...]) -> MixedArray:

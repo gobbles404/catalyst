@@ -3154,66 +3154,71 @@ $formulas = [ordered]@{
     '=util_MarginValue(XD1,"0.02")' = "#ERROR util_MarginValue: margin_rate is text '0.02', expected number"
     '=util_MarginValue(XD1)' = "#ERROR util_MarginValue: margin_rate is missing, expected number"
     '=LEFT(util_MarginValue(VF3,0.02),53)' = "#ERROR util_MarginValue: rfq is quote template handle"
-    # The lots by contract of the same saved requests, issue 305, on the day's calendar, VA3,
-    # and no market, unit or curves, the request holding its own: a lot of the strip's index
+    # The lots by contract of the same saved requests, issue 305, on the valuation date, VA2,
+    # since issue 326, and no calendar, market, unit or curves, the request holding its own: a
+    # lot of the strip's index
     # is one unit, so the bilateral request's 100,000 and 300,000 are its lots, each month its
     # own contract's, 99,000 and 294,000 at the payments' factors; every row names its index
     # and its reporting lot; the Request row is the whole request and the Live row the
     # contracts' sum, the same while nothing has fixed. The cleared calendar-day request's
-    # 3,100,000 and 8,400,000 discount nothing, made without the collection or beside it; on
-    # the calendar of 12 January, XD8, January's first six pricing days of twenty have fixed
-    # and 2,170,000 of its lots are left. Then the rules: a curve from another day, a payment
-    # past the curve, two calendars, another index's calendar, and the seam's own words.
-    '=ROWS(_QuoteRisk(XD1,VA3))&"x"&COLUMNS(_QuoteRisk(XD1,VA3))' = "6x5"
-    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(XD1,VA3),1,0))' = "index,reporting_lot,contract,nominal_delta,delta"
-    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(XD1,VA3),2,0))' = "str,str,str,float64,float64"
-    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(XD1,VA3),0,1))' = "index,str,STRIP,STRIP,STRIP,STRIP"
-    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(XD1,VA3),0,2))' = "reporting_lot,str,UNIT,UNIT,UNIT,UNIT"
-    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(XD1,VA3),0,3))' = "contract,str,Request,Live,F27,G27"
-    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(XD1,VA3),0,4),2))' = "400000,400000,100000,300000"
-    '=TEXT(INDEX(_QuoteRisk(XD1,VA3),3,5),"0.000000")' = "393000.000000"
-    '=TEXT(INDEX(_QuoteRisk(XD1,VA3),4,5),"0.000000")' = "393000.000000"
-    '=TEXT(INDEX(_QuoteRisk(XD1,VA3),5,5),"0.000000")' = "99000.000000"
-    '=TEXT(INDEX(_QuoteRisk(XD1,VA3),6,5),"0.000000")' = "294000.000000"
-    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(XD3,VA3),0,4),2))' = "11500000,11500000,3100000,8400000"
-    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(XD3,VA3),0,5),2))' = "11500000,11500000,3100000,8400000"
-    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(_CreateRFQ(VF7,UX5,XE1:XF1,XA1:XB2,VN6),VA3),0,5),2))' = "11500000,11500000,3100000,8400000"
-    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(XD3,XD8),0,4),2))' = "11500000,10570000,2170000,8400000"
-    '=_QuoteRisk(XD1,XD8)' = "#ERROR _QuoteRisk: ValueError: discount curve 'SOFR' starts on 2026-12-31, expected 2027-01-12, the valuation date; a curve is never rebased"
-    '=_QuoteRisk(XD4,VA3)' = "#ERROR _QuoteRisk: ValueError: the payment of G27 on 2027-03-08 on SOFR is past the discount curve 'SOFR', which runs from 2026-12-31 to 2027-03-01; expected every payment day after the valuation date covered"
+    # 3,100,000 and 8,400,000 discount nothing, made without the collection or beside it; the
+    # same request read on the valuation date of 12 January, XD7, January's first six pricing
+    # days of twenty have fixed and 2,170,000 of its lots are left. Then the rules: a curve
+    # from another day, a payment past the curve, and the seam's own words.
+    '=ROWS(_QuoteRisk(XD1,VA2))&"x"&COLUMNS(_QuoteRisk(XD1,VA2))' = "6x5"
+    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(XD1,VA2),1,0))' = "index,reporting_lot,contract,nominal_delta,delta"
+    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(XD1,VA2),2,0))' = "str,str,str,float64,float64"
+    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(XD1,VA2),0,1))' = "index,str,STRIP,STRIP,STRIP,STRIP"
+    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(XD1,VA2),0,2))' = "reporting_lot,str,UNIT,UNIT,UNIT,UNIT"
+    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(XD1,VA2),0,3))' = "contract,str,Request,Live,F27,G27"
+    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(XD1,VA2),0,4),2))' = "400000,400000,100000,300000"
+    '=TEXT(INDEX(_QuoteRisk(XD1,VA2),3,5),"0.000000")' = "393000.000000"
+    '=TEXT(INDEX(_QuoteRisk(XD1,VA2),4,5),"0.000000")' = "393000.000000"
+    '=TEXT(INDEX(_QuoteRisk(XD1,VA2),5,5),"0.000000")' = "99000.000000"
+    '=TEXT(INDEX(_QuoteRisk(XD1,VA2),6,5),"0.000000")' = "294000.000000"
+    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(XD3,VA2),0,4),2))' = "11500000,11500000,3100000,8400000"
+    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(XD3,VA2),0,5),2))' = "11500000,11500000,3100000,8400000"
+    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(_CreateRFQ(VF7,UX5,XE1:XF1,XA1:XB2,VN6),VA2),0,5),2))' = "11500000,11500000,3100000,8400000"
+    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(XD3,XD7),0,4),2))' = "11500000,10570000,2170000,8400000"
+    '=_QuoteRisk(XD1,XD7)' = "#ERROR _QuoteRisk: ValueError: discount curve 'SOFR' starts on 2026-12-31, expected 2027-01-12, the valuation date; a curve is never rebased"
+    '=_QuoteRisk(XD4,VA2)' = "#ERROR _QuoteRisk: ValueError: the payment of G27 on 2027-03-08 on SOFR is past the discount curve 'SOFR', which runs from 2026-12-31 to 2027-03-01; expected every payment day after the valuation date covered"
     # A request on two indexes, issue 313: one block of rows an index in the request's order,
     # each in its own lots. The pair of ADB5, one lot of G27 and three of H27 on A and B, each
     # a lot of 10,000 MMBTU, paying at 0.99 and 0.98: both blocks more than nothing, the two
-    # prices being added, B's calendar given first or second. The crack of AEB6, one barrel
+    # prices being added. The crack of AEB6, one barrel
     # of G27 and three of H27, a thousandth and three thousandths of a lot of RB and of WTI,
     # at 0.95: RB's block more than nothing and WTI's, the index taken away, less; the same
-    # lots under AEB7, the answer in cents a gallon. Then the calendars' rules: one per
-    # index, each over its own, both on one day.
-    '=ROWS(_QuoteRisk(ADB5,WJ9:WJ10))&"x"&COLUMNS(_QuoteRisk(ADB5,WJ9:WJ10))' = "10x5"
-    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(ADB5,WJ9:WJ10),0,1))' = "index,str,A,A,A,A,B,B,B,B"
-    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(ADB5,WJ9:WJ10),0,2))' = "reporting_lot,str,NYMEX NG,NYMEX NG,NYMEX NG,NYMEX NG,NYMEX NG,NYMEX NG,NYMEX NG,NYMEX NG"
-    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(ADB5,WJ9:WJ10),0,3))' = "contract,str,Request,Live,G27,H27,Request,Live,G27,H27"
-    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(ADB5,WJ9:WJ10),0,4),2))' = "4,4,1,3,4,4,1,3"
-    '=TEXTJOIN(",",TRUE,TEXT(DROP(INDEX(_QuoteRisk(ADB5,WJ9:WJ10),0,5),2),"0.0000"))' = "3.9300,3.9300,0.9900,2.9400,3.9300,3.9300,0.9900,2.9400"
-    '=TEXTJOIN(",",TRUE,TEXT(DROP(INDEX(_QuoteRisk(ADB5,HSTACK(WJ10,WJ9)),0,5),2),"0.0000"))' = "3.9300,3.9300,0.9900,2.9400,3.9300,3.9300,0.9900,2.9400"
-    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(ADB5,HSTACK(WJ10,WJ9)),0,1))' = "index,str,A,A,A,A,B,B,B,B"
-    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(AEB6,YJ10:YJ11),0,1))' = "index,str,RB,RB,RB,RB,WTI,WTI,WTI,WTI"
-    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(AEB6,YJ10:YJ11),0,2))' = "reporting_lot,str,LOT,LOT,LOT,LOT,LOT,LOT,LOT,LOT"
-    '=TEXTJOIN(",",TRUE,TEXT(DROP(INDEX(_QuoteRisk(AEB6,YJ10:YJ11),0,4),2),"0.0000"))' = "0.0040,0.0040,0.0010,0.0030,-0.0040,-0.0040,-0.0010,-0.0030"
-    '=TEXTJOIN(",",TRUE,TEXT(DROP(INDEX(_QuoteRisk(AEB6,VSTACK(YJ11,YJ10)),0,5),2),"0.00000"))' = "0.00380,0.00380,0.00095,0.00285,-0.00380,-0.00380,-0.00095,-0.00285"
-    '=TEXTJOIN(",",TRUE,TEXT(DROP(INDEX(_QuoteRisk(AEB7,YJ10:YJ11),0,4),2),"0.0000"))' = "0.0040,0.0040,0.0010,0.0030,-0.0040,-0.0040,-0.0010,-0.0030"
-    '=_QuoteRisk(ADB5,VA3)' = "#ERROR _QuoteRisk: ValueError: calendars are 1, expected 2, one per index of the request"
-    '=_QuoteRisk(ADB5,VSTACK(WJ9,WJ9))' = "#ERROR _QuoteRisk: ValueError: calendar 2 is over index 'A' as calendar 1 is, expected one calendar per index of the request"
-    '=_QuoteRisk(ADB5,VSTACK(WJ9,VA3))' = "#ERROR _QuoteRisk: ValueError: calendar 2 is over another index, 'STRIP', expected the request's, 'A' and 'B'"
-    '=_QuoteRisk(ADB5,VSTACK(WJ9,ADB8))' = "#ERROR _QuoteRisk: ValueError: the calendar of index 'B' is valued on 2027-01-12, expected 2027-01-04, the valuation day of the calendar of index 'A'; a request's lots are read on one day"
-    '=_QuoteRisk(ADB6,WJ9:WJ10)' = "#ERROR _QuoteRisk: ValueError: calendars are 2, expected 1, one per index of the request"
-    '=LEFT(_QuoteRisk(ADB5,VSTACK(WJ9,WJ17)),57)' = "#ERROR _QuoteRisk: calendars cell (2, 1) is market handle"
-    '=_QuoteRisk(XD3,VSTACK(VA3,XD8))' = "#ERROR _QuoteRisk: ValueError: calendars are 2, expected 1, one per index of the request"
-    '=_QuoteRisk(XD3,FM7)' = "#ERROR _QuoteRisk: ValueError: calendar is over another index, 'TOY_GAS', expected the request's, 'STRIP'"
-    '=_QuoteRisk(XD1,C2)' = "#ERROR _QuoteRisk: calendars is blank, expected calendar handles in a cell, a row or a column"
-    '=_QuoteRisk(XD1)' = "#ERROR _QuoteRisk: calendars is missing, expected calendar handles in a cell, a row or a column"
-    '=LEFT(_QuoteRisk(XD1,VA7),45)' = "#ERROR _QuoteRisk: calendars is market handle"
-    '=LEFT(_QuoteRisk(VF3,VA3),47)' = "#ERROR _QuoteRisk: rfq is quote template handle"
+    # lots under AEB7, the answer in cents a gallon. Since issue 326 the pair takes the one
+    # valuation date a single index does, WJ8 and YJ9, a cell or a date made in the formula,
+    # and the request on A alone reads the same cell. Then the day's rules, the seam's: no
+    # date for each index, no calendar, which the function took before, no market and no date
+    # typed as it is; and the library's, a day the request's curve does not start on.
+    '=ROWS(_QuoteRisk(ADB5,WJ8))&"x"&COLUMNS(_QuoteRisk(ADB5,WJ8))' = "10x5"
+    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(ADB5,WJ8),0,1))' = "index,str,A,A,A,A,B,B,B,B"
+    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(ADB5,WJ8),0,2))' = "reporting_lot,str,NYMEX NG,NYMEX NG,NYMEX NG,NYMEX NG,NYMEX NG,NYMEX NG,NYMEX NG,NYMEX NG"
+    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(ADB5,WJ8),0,3))' = "contract,str,Request,Live,G27,H27,Request,Live,G27,H27"
+    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(ADB5,WJ8),0,4),2))' = "4,4,1,3,4,4,1,3"
+    '=TEXTJOIN(",",TRUE,TEXT(DROP(INDEX(_QuoteRisk(ADB5,WJ8),0,5),2),"0.0000"))' = "3.9300,3.9300,0.9900,2.9400,3.9300,3.9300,0.9900,2.9400"
+    '=TEXTJOIN(",",TRUE,TEXT(DROP(INDEX(_QuoteRisk(ADB5,_CreateValuationDate(WA11,0.5)),0,5),2),"0.0000"))' = "3.9300,3.9300,0.9900,2.9400,3.9300,3.9300,0.9900,2.9400"
+    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(ADB6,WJ8),0,4),2))' = "4,4,1,3"
+    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(AEB6,YJ9),0,1))' = "index,str,RB,RB,RB,RB,WTI,WTI,WTI,WTI"
+    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(AEB6,YJ9),0,2))' = "reporting_lot,str,LOT,LOT,LOT,LOT,LOT,LOT,LOT,LOT"
+    '=TEXTJOIN(",",TRUE,TEXT(DROP(INDEX(_QuoteRisk(AEB6,YJ9),0,4),2),"0.0000"))' = "0.0040,0.0040,0.0010,0.0030,-0.0040,-0.0040,-0.0010,-0.0030"
+    '=TEXTJOIN(",",TRUE,TEXT(DROP(INDEX(_QuoteRisk(AEB6,_CreateValuationDate(YA11,1)),0,5),2),"0.00000"))' = "0.00380,0.00380,0.00095,0.00285,-0.00380,-0.00380,-0.00095,-0.00285"
+    '=TEXTJOIN(",",TRUE,TEXT(DROP(INDEX(_QuoteRisk(AEB7,YJ9),0,4),2),"0.0000"))' = "0.0040,0.0040,0.0010,0.0030,-0.0040,-0.0040,-0.0010,-0.0030"
+    '=_QuoteRisk(ADB5,VSTACK(WJ8,WJ8))' = "#ERROR _QuoteRisk: valuation_date is 2x1 array, expected valuation date handle"
+    '=_QuoteRisk(ADB5,HSTACK(WJ8,XD7))' = "#ERROR _QuoteRisk: valuation_date is 1x2 array, expected valuation date handle"
+    '=_QuoteRisk(XD3,VA2:VA3)' = "#ERROR _QuoteRisk: valuation_date is 2x1 array, expected valuation date handle"
+    '=LEFT(_QuoteRisk(ADB5,WJ9),52)' = "#ERROR _QuoteRisk: valuation_date is calendar handle"
+    '=LEFT(_QuoteRisk(XD3,VA3),52)' = "#ERROR _QuoteRisk: valuation_date is calendar handle"
+    '=LEFT(_QuoteRisk(ADB5,WJ17),50)' = "#ERROR _QuoteRisk: valuation_date is market handle"
+    '=LEFT(_QuoteRisk(XD1,VA7),50)' = "#ERROR _QuoteRisk: valuation_date is market handle"
+    '=_QuoteRisk(XD3,DATE(2026,12,31))' = "#ERROR _QuoteRisk: valuation_date is number 46387.0, expected valuation date handle"
+    '=_QuoteRisk(XD3,VA1)' = "#ERROR _QuoteRisk: valuation_date is number 46387.0, expected valuation date handle"
+    '=_QuoteRisk(XD1,C2)' = "#ERROR _QuoteRisk: valuation_date is blank, expected valuation date handle"
+    '=_QuoteRisk(XD1)' = "#ERROR _QuoteRisk: valuation_date is missing, expected valuation date handle"
+    '=_QuoteRisk(ADB5,XD7)' = "#ERROR _QuoteRisk: ValueError: discount curve 'SOFR' starts on 2027-01-04, expected 2027-01-12, the valuation date; a curve is never rebased"
+    '=LEFT(_QuoteRisk(VF3,VA2),47)' = "#ERROR _QuoteRisk: rfq is quote template handle"
     "=INDEX(util_ReadHandle(XD5),3,2)"   = "2027-01-11 to 2027-02-26"
     "=INDEX(util_ReadHandle(XD5),4,2)"   = "2027-02-01 to 2027-02-12"
     "=INDEX(util_ReadHandle(XD5),4,14)"  = "onetime"
@@ -5173,10 +5178,9 @@ $cells = [ordered]@{
     "XH9" = '=_CreateQuoteTemplate("fixed_float",HSTACK(VF1:VI1,VK1:VM1,"nearby","quantity_unit"),HSTACK(XH7:XK7,XM7:XO7,1,"UNIT"),ZU1)'
     "XH10" = '=_CreateQuoteTemplate("fixed_float",HSTACK(VF1:VI1,VK1:VM1,"nearby","quantity_unit"),HSTACK(VF2:VI2,VK2:VM2,1,"UNIT"),ZU1)'
     "XD5" = "=_CreateRFQ(XH9,UX5,XE3:XH3,XE4:XH5,VN6)"
-    # The strip's calendar on 12 January 2027, issue 305: January's first six pricing days
-    # have fixed.
+    # The valuation date of 12 January 2027, issue 305: January's first six pricing days have
+    # fixed. Since issue 326 the lots take the date itself, and no calendar is made of it.
     "XD7" = "=_CreateValuationDate(DATE(2027,1,12),0)"
-    "XD8" = "=_CreateCalendar(XD7,UX5)"
     # The word for nothing, issue 295: util_None's cell in ADA1 and the same word typed by hand
     # in ADA2; one _CreateIndex formula with every argument in its place, a futures index with
     # its key, its lot and its collection in ADA3, a Gas Daily index with the word in all three
@@ -5208,8 +5212,6 @@ $cells = [ordered]@{
     "ADC11" = "H27"; "ADD11" = "3"
     "ADB5" = "=_CreateRFQ(ADB1,WJ5:WJ6,ADC9:ADD9,ADC10:ADD11,ADB4)"
     "ADB6" = "=_CreateRFQ(ADB2,WJ5,ADC9:ADD9,ADC10:ADD11,ADB4)"
-    # B's calendar on 12 January 2027, issue 313: another day than A's of 4 January.
-    "ADB8" = "=_CreateCalendar(XD7,WJ6)"
     # The fixings of more than one nearby, nearby-selection.md: the ROLL index's schedule in XQ1:XR5,
     # its one holiday and the valuation day in XS1:XS2, its barrel specification in XQ7:XU7 under
     # the headers in EI1:EM1, and its objects down XV: the schedule, the holiday calendar, the
