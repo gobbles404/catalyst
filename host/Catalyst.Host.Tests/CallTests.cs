@@ -4884,7 +4884,91 @@ namespace Catalyst.Host.Tests
             var expiry = Template("_CreateTradeTemplate", "fixed_float", fields, Row("NYMEX NG", "calday", "monthly", 1.0, "lastday", "cleared", "financial", "TEST_CLEARER", "+0em+5bd", pays));
             Assert.Equal("#ERROR _CreateTrades: ValueError: schedule_method of trade 1001 at row 1 is 'lastday', expected 'asian' on a Gas Daily index; a Gas Daily period is the average of its flow days' prices, and no flow day is an expiry", Trades(waha, coded, month, expiry));
             var nymex = Index((string)Seam.Call("_CreateFuturesSchedule", Column("X26", "Z26"), Column(46323.0, 46351.0), ExcelMissing.Value), (string)Seam.Call("_CreateHolidayCalendar", Fresh(), 47484.0), "NYMEX_211");
-            Assert.Equal("#ERROR _CreateTrades: ValueError: index 1 'WAHA_GDD' is a Gas Daily index, expected a futures or a published index with two indexes; a pair on a Gas Daily index is not built", Trades(Row(waha, nymex), coded, Row(1001.0, 46296.0, "X26", 1.0, 3.0), template));
+            Assert.Equal("#ERROR _CreateTrades: ValueError: index 1 'WAHA_GDD' is a Gas Daily index, expected a futures or a published index with two indexes on a fixed_float; a Gas Daily index is paired on a float_float alone, its average against a monthly published index", Trades(Row(waha, nymex), coded, Row(1001.0, 46296.0, "X26", 1.0, 3.0), template));
+        }
+
+        // An index swap, issue 330: a float_float of Waha's Gas Daily average less its Inside FERC
+        // index, one lot of 10,000 MMBTU a calendar day of December 2026, valued on the morning of
+        // Monday 14 December. Fourteen flow days fixed at 2.00 and the balance at 3.55 average 2.85;
+        // the index published 2.50 on the 1st; the spread is 0.35. Booked at 0.25 the month's
+        // 310,000 MMBTU are worth $31,000, $30,690 at 0.99, paid 8 January, five business days
+        // after the month's last flow day on a calendar closed on New Year's Day. The request's
+        // lots are 31 and 31 the other way, 17 of Gas Daily's still to fix and none of the index's;
+        // on 1 December the flow day of the 1st has fixed and the print dated the 1st has not.
+        // Then what the pair refuses: a part of a month, a futures index beside the Gas Daily one,
+        // and a fixed_float.
+        [Fact]
+        public void a_gas_daily_average_less_a_monthly_index_is_booked_quoted_and_read_for_its_lots()
+        {
+            var gdd = Index(Seam.Call("_CreateGasDailySchedule", Column("Z26", "F27"), Column(46386.0, 46415.0)), Publishing(), "WAHA_GDD");
+            var iferc = Index((string)Seam.Call("_CreatePublishedSchedule", Column("Z26", "F27"), Column(46357.0, 46391.0)), ExcelMissing.Value, "WAHA_IFERC");
+            var days = new object[14];
+            var prices = new object[14];
+            for (var i = 0; i < 14; i++)
+            {
+                days[i] = 46370.0 - i;
+                prices[i] = 2.00;
+            }
+            var date = (string)Seam.Call("_CreateValuationDate", 46370.0, 0.5);
+            var historyGdd = (string)Seam.Call("_CreateMarketHistory", (string)Seam.Call("_CreateCalendar", date, gdd), (string)Seam.Call("_CreateGasDailyFixings", Column(days), Column(prices), gdd));
+            var historyIferc = (string)Seam.Call("_CreateMarketHistory", (string)Seam.Call("_CreateCalendar", date, iferc), (string)Seam.Call("_CreatePublishedFixings", Column(46357.0), Column(2.50), iferc));
+            var marketGdd = (string)Seam.Call("_CreateMarket", historyGdd, (string)Seam.Call("_CreatePriceVector", "WAHA_GDD", Column(3.55, 3.10)));
+            var marketIferc = (string)Seam.Call("_CreateMarket", historyIferc, (string)Seam.Call("_CreatePriceVector", "WAHA_IFERC", Column(2.95)));
+            var markets = Row(marketGdd, marketIferc);
+            var curves = (string)Seam.Call("_CollectDiscountCurves", (string)Seam.Call("_CreateDiscountCurve", "SOFR", Row("date", "discount_factor"), new object[,] { { 46370.0, 1.0 }, { 46395.0, 0.99 }, { 46423.0, 0.98 } }));
+            var pays = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), 46388.0);
+            var fields = Row("spread_price_currency_unit", "spread_price_quantity_unit", "quantity_unit", "quantity_per", "settlement_frequency", "nearby", "schedule_method", "second_schedule_method", "route", "settlement_method", "counterparty", "discount_curve_key", "payment_day", "payment_holiday_key");
+            var template = (string)Template("_CreateTradeTemplate", "float_float", fields, Row("DOLLAR", "MMBTU", "NYMEX NG", "calday", "monthly", 1.0, "asian", "lastday", "bilateral", "financial", "ACME Trading", "SOFR", "+0em+5bd", pays));
+            var headers = Row("trade_id", "trade_date", "contract_code", "quantity", "spread_price");
+            var trades = (string)Trades(Column(gdd, iferc), headers, Row(1001.0, 46357.0, "Z26", 1.0, 0.25), template);
+            Assert.StartsWith(Pid + ":trades:WAHA_GDD-WAHA_IFERC:", trades);
+            var booked = (object[,])Seam.Call("util_ReadHandle", trades);
+            Assert.Equal(46395.0, booked[2, Heading(booked, "payment_date")]);
+            var results = (string)Seam.Call("_EvaluateTrades", (string)Seam.Call("_PrepareTrades", trades, Column(historyGdd, historyIferc)), markets, curves);
+            Assert.Equal(30690.0, (double)((object[,])Seam.Call("_ReportValues", results))[2, 0], 6);
+            // The risk by month: each index its own columns, Gas Daily's 17 lots still to fix and
+            // 16.83 discounted, the index's none.
+            var risk = (object[,])Seam.Call("_ReportRisk", results, "all", "month");
+            Assert.Equal("WAHA_GDD nominal_delta [NYMEX NG]", risk[1, 1]);
+            Assert.Equal("WAHA_IFERC nominal_delta [NYMEX NG]", risk[1, 3]);
+            Assert.Equal(17.0, (double)risk[3, 1], 9);
+            Assert.Equal(16.83, (double)risk[3, 2], 9);
+            Assert.Equal(0.0, risk[3, 3]);
+            Assert.Equal(0.0, risk[3, 4]);
+            var quote = (string)Template("_CreateQuoteTemplate", "float_float", Row("spread_price_currency_unit", "spread_price_quantity_unit", "quantity_unit", "quantity_per", "settlement_frequency", "nearby", "schedule_method", "second_schedule_method", "route", "settlement_method", "discount_curve_key", "payment_day", "payment_holiday_key"), Row("DOLLAR", "MMBTU", "NYMEX NG", "calday", "monthly", 1.0, "asian", "lastday", "bilateral", "financial", "SOFR", "+0em+5bd", pays));
+            Assert.Equal(0.35, (double)Seam.Call("_Quote", quote, markets, "Z26", "flat", curves), 12);
+            Assert.Equal(0.15, (double)Seam.Call("_Quote", quote, markets, "F27", "flat", curves), 12);
+            Assert.Equal(0.25, (double)Seam.Call("_Quote", quote, markets, "Z26-F27", "ftc", curves), 12);
+            Assert.Equal(0.35, (double)Seam.Call("_QuoteByDates", quote, markets, 46357.0, 46387.0, "flat", curves), 12);
+            // A saved request knows its legs: its markets the other way round give the same price.
+            var rows = Row("contract_code", "quantity");
+            var saved = (string)Seam.Call("_CreateRFQ", quote, Column(gdd, iferc), rows, Row("Z26", 1.0), curves);
+            Assert.StartsWith(Pid + ":rfq:WAHA_GDD-WAHA_IFERC:", saved);
+            Assert.Equal(0.35, (double)Seam.Call("_QuoteRFQ", saved, Row(marketIferc, marketGdd), "flat"), 12);
+            var lots = (object[,])Seam.Call("_QuoteRisk", saved, date);
+            Assert.Equal(6, lots.GetLength(0));
+            Assert.Equal(6, lots.GetLength(1));
+            Assert.Equal("WAHA_GDD", lots[0, 0]);
+            Assert.Equal("WAHA_IFERC", lots[0, 3]);
+            Assert.Equal(31.0, lots[3, 1]);
+            Assert.Equal(-31.0, lots[3, 4]);
+            Assert.Equal(17.0, lots[4, 1]);
+            Assert.Equal(0.0, lots[4, 4]);
+            Assert.Equal(16.83, (double)lots[5, 2], 9);
+            Assert.Equal(0.0, lots[5, 5]);
+            // On 1 December, the request made again on that day's curve: 30 and 31 the other way.
+            var first = (string)Seam.Call("_CreateValuationDate", 46357.0, 0.5);
+            var earlier = (string)Seam.Call("_CollectDiscountCurves", (string)Seam.Call("_CreateDiscountCurve", "SOFR", Row("date", "discount_factor"), new object[,] { { 46357.0, 1.0 }, { 46395.0, 0.99 } }));
+            var then = (object[,])Seam.Call("_QuoteRisk", (string)Seam.Call("_CreateRFQ", quote, Column(gdd, iferc), rows, Row("Z26", 1.0), earlier), first);
+            Assert.Equal(30.0, then[4, 1]);
+            Assert.Equal(-31.0, then[4, 4]);
+            // What the pair refuses: the balance of the month, a futures index beside the Gas Daily
+            // one, and a fixed_float, whose two prices add.
+            Assert.Equal("#ERROR _Quote: ValueError: Z26 of the quote is covered from 2026-12-15 to 2026-12-31, part of its month, expected the whole month under lastday; under lastday a month's one print is the price of the whole month", Seam.Call("_Quote", quote, markets, "BALZ26", "flat", curves));
+            var nymex = Index((string)Seam.Call("_CreateFuturesSchedule", Column("Z26", "F27"), Column(46351.0, 46385.0), ExcelMissing.Value), (string)Seam.Call("_CreateHolidayCalendar", Fresh(), 47484.0), "NYMEX_330");
+            Assert.Equal("#ERROR _CreateTrades: ValueError: index 2 'NYMEX_330' is a futures index, expected a published index beside the Gas Daily index 1 'WAHA_GDD'; a Gas Daily average is spread against a month's one published price alone", Trades(Column(gdd, nymex), headers, Row(1001.0, 46357.0, "Z26", 1.0, 0.25), template));
+            var added = Template("_CreateTradeTemplate", "fixed_float", Row("quantity_unit", "quantity_per", "settlement_frequency", "nearby", "schedule_method", "second_schedule_method", "route", "settlement_method", "counterparty", "discount_curve_key", "payment_day", "payment_holiday_key"), Row("NYMEX NG", "calday", "monthly", 1.0, "asian", "lastday", "bilateral", "financial", "ACME Trading", "SOFR", "+0em+5bd", pays));
+            Assert.Equal("#ERROR _CreateTrades: ValueError: index 1 'WAHA_GDD' is a Gas Daily index, expected a futures or a published index with two indexes on a fixed_float; a Gas Daily index is paired on a float_float alone, its average against a monthly published index", Trades(Column(gdd, iferc), Row("trade_id", "trade_date", "contract_code", "quantity", "fixed_price"), Row(1001.0, 46357.0, "Z26", 1.0, 0.25), added));
         }
     }
 }

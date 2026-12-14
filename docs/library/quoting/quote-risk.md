@@ -111,6 +111,28 @@ Once Waha alone has fixed, its `Live` and `F27` rows are zero and CIG's are stil
 
 **RB less WTI.** 1,000 BBL of `G27` under a template that answers in dollars a barrel, paying at 0.95. A lot of RB is 42,000 GAL and a lot of WTI 1,000 BBL, so 1,000 BBL is one lot of each: RB's block reads 1 and 0.95, WTI's −1 and −0.95, under `42000 GAL` and `1000 BBL`, each index's own lot. At 2.10 a gallon and 70 a barrel the spread is 18.20 a barrel. A cent a gallon on RB moves it 42 cents, and RB's row is still one lot: the 42 gallons to the barrel restate a price and are no number of lots.
 
+<a id="an-index-swap"></a>**An index swap.** December 2026 of Waha's Gas Daily average less its Inside FERC index, [issue #330](https://github.com/gobbles404/catalyst/issues/330): 2,500 MMBTU a calendar day, each index in lots of 2,500 MMBTU, 31 lots of each, paid at 0.99. The one valuation date is read for both indexes, and each fixes by its own rule: a Gas Daily flow day once its price is set, a publishing day ahead, and the index's print, dated 1 December, from the day after its date. The live lots, the request made again on each day's curve:
+
+| As of | Gas Daily | Index | |
+|---|---:|---:|---|
+| 30 November | 31 | -31 | nothing has fixed |
+| 1 December | 30 | -31 | the flow day of the 1st was priced on 30 November; the print dated the 1st is still live |
+| 2 December | 29 | 0 | the print has fixed |
+| 14 December | 17 | 0 | Friday the 11th priced the 12th to the 14th |
+| 31 December | 0 | 0 | Wednesday the 30th priced the last flow day |
+
+On 14 December the spill is:
+
+| WAHA_GDD | LOT | 2500 MMBTU | WAHA_IFERC | LOT | 2500 MMBTU |
+|---|---:|---:|---|---:|---:|
+| contract | nominal_delta | delta | contract | nominal_delta | delta |
+| str | float64 | float64 | str | float64 | float64 |
+| Request | 31 | 30.69 | Request | -31 | -30.69 |
+| Live | 17 | 16.83 | Live | 0 | 0 |
+| Z26 | 17 | 16.83 | Z26 | 0 | 0 |
+
+Both blocks, the type row and the two `Request` rows stand on every one of those days, and a leg with nothing left shows zeros, numbers and not dashes. The balance marked up from 3.55 to 3.86 moves the price by 0.17 and no cell here: no market is read. With the indexes given the other way round the blocks change places and signs: the index's `Request` is 31 and Gas Daily's -31, its `Live` -17.
+
 **A shorter block.** January of two oil indexes, each in lots of 1,000 BBL, 100,000 BBL: the first averaged over the month, whose days G27 prices to the 20th and H27 after; the second priced on F27's expiry, 21 December 2026, and taken away; one payment at 0.99. On 12 January six of the first index's days have fixed and the second's one day has:
 
 | OILA | LOT | 1000 BBL | OILB | LOT | 1000 BBL |

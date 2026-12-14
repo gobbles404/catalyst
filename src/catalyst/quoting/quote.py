@@ -134,7 +134,8 @@ def quote_by_dates(
     dated-quotes.md, the quote's rules in the quote's order but for the period, which the two
     dates give: the pricing flat or ftc, as a quote's; the terms complete and agreeing; the
     frequency with the terms it stands under,
-    the kernel's rule, a onetime period on a futures index alone, financially settled, under
+    the kernel's rule, a onetime period on a futures or a Gas Daily index, financially
+    settled, under
     asian and in a quantity of period or calday, and a monthly one in a quantity of month or
     calday; the collection as the route takes it; the index taking the terms; then the period,
     the end on or after the start, under monthly the days split at month ends into components,

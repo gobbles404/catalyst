@@ -38,6 +38,24 @@ The first price is the quote of the contract of the first period not yet fixed, 
 
 Which quote is which contract is the sheet's to keep right: the prices carry no labels, and a count that matches cannot say that the order is right. That the vector is this index's is asked first, by the name the vector carries, and no further: two indices of one name pass. So is where a quote comes from the sheet's: a Gas Daily month's quote may be the IFERC forward for the month plus a basis, typed or computed in the price vector's cells, and the market does not ask, as it does not ask where a settle came from.
 
+### An indicative Gas Daily vector
+
+Where the desk marks a Gas Daily hub off its monthly index, the months after the prompt can be the index's outright forwards plus the index-swap spreads, Gas Daily less the index, under the balance's own mark:
+
+```text
+=_CreatePriceVector("WAHA_GDD", VSTACK(BalMo, IFERC_Outrights + IndexSwapSpreads))
+```
+
+The two markets roll on different days, so line the forwards and the spreads up by contract code before stacking. A Gas Daily flow day fixes the day its price is set and the index's month the day after its print, [calendar.md](../calendar/calendar.md#gas-daily-which-flow-days-have-fixed):
+
+| Morning | Gas Daily vector starts with | Index vector starts with | Stack |
+|---|---|---|---|
+| 30 November, nothing of December fixed | December whole | December | every month's forward plus its spread; no balance |
+| 1 December | the balance of December | December, its print still live | the balance, then the sum from January |
+| 14 December | the balance of December | January | the balance, then the sum from January |
+
+The index's forwards alone, with no spread added, mark the index swap at zero. The library adds nothing and reads no formula: a month the vector holds no price for is refused where a price is asked of it, never guessed, and what hedges what is not read off the sheet's arithmetic.
+
 ### When the first contract rolls
 
 The vector carries prices and no contract code, so the market reads its first price as the first required contract's, whatever the desk meant by it. When that contract's last period fixes and the next contract becomes the first required, the sheet must move the vector on by dropping the old first price. A vector left as it was is still taken, and each price is read against the contract after the one it was quoted for:
