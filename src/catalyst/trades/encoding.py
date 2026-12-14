@@ -1007,8 +1007,9 @@ def _the_groups(
     key within a day, the keys in the order the rows first name them; under a physical
     settlement, which pays on no day, the distinct periods and frequencies; one lexsort either
     way. Since the review of issue 290 a bilateral batch's tuples take one part more where
-    its components differ in it, _paid_on_the_last_observation: whether the component pays on
-    the day of its last observation, the groups that pay after theirs first, so that a group is
+    its components differ in it, _live_on_the_payment_day: whether an observation of the
+    component is still live on the morning it pays, the groups whose prices are all set by
+    then first, so that a group is
     the components that become cash together. Each group's first component, its head, whose
     contract row on each leg's schedule is the group's contract there, the contract of its month,
     its payment day or None, each component's group, the batch's distinct keys and each group's
@@ -1027,7 +1028,7 @@ def _the_groups(
     # A cleared payment is after every observation by the kernel's rule: nothing to tell apart,
     # nothing run, and its ledger stands.
     apart = (
-        _paid_on_the_last_observation(terms.payment.date, observations)
+        _live_on_the_payment_day(terms.payment.date, terms.legs, observations)
         if terms.route is Route.BILATERAL
         else ()
     )
@@ -1042,25 +1043,48 @@ def _the_groups(
     return heads, terms.payment.date[heads], group_of_component, keys, key_of_component[heads]
 
 
-def _paid_on_the_last_observation(
-    payment_date: NDArray[np.datetime64], observations: Sequence[Observations]
+def _live_on_the_payment_day(
+    payment_date: NDArray[np.datetime64],
+    legs: Sequence[LegTerms],
+    observations: Sequence[Observations],
 ) -> tuple[NDArray[np.bool_], ...]:
     """What tells a bilateral batch's groups apart beside their period, day and key, since the
-    review of issue 290: per component, whether it pays on the day of its last observation, a
-    pair's the later of its two legs' last. Such a component's price is live on its payment day
-    and cash from the day after; one paying after its last observation is cash on the day. A
-    group is settled as a whole, when every observation of it has fixed and its day has come,
-    so the two kinds in one group would keep a fixed trade out of cash for a day, counted as a
-    live estimate. The flags, one array, where the batch holds both kinds; nothing where its
-    components are all of one kind, whose groups are as they were. Each leg's last
-    observation days are the observations' own, last_days, one search a leg over the
-    components, and the flags one comparison over them."""
+    review of issue 290: per component, whether an observation of it is still live on the
+    morning of its payment day. Such a component's price is an estimate on its payment day
+    and cash from the day after; one whose every price is set by that morning is cash on the
+    day. A group is settled as a whole, when every observation of it has fixed and its day
+    has come, so the two kinds in one group would keep a fixed trade out of cash for a day,
+    counted as a live estimate.
+
+    Which it is, is each leg's own fixing rule's to say, since the review of pull request
+    340, and no payment is made before a leg's last observation, the kernel's rule, so only
+    an observation on the payment day itself can be live on it. A futures day and a
+    published print are live on their own day and fixed from the day after: a leg of either
+    whose last observation is on the payment day is live that morning. A Gas Daily flow
+    day's price is set before the day, a publishing day ahead or earlier, so it has fixed
+    on the morning of its own day and never holds a component out of cash: an index swap
+    paid on its month's last flow day is cash that day once its print has fixed, and is
+    not grouped with one whose print is dated that day. The legs' last days are never
+    merged for this, the later of two saying nothing of which leg it is.
+
+    The flags, one array, where the batch holds both kinds; nothing where its components
+    are all of one kind, whose groups are as they were. Each futures or published leg's
+    last observation days are the observations' own, last_days, one search a leg over the
+    components and one comparison; a Gas Daily leg's are not read."""
     components = payment_date.size
-    last_observed = last_days(observations[0], components)
-    for observed in observations[1:]:
-        last_observed = np.maximum(last_observed, last_days(observed, components))
-    on_the_day = last_observed == payment_date
-    return (on_the_day,) if on_the_day.any() and not on_the_day.all() else ()
+    live: NDArray[np.bool_] | None = None
+    for leg, observed in zip(legs, observations, strict=True):
+        match leg.schedule:
+            case FuturesSchedule() | PublishedSchedule():
+                on_the_day = last_days(observed, components) == payment_date
+                live = on_the_day if live is None else live | on_the_day
+            case GasDailySchedule():
+                continue
+            case _:
+                assert_never(leg.schedule)
+    if live is None:
+        return ()
+    return (live,) if live.any() and not live.all() else ()
 
 
 def _distinct(*keys: NDArray[Any]) -> tuple[NDArray[np.intp], NDArray[np.intp]]:

@@ -112,7 +112,7 @@ def quote(
         chosen,
         curve_set,
         units,
-        lambda calendar: _the_span(contract_code, calendar),
+        lambda held: _the_span(contract_code, held),
         lambda: f"contract_code is {contract_code!r}",
         counter,
         dated=balance_of(contract_code) is not None,
@@ -134,7 +134,8 @@ def quote_by_dates(
     dated-quotes.md, the quote's rules in the quote's order but for the period, which the two
     dates give: the pricing flat or ftc, as a quote's; the terms complete and agreeing; the
     frequency with the terms it stands under,
-    the kernel's rule, a onetime period on a futures index alone, financially settled, under
+    the kernel's rule, a onetime period on a futures or a Gas Daily index, financially
+    settled, under
     asian and in a quantity of period or calday, and a monthly one in a quantity of month or
     calday; the collection as the route takes it; the index taking the terms; then the period,
     the end on or after the start, under monthly the days split at month ends into components,
@@ -232,11 +233,11 @@ def _code_priced(
     counter: WorkCounter,
 ) -> float:
     """One code of a spread priced as a quote's own code is, on what the call readied: its span
-    read with the first market's calendar, a balance by that market's own rule, and its
-    period priced, a refusal of the code's text naming which of the codes it is, counted
-    from one."""
+    read on the markets, a balance by a Gas Daily market's own rule wherever that market
+    stands, and its period priced, a refusal of the code's text naming which of the codes it
+    is, counted from one."""
     name = f"contract_code code {place + 1}"
-    first_day, last_day = _the_span(code, markets[0].market_history.calendar, name)
+    first_day, last_day = _the_span(code, markets, name)
     return _period_priced(
         markets,
         terms,
@@ -258,21 +259,21 @@ def _priced(
     pricing: Pricing,
     curve_set: DiscountCurveSet | None,
     units: UnitConversions,
-    span: Callable[[Calendar], Span],
+    span: Callable[[tuple[Market, ...]], Span],
     period_of: Callable[[], str],
     counter: WorkCounter,
     dated: bool,
 ) -> float:
     """The steps a label and two dates share once the pricing and the terms are read: what the
-    call settles once, _readied, then the span read with the first market's calendar, its
-    valuation day and, for the balance of a period on a Gas Daily market, its first flow day
-    still to fix, and that one period
+    call settles once, _readied, then the span read on the markets, their one valuation day
+    and, for the balance of a period, a Gas Daily market's first flow day still to fix, in
+    whichever place that market stands, and that one period
     priced, _period_priced. `dated` says the span is a window of
     dates, two dates or the balance of a label, which runs from the valuation day, and not the
     months a label names: on a published index a window takes the prints dated in it and a
     label the prints whose rows name its months."""
     curve, sides, coefficients = _readied(markets, terms, curve_set, units, counter)
-    first_day, last_day = span(markets[0].market_history.calendar)
+    first_day, last_day = span(markets)
     return _period_priced(
         markets,
         terms,
@@ -339,20 +340,27 @@ def _period_priced(
 # --- the span ------------------------------------------------------------------------------------
 
 
-def _the_span(contract_code: str, calendar: Calendar, name: str = "contract_code") -> Span:
+def _the_span(contract_code: str, markets: tuple[Market, ...], name: str = "contract_code") -> Span:
     """The first and the last day the request covers, as util_StartDate and util_EndDate read a
-    label with the valuation day of the quote's first market: the grammar's refusal given
-    again naming the argument as the
+    label with the valuation day of the quote's markets, one day for both of a pair's: the
+    grammar's refusal given again naming the argument as the
     sheet has it, `name`, a quote's contract_code or one code of a spread by its place, and the
     balance's, which names the valuation day, in its own words. No text here holds a slash:
     since issue 281 a quote's code that holds one is parted at them before any of it is read.
 
-    On a futures or a published market those two days stand, as they always did, and nothing
-    more is read. On a Gas Daily market, issue 211, the balance of a period is the flow days
-    still to fix, _the_live_balance; a whole label, a month or a strip, is all its flow days,
-    fixed and live, and stands. The label's last day is kept either way, and the date
-    utilities are not changed: they read no market."""
-    as_of = calendar.valuation_date.as_of
+    On futures and published markets those two days stand, as they always did, and nothing
+    more is read. Where a market is a Gas Daily one, issue 211, the balance of a period is
+    the flow days still to fix, _the_live_balance; a whole label, a month or a strip, is all
+    its flow days, fixed and live, and stands. The label's last day is kept either way, and
+    the date utilities are not changed: they read no market.
+
+    The Gas Daily market is found by its kind in whichever place it stands, the review of
+    pull request 340: a pair holds one beside a published index, either of them first, and
+    which is first says which price is taken from which, never which days are priced. So an
+    index swap and the same swap turned round quote the same days with the other sign. The
+    markets are a quote's one or a pair's two, held to their rules before any span is read,
+    so there is one Gas Daily market at most."""
+    as_of = markets[0].market_history.calendar.valuation_date.as_of
     try:
         first, last = start_date(contract_code, as_of), end_date(contract_code, as_of)
     except ValueError as refusal:
@@ -360,13 +368,16 @@ def _the_span(contract_code: str, calendar: Calendar, name: str = "contract_code
         if not words.startswith("period is "):
             raise
         raise ValueError(f"{name}{words[len('period') :]}") from None
-    match calendar.index.kind:
-        case Kind.FUTURES | Kind.PUBLISHED:
-            return first, last
-        case Kind.GAS_DAILY:
-            return _the_live_balance(first, last, calendar, contract_code, name), last
-        case _:
-            assert_never(calendar.index.kind)
+    for market in markets:
+        calendar = market.market_history.calendar
+        match calendar.index.kind:
+            case Kind.FUTURES | Kind.PUBLISHED:
+                continue
+            case Kind.GAS_DAILY:
+                return _the_live_balance(first, last, calendar, contract_code, name), last
+            case _:
+                assert_never(calendar.index.kind)
+    return first, last
 
 
 def _the_live_balance(

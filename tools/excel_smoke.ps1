@@ -3419,7 +3419,7 @@ $formulas = [ordered]@{
     '=AND(ISNUMBER(DROP(_QuoteRisk(AGC23,AGC24),3,1)))' = "TRUE"
     '=_CreateTrades(AGC25,AGC7,AGN16:AGR16,AGN17:AGR17,AGC4)' = "#ERROR _CreateTrades: ValueError: schedule_method of trade 1004 at row 1 is 'lastday', expected 'asian' on a Gas Daily index; a Gas Daily period is the average of its flow days' prices, and no flow day is an expiry"
     '=_Quote(AGC21,AGC13,"BALU26","flat")' = "#ERROR _Quote: ValueError: valuation_date is 2026-10-14, after 'BALU26' ended on 2026-09-30, expected a valuation day on or before the period's last day"
-    '=_CreateTrades(AGC14,HSTACK(AGC7,UX5),AGN16:AGR16,AGN17:AGR17,AGC4)' = "#ERROR _CreateTrades: ValueError: index 1 'WAHA_GDD' is a Gas Daily index, expected a futures or a published index with two indexes; a pair on a Gas Daily index is not built"
+    '=_CreateTrades(AGC14,HSTACK(AGC7,UX5),AGN16:AGR16,AGN17:AGR17,AGC4)' = "#ERROR _CreateTrades: ValueError: index 1 'WAHA_GDD' is a Gas Daily index, expected a futures or a published index with two indexes on a fixed_float; a Gas Daily index is paired on a float_float alone, its average against a monthly published index"
     # From the review of pull request 338. The first day to book a balance from is the later
     # of the balance's own first day and the first flow day still to fix: 15 October for the
     # month in progress and 1 November for the month ahead, whose balance by its dates is its
@@ -3431,6 +3431,46 @@ $formulas = [ordered]@{
     '=TEXT(_Quote(AGC21,AGC13,"BALX26","flat"),"0.000000")' = "3.200000"
     '=TEXT(_QuoteByDates(AGC21,AGC13,MAX(util_StartDate("BALX26",AGC8),XLOOKUP(FALSE,INDEX(util_ReadHandle(AGC9),,4),INDEX(util_ReadHandle(AGC9),,1))),util_EndDate("BALX26",AGC8),"flat"),"0.000000")' = "3.200000"
     '=_CreateRFQ(AGC26,AGC7,AGN12:AGP12,AGN15:AGP15)' = "#ERROR _CreateRFQ: ValueError: the window of row 1 is covered from 2026-10-28 to 9999-12-31, expected flow days of the index's schedule, 2026-09-01 to 2026-11-30, the months U26 to X26; nothing prices a day outside them"
+    # An index swap, issue 330: a float_float of Waha's Gas Daily average less its Inside FERC
+    # index, W_GDD in AHC6 and W_IFERC in AHC7, each in lots of 2,500 MMBTU, valued on the
+    # morning of Monday 14 December 2026, AHC8: 14 flow days of December fixed at 2.00, its
+    # balance at 3.55 and January at 3.10; December's index published at 2.50, January's quoted
+    # at 2.95. 2,500 MMBTU a calendar day of December against a spread price of 0.25, AHC18:
+    # the average is 2.85 and the spread 0.35, so $7,750 and $7,672.50 at 0.99, paid 8 January,
+    # 17 lots of Gas Daily still to fix and none of the index. The quotes under the template
+    # in AHC21, the saved request in AHC22 priced with its markets the other way round, its
+    # lots on the 14th and, made again on the curve of 1 December, AHC25, on that morning,
+    # when the flow day of the 1st has fixed and the print dated the 1st has not. Then the
+    # balance of the month and a futures index beside the Gas Daily one, refused.
+    '=MID(AHC6,FIND(":",AHC6)+1,12)' = "index:W_GDD:"
+    '=MID(AHC7,FIND(":",AHC7)+1,14)' = "index:W_IFERC:"
+    '=util_ReadPrompt(AHC9)' = "Z26"
+    '=util_ReadPrompt(AHC10)' = "F27"
+    '=MID(AHC18,FIND(":",AHC18)+1,21)' = "trades:W_GDD-W_IFERC:"
+    '=TEXT(INDEX(util_ReadHandle(AHC18),3,MATCH("payment_date",INDEX(util_ReadHandle(AHC18),1,0),0)),"d-mmm-yyyy")' = "8-Jan-2027"
+    '=TEXT(INDEX(_ReportValues(AHC20),3,1),"0.00")' = "7672.50"
+    '=TEXTJOIN(",",TRUE,TEXT(CHOOSEROWS(_ReportRisk(AHC20,"nominal_delta","month"),4),"0.00"))' = "Total,17.00,0.00"
+    '=TEXT(_Quote(AHC21,VSTACK(AHC14,AHC15),"Z26","flat",AHC16),"0.000000")' = "0.350000"
+    '=TEXT(_Quote(AHC21,VSTACK(AHC14,AHC15),"F27","flat",AHC16),"0.000000")' = "0.150000"
+    '=TEXT(_Quote(AHC21,VSTACK(AHC14,AHC15),"Z26-F27","ftc",AHC16),"0.000000")' = "0.250000"
+    '=TEXT(_QuoteByDates(AHC21,VSTACK(AHC14,AHC15),DATE(2026,12,1),DATE(2026,12,31),"flat",AHC16),"0.000000")' = "0.350000"
+    '=MID(AHC22,FIND(":",AHC22)+1,18)' = "rfq:W_GDD-W_IFERC:"
+    '=TEXT(_QuoteRFQ(AHC22,VSTACK(AHC15,AHC14),"flat"),"0.000000")' = "0.350000"
+    '=ROWS(_QuoteRisk(AHC22,AHC8))&"x"&COLUMNS(_QuoteRisk(AHC22,AHC8))' = "6x6"
+    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(AHC22,AHC8),1,0))' = "W_GDD,LOT,2500 MMBTU,W_IFERC,LOT,2500 MMBTU"
+    '=TEXTJOIN(",",TRUE,TEXT(DROP(INDEX(_QuoteRisk(AHC22,AHC8),0,2),3),"0.00"))' = "31.00,17.00,17.00"
+    '=TEXTJOIN(",",TRUE,TEXT(DROP(INDEX(_QuoteRisk(AHC22,AHC8),0,3),3),"0.00"))' = "30.69,16.83,16.83"
+    '=TEXTJOIN(",",TRUE,TEXT(DROP(INDEX(_QuoteRisk(AHC22,AHC8),0,5),3),"0.00"))' = "-31.00,0.00,0.00"
+    '=TEXTJOIN(",",TRUE,TEXT(CHOOSEROWS(_QuoteRisk(AHC25,AHC23),5),"0.00"))' = "Live,30.00,29.70,Live,-31.00,-30.69"
+    '=TEXT(INDEX(_QuoteFTCPrices(AHC22,VSTACK(AHC14,AHC15),0.4,3),6,4),"0.000")' = "0.400"
+    '=_Quote(AHC21,VSTACK(AHC14,AHC15),"BALZ26","flat",AHC16)' = "#ERROR _Quote: ValueError: Z26 of the quote is covered from 2026-12-15 to 2026-12-31, part of its month, expected the whole month under lastday; under lastday a month's one print is the price of the whole month"
+    '=_CreateTrades(AHC17,VSTACK(AHC6,UX5),AHN9:AHR9,AHN10:AHR10,AHC4)' = "#ERROR _CreateTrades: ValueError: index 2 'STRIP' is a futures index, expected a published index beside the Gas Daily index 1 'W_GDD'; a Gas Daily average is spread against a month's one published price alone"
+    # From the review of pull request 340: the index less the average, its two markets and its
+    # two methods turned round, quotes the same days with the other sign. The balance of
+    # December is read on the Gas Daily market's calendar in either place, so it starts on the
+    # 15th and is refused as a part of the month both ways.
+    '=TEXT(_Quote(_CreateQuoteTemplate("float_float",AHN6:AHZ6,HSTACK(AHN7:AHS7,"lastday","asian",AHV7:AHZ7),AHC4),VSTACK(AHC15,AHC14),"Z26","flat",AHC16),"0.000000")' = "-0.350000"
+    '=_Quote(_CreateQuoteTemplate("float_float",AHN6:AHZ6,HSTACK(AHN7:AHS7,"lastday","asian",AHV7:AHZ7),AHC4),VSTACK(AHC15,AHC14),"BALZ26","flat",AHC16)' = "#ERROR _Quote: ValueError: Z26 of the quote is covered from 2026-12-15 to 2026-12-31, part of its month, expected the whole month under lastday; under lastday a month's one print is the price of the whole month"
 }
 
 # What the cells hold before the formulas run, typed the way a person would type them.
@@ -5422,6 +5462,55 @@ $cells = [ordered]@{
     "AGN11" = "cleared"; "AGO11" = "financial"; "AGP11" = "asian"; "AGQ11" = "calday"; "AGR11" = "+0em+5bd"; "AGS11" = "PAY211"; "AGT11" = "onetime"; "AGU11" = "1"; "AGV11" = "MMBTU"
     "AGC26" = '=_CreateQuoteTemplate("fixed_float",AGN9:AGV9,AGN11:AGV11,AGC4)'
     "AGN15" = "28-Oct-2026"; "AGO15" = "31-Dec-9999"; "AGP15" = "10000"
+    # The index swap of issue 330: the Gas Daily schedule's two months from AHA1 and the
+    # published one's from AHA4, the specifications from AHD1, the handles down AHC, the curve's
+    # rows from AHN1 and those of the curve of 1 December from AHN15, the trade template's
+    # fields and values from AHN6, the counterparty last so that the quote template takes the
+    # thirteen before it, the ticket from AHN9 and the request's row from AHN12.
+    "AHA1" = "Z26"; "AHB1" = "30-Dec-2026"
+    "AHA2" = "F27"; "AHB2" = "28-Jan-2027"
+    "AHA4" = "Z26"; "AHB4" = "1-Dec-2026"
+    "AHA5" = "F27"; "AHB5" = "4-Jan-2027"
+    "AHD1" = "name"; "AHE1" = "lot_size"; "AHF1" = "lot_unit"; "AHG1" = "brokerage_rate_per_lot"; "AHH1" = "clearing_rate_per_lot"
+    "AHD2" = "MMBTU"; "AHE2" = "1"; "AHF2" = "MMBTU"; "AHG2" = "0"; "AHH2" = "0"
+    "AHD3" = "LOT"; "AHE3" = "2500"; "AHF3" = "MMBTU"; "AHG3" = "0"; "AHH3" = "0"
+    "AHC1" = "=_CreateGasDailySchedule(AHA1:AHA2,AHB1:AHB2)"
+    "AHC2" = "=_CreatePublishedSchedule(AHA4:AHA5,AHB4:AHB5)"
+    "AHC3" = '=_CreateHolidayCalendar("PAY330",DATE(2027,1,1))'
+    "AHC4" = "=_CollectHolidayCalendars(VSTACK(AGC2,AHC3))"
+    "AHC5" = "=_CreateContractSpecifications(AHD1:AHH1,AHD2:AHH3)"
+    "AHC6" = '=_CreateIndex("W_GDD","Waha Gas Daily",AHC1,AGC5,AHC5,"GDD211","LOT",AHC4)'
+    "AHC7" = '=_CreateIndex("W_IFERC","Waha Inside FERC",AHC2,AGC5,AHC5,,"LOT")'
+    "AHC8" = "=_CreateValuationDate(DATE(2026,12,14),0.5)"
+    "AHC9" = "=_CreateCalendar(AHC8,AHC6)"
+    "AHC10" = "=_CreateCalendar(AHC8,AHC7)"
+    "AHC11" = "=_CreateGasDailyFixings(SEQUENCE(14,1,DATE(2026,12,14),-1),SEQUENCE(14,1,2,0),AHC6)"
+    "AHC12" = "=_CreateMarketHistory(AHC9,AHC11)"
+    "AHC13" = "=_CreateMarketHistory(AHC10,_CreatePublishedFixings(AHB4,2.5,AHC7))"
+    "AHC14" = '=_CreateMarket(AHC12,_CreatePriceVector("W_GDD",VSTACK(3.55,3.1)))'
+    "AHC15" = '=_CreateMarket(AHC13,_CreatePriceVector("W_IFERC",2.95))'
+    "AHN1" = "date"; "AHO1" = "discount_factor"
+    "AHN2" = "14-Dec-2026"; "AHO2" = "1"
+    "AHN3" = "8-Jan-2027"; "AHO3" = "0.99"
+    "AHN4" = "5-Feb-2027"; "AHO4" = "0.98"
+    "AHC16" = '=_CollectDiscountCurves(_CreateDiscountCurve("SOFR",AHN1:AHO1,AHN2:AHO4))'
+    "AHN6" = "spread_price_currency_unit"; "AHO6" = "spread_price_quantity_unit"; "AHP6" = "quantity_unit"; "AHQ6" = "quantity_per"; "AHR6" = "settlement_frequency"; "AHS6" = "nearby"; "AHT6" = "schedule_method"; "AHU6" = "second_schedule_method"; "AHV6" = "route"; "AHW6" = "settlement_method"; "AHX6" = "discount_curve_key"; "AHY6" = "payment_day"; "AHZ6" = "payment_holiday_key"; "AIA6" = "counterparty"
+    "AHN7" = "DOLLAR"; "AHO7" = "MMBTU"; "AHP7" = "MMBTU"; "AHQ7" = "calday"; "AHR7" = "monthly"; "AHS7" = "1"; "AHT7" = "asian"; "AHU7" = "lastday"; "AHV7" = "bilateral"; "AHW7" = "financial"; "AHX7" = "SOFR"; "AHY7" = "+0em+5bd"; "AHZ7" = "PAY330"; "AIA7" = "ACME Trading"
+    "AHC17" = '=_CreateTradeTemplate("float_float",AHN6:AIA6,AHN7:AIA7)'
+    "AHN9" = "trade_id"; "AHO9" = "trade_date"; "AHP9" = "contract_code"; "AHQ9" = "quantity"; "AHR9" = "spread_price"
+    "AHN10" = "2001"; "AHO10" = "1-Dec-2026"; "AHP10" = "Z26"; "AHQ10" = "2500"; "AHR10" = "0.25"
+    "AHC18" = "=_CreateTrades(AHC17,VSTACK(AHC6,AHC7),AHN9:AHR9,AHN10:AHR10,AHC4)"
+    "AHC19" = "=_PrepareTrades(AHC18,VSTACK(AHC12,AHC13))"
+    "AHC20" = "=_EvaluateTrades(AHC19,VSTACK(AHC14,AHC15),AHC16)"
+    "AHC21" = '=_CreateQuoteTemplate("float_float",AHN6:AHZ6,AHN7:AHZ7,AHC4)'
+    "AHN12" = "contract_code"; "AHO12" = "quantity"
+    "AHN13" = "Z26"; "AHO13" = "2500"
+    "AHC22" = "=_CreateRFQ(AHC21,VSTACK(AHC6,AHC7),AHN12:AHO12,AHN13:AHO13,AHC16)"
+    "AHC23" = "=_CreateValuationDate(DATE(2026,12,1),0.5)"
+    "AHN15" = "1-Dec-2026"; "AHO15" = "1"
+    "AHN16" = "8-Jan-2027"; "AHO16" = "0.99"
+    "AHC24" = '=_CollectDiscountCurves(_CreateDiscountCurve("SOFR",AHN1:AHO1,AHN15:AHO16))'
+    "AHC25" = "=_CreateRFQ(AHC21,VSTACK(AHC6,AHC7),AHN12:AHO12,AHN13:AHO13,AHC24)"
 }
 # The one receivable's paid state, bilateral-excel-integration.md: synthetic fixings generated on the
 # UNIT index's own calendar, a settle of 3 on every business day from 1 January 2027 to 3 January

@@ -70,7 +70,7 @@ from catalyst.trades.terms import (
     SettlementFrequency,
     TradeSchedule,
     frequency_rules,
-    gas_daily_alone,
+    gas_daily_pair,
     marketing_reserves,
     month_bounds,
     named_trade,
@@ -287,10 +287,10 @@ def resolved(
         )
     index = indexes[0]
     paired = len(indexes) == 2
-    if paired:
-        gas_daily_alone(index, indexes[1])
-    fields = _fields(template, ticket)
     spread = template.instrument is FLOAT_FLOAT
+    if paired:
+        gas_daily_pair(index, indexes[1], spread)
+    fields = _fields(template, ticket)
     if spread:
         spread_legs(len(indexes))
         spread_pair(index, indexes[1])
@@ -1025,8 +1025,8 @@ def _the_second_schedule(
 ) -> tuple[Index, NDArray[np.int64], TradeSchedule]:
     """The second index, its schedule's months and, since #279, the schedule itself, since
     two-index-fixed-float.md read before the rows' periods are resolved against it: a futures
-    or a published index made with a reporting lot, every code of its schedule read for its
-    month, reported to the counter."""
+    or a published index, or since issue 330 a Gas Daily one on a float_float, made with a
+    reporting lot, every code of its schedule read for its month, reported to the counter."""
     schedule = trade_schedule_of(index)
     reporting_lot_of(index)
     months = schedule_months(schedule.codes)

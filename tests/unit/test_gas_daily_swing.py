@@ -925,8 +925,8 @@ def beside(name: str) -> dict[str, str]:
     return {"index": index, "history": history, "market": a_market(history, name, 3.20)}
 
 
-# Two indexes with a Gas Daily index among them stay closed, whichever comes first: a batch,
-# a quote and a request.
+# Two indexes with a Gas Daily index among them stay closed on a fixed_float, whichever
+# comes first: a batch, a quote and a request. The pair is a float_float's, issue 330.
 def test_a_pair_with_a_gas_daily_index_is_refused(
     waha: dict[str, Any], the_14th: dict[str, Any]
 ) -> None:
@@ -938,7 +938,8 @@ def test_a_pair_with_a_gas_daily_index_is_refused(
     def closed(place: int, where: str = "index") -> str:
         return (
             f"{where} {place} 'WAHA_GDD' is a Gas Daily index, expected a futures or a published "
-            "index with two indexes; a pair on a Gas Daily index is not built"
+            "index with two indexes on a fixed_float; a Gas Daily index is paired on a "
+            "float_float alone, its average against a monthly published index"
         )
 
     first, second = row(waha["index"], nymex["index"]), row(nymex["index"], waha["index"])

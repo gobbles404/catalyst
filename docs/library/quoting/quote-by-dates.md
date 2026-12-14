@@ -61,6 +61,8 @@ The window quotes `89.25 - 70.60 = 18.65` dollars a barrel, under either pricing
 
 A window on a spread with a published leg is refused, as is another method than `asian` on either leg; the rows are in the table below.
 
+An index swap, a Gas Daily market and a published index's, [issue #330](https://github.com/gobbles404/catalyst/issues/330), has a published leg, so its two dates are a dated strip under `monthly` and fill whole months: 1 December 2026 to 31 January 2027 is `Z26-F27`'s price, and a part of a month is refused, the index's one print being a whole month's, [quote.md](quote.md#an-index-swap).
+
 The trade month, 26 May to 25 June 2026, on the WTI-like index of the tests with N26 at 70 and Q26 at 72 before any day fixes, has 22 pricing days, four in May and eighteen in June, N26's nineteen through its expiry and Q26's three. Cleared:
 
 | Template | What is priced | Quote |
