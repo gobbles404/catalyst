@@ -80,7 +80,8 @@ def futures_fixings(
     """
     if index.kind is not Kind.FUTURES:
         raise ValueError(f"index is {described(index.kind, 'index')}, expected a futures index")
-    holidays = with_holiday_calendar(index.holiday_calendar).holiday  # a futures index has one
+    # a futures index has one
+    holidays = with_holiday_calendar(index.holiday_calendar, Kind.FUTURES).holiday
     rows = settles.shape[0]
     if rows != dates.size:
         have = f"{rows} {'row' if rows == 1 else 'rows'}"

@@ -7,6 +7,15 @@ import dataclasses
 
 import numpy as np
 import pytest
+from gas_daily_fixtures import (
+    EVERY_WEEKDAY,
+    ICE_HOLIDAYS,
+    codes_from,
+    flow_months,
+    ice_months,
+    last_known_flow_day,
+    plain_last_pricing,
+)
 from holiday_fixtures import closed_on, index_on
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -17,7 +26,7 @@ from catalyst.globals.unit_conversions import UNITS
 from catalyst.globals.valuation_date import valuation_date
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.futures_schedule import FuturesSchedule, futures_schedule
-from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule, gas_daily_schedule
+from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
 from catalyst.index_definitions.index import Index
 from catalyst.index_definitions.index_conventions import index_conventions
@@ -100,29 +109,32 @@ def a_history(
 HISTORY = a_history()
 QUOTES = a_vector(72.10, 72.80)
 
-# The schedule pages' samples: three months of Gas Daily, September to November 2026, and three
+# The schedule pages' samples: three months of Gas Daily, September to November 2026, with
+# ICE's own last trade dates and on ICE's holidays, and three
 # months of a monthly published index, October to December, each month one print, published
 # on its first business day.
-GAS_DAILY_SCHEDULE = gas_daily_schedule(
-    ("U26", "V26", "X26"),
-    dates("2026-09-01", "2026-10-01", "2026-11-01"),
-    dates("2026-09-30", "2026-10-31", "2026-11-30"),
-)
+GAS_DAILY_SCHEDULE = ice_months("U26", "V26", "X26")
+GDD = closed_on(ICE_HOLIDAYS)
 MONTHLY_SCHEDULE = published_schedule(
     ("V26", "X26", "Z26"), dates("2026-10-01", "2026-11-02", "2026-12-01")
 )
 
 
 def a_gas_daily_history(
-    as_of: str, schedule: GasDailySchedule = GAS_DAILY_SCHEDULE, fraction: float = 0.5
+    as_of: str,
+    schedule: GasDailySchedule = GAS_DAILY_SCHEDULE,
+    fraction: float = 0.5,
+    publication: HolidayCalendar = GDD,
 ) -> MarketHistory:
     """The Gas Daily history of that calendar, with a print on every flow day from ten days
     before the calendar's first day, or from the valuation day when that is earlier, through
-    the valuation day, 2.80 on the oldest and a cent more each day, handed to the builder newest
-    first, each print beside its own flow day."""
-    made = calendar(valuation_date(day(as_of), fraction), an_index(schedule, None))
+    the last flow day whose price is set, 2.80 on the oldest and a cent more each day, handed
+    to the builder newest first, each print beside its own flow day."""
+    made = calendar(valuation_date(day(as_of), fraction), an_index(schedule, publication))
     start = min(made.dates[0] - np.timedelta64(10, "D"), day(as_of))
-    days = np.arange(start, day(as_of) + np.timedelta64(1, "D"), dtype="datetime64[D]")
+    days = np.arange(
+        start, last_known_flow_day(made) + np.timedelta64(1, "D"), dtype="datetime64[D]"
+    )
     prices = 2.8 + np.arange(days.size, dtype=np.float64) / 100
     prints = gas_daily_fixings(days[::-1], prices[::-1], made.index)
     return market_history(made, prints)
@@ -379,12 +391,14 @@ def test_two_indices_of_one_name_take_a_vector_of_that_name() -> None:
 
 
 # A calendar fixed through its last period has nothing to quote, whatever its kind: the futures
-# sample valued after 21 July, the Gas Daily sample valued on 30 November, its last flow day,
+# sample valued after 21 July, the Gas Daily sample valued on Thanksgiving, the morning after
+# November's last pricing date, on the month's last flow day
 # or after it, and the monthly sample valued after Z26 publishes on 1 December.
 def test_a_history_with_no_unfixed_period_has_no_market() -> None:
     for history in (
         a_history("2026-07-22"),
         a_history("2026-08-01"),
+        a_gas_daily_history("2026-11-26"),
         a_gas_daily_history("2026-11-30"),
         a_gas_daily_history("2026-12-15"),
         a_monthly_history("2026-12-02"),
@@ -492,16 +506,22 @@ def test_the_gas_daily_sample_quotes_the_balance_of_the_month_first() -> None:
         ("2026-09-01", 0, 3),
         ("2026-09-29", 0, 3),
         ("2026-09-30", 1, 2),
+        ("2026-10-10", 1, 2),
+        ("2026-10-29", 1, 2),
+        ("2026-10-30", 2, 1),
         ("2026-10-31", 2, 1),
-        ("2026-11-29", 2, 1),
+        ("2026-11-25", 2, 1),
     ],
     ids=[
         "before the first day: every month quoted, the first whole",
         "the first day: its print fixed, the balance of September first",
         "the day before the month ends: one day of balance",
         "the month's last day: no balance left, October first",
-        "October's last day: November alone",
-        "the day before the calendar ends: one quote for one day",
+        "a Saturday before a holiday: four days fixed ahead, the balance of October still",
+        "October's last pricing date: two days of balance",
+        "the morning after it: no balance left, November alone and whole",
+        "October's last day: November alone, its first two days fixed",
+        "November's last pricing date: one quote for the five days left",
     ],
 )
 def test_the_first_unfixed_flow_days_month_is_the_first_contract_quoted(
@@ -517,7 +537,7 @@ def test_the_first_unfixed_flow_days_month_is_the_first_contract_quoted(
 
 
 def test_a_gas_daily_calendar_of_one_month_takes_one_quote() -> None:
-    september = gas_daily_schedule(("U26",), dates("2026-09-01"), dates("2026-09-30"))
+    september = flow_months("U26")
     made = market(a_gas_daily_history("2026-09-10", september), a_vector(2.95))
     assert made.first_contract == 0
     whole = market(a_gas_daily_history("2026-08-01", september), a_vector(2.95))
@@ -773,23 +793,22 @@ def test_every_live_business_day_has_its_prompts_quote_and_no_past_day_reads_one
 
 
 def any_gas_daily_history(data: st.DataObject) -> MarketHistory:
-    """A Gas Daily history of one to eight months of up to 40 days, valued on any day from ten
-    days before its calendar to the day before its last, with a print on every flow day through
-    the valuation day."""
+    """A Gas Daily history of one to eight months publishing every weekday, valued on any day
+    from ten days before its calendar to the last day a price of its last month is set, so a
+    flow day is always left to quote, with a print on every flow day whose price is set."""
     count = data.draw(st.integers(1, 8))
-    lengths = np.array(
-        data.draw(st.lists(st.integers(1, 40), min_size=count, max_size=count)), dtype=np.int64
+    codes = codes_from(
+        data.draw(st.sampled_from("FGHJKMNQUVXZ")) + f"{data.draw(st.integers(0, 98)):02d}", count
     )
-    start = np.datetime64("2000-01-01", "D") + np.timedelta64(
-        data.draw(st.integers(0, 20_000)), "D"
-    )
+    schedule = flow_months(*codes)
     one_day = np.timedelta64(1, "D")
-    lasts = start + np.cumsum(lengths).astype("timedelta64[D]") - one_day
-    firsts = lasts - lengths.astype("timedelta64[D]") + one_day
-    schedule = gas_daily_schedule(tuple(f"c{i}" for i in range(count)), firsts, lasts)
-    as_of = start + np.timedelta64(data.draw(st.integers(-10, int(lengths.sum()) - 2)), "D")
-    made = calendar(valuation_date(as_of, 0.5), an_index(schedule, None))
-    days = np.arange(min(firsts[0], as_of) - one_day, as_of + one_day, dtype="datetime64[D]")
+    first = schedule.first_date[0]
+    latest = int((plain_last_pricing(codes)[-1] - first).astype(np.int64))
+    as_of = first + np.timedelta64(data.draw(st.integers(-10, latest)), "D")
+    made = calendar(valuation_date(as_of, 0.5), an_index(schedule, EVERY_WEEKDAY))
+    days = np.arange(
+        min(first, as_of) - one_day, last_known_flow_day(made) + one_day, dtype="datetime64[D]"
+    )
     prices = 1.0 + np.arange(days.size, dtype=np.float64)
     prints = gas_daily_fixings(days[::-1], prices[::-1], made.index)  # newest first, as given
     return market_history(made, prints)

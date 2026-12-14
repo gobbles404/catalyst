@@ -1,14 +1,17 @@
 """The index behind one reference price: its name, its schedule, the conventions its price is
 quoted in, the contract specifications it trades as, for a futures index the holiday calendar of
-its market, chosen by key from a collection, objects the sheet already holds and a name, bound
-once, and, where the desk named one, the specification a batch's delta is reported in lots of,
-resolved once here.
+its market and for a Gas Daily index the calendar of the days its prices are published, chosen
+by key from a collection, objects the sheet already holds and a name, bound once, and, where
+the desk named one, the specification a batch's delta is reported in lots of, resolved once
+here.
 docs/library/index-definitions/index.md is the page."""
 
 import math
 from dataclasses import dataclass
 from functools import singledispatch
 from typing import assert_never, cast
+
+import numpy as np
 
 from catalyst.globals.unit_conversions import UnitConversions
 from catalyst.index_definitions.contract_specifications import ContractSpecifications
@@ -64,7 +67,8 @@ class Index:
     description a reader who does not know the desk's short names would understand, kept as
     typed and read for nothing but the readback; the kind, read off the schedule;
     the four objects themselves, kept by reference and unchanged: the schedule, the holiday
-    calendar, a futures index's own and None on the other kinds, the conventions and the
+    calendar, a futures index's market's or a Gas Daily index's publication calendar and None
+    on a published index, the conventions and the
     specifications, whose lot units are units of the conventions' quantity type, the one fact
     read across two of them; and the reporting lot, the specification a batch's delta is reported
     in lots of with its conversions resolved once, None when the index was made without one, as an
@@ -104,8 +108,12 @@ def index(
     here in the library's words, since the seam names no kind for it. A futures index names
     its holiday calendar by key, one name of the collection or several joined by a plus sign,
     bound here once by the step every reader of a key shares, calendar_of, and held by
-    reference, so nothing later looks a name up; the other kinds leave the key out, and one
-    given is refused before it is looked up. Then each lot unit of the specifications is a
+    reference, so nothing later looks a name up; a Gas Daily index names its publication
+    calendar the same way, the days no price is published, and each of its schedule's last
+    pricing dates is a day that calendar publishes, Monday to Friday and no holiday of it,
+    the one fact that lives across the schedule and the calendar and so is checked where they
+    meet, the first that is not refused by its row; a published index leaves the key out, and
+    one given is refused before it is looked up. Then each lot unit of the specifications is a
     unit of the conventions'
     quantity type, read from the tables passed in: a barrel row and a gallon row both stand
     under a volume index, and an MMBTU row does not, the one fact that lives across two of the
@@ -124,11 +132,12 @@ def index(
     to keep right, since nothing in any of them says which index it belongs to. Nothing is copied
     and nothing is built but the small record, and the union a key of several names makes; the
     one pass is over the specifications' lot units, one lookup per row, and nothing of the
-    schedule is looked at. Work: `holiday_keys_bound`, one for a futures index, and a union's
-    own counts.
+    schedule is looked at but a Gas Daily schedule's last pricing dates, one look at each.
+    Work: `holiday_keys_bound`, one for a futures or a Gas Daily index, and a union's own
+    counts.
     """
     kind = _of(schedule)
-    calendar = _the_calendar(kind, holiday_key, holiday_calendars, counter)
+    calendar = _the_calendar(kind, schedule, holiday_key, holiday_calendars, counter)
     measure = units.categories[conventions.quantity_type].sizes
     for row, unit in enumerate(specifications.lot_units, start=1):
         if unit not in measure:
@@ -202,20 +211,43 @@ def published_index(schedule: PublishedSchedule) -> Kind:
 
 def _the_calendar(
     kind: Kind,
+    schedule: object,
     holiday_key: str | None,
     holiday_calendars: HolidayCalendars | None,
     counter: WorkCounter,
 ) -> HolidayCalendar | None:
-    """The holiday calendar the kind takes, holiday-keys.md: a futures index's, the one its key
-    selects from the collection, the key required; none for the other kinds, a key given refused
-    before anything is looked up."""
+    """The holiday calendar the kind takes, holiday-keys.md: a futures index's market's or a
+    Gas Daily index's publication calendar, the one its key selects from the collection, the
+    key required, and a Gas Daily schedule's last pricing dates held to it; none for a
+    published index, a key given refused before anything is looked up."""
     match kind:
         case Kind.FUTURES:
             return with_holiday_calendar(
-                calendar_of("holiday_key", holiday_key, holiday_calendars, counter)
+                calendar_of("holiday_key", holiday_key, holiday_calendars, counter), kind
             )
-        case Kind.GAS_DAILY | Kind.PUBLISHED:
+        case Kind.GAS_DAILY:
+            publication = with_holiday_calendar(
+                calendar_of("holiday_key", holiday_key, holiday_calendars, counter), kind
+            )
+            _priced_on_publishing_days(cast(GasDailySchedule, schedule), publication)
+            return publication
+        case Kind.PUBLISHED:
             without_holiday_key(holiday_key, kind)
             return None
         case _:
             assert_never(kind)
+
+
+def _priced_on_publishing_days(schedule: GasDailySchedule, publication: HolidayCalendar) -> None:
+    """Each month's last pricing date is a day Gas Daily publishes, Monday to Friday and no
+    day the index's publication calendar lists: a price is set on no other day, so a date on
+    a weekend or a holiday is a row typed wrongly, refused by its row with the calendar's
+    name, and never moved to the publishing day before it."""
+    days = schedule.last_pricing_date
+    closed = ~np.is_busday(days, holidays=publication.holiday)
+    if closed.any():
+        k = int(closed.argmax())  # the first month whose last price is set on a closed day
+        raise ValueError(
+            f"schedule's last_pricing_date row {k + 1} is {days[k]}, a weekend or a holiday of "
+            f"calendar {publication.name!r}, expected a day Gas Daily publishes"
+        )

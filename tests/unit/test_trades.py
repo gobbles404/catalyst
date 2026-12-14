@@ -13,6 +13,7 @@ from typing import Any, NamedTuple, cast
 
 import numpy as np
 import pytest
+from gas_daily_fixtures import EVERY_WEEKDAY, flow_months
 from holiday_fixtures import closed_on, index_on
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -25,7 +26,6 @@ from catalyst.globals.valuation_date import valuation_date
 from catalyst.index_definitions.contract_codes import schedule_months
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.futures_schedule import FuturesSchedule, futures_schedule
-from catalyst.index_definitions.gas_daily_schedule import gas_daily_schedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
 from catalyst.index_definitions.index import Index
 from catalyst.index_definitions.index_conventions import index_conventions
@@ -329,10 +329,10 @@ def test_the_terms_own_frozen_copies_of_their_columns() -> None:
 GAS_DAILY = index_on(
     "daily",
     "Sample Gas Daily index",
-    gas_daily_schedule(("c0",), dates("2026-01-01"), dates("2026-01-31")),
+    flow_months("F26"),
     NG.conventions,
     NG.specifications,
-    None,
+    EVERY_WEEKDAY,
     None,
     UNITS,
 )

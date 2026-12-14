@@ -91,13 +91,15 @@ def market(market_history: MarketHistory, price_vector: PriceVector) -> Market:
     contract rolled.
 
     The calendar's periods are in date order and the fixed side is before the valuation date
-    or, for a Gas Daily flow day, on or before it, so the fixed periods come first and the row
+    or, for a Gas Daily flow day, priced before it, so the fixed periods come first and the row
     of the first unfixed one is the count of the fixed flags, which the calendar took once
     when it was made and holds: the market reads that row and the contract there, two reads,
     no count, no search, and no array made, whatever the calendar's length and the vector's.
     On a futures calendar that period is the valuation day and its contract the prompt; on a
-    Gas Daily calendar the day after the valuation day, so the first quote is the balance of
-    that month; on a published calendar the first print dated on or after the valuation day,
+    Gas Daily calendar the first flow day whose price is not yet set, the day after the
+    valuation day on an ordinary morning, so the first quote is the balance of that day's
+    month, the whole month when none of it has fixed; on a published calendar the first print
+    dated on or after the valuation day,
     so the first quote is the price of each print still to come in that print's month, on a
     calendar of one print a month the first month whose index has not published. The two
     objects are kept as they are.

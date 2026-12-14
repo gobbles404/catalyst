@@ -32,7 +32,7 @@ from catalyst.index_definitions.futures_schedule import FuturesSchedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
 from catalyst.index_definitions.index import Index
 from catalyst.index_definitions.index_conventions import CURRENCY, a_unit_of, listed
-from catalyst.index_definitions.kind import with_holiday_calendar
+from catalyst.index_definitions.kind import Kind, with_holiday_calendar
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FLOAT_FLOAT
@@ -1239,7 +1239,7 @@ def observation_references(
         case _:
             assert_never(schedule)
     codes = schedule.codes
-    closed = ~open_days(with_holiday_calendar(holiday_calendar), observations.date)
+    closed = ~open_days(with_holiday_calendar(holiday_calendar, Kind.FUTURES), observations.date)
     if closed.any():
         j = int(closed.argmax())
         raise ValueError(

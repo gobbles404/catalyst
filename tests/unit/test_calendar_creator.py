@@ -307,10 +307,14 @@ def test_a_dead_calendar_handle_cannot_be_read() -> None:
 # --- the two other kinds of index through the seam -----------------------------------------
 
 # Serials for the two schedule pages' samples: 1 September, 30 September, 1 October, 31 October,
-# 1 November and 30 November 2026 for the Gas Daily months; the last trading and publication
+# 1 November and 30 November 2026 for the Gas Daily months' first and last days, and 29
+# September, 29 October and 25 November for the day each month's last price is set; Columbus
+# Day, 12 October, the one holiday of the Gas Daily index's publication calendar here; the
+# last trading and publication
 # days of a monthly published index, 30 September and 1 October, 30 October and 2 November,
 # 30 November and 1 December 2026; and the valuation dates 25 September and 15 November 2026.
 SEP_1, SEP_30, OCT_1, OCT_31, NOV_1, NOV_30 = 46266.0, 46295.0, 46296.0, 46326.0, 46327.0, 46356.0
+SEP_29, OCT_29, NOV_25, OCT_12 = 46294.0, 46324.0, 46351.0, 46307.0
 OCT_30, NOV_2, DEC_1 = 46325.0, 46328.0, 46357.0
 SEP_25, NOV_15 = 46290.0, 46341.0
 
@@ -318,7 +322,7 @@ SEP_25, NOV_15 = 46290.0, 46341.0
 def a_gas_daily_schedule() -> str:
     text = bridge.call(
         "_CreateGasDailySchedule",
-        [column("U26", "V26", "X26"), column(SEP_1, OCT_1, NOV_1), column(SEP_30, OCT_31, NOV_30)],
+        [column("U26", "V26", "X26"), column(SEP_29, OCT_29, NOV_25)],
     )
     assert isinstance(text, str) and text.startswith(f"{PID}:gas_daily_schedule:"), text
     return text
@@ -333,8 +337,14 @@ def a_monthly_schedule() -> str:
     return text
 
 
-def a_gas_daily_calendar() -> str:
-    return a_calendar(a_valuation(SEP_25), an_index(a_gas_daily_schedule()))
+def a_gas_daily_index() -> str:
+    """The Gas Daily index of the sample's three months, publishing every weekday but
+    Columbus Day."""
+    return an_index(a_gas_daily_schedule(), a_holiday_calendar(OCT_12))
+
+
+def a_gas_daily_calendar(as_of: float = SEP_25) -> str:
+    return a_calendar(a_valuation(as_of, 0.0), a_gas_daily_index())
 
 
 def a_monthly_calendar() -> str:
@@ -373,15 +383,28 @@ def test_the_flags_of_the_two_other_kinds_reach_the_sheet_as_booleans() -> None:
         assert (kinds[2:, 2:] == BOOLEAN_CODE).all()
 
 
-def test_a_gas_daily_gap_is_refused_in_the_librarys_words() -> None:
-    gapped = bridge.call(
-        "_CreateGasDailySchedule",
-        [column("U26", "V26"), column(SEP_1, OCT_1 + 1), column(SEP_30, OCT_31)],
-    )
-    assert bridge.call("_CreateCalendar", [a_valuation(SEP_25), an_index(gapped)]) == (
-        "#ERROR _CreateCalendar: ValueError: first_date row 2 is 2026-10-02, "
-        "expected 2026-10-01, the day after row 1's last_date 2026-09-30"
-    )
+def fixed_through(as_of: float) -> object:
+    """The last flow day a Gas Daily calendar valued that morning reads back as fixed."""
+    shown = rows(read(a_gas_daily_calendar(as_of)))[2:]
+    fixed = [row[0] for row in shown if row[3] == 1.0]
+    # The fixed days are the first rows, with no live day among them.
+    assert [row[3] for row in shown] == [1.0] * len(fixed) + [0.0] * (len(shown) - len(fixed))
+    return fixed[-1]
+
+
+# Issue 211's table through the sheet: a Friday fixes through itself; the Saturday before
+# Columbus Day, and the holiday, through the Tuesday, the four days Friday priced; the
+# morning after October's last pricing date through the 31st, the whole month; and that
+# Saturday through 2 November, the two days of the new month the Friday priced.
+def test_a_gas_daily_calendar_reads_back_the_flow_days_a_publishing_day_has_priced() -> None:
+    assert fixed_through(OCT_12 - 3) == OCT_12 - 3
+    assert fixed_through(OCT_12 - 2) == OCT_12 + 1
+    assert fixed_through(OCT_12) == OCT_12 + 1
+    assert fixed_through(OCT_12 + 2) == OCT_12 + 2
+    assert fixed_through(OCT_29) == OCT_29
+    assert fixed_through(OCT_30) == OCT_31
+    assert fixed_through(OCT_31) == NOV_2
+    assert fixed_through(NOV_2) == NOV_2
 
 
 # The published schedule page's sample, the four Mondays of September 2026 between the last
@@ -430,18 +453,3 @@ def test_a_published_print_dated_the_valuation_day_reads_back_unfixed() -> None:
         read(a_calendar(a_valuation(SEP_14 + 1), an_index(a_published_schedule())))
     )
     assert [row[3] for row in the_day_after[2:]] == [1.0, 1.0, 1.0, 0.0, 0.0, 0.0]
-
-
-def test_a_failed_construction_of_the_other_kinds_publishes_no_object_and_no_handle() -> None:
-    valuation, index = a_valuation(SEP_25), an_index(a_gas_daily_schedule())
-    gapped = an_index(
-        bridge.call(
-            "_CreateGasDailySchedule",
-            [column("U26", "V26"), column(SEP_1, OCT_1 + 1), column(SEP_30, OCT_31)],
-        )
-    )
-    before = number(a_calendar(valuation, index))
-    assert cast(str, bridge.call("_CreateCalendar", [valuation, gapped])).startswith(
-        "#ERROR _CreateCalendar: ValueError: first_date row 2 is 2026-10-02"
-    )
-    assert number(a_calendar(valuation, index)) == before + 1

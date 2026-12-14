@@ -21,7 +21,7 @@ from catalyst.calendar.calendar import open_days
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
 from catalyst.index_definitions.index import Index
-from catalyst.index_definitions.kind import with_holiday_calendar
+from catalyst.index_definitions.kind import Kind, with_holiday_calendar
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.trades.schedule_methods import (
     METHODS,
@@ -245,7 +245,7 @@ def observed(
         case _:
             assert_never(schedule)
     expiry = schedule.future_expiry[contract]
-    holidays = with_holiday_calendar(index.holiday_calendar)
+    holidays = with_holiday_calendar(index.holiday_calendar, Kind.FUTURES)
     expiry_based = requires_whole_month(method)
     if expiry_based.any():
         _whole_months(schedule, contract, start, end, method, expiry_based, named, FUTURES_WHOLE)

@@ -730,21 +730,25 @@ def test_a_dead_market_handle_cannot_be_read() -> None:
 
 # --- the two other histories through the seam ---------------------------------------------
 
-# Serials for the schedule pages' samples: the Gas Daily months' first and last days, the monthly
-# published index's last trading and publication days, and the valuation dates 25 September and 15
-# November 2026.
+# Serials for the schedule pages' samples: the Gas Daily months' first and last days and the
+# day each month's last price is set, 29 September, 29 October and 25 November, with Columbus
+# Day, 12 October, the one holiday of its publication calendar here; the monthly
+# published index's last trading and publication days; and the valuation dates 25 September
+# and 15 November 2026.
 SEP_1, SEP_25, SEP_30, OCT_1, OCT_31 = 46266.0, 46290.0, 46295.0, 46296.0, 46326.0
 NOV_1, NOV_30, OCT_30, NOV_2, NOV_15, DEC_1 = 46327.0, 46356.0, 46325.0, 46328.0, 46341.0, 46357.0
+SEP_29, OCT_29, NOV_25, OCT_12 = 46294.0, 46324.0, 46351.0, 46307.0
 
 
 @functools.cache
 def the_gas_daily_index() -> str:
-    """The Gas Daily index of the schedule page's three months, made once."""
+    """The Gas Daily index of the schedule page's three months, publishing every weekday
+    but Columbus Day, made once."""
     schedule = bridge.call(
         "_CreateGasDailySchedule",
-        [column("U26", "V26", "X26"), column(SEP_1, OCT_1, NOV_1), column(SEP_30, OCT_31, NOV_30)],
+        [column("U26", "V26", "X26"), column(SEP_29, OCT_29, NOV_25)],
     )
-    return an_index(schedule, MISSING, "Henry Hub Gas Daily")
+    return an_index(schedule, a_holiday_calendar(OCT_12), "Henry Hub Gas Daily")
 
 
 def a_gas_daily_calendar(as_of: float = SEP_25) -> str:
@@ -852,14 +856,43 @@ def test_the_other_kinds_rules_reach_the_sheet_in_the_librarys_words() -> None:
     assert bridge.call(
         "_CreateMarketHistory", [a_gas_daily_calendar(), prints_through(SEP_1, SEP_25 + 1)]
     ) == (
-        "#ERROR _CreateMarketHistory: ValueError: fixings flow_date 2026-09-26 is after "
-        "valuation date 2026-09-25, expected flow days on or before the valuation date"
+        "#ERROR _CreateMarketHistory: ValueError: fixings flow_date 2026-09-26 has no price "
+        "yet on valuation date 2026-09-25, expected flow days whose price a publishing day "
+        "before the valuation date set"
     )
     assert bridge.call(
         "_CreateMarketHistory", [a_gas_daily_calendar(), prints_through(SEP_1 + 1, SEP_25)]
     ) == (
-        "#ERROR _CreateMarketHistory: ValueError: fixings has no fixing for 2026-09-01, "
-        "expected a fixing for every fixed day in calendar"
+        "#ERROR _CreateMarketHistory: ValueError: fixings has no fixing for 2026-09-01, a "
+        "flow day priced on 2026-08-31, expected a fixing for every fixed day in calendar"
+    )
+    # Friday 30 October, the morning after October's last pricing date: the 31st has fixed,
+    # priced on the Thursday, and wants its print; 1 November has no price yet.
+    assert bridge.call(
+        "_CreateMarketHistory", [a_gas_daily_calendar(OCT_30), prints_through(SEP_1, OCT_30)]
+    ) == (
+        "#ERROR _CreateMarketHistory: ValueError: fixings has no fixing for 2026-10-31, a "
+        "flow day priced on 2026-10-29, expected a fixing for every fixed day in calendar"
+    )
+    assert bridge.call(
+        "_CreateMarketHistory", [a_gas_daily_calendar(OCT_30), prints_through(SEP_1, NOV_1)]
+    ) == (
+        "#ERROR _CreateMarketHistory: ValueError: fixings flow_date 2026-11-01 has no price "
+        "yet on valuation date 2026-10-30, expected flow days whose price a publishing day "
+        "before the valuation date set"
+    )
+    month_end = bridge.call(
+        "_CreateMarketHistory", [a_gas_daily_calendar(OCT_30), prints_through(SEP_1, OCT_31)]
+    )
+    assert isinstance(month_end, str) and HANDLE.fullmatch(month_end), month_end
+    # October has no live day that morning: one price, November's, is the market.
+    november = a_market(month_end, a_vector(3.40, name="Henry Hub Gas Daily"))
+    assert november.startswith(f"{PID}:market:Henry Hub Gas Daily:")
+    assert bridge.call(
+        "_CreateMarket", [month_end, a_vector(3.10, 3.40, name="Henry Hub Gas Daily")]
+    ) == (
+        "#ERROR _CreateMarket: ValueError: price_vector has 2 prices, expected at most 1, "
+        "one per contract from 'X26' through 'X26'"
     )
     assert bridge.call(
         "_CreateMarketHistory",

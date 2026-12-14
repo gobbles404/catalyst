@@ -32,7 +32,7 @@ class Calendar:
     and the month otherwise; is_priced[i] whether the period has a price of its own, Monday to
     Friday and not a holiday on a futures calendar and every row on the others; and is_fixed[i]
     whether the period is on the fixed side of the valuation date, a futures day before it, a
-    Gas Daily flow day on or before it, a published print
+    Gas Daily flow day whose price was set before it, a published print
     dated before it. The kind, the schedule and the holiday calendar are the index's,
     read through it and held nowhere else; the contract's code is the schedule's, read through
     the row. And one number, first_unfixed: the row of the first period not yet fixed, which is
@@ -55,8 +55,10 @@ class Calendar:
         made, the contract on it, and that contract's code. On a futures calendar it is the
         contract prompt on the valuation day, the expiring contract on its expiry day and the
         next from the day after, a weekend or a holiday moving nothing; on a Gas Daily calendar
-        the month of the day after the valuation day, so the next month from the month's last
-        day; on a published calendar the month of the first print
+        the month of the first flow day whose price is not yet set, the day after the valuation
+        day on an ordinary morning and further on over a weekend or a holiday, so the next
+        month from the morning after the month's last pricing date; on a published calendar the
+        month of the first print
         dated on or after the valuation day. Valued before the calendar begins, it is the first
         contract the calendar represents, which on a futures calendar is the schedule's second,
         the first only bounding the calendar. A calendar whose every period has fixed has no
@@ -75,7 +77,8 @@ def calendar(valuation_date: ValuationDate, index: Index) -> Calendar:
 
     The kind is the one the index read off its schedule when it was made, and the holiday
     calendar was checked against it then, so neither is checked here: a futures index brings
-    its holiday calendar, and the others have none. The cast in each arm states what the
+    its market's holiday calendar, a Gas Daily index its publication calendar, and a published
+    index has none. The cast in each arm states what the
     kind already says, which schedule the index holds. The valuation date and the index are
     kept by reference and not copied, and the columns are frozen. Rows count as the sheet
     counts them, the schedule's first row being row 1.
@@ -119,7 +122,8 @@ def _futures_calendar(
     valuation date's day, one comparison, the day itself not fixed whatever fraction of it has
     elapsed, and a valuation date before the calendar fixing no day, after it every day.
     """
-    holidays = with_holiday_calendar(index.holiday_calendar)  # a futures index always has one
+    # a futures index always has one
+    holidays = with_holiday_calendar(index.holiday_calendar, Kind.FUTURES)
     codes = schedule.codes
     expiries = schedule.future_expiry
     if len(codes) < 2:
@@ -168,8 +172,83 @@ def fixed_days(days: NDArray[np.datetime64], valuation_date: ValuationDate) -> N
     one's prints are flagged by and, since issue 326, the one a saved request's lots read
     its own pricing days by, quoting/risk.py, with no calendar made: a pricing day is a day of
     the calendar or the date of a print, so the flag on its row is this comparison on the day
-    itself. A Gas Daily flow day fixes by its own rule, on or before the day."""
+    itself. A Gas Daily flow day fixes by its own rule, fixed_flow_days, on the day its price
+    was set."""
     return days < valuation_date.as_of
+
+
+def pricing_days(
+    schedule: GasDailySchedule,
+    publication: HolidayCalendar,
+    days: NDArray[np.datetime64],
+    months: NDArray[np.intp],
+) -> NDArray[np.datetime64]:
+    """The day the price of each Gas Daily flow day is set, months[i] being the schedule's row
+    of the month days[i] flows in: the publishing day before the flow day, Monday to Friday
+    less the days the index's publication calendar lists, or the month's last pricing date
+    when that is earlier.
+
+        pricing day = min(the publishing day before the flow day, the month's last pricing date)
+
+    One publishing day prices every flow day up to the next: Friday prices Saturday, Sunday
+    and Monday, and the day before a holiday prices the holiday and the day after it. The
+    month's last pricing date is the exchange's own, which splits a weekend that a month ends
+    in: the old month's days are priced on the Thursday, a day earlier than the weekend's
+    rule alone would say, and the new month's on the Friday as ever. The flow day itself is
+    read for nothing else: every day flows, prices and counts,
+    a weekend and a holiday among them. One np.busday_offset over the days, a day listed
+    twice, on a weekend or outside the days changing nothing, one gather of the months' dates
+    and one minimum, in place."""
+    previous = _publishing_day_before(publication, days)
+    np.minimum(previous, schedule.last_pricing_date[months], out=previous)
+    return previous
+
+
+def _publishing_day_before(
+    publication: HolidayCalendar, days: NDArray[np.datetime64]
+) -> NDArray[np.datetime64]:
+    """The last day before each flow day that Gas Daily publishes on, Monday to Friday less
+    the publication calendar's days: the day before, rolled back to a publishing day."""
+    return np.busday_offset(
+        days - np.timedelta64(1, "D"), 0, roll="backward", holidays=publication.holiday
+    )
+
+
+def flow_days_known(
+    calendar: Calendar, days: NDArray[np.datetime64], rows: NDArray[np.intp]
+) -> NDArray[np.bool_]:
+    """Whether the price of each flow day is set on a Gas Daily calendar's valuation date,
+    rows[i] being days[i] counted from the calendar's first day, in or out of the calendar:
+    a day of the calendar by the calendar's own flag, and a day outside it, before its first
+    day or past its last, by the publishing day before it alone, no month of the schedule
+    holding it and so no last pricing date. The history's rule on a series' flow days, which
+    may run past the calendar on either side. A later day's price is never set before an
+    earlier one's, across the calendar's two ends as within it, since a month's last pricing
+    date is on or before the publishing day before its last day."""
+    publication = with_holiday_calendar(calendar.index.holiday_calendar, Kind.GAS_DAILY)
+    known = _publishing_day_before(publication, days) < calendar.valuation_date.as_of
+    inside = (rows >= 0) & (rows < calendar.dates.size)
+    known[inside] = calendar.is_fixed[rows[inside]]
+    return known
+
+
+def fixed_flow_days(
+    schedule: GasDailySchedule,
+    publication: HolidayCalendar,
+    days: NDArray[np.datetime64],
+    months: NDArray[np.intp],
+    valuation_date: ValuationDate,
+) -> NDArray[np.bool_]:
+    """Whether each Gas Daily flow day is on the fixed side of the valuation date: its price
+    was set before the valuation date's day, pricing_days, one comparison, so the valuation
+    date is a morning before that day's prices are published, whatever fraction of the day
+    has elapsed. On an ordinary morning that is every flow day through the valuation day; on
+    a Saturday, a Sunday or a holiday it runs on to the next publishing day, which Friday
+    priced; and on the morning after a month's last pricing date it is the whole month. The
+    one rule a Gas Daily calendar's flow days are flagged by, so that a history, a batch and
+    a quote read it off the calendar, and a reader that makes no calendar reads its own days
+    by it."""
+    return pricing_days(schedule, publication, days, months) < valuation_date.as_of
 
 
 def open_days(holidays: HolidayCalendar, days: NDArray[np.datetime64]) -> NDArray[np.bool_]:
@@ -205,45 +284,28 @@ def _gas_daily_calendar(
     """Every flow day from the first month's first day to the last month's last, each on the
     month it flows in; one month is a calendar.
 
-    Each code is given once. Each month's last day is on or after its first, and each month's
-    first day is the day after the month above's last, so the flow days run without a gap or an
-    overlap and the schedule's order is the days' order; nothing is sorted. And the last month's
-    last day is within a sheet's rows of the first month's first day, both ends being rows, so
-    the span is one day shorter than a futures calendar's. The columns: every calendar
-    day from the first day to the last, one np.arange; the month on each day, one np.searchsorted
-    over the months' last days; priced throughout, since Gas Daily prints every flow day; and
-    fixed when the flow day is on or before the valuation date's day, since its print preceded
-    the day, one comparison.
+    The schedule's own rules, each code one month and the months consecutive, were checked
+    when the schedule was made, so the flow days run without a gap or an overlap and nothing
+    of its order is looked at again here; and each last pricing date was held to the index's
+    publication calendar when the index was. The one rule left is a month to make a row of:
+    a sheet's rows are no bound here, since the codes' two-digit years name a hundred years
+    of months at most, some thirty-six thousand days. The columns:
+    every calendar day from the first day to the last, one np.arange; the month on each day,
+    one np.searchsorted over the months' last days; priced throughout, since Gas Daily prints
+    every flow day; and fixed when the flow day's price was set before the valuation date's
+    day, fixed_flow_days, the publishing day before the flow day or the month's last pricing
+    date when that is earlier. The price of a later flow day is never set before an earlier
+    one's, the last pricing dates each being in their own month, so the fixed days are the
+    calendar's first rows as on every calendar.
     """
-    codes = schedule.codes
+    publication = with_holiday_calendar(index.holiday_calendar, Kind.GAS_DAILY)
     first = schedule.first_date
     last = schedule.last_date
-    _at_least_one(codes)
-    _each_code_once(codes)
-    backwards = last < first
-    if backwards.any():
-        k = int(backwards.argmax())  # the first month whose last day precedes its first
-        raise ValueError(
-            f"last_date row {k + 1} is {last[k]}, "
-            f"expected a date on or after row {k + 1}'s first_date {first[k]}"
-        )
-    day = np.timedelta64(1, "D")
-    gapped = first[1:] != last[:-1] + day
-    if gapped.any():
-        k = int(gapped.argmax())  # first[k + 1] is the first month not starting after last[k]
-        raise ValueError(
-            f"first_date row {k + 2} is {first[k + 1]}, expected {last[k] + day}, "
-            f"the day after row {k + 1}'s last_date {last[k]}"
-        )
-    if last[-1] - first[0] >= np.timedelta64(MAX_DAYS, "D"):
-        raise ValueError(
-            f"last_date row {last.size} is {last[-1]}, "
-            f"expected within {MAX_DAYS - 1} days of row 1's first_date {first[0]}"
-        )
-    dates = np.arange(first[0], last[-1] + day, dtype="datetime64[D]")
+    _at_least_one(schedule.codes)
+    dates = np.arange(first[0], last[-1] + np.timedelta64(1, "D"), dtype="datetime64[D]")
     contract = np.searchsorted(last, dates, side="left")
     is_priced = np.ones(dates.size, dtype=bool)
-    is_fixed = dates <= valuation_date.as_of
+    is_fixed = fixed_flow_days(schedule, publication, dates, contract, valuation_date)
     return _frozen(valuation_date, index, dates, contract, is_priced, is_fixed)
 
 

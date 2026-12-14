@@ -493,158 +493,158 @@ def test_a_handle_of_another_kind_is_not_a_published_schedule() -> None:
 # --- _CreateGasDailySchedule ----------------------------------------------------
 
 
-# The Gas Daily schedule page's sample as the sheet sends it: three codes as text and two
-# columns of serials, 1 September, 1 October and 1 November 2026 for the first days and
-# 30 September, 31 October and 30 November for the last.
+# The Gas Daily schedule page's sample as the sheet sends it: three codes as text and a column
+# of serials, 29 September, 29 October and 25 November 2026, the day the last price for each
+# month's gas is set.
 GAS_CODES = Cells.from_rows([["U26"], ["V26"], ["X26"]])
-FIRST_DATES = Cells.from_rows([[46266.0], [46296.0], [46327.0]])
-LAST_DATES = Cells.from_rows([[46295.0], [46326.0], [46356.0]])
+LAST_PRICING = Cells.from_rows([[46294.0], [46324.0], [46351.0]])
 GAS_DAILY = re.compile(r"[0-9]+:gas_daily_schedule:([0-9]+)")
 
 
-# The library has no consumer of a Gas Daily schedule yet, so this hidden reader proves that a
-# handle resolves to the schedule the seam kept, with its columns as they arrived.
+# This hidden reader proves that a handle resolves to the schedule the seam kept, with its
+# codes and dates as they arrived and each month's days as the library read them off its code.
 @probe
 def ReadGasDailySchedule(schedule: Handle[GasDailySchedule]) -> str:
     return (
-        f"{' '.join(schedule.codes)} | {days_or_none(schedule.first_date)} | "
-        f"{days_or_none(schedule.last_date)}"
+        f"{' '.join(schedule.codes)} | {days_or_none(schedule.last_pricing_date)} | "
+        f"{days_or_none(schedule.first_date)} | {days_or_none(schedule.last_date)}"
     )
 
 
-def a_gas_daily_schedule(codes: object, first: object, last: object) -> str:
-    text = bridge.call("_CreateGasDailySchedule", [codes, first, last])
+def a_gas_daily_schedule(codes: object, last_pricing: object) -> str:
+    text = bridge.call("_CreateGasDailySchedule", [codes, last_pricing])
     assert isinstance(text, str) and GAS_DAILY.fullmatch(text), text
     return text
 
 
-def test_a_gas_daily_schedule_is_created_from_three_columns_and_read_back() -> None:
-    schedule = a_gas_daily_schedule(GAS_CODES, FIRST_DATES, LAST_DATES)
+def test_a_gas_daily_schedule_is_created_from_two_columns_and_read_back() -> None:
+    schedule = a_gas_daily_schedule(GAS_CODES, LAST_PRICING)
     assert bridge.call("ReadGasDailySchedule", [schedule]) == (
-        "U26 V26 X26 | 2026-09-01 2026-10-01 2026-11-01 | 2026-09-30 2026-10-31 2026-11-30"
+        "U26 V26 X26 | 2026-09-29 2026-10-29 2026-11-25 | 2026-09-01 2026-10-01 2026-11-01 | "
+        "2026-09-30 2026-10-31 2026-11-30"
     )
 
 
-# Three single cells are three columns of one, so a schedule of one contract month needs no range.
-def test_three_single_cells_are_a_gas_daily_schedule_of_one_contract_month() -> None:
-    schedule = a_gas_daily_schedule("U26", 46266.0, 46295.0)
-    assert bridge.call("ReadGasDailySchedule", [schedule]) == "U26 | 2026-09-01 | 2026-09-30"
+# Two single cells are two columns of one, so a schedule of one contract month needs no range.
+def test_two_single_cells_are_a_gas_daily_schedule_of_one_contract_month() -> None:
+    schedule = a_gas_daily_schedule("U26", 46294.0)
+    assert bridge.call("ReadGasDailySchedule", [schedule]) == (
+        "U26 | 2026-09-29 | 2026-09-01 | 2026-09-30"
+    )
 
 
 @pytest.mark.parametrize(
     ("args", "text"),
     [
         (
-            [GAS_CODES, Cells.from_rows([[46266.0], [46296.0], [46327.0], [46357.0]]), LAST_DATES],
-            "#ERROR _CreateGasDailySchedule: ValueError: first_date has 4 dates, expected 3, "
-            "one per contract_code",
+            [GAS_CODES, Cells.from_rows([[46294.0], [46324.0], [46351.0], [46386.0]])],
+            "#ERROR _CreateGasDailySchedule: ValueError: last_pricing_date has 4 dates, "
+            "expected 3, one per contract_code",
         ),
         (
-            [GAS_CODES, Cells.from_rows([[46266.0], [46296.0]]), LAST_DATES],
-            "#ERROR _CreateGasDailySchedule: ValueError: first_date has 2 dates, expected 3, "
-            "one per contract_code",
+            [GAS_CODES, Cells.from_rows([[46294.0], [46324.0]])],
+            "#ERROR _CreateGasDailySchedule: ValueError: last_pricing_date has 2 dates, "
+            "expected 3, one per contract_code",
         ),
         (
-            [GAS_CODES, FIRST_DATES, Cells.from_rows([[46295.0], [46326.0], [46356.0], [46387.0]])],
-            "#ERROR _CreateGasDailySchedule: ValueError: last_date has 4 dates, expected 3, "
-            "one per contract_code",
+            ["U26", LAST_PRICING],
+            "#ERROR _CreateGasDailySchedule: ValueError: last_pricing_date has 3 dates, "
+            "expected 1, one per contract_code",
         ),
         (
-            ["U26", FIRST_DATES, LAST_DATES],
-            "#ERROR _CreateGasDailySchedule: ValueError: first_date has 3 dates, expected 1, "
-            "one per contract_code",
+            [Cells.from_rows([["U26"], ["4Q26"], ["X26"]]), LAST_PRICING],
+            "#ERROR _CreateGasDailySchedule: ValueError: contract_code row 2 is '4Q26', expected "
+            "one contract month, a month letter and a two-digit year such as U26",
         ),
         (
-            [GAS_CODES, Cells.from_rows([[46266.0], [46296.0]]), Cells.from_rows([[46295.0]])],
-            "#ERROR _CreateGasDailySchedule: ValueError: first_date has 2 dates, expected 3, "
-            "one per contract_code",
+            [Cells.from_rows([["U26"], ["X26"], ["Z26"]]), LAST_PRICING],
+            "#ERROR _CreateGasDailySchedule: ValueError: contract_code row 2 is 'X26', expected "
+            "the contract of 2026-10, the month after row 1's 'U26'",
         ),
         (
-            [GAS_CODES, FIRST_DATES, Cells.from_rows([[46295.0], [None], [46356.0]])],
-            "#ERROR _CreateGasDailySchedule: last_date cell (2, 1) is blank, expected date",
+            [GAS_CODES, Cells.from_rows([[46294.0], [46326.0], [46351.0]])],
+            "#ERROR _CreateGasDailySchedule: ValueError: last_pricing_date row 2 is 2026-10-31, "
+            "expected a day of 'V26' from 2026-10-01 to 2026-10-30, before the month's last "
+            "flow day",
         ),
         (
-            [GAS_CODES, FIRST_DATES, Cells.from_rows([[46295.0], [46326.5], [46356.0]])],
-            "#ERROR _CreateGasDailySchedule: last_date cell (2, 1) is number 46326.5, "
+            [GAS_CODES, Cells.from_rows([[46294.0], [None], [46351.0]])],
+            "#ERROR _CreateGasDailySchedule: last_pricing_date cell (2, 1) is blank, expected date",
+        ),
+        (
+            [GAS_CODES, Cells.from_rows([[46294.0], [46324.5], [46351.0]])],
+            "#ERROR _CreateGasDailySchedule: last_pricing_date cell (2, 1) is number 46324.5, "
             "expected date",
         ),
         (
-            [GAS_CODES, Cells.from_rows([["1-Sep-2026"], [46296.0], [46327.0]]), LAST_DATES],
-            "#ERROR _CreateGasDailySchedule: first_date cell (1, 1) is text '1-Sep-2026', "
-            "expected date",
+            [GAS_CODES, Cells.from_rows([["29-Sep-2026"], [46324.0], [46351.0]])],
+            "#ERROR _CreateGasDailySchedule: last_pricing_date cell (1, 1) is text "
+            "'29-Sep-2026', expected date",
         ),
         (
-            [Cells.from_rows([["U26"], [46023.0], ["X26"]]), FIRST_DATES, LAST_DATES],
+            [Cells.from_rows([["U26"], [46023.0], ["X26"]]), LAST_PRICING],
             "#ERROR _CreateGasDailySchedule: contract_code cell (2, 1) is number 46023.0, "
             "expected text",
         ),
         (
-            [Cells.from_rows([["U26"], [""], ["X26"]]), FIRST_DATES, LAST_DATES],
+            [Cells.from_rows([["U26"], [""], ["X26"]]), LAST_PRICING],
             "#ERROR _CreateGasDailySchedule: contract_code cell (2, 1) is empty text, "
             "expected text",
         ),
         (
-            [Cells.from_rows([["U26", "V26", "X26"]]), FIRST_DATES, LAST_DATES],
+            [Cells.from_rows([["U26", "V26", "X26"]]), LAST_PRICING],
             "#ERROR _CreateGasDailySchedule: contract_code is 1x3 array, expected column of text",
         ),
         (
-            [GAS_CODES, Cells.from_rows([[46266.0, 46296.0, 46327.0]]), LAST_DATES],
-            "#ERROR _CreateGasDailySchedule: first_date is 1x3 array, expected column of dates",
+            [GAS_CODES, Cells.from_rows([[46294.0, 46324.0, 46351.0]])],
+            "#ERROR _CreateGasDailySchedule: last_pricing_date is 1x3 array, expected column of "
+            "dates",
         ),
         (
-            [MISSING, FIRST_DATES, LAST_DATES],
+            [MISSING, LAST_PRICING],
             "#ERROR _CreateGasDailySchedule: contract_code is missing, expected column of text",
         ),
         (
-            [GAS_CODES, MISSING, LAST_DATES],
-            "#ERROR _CreateGasDailySchedule: first_date is missing, expected column of dates",
+            [GAS_CODES, MISSING],
+            "#ERROR _CreateGasDailySchedule: last_pricing_date is missing, expected column of "
+            "dates",
         ),
         (
-            [GAS_CODES, FIRST_DATES, MISSING],
-            "#ERROR _CreateGasDailySchedule: last_date is missing, expected column of dates",
-        ),
-        (
-            [None, FIRST_DATES, LAST_DATES],
+            [None, LAST_PRICING],
             "#ERROR _CreateGasDailySchedule: contract_code is blank, expected column of text",
         ),
         (
-            [GAS_CODES, None, LAST_DATES],
-            "#ERROR _CreateGasDailySchedule: first_date is blank, expected column of dates",
-        ),
-        (
-            [GAS_CODES, FIRST_DATES, None],
-            "#ERROR _CreateGasDailySchedule: last_date is blank, expected column of dates",
+            [GAS_CODES, None],
+            "#ERROR _CreateGasDailySchedule: last_pricing_date is blank, expected column of dates",
         ),
         (
             [
                 Cells.from_rows([["U26"], [46023.0], ["X26"]]),
-                Cells.from_rows([[46266.0], [None], [46327.0]]),
-                Cells.from_rows([[46295.0], [46326.0]]),
+                Cells.from_rows([[46294.0], [None]]),
             ],
             "#ERROR _CreateGasDailySchedule: contract_code cell (2, 1) is number 46023.0, "
             "expected text",
         ),
     ],
     ids=[
-        "a first-date column one row long",
-        "a first-date column one row short",
-        "a last-date column one row long",
-        "three first dates for one code",
-        "both date columns wrong, the first dates named first",
-        "a blank in the last-date column",
+        "a date column one row long",
+        "a date column one row short",
+        "three dates for one code",
+        "a quarter among the codes",
+        "a month skipped",
+        "a month's last day for its last pricing date",
+        "a blank in the date column",
         "a date with a time",
-        "text in the first-date column",
+        "text in the date column",
         "a number among the codes",
         "empty text among the codes",
         "a row of codes",
         "a row of dates",
         "the codes left out",
-        "the first dates left out",
-        "the last dates left out",
+        "the dates left out",
         "a blank cell where the codes should be",
-        "a blank cell where the first dates should be",
-        "a blank cell where the last dates should be",
-        "every column wrong, the codes named first",
+        "a blank cell where the dates should be",
+        "both columns wrong, the codes named first",
     ],
 )
 def test_a_gas_daily_schedule_that_cannot_be_made_says_why(args: list[object], text: str) -> None:
@@ -654,21 +654,19 @@ def test_a_gas_daily_schedule_that_cannot_be_made_says_why(args: list[object], t
 # The publication number moves only when an object is stored, so a failed creator leaves no gap,
 # whether the library or the seam refused the call.
 def test_a_failed_gas_daily_schedule_publishes_no_object_and_no_handle() -> None:
-    before = number(a_gas_daily_schedule(GAS_CODES, FIRST_DATES, LAST_DATES), GAS_DAILY)
+    before = number(a_gas_daily_schedule(GAS_CODES, LAST_PRICING), GAS_DAILY)
     assert bridge.call(
         "_CreateGasDailySchedule",
-        [GAS_CODES, Cells.from_rows([[46266.0], [46296.0]]), LAST_DATES],
+        [GAS_CODES, Cells.from_rows([[46294.0], [46324.0]])],
     ) == (
-        "#ERROR _CreateGasDailySchedule: ValueError: first_date has 2 dates, expected 3, "
+        "#ERROR _CreateGasDailySchedule: ValueError: last_pricing_date has 2 dates, expected 3, "
         "one per contract_code"
     )
     assert bridge.call(
         "_CreateGasDailySchedule",
-        [GAS_CODES, FIRST_DATES, Cells.from_rows([[46295.0], [None], [46356.0]])],
-    ) == ("#ERROR _CreateGasDailySchedule: last_date cell (2, 1) is blank, expected date")
-    assert number(a_gas_daily_schedule(GAS_CODES, FIRST_DATES, LAST_DATES), GAS_DAILY) == (
-        before + 1
-    )
+        [GAS_CODES, Cells.from_rows([[46294.0], [None], [46351.0]])],
+    ) == ("#ERROR _CreateGasDailySchedule: last_pricing_date cell (2, 1) is blank, expected date")
+    assert number(a_gas_daily_schedule(GAS_CODES, LAST_PRICING), GAS_DAILY) == (before + 1)
 
 
 def test_a_handle_of_another_kind_is_not_a_gas_daily_schedule() -> None:
@@ -990,13 +988,12 @@ def test_a_whole_double_beyond_two_to_the_fifty_three_is_kept_and_read_back(
 
 INDEX = re.compile(r"[0-9]+:index:.+:([0-9]+)")
 # A monthly published schedule and the Gas Daily schedule page's sample as the sheet sends
-# them: three months each, with the day each month's one print is published, and the first
-# and last day of gas of each.
+# them: three months each, with the day each month's one print is published, and the day
+# the last price for each month's gas is set.
 INDEX_MONTHLY_CODES = Cells.from_rows([["V26"], ["X26"], ["Z26"]])
 INDEX_MONTHLY_PUBLISHED = Cells.from_rows([[46296.0], [46328.0], [46357.0]])
 INDEX_GAS_DAILY_CODES = Cells.from_rows([["U26"], ["V26"], ["X26"]])
-INDEX_GAS_DAILY_FIRST = Cells.from_rows([[46266.0], [46296.0], [46327.0]])
-INDEX_GAS_DAILY_LAST = Cells.from_rows([[46295.0], [46326.0], [46356.0]])
+INDEX_GAS_DAILY_LAST_PRICING = Cells.from_rows([[46294.0], [46324.0], [46351.0]])
 INDEX_HEADERS = [
     "name",
     "display_name",
@@ -1067,8 +1064,10 @@ def test_a_futures_index_is_created_from_text_and_four_handles_and_read_back_as_
     assert rows(read(spaced))[2][0] == " Henry Hub NYMEX "
 
 
-def test_a_published_and_a_gas_daily_index_are_created_without_a_holiday_calendar() -> None:
-    _, _, conventions, specifications = the_parts()
+# A published index names no calendar; a Gas Daily index names its publication calendar by
+# key, as a futures index names its market's, and reads back that it has one.
+def test_a_published_index_is_created_without_a_calendar_and_a_gas_daily_one_with_its_own() -> None:
+    _, holidays, conventions, specifications = the_parts()
     monthly_schedule = a_published_schedule(INDEX_MONTHLY_CODES, INDEX_MONTHLY_PUBLISHED)
     monthly = an_index(
         "Henry Hub IFERC",
@@ -1088,16 +1087,14 @@ def test_a_published_and_a_gas_daily_index_are_created_without_a_holiday_calenda
         0.0,
         "unset",
     ]
-    gas_daily = a_gas_daily_schedule(
-        INDEX_GAS_DAILY_CODES, INDEX_GAS_DAILY_FIRST, INDEX_GAS_DAILY_LAST
-    )
+    gas_daily = a_gas_daily_schedule(INDEX_GAS_DAILY_CODES, INDEX_GAS_DAILY_LAST_PRICING)
     daily = an_index(
         "Henry Hub Gas Daily",
         "Henry Hub natural gas - Platts Gas Daily",
         gas_daily,
         conventions,
         specifications,
-        MISSING,
+        holidays,
         MISSING,
     )
     kinds, slots, joined = read(daily)
@@ -1110,7 +1107,7 @@ def test_a_published_and_a_gas_daily_index_are_created_without_a_holiday_calenda
             "Gas Daily",
             3.0,
             2.0,
-            0.0,
+            1.0,
             "unset",
         ],
     ]
@@ -1188,9 +1185,10 @@ def test_the_librarys_rules_reach_the_sheet_in_its_words_for_the_index() -> None
         "#ERROR _CreateIndex: ValueError: holiday_key is missing, "
         "expected a holiday calendar's key with a futures schedule"
     )
-    gas_daily = a_gas_daily_schedule(
-        INDEX_GAS_DAILY_CODES, INDEX_GAS_DAILY_FIRST, INDEX_GAS_DAILY_LAST
-    )
+    # A Gas Daily index needs its publication calendar's key, as a futures index its
+    # market's, and each of its schedule's last pricing dates is a day that calendar
+    # publishes: a Saturday is refused by its row, with the calendar's name.
+    gas_daily = a_gas_daily_schedule(INDEX_GAS_DAILY_CODES, INDEX_GAS_DAILY_LAST_PRICING)
     assert bridge.call(
         "_CreateIndex",
         [
@@ -1199,13 +1197,31 @@ def test_the_librarys_rules_reach_the_sheet_in_its_words_for_the_index() -> None
             gas_daily,
             conventions,
             specifications,
+            MISSING,
+            MISSING,
+            seam_calendars(),
+        ],
+    ) == (
+        "#ERROR _CreateIndex: ValueError: holiday_key is missing, "
+        "expected a holiday calendar's key with a Gas Daily schedule"
+    )
+    on_a_saturday = a_gas_daily_schedule("V26", 46319.0)
+    assert bridge.call(
+        "_CreateIndex",
+        [
+            "Henry Hub Gas Daily",
+            "Henry Hub natural gas - Platts Gas Daily",
+            on_a_saturday,
+            conventions,
+            specifications,
             seam_key(holidays),
             MISSING,
             seam_calendars(),
         ],
     ) == (
-        f"#ERROR _CreateIndex: ValueError: holiday_key is {seam_key(holidays)!r}, "
-        "expected none with a Gas Daily schedule"
+        "#ERROR _CreateIndex: ValueError: schedule's last_pricing_date row 1 is 2026-10-24, "
+        f"a weekend or a holiday of calendar {seam_key(holidays)!r}, expected a day Gas Daily "
+        "publishes"
     )
     monthly_schedule = a_published_schedule(INDEX_MONTHLY_CODES, INDEX_MONTHLY_PUBLISHED)
     assert bridge.call(

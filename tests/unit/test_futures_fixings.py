@@ -4,6 +4,7 @@ aligned."""
 
 import numpy as np
 import pytest
+from gas_daily_fixtures import EVERY_WEEKDAY, flow_months
 from holiday_fixtures import closed_on, index_on
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -12,7 +13,6 @@ from numpy.typing import NDArray
 from catalyst.globals.unit_conversions import UNITS
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.futures_schedule import futures_schedule
-from catalyst.index_definitions.gas_daily_schedule import gas_daily_schedule
 from catalyst.index_definitions.index import Index
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.published_schedule import published_schedule
@@ -152,10 +152,10 @@ def test_an_index_of_another_kind_is_refused_before_the_columns_are_looked_at() 
     gas_daily = index_on(
         "Henry Hub Gas Daily",
         "Henry Hub natural gas - Platts Gas Daily",
-        gas_daily_schedule(("U26",), dates("2026-09-01"), dates("2026-09-30")),
+        flow_months("U26"),
         CONVENTIONS,
         SPECIFICATIONS,
-        None,
+        EVERY_WEEKDAY,
         None,
         UNITS,
     )

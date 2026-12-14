@@ -1169,47 +1169,45 @@ def test_a_holiday_calendar_is_one_column_in_and_one_publication_out(
     }
 
 
-# --- the sixth index definition: three columns in, one publication out ---------------
+# --- the sixth index definition: two columns in, one publication out -----------------
 
 
-def gas_daily_columns(contracts: int) -> tuple[Cells, Cells, Cells]:
-    """Codes and the first and last day of gas of that many contract months, as the sheet sends
-    them: the codes, the options and the third date column of schedule_columns, any dates
-    serving a count."""
-    codes, _, first, last = schedule_columns(contracts)
-    return codes, first, last
-
-
-# Ten years of Gas Daily contract months: three columns, the codes as text and two of dates,
-# through the rules a futures schedule's go through, and a builder of the same shape.
-def test_a_gas_daily_schedule_is_three_columns_in_and_one_publication_out(
+# Ten years of Gas Daily contract months: two columns, the codes as text and the last pricing
+# dates, through the rules a futures schedule's go through, and a builder that reads each
+# code for its month, one read per code and nothing else per code, then the months and the
+# dates as arrays: three looks, a month that is not the one after, a date before its month
+# or on or after its last day, and three columns frozen, the months' first and last days
+# made here and the dates copied. Before issue 211 it took three columns and read no code:
+# 26 calls, two looks, four conversions, two copies and two freezes.
+def test_a_gas_daily_schedule_is_two_columns_in_and_one_publication_out(
     call_profile: CallProfile, numpy_calls: CallProfile
 ) -> None:
-    codes, first, last = gas_daily_columns(120)
-    PATH["_CreateGasDailySchedule"](codes, first, last)
-    assert call_profile(lambda: PATH["_CreateGasDailySchedule"](codes, first, last)) == {
+    codes, last_pricing = gas_daily_month_columns(120)
+    PATH["_CreateGasDailySchedule"](codes, last_pricing)
+    assert call_profile(lambda: PATH["_CreateGasDailySchedule"](codes, last_pricing)) == {
         "Registered.run": 1,
         "_arguments": 1,
-        "_validate": 3,
+        "_validate": 2,
         "_text_column": 1,
-        "_date_column": 2,
-        "_one_column": 3,
-        "_shape": 3,
+        "_date_column": 1,
+        "_one_column": 2,
+        "_shape": 2,
         "_texts": 1,
-        "_dates": 2,
-        "_not_dates": 2,
-        "_as_days": 2,
+        "_dates": 1,
+        "_not_dates": 1,
+        "_as_days": 1,
         "_CreateGasDailySchedule": 1,
         "gas_daily_schedule": 1,
-        "_one_per_code": 2,
+        "month_and_year": 120,  # one read per code, its month
         "_publish": 1,
     }
-    assert numpy_calls(lambda: PATH["_CreateGasDailySchedule"](codes, first, last)) == {
-        "ndarray.any": 2,  # one look per date column, for the calendar
-        "ndarray.astype": 4,  # each date column on its way to days
-        "numpy.array": 2,  # the two copies the schedule keeps
-        "ndarray.setflags": 2,  # frozen
-        "ufunc.reduce": 2,
+    assert numpy_calls(lambda: PATH["_CreateGasDailySchedule"](codes, last_pricing)) == {
+        "ndarray.any": 3,  # the date column's look for the calendar, then the two rules'
+        "ndarray.astype": 5,  # the column on its way to days; the months, their two bounds
+        "numpy.empty": 1,  # each code's month, counted
+        "numpy.array": 1,  # the one copy the schedule keeps
+        "ndarray.setflags": 3,  # the three columns frozen
+        "ufunc.reduce": 3,
     }
 
 
@@ -1412,6 +1410,8 @@ def index_parts() -> tuple[object, object, object, object]:
 # lot-unit rule of #115 is one lookup per row of the specifications and calls nothing the ledger
 # counts. A published index leaves the holiday calendar out, one handle fewer through the text
 # rule and the lookup, and runs the other holiday rule: twenty-two calls across ten functions.
+# A Gas Daily index binds its publication calendar as the futures index does and then holds
+# its schedule's last pricing dates to it, one look.
 def test_an_index_is_two_texts_and_four_handles_in_and_one_publication_out(
     call_profile: CallProfile, numpy_calls: CallProfile
 ) -> None:
@@ -1501,6 +1501,46 @@ def test_an_index_is_two_texts_and_four_handles_in_and_one_publication_out(
         "_publish": 1,
     }
     assert numpy_calls(lambda: PATH["_CreateIndex"](*weekly)) == {}
+    # A Gas Daily index, since issue 211: its publication calendar bound by key as a futures
+    # index's is, and then the one look at its schedule, each month's last pricing date a day
+    # the calendar publishes, ten years of months in one is_busday, which cProfile does not
+    # see, and one look over its answer. Twenty-five calls across eleven functions.
+    daily_key, daily_calendars = key_and_collection(a_publication_calendar())
+    daily = (
+        "Waha Gas Daily",
+        "Waha natural gas - Platts Gas Daily",
+        PATH["_CreateGasDailySchedule"](*gas_daily_month_columns(120)),
+        conventions,
+        specifications,
+        daily_key,
+        MISSING,
+        daily_calendars,
+    )
+    PATH["_CreateIndex"](*daily)
+    assert call_profile(lambda: PATH["_CreateIndex"](*daily)) == {
+        "Registered.run": 1,
+        "_arguments": 1,
+        "_validate": 8,
+        "_text": 7,
+        "_resolve": 4,
+        "_CreateIndex": 1,
+        "WorkCounter.__init__": 1,
+        "index": 1,
+        "gas_daily_index": 1,
+        "_the_calendar": 1,
+        "calendar_of": 1,
+        "keyed_calendar": 1,
+        "calendar_key": 1,
+        "calendar_named": 1,
+        "WorkCounter.hit": 1,
+        "with_holiday_calendar": 1,
+        "_priced_on_publishing_days": 1,
+        "_publish": 1,
+    }
+    assert numpy_calls(lambda: PATH["_CreateIndex"](*daily)) == {
+        "ndarray.any": 1,  # a last pricing date on a day the calendar closes
+        "ufunc.reduce": 1,
+    }
 
 
 # Reading an index back: the handle's text rule and one lookup, then one row of seven cells
@@ -1730,33 +1770,42 @@ def test_reading_the_prompt_is_three_reads_and_no_array(
     assert numpy_calls(lambda: PATH["util_ReadPrompt"](made)) == {}
 
 
-def gas_daily_month_columns(months: int) -> tuple[Cells, Cells, Cells]:
-    """Codes and the first and last day of that many calendar months from January 2026, laid
-    end to end, as the sheet sends them."""
+def gas_daily_month_columns(months: int) -> tuple[Cells, Cells]:
+    """Codes and the day the last price is set for that many calendar months from January
+    2026, as the sheet sends them: F26 on, and for each the last Monday-to-Friday day before
+    its last day."""
     firsts = np.arange("2026-01", "2126-01", dtype="datetime64[M]")[: months + 1]
-    starts = firsts[:-1].astype("datetime64[D]")
     ends = firsts[1:].astype("datetime64[D]") - np.timedelta64(1, "D")
+    priced = np.busday_offset(ends - np.timedelta64(1, "D"), 0, roll="backward")
     # Days since 1970 to the sheet's serials: 1 January 1970 is serial 25569.
-    first = starts.astype(np.int64) + 25569
-    last = ends.astype(np.int64) + 25569
+    serials = priced.astype(np.int64) + 25569
     return (
-        Cells.from_rows([[f"c{i}"] for i in range(months)]),
-        Cells.from_rows([[float(first[i])] for i in range(months)]),
-        Cells.from_rows([[float(last[i])] for i in range(months)]),
+        Cells.from_rows([[f"{'FGHJKMNQUVXZ'[i % 12]}{26 + i // 12:02d}"] for i in range(months)]),
+        Cells.from_rows([[float(serials[i])] for i in range(months)]),
     )
 
 
+def a_publication_calendar() -> object:
+    """The handle of a publication calendar for a Gas Daily index, closed on New Year's Day
+    2026: Gas Daily publishes every other weekday."""
+    return PATH["_CreateHolidayCalendar"](a_name(), Cells.from_rows([[46023.0]]))
+
+
 # A year of flow days from twelve months: two handles, each the text rule and one lookup, the
-# index's kind choosing the Gas Daily builder, its two looks, a
-# month's last day before its first and a gap between months, its days in one arange, the month
-# of each in one searchsorted, the priced flag in one empty, the fixed flag, and one publication.
-# Fifteen calls across twelve functions, the accept rule once per argument.
+# index's kind choosing the Gas Daily builder, its publication calendar read off the index,
+# its one rule, a month to make a row of, its days in one arange, the month
+# of each in one searchsorted, the priced flag in one empty, the fixed flag by each day's
+# pricing day, the publishing day before it and the month's last pricing date, and one
+# publication. Eighteen calls across fifteen functions, the accept rule once per argument;
+# the schedule's order is the schedule's own rule since issue 211, so no code is counted
+# and neither of the builder's two looks is taken. Before it: fifteen calls across twelve
+# functions, _each_code_once among them, and two looks.
 def test_a_gas_daily_calendar_is_an_index_and_a_valuation_date_in_and_four_columns_out(
     call_profile: CallProfile, numpy_calls: CallProfile
 ) -> None:
     valuation = PATH["_CreateValuationDate"](46276.0, 0.5)
     schedule = PATH["_CreateGasDailySchedule"](*gas_daily_month_columns(12))
-    index = an_index(schedule)
+    index = an_index(schedule, a_publication_calendar())
     PATH["_CreateCalendar"](valuation, index)
     assert call_profile(lambda: PATH["_CreateCalendar"](valuation, index)) == {
         "Registered.run": 1,
@@ -1767,19 +1816,21 @@ def test_a_gas_daily_calendar_is_an_index_and_a_valuation_date_in_and_four_colum
         "_CreateCalendar": 1,
         "calendar": 1,
         "_gas_daily_calendar": 1,
+        "with_holiday_calendar": 1,  # the publication calendar, read off the index
         "_at_least_one": 1,
-        "_each_code_once": 1,
+        "fixed_flow_days": 1,
+        "pricing_days": 1,
+        "_publishing_day_before": 1,
         "_frozen": 1,
         "_publish": 1,
     }
     assert numpy_calls(lambda: PATH["_CreateCalendar"](valuation, index)) == {
-        "ndarray.any": 2,
+        # The pricing days are one busday_offset and one minimum, which cProfile does not see.
         "numpy.arange": 1,
         "ndarray.searchsorted": 1,
         "numpy.empty": 1,  # the priced flag, true throughout
         "ndarray.setflags": 4,
         "numpy.count_nonzero": 1,  # the fixed periods counted
-        "ufunc.reduce": 2,
     }
 
 
@@ -1881,7 +1932,7 @@ def gas_daily_history_sources() -> tuple[object, object]:
     that every fixed day has one."""
     valuation = PATH["_CreateValuationDate"](46276.0, 0.5)
     schedule = PATH["_CreateGasDailySchedule"](*gas_daily_month_columns(12))
-    index = an_index(schedule)
+    index = an_index(schedule, a_publication_calendar())
     made = PATH["_CreateCalendar"](valuation, index)
     days = 46276 - 46023 + 1  # New Year's Day 2026 is serial 46023
     newest_first = range(days - 1, -1, -1)  # the sheet's order, the 11th in the first row
@@ -1895,11 +1946,13 @@ def gas_daily_history_sources() -> tuple[object, object]:
 
 # A year of flow days and the prints on those that have fixed: two handles as above, the
 # builder's dispatch to the Gas Daily binder, its one comparison of the fixings' index with the
-# calendar's, its two looks, a print after the valuation day and a fixed day without one, its
+# calendar's, its two looks, the last print's flow day with no price yet, one look at one
+# day, and a fixed day without a print, its
 # rows from one subtraction over the flow days, the days covered in one zeros, the two columns
 # frozen, and one publication.
-# Fifteen calls across twelve functions, the accept rule once per argument; no arange, no
-# searchsorted and no look at a holiday.
+# Eighteen calls across fifteen functions, the accept rule once per argument; no arange and
+# no searchsorted. Before issue 211: fifteen calls across twelve functions, the first look
+# a comparison of every flow day with the valuation day.
 def test_a_gas_daily_history_is_two_handles_in_and_the_calendar_kept(
     call_profile: CallProfile, numpy_calls: CallProfile
 ) -> None:
@@ -1915,13 +1968,17 @@ def test_a_gas_daily_history_is_two_handles_in_and_the_calendar_kept(
         "market_history": 1,
         "gas_daily_history": 1,
         "_over_the_calendars_index": 1,
-        "_every_fixed_day": 1,
+        "flow_days_known": 1,  # the last print's flow day alone
+        "with_holiday_calendar": 1,
+        "_publishing_day_before": 1,
+        "_every_fixed_flow_day": 1,
         "_frozen": 1,
         "_publish": 1,
     }
     calls = numpy_calls(lambda: PATH["_CreateMarketHistory"](made, fixings))
     assert calls == {
-        "ndarray.any": 2,  # the builder's two looks
+        "ndarray.all": 1,  # the last print's flow day has its price
+        "ndarray.any": 1,  # a fixed day without a print
         "ndarray.astype": 1,  # the flow days to rows of the calendar
         "numpy.zeros": 1,  # the rows covered
         "ndarray.setflags": 2,  # the two columns frozen
@@ -2252,7 +2309,9 @@ def test_gas_daily_fixings_are_two_columns_and_an_index_in_and_one_publication_o
     call_profile: CallProfile, numpy_calls: CallProfile
 ) -> None:
     flow_days, prices = flow_day_columns(365)
-    index = an_index(PATH["_CreateGasDailySchedule"](*gas_daily_month_columns(12)))
+    index = an_index(
+        PATH["_CreateGasDailySchedule"](*gas_daily_month_columns(12)), a_publication_calendar()
+    )
     PATH["_CreateGasDailyFixings"](flow_days, prices, index)
     assert call_profile(lambda: PATH["_CreateGasDailyFixings"](flow_days, prices, index)) == {
         "Registered.run": 1,

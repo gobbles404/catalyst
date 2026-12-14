@@ -45,7 +45,7 @@ Three reads and no array: the row of the first unfixed period, which the calenda
 | Calendar | The first unfixed period | The prompt |
 |---|---|---|
 | futures | the valuation day, since a day is fixed only once it is before the valuation date's day, whatever fraction of the day has elapsed and whether or not the market is open that day | the contract prompt on the valuation day: the expiring contract on its expiry day, the next from the day after; on a weekend or a holiday, the contract that day belongs to, no day skipped |
-| Gas Daily | the day after the valuation day, since a flow day is fixed once its print has preceded it | the month of that day: the month in progress while it has a flow day left, the next month from the month's last day |
+| Gas Daily | the first flow day whose price is not yet set, the day after the valuation day on an ordinary morning and later over a weekend, a holiday or a month's end, [which flow days have fixed](../calendar/calendar.md#gas-daily-which-flow-days-have-fixed) | the month of that day: the month in progress while it has a flow day still to fix, the next month from the morning after the month's last pricing date |
 | published | the first print whose date is not before the valuation date's day | the month that print counts toward; on a monthly index the month publishing on the valuation day itself, the next from the day after |
 | any, valued before the calendar begins | the calendar's first period | its first contract, which on a futures calendar is the schedule's second, the first only bounding the calendar |
 
@@ -55,6 +55,8 @@ Three reads and no array: the row of the first unfixed period, which the calenda
 | futures | 23-Jun-2026 | the same | `q26` |
 | Gas Daily | 18-Sep-2026 | U26 covers September, V26 October | `U26` |
 | Gas Daily | 30-Sep-2026 | the same, September's last flow day fixed | `V26` |
+| Gas Daily | Thu 29-Oct-2026 | V26's last pricing date the 29th, X26 follows | `V26`, the 30th and 31st still to fix |
+| Gas Daily | Fri 30-Oct-2026 | the same | `X26`, Thursday having priced both |
 | published, one print a month | 1-Sep-2026 | U26 publishes 1-Sep, V26 1-Oct | `U26` |
 | published, one print a month | 2-Sep-2026 | the same | `V26` |
 | published, weekly | 28-Sep-2026 | U26's last print is dated 28-Sep, V26's first 5-Oct | `U26` |
@@ -67,7 +69,7 @@ The library's examples are `tests/unit/test_calendar.py` under the prompt code; 
 | Case | Kind |
 |---|---|
 | futures: the expiry day and the day after, the expiring contract then the next; a Saturday and a holiday, the contract prompt that day, no day skipped; the last day, the last contract | example |
-| Gas Daily: inside a month, that month; a month's last day, the next month; the day before the last flow day, the last month | example |
+| Gas Daily: inside a month, that month; a month's last day, the next month; a month's last pricing date, that month still, and the morning after it the next | example |
 | published, one print a month: the publication day, the month publishing; the day after, the next month; two months published, the third; the last publication day, the last month | example |
 | published, several prints a month: two of a month's four fixed, that month; a month's last print on its own date, that month still; the day after it, the next month | example |
 | valued before the calendar begins, each kind: its first contract, never the futures schedule's boundary contract | example |

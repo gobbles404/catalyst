@@ -14,12 +14,11 @@ from test_create_trades import seam_calendars, seam_key
 from test_index_definitions import (
     CODES,
     FUTURES,
-    INDEX_GAS_DAILY_CODES,
-    INDEX_GAS_DAILY_FIRST,
-    INDEX_GAS_DAILY_LAST,
     INDEX_HEADERS,
+    INDEX_MONTHLY_CODES,
+    INDEX_MONTHLY_PUBLISHED,
     OPTIONS,
-    a_gas_daily_schedule,
+    a_published_schedule,
     the_parts,
 )
 from test_utilities import read, rows
@@ -117,17 +116,18 @@ def an_index(schedule: object, key: object, lot: object, calendars: object) -> l
 
 def test_one_formula_serves_a_row_with_holiday_inputs_and_a_row_with_none() -> None:
     futures, holidays, _, _ = the_parts()
-    daily = a_gas_daily_schedule(INDEX_GAS_DAILY_CODES, INDEX_GAS_DAILY_FIRST, INDEX_GAS_DAILY_LAST)
+    monthly = a_published_schedule(INDEX_MONTHLY_CODES, INDEX_MONTHLY_PUBLISHED)
     # The futures row: a key, a reporting lot and the collection.
     with_holidays = an_index(futures, seam_key(holidays), "NYMEX NG", seam_calendars())
     assert with_holidays[2:] == ["futures", 3.0, 2.0, 1.0, "NYMEX NG"]
-    # The Gas Daily row: the word in all three, and the index the three left out make.
-    with_the_word = an_index(daily, NONE, NONE, NONE)
-    assert with_the_word == an_index(daily, MISSING, MISSING, MISSING)
-    assert with_the_word[2:] == ["Gas Daily", 3.0, 2.0, 0.0, "unset"]
+    # The published row, which takes no calendar: the word in all three, and the index the
+    # three left out make.
+    with_the_word = an_index(monthly, NONE, NONE, NONE)
+    assert with_the_word == an_index(monthly, MISSING, MISSING, MISSING)
+    assert with_the_word[2:] == ["published", 3.0, 2.0, 0.0, "unset"]
     # Each alone: no reporting lot on the futures row, and a lot where there is no key.
     assert an_index(futures, seam_key(holidays), NONE, seam_calendars())[6] == "unset"
-    assert an_index(daily, NONE, "ICE NG", NONE)[5:] == [0.0, "ICE NG"]
+    assert an_index(monthly, NONE, "ICE NG", NONE)[5:] == [0.0, "ICE NG"]
 
 
 def test_the_word_in_a_column_and_in_a_handle_reads_as_left_out() -> None:
