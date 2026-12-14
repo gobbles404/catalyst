@@ -54,7 +54,7 @@ The two markets roll on different days, so line the forwards and the spreads up 
 | 1 December | the balance of December | December, its print still live | the balance, then the sum from January |
 | 14 December | the balance of December | January | the balance, then the sum from January |
 
-The index's forwards alone, with no spread added, mark the index swap at zero. The library adds nothing and reads no formula: a month the vector holds no price for is refused where a price is asked of it, never guessed, and what hedges what is not read off the sheet's arithmetic.
+The index's forwards alone, with no spread added, say the fair index spread of a month still wholly to fix is zero. They say nothing more: a swap already booked at another spread price still has a mark, and a month partly fixed has the fair spread its fixed days and its balance give, 0.35 for December on the 14th above whatever January's is. The library adds nothing and reads no formula: a month the vector holds no price for is refused where a price is asked of it, never guessed, and what hedges what is not read off the sheet's arithmetic.
 
 ### When the first contract rolls
 

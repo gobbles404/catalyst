@@ -147,12 +147,14 @@ def morning(
     gas: Sequence[float],
     index: Sequence[float],
     later: float = 2.00,
+    prints: dict[str, float] | None = None,
 ) -> dict[str, Any]:
     """The two indexes valued on that morning. Gas Daily: 2.00 on every flow day whose price
     is set, through 14 December, and `later` on any after it; its market over `gas`, the
     balance of the prompt month first. Inside FERC: 2.40 for November and 2.50 for December
-    once each has published; its market over `index`, the first month still to publish
-    first. And the curve from that day."""
+    once each has published, or the prices given by the date of their print and 2.40 for any
+    other; its market over `index`, the first month still to publish first. And the curve
+    from that day."""
     valuation = ENTRY["_CreateValuationDate"](serial(as_of), 0.5)
     gas_calendar = ENTRY["_CreateCalendar"](valuation, waha["gdd"])
     flowed = fixed_days(gas_calendar)
@@ -165,7 +167,8 @@ def morning(
     )
     index_calendar = ENTRY["_CreateCalendar"](valuation, waha["iferc"])
     printed = fixed_days(index_calendar)
-    prices = [2.50 if day == serial("2026-12-01") else 2.40 for day in printed]
+    published = {serial(day): price for day, price in (prints or {"2026-12-01": 2.50}).items()}
+    prices = [published.get(day, 2.40) for day in printed]
     index_history = str(
         ENTRY["_CreateMarketHistory"](
             index_calendar,
@@ -176,7 +179,8 @@ def morning(
         gas_history, ENTRY["_CreatePriceVector"](GDD, column(list(gas)))
     )
     index_market = ENTRY["_CreateMarket"](
-        index_history, ENTRY["_CreatePriceVector"](IFERC, column(list(index)))
+        index_history,
+        ENTRY["_CreatePriceVector"](waha.get("index name", IFERC), column(list(index))),
     )
     return {
         "valuation": valuation,
@@ -585,6 +589,182 @@ def test_a_month_that_has_wholly_fixed_is_still_priced(waha: dict[str, Any]) -> 
     results = worth(booked(waha, "Z26"), on)
     assert marked(results) == (pytest.approx(7_672.50), 0.0)
     assert risk(results)[1][1:5] == [0.0, 0.0, 0.0, 0.0]
+
+
+# --- the balance, whichever index is first, the review of pull request 340 ----------------------
+
+PART = (
+    "Z26 of the quote is covered from {first} to 2026-12-31, part of its month, expected the "
+    "whole month under lastday; under lastday a month's one print is the price of the whole month"
+)
+EMPTY = (
+    "{name} is 'BALZ26', the balance of a period whose last flow day, 2026-12-31, has fixed on "
+    "valuation date 2026-12-31, expected a balance with a flow day still to fix; the first is "
+    "2027-01-01"
+)
+# Each morning and what each label quotes for the average less the index: a number, which the
+# index less the average quotes with the other sign, or the refusal both give. On the 1st the
+# flow day of the 1st has fixed, so December's balance is a part of the month, alone, in a
+# spread of quotes and in a strip, though the index's print dated the 1st is still live. On
+# the 14th the same from the 15th. On the 31st December has no flow day left: its balance
+# alone is empty, and the balance of December and January is January.
+BALANCES = [
+    (
+        "2026-12-01",
+        (3.55, 3.10),
+        (2.50, 2.95),
+        2.00,
+        {
+            "Z26": 1.00,
+            "BALZ26": PART.format(first="2026-12-02"),
+            "BALZ26/F27": PART.format(first="2026-12-02"),
+            "BALZ26-F27": PART.format(first="2026-12-02"),
+            "BALF27": 0.15,
+        },
+    ),
+    (
+        "2026-12-14",
+        (3.55, 3.10),
+        (2.95,),
+        2.00,
+        {
+            "Z26": 0.35,
+            "BALZ26": PART.format(first="2026-12-15"),
+            "BALZ26-F27": PART.format(first="2026-12-15"),
+            "BALF27": 0.15,
+            "BALF27/Z26": 0.15 - 0.35,
+        },
+    ),
+    (
+        "2026-12-31",
+        (3.10,),
+        (2.95,),
+        3.55,
+        {
+            "Z26": 0.35,
+            "BALZ26": EMPTY.format(name="contract_code"),
+            "BALZ26/F27": EMPTY.format(name="contract_code code 1"),
+            "BALZ26-F27": 0.15,
+            "BALF27": 0.15,
+        },
+    ),
+]
+
+
+# Which index is first says which price is taken from which, and never which days are priced:
+# the balance of a label is read on the Gas Daily market's calendar in either place. Before,
+# it was read on the first market's, so the index less the average quoted December's balance
+# on the 1st as the whole month, the index's print being live, and refused the strip's on
+# the 31st, where January alone is left.
+@pytest.mark.parametrize(("as_of", "gas", "index", "later", "labels"), BALANCES)
+def test_a_balance_is_the_same_days_whichever_index_is_first(
+    waha: dict[str, Any],
+    as_of: str,
+    gas: tuple[float, ...],
+    index: tuple[float, ...],
+    later: float,
+    labels: dict[str, float | str],
+) -> None:
+    on = morning(waha, as_of, gas, index, later=later)
+    average_less_index = a_quote_template(waha)
+    index_less_average = a_quote_template(waha, **TURNED)
+    for code, expected in labels.items():
+        one = ENTRY["_Quote"](average_less_index, on["markets"], code, "flat", on["rates"])
+        other = ENTRY["_Quote"](index_less_average, on["turned markets"], code, "flat", on["rates"])
+        if isinstance(expected, str):
+            assert one == other == f"#ERROR _Quote: ValueError: {expected}", code
+        else:
+            assert one == pytest.approx(expected), code
+            assert other == pytest.approx(-expected), code
+
+
+# --- which trades become cash together, the review of pull request 340 --------------------------
+
+
+@pytest.fixture(scope="module")
+def early(waha: dict[str, Any]) -> dict[str, Any]:
+    """The pair on a published index that prints each month's price on the last business day
+    of the month before: December's on 30 November and January's on 31 December."""
+    name = "EARLY_IFERC"
+    prints = (
+        ("X26", "2026-10-30"),
+        ("Z26", "2026-11-30"),
+        ("F27", "2026-12-31"),
+        ("G27", "2027-01-29"),
+    )
+    index = a_published_index(name, prints)
+    return {
+        **waha,
+        "iferc": index,
+        "index name": name,
+        "indexes": rows([waha["gdd"]], [index]),
+        "turned": rows([index], [waha["gdd"]]),
+    }
+
+
+# Two swaps of December at 0.25, both paid on 31 December, the month's last flow day. One is
+# entered by its code and takes the print that counts toward December, dated 30 November,
+# 2.40; the other by its dates, 1 to 31 December, and takes the print dated in them, January's
+# of 31 December, 2.95: the published index's own rule for a code and for a window. On the
+# 31st every price of the first is set, Wednesday having priced the last flow day, so it is
+# cash, 0.20 on 77,500 MMBTU; the second's print is live that morning, so it is a mark, -0.35
+# on 77,500. Booked together they are what each is alone, on the day before, on the day and
+# on the day after, in either row order. Before, the two stood in one payment group, since
+# both observe the 31st, and the first's cash was counted as mark until the second fixed.
+@pytest.mark.parametrize(
+    ("as_of", "gas", "index", "alone"),
+    [
+        ("2026-12-30", (3.55, 3.10), (2.95, 3.00), None),
+        ("2026-12-31", (3.10,), (2.95, 3.00), ((0.0, 15_500.0), (-27_125.0, 0.0))),
+        ("2027-01-01", (3.10,), (3.00,), ((0.0, 15_500.0), (0.0, -27_125.0))),
+    ],
+)
+def test_two_trades_paid_on_one_day_are_cash_or_mark_as_each_is_alone(
+    early: dict[str, Any],
+    as_of: str,
+    gas: tuple[float, ...],
+    index: tuple[float, ...],
+    alone: tuple[tuple[float, float], tuple[float, float]] | None,
+) -> None:
+    on = morning(early, as_of, gas, index, later=3.55, prints={"2026-12-31": 2.95})
+    template = a_trade_template(early, payment_day=serial("2026-12-31"))
+    headers = row(
+        "trade_id",
+        "trade_date",
+        "contract_code",
+        "start_date",
+        "end_date",
+        "quantity",
+        "spread_price",
+    )
+    day = serial("2026-12-01")
+    by_code: list[object] = [1001.0, day, "Z26", None, None, 2_500.0, 0.25]
+    by_dates: list[object] = [1002.0, day, None, day, serial("2026-12-31"), 2_500.0, 0.25]
+
+    def valued(*lines: list[object]) -> tuple[float, float]:
+        trades = ENTRY["_CreateTrades"](template, early["indexes"], headers, rows(*lines))
+        return marked(worth(trades, on))
+
+    first, second = valued(by_code), valued(by_dates)
+    if alone is not None:
+        assert first == (pytest.approx(alone[0][0], abs=1e-6), pytest.approx(alone[0][1]))
+        assert second == (pytest.approx(alone[1][0], abs=1e-6), pytest.approx(alone[1][1]))
+    else:
+        assert first[1] == second[1] == 0.0 and first[0] > 0.0 > second[0]
+    together = (
+        pytest.approx(first[0] + second[0], abs=1e-6),
+        pytest.approx(first[1] + second[1], abs=1e-6),
+    )
+    assert valued(by_code, by_dates) == together
+    assert valued(by_dates, by_code) == together
+    # The readback says which is which: on the 31st the first trade's 32 slots are settled,
+    # its 31 flow days and its print, and the second's 32 are not.
+    if as_of == "2026-12-31":
+        trades = ENTRY["_CreateTrades"](
+            template, early["indexes"], headers, rows(by_code, by_dates)
+        )
+        settled = by_header(ENTRY["_PrepareTrades"](trades, on["histories"]), "is_settled")
+        assert (settled.count(1.0), settled.count(0.0)) == (32, 32)
 
 
 # --- the markets and the indexes turned round ---------------------------------------------------

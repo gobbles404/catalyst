@@ -3465,6 +3465,12 @@ $formulas = [ordered]@{
     '=TEXT(INDEX(_QuoteFTCPrices(AHC22,VSTACK(AHC14,AHC15),0.4,3),6,4),"0.000")' = "0.400"
     '=_Quote(AHC21,VSTACK(AHC14,AHC15),"BALZ26","flat",AHC16)' = "#ERROR _Quote: ValueError: Z26 of the quote is covered from 2026-12-15 to 2026-12-31, part of its month, expected the whole month under lastday; under lastday a month's one print is the price of the whole month"
     '=_CreateTrades(AHC17,VSTACK(AHC6,UX5),AHN9:AHR9,AHN10:AHR10,AHC4)' = "#ERROR _CreateTrades: ValueError: index 2 'STRIP' is a futures index, expected a published index beside the Gas Daily index 1 'W_GDD'; a Gas Daily average is spread against a month's one published price alone"
+    # From the review of pull request 340: the index less the average, its two markets and its
+    # two methods turned round, quotes the same days with the other sign. The balance of
+    # December is read on the Gas Daily market's calendar in either place, so it starts on the
+    # 15th and is refused as a part of the month both ways.
+    '=TEXT(_Quote(_CreateQuoteTemplate("float_float",AHN6:AHZ6,HSTACK(AHN7:AHS7,"lastday","asian",AHV7:AHZ7),AHC4),VSTACK(AHC15,AHC14),"Z26","flat",AHC16),"0.000000")' = "-0.350000"
+    '=_Quote(_CreateQuoteTemplate("float_float",AHN6:AHZ6,HSTACK(AHN7:AHS7,"lastday","asian",AHV7:AHZ7),AHC4),VSTACK(AHC15,AHC14),"BALZ26","flat",AHC16)' = "#ERROR _Quote: ValueError: Z26 of the quote is covered from 2026-12-15 to 2026-12-31, part of its month, expected the whole month under lastday; under lastday a month's one print is the price of the whole month"
 }
 
 # What the cells hold before the formulas run, typed the way a person would type them.
