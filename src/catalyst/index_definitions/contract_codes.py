@@ -10,9 +10,6 @@ from typing import Any, cast
 import numpy as np
 from numpy.typing import NDArray
 
-from catalyst.index_definitions.futures_schedule import FuturesSchedule
-from catalyst.index_definitions.published_schedule import PublishedSchedule
-
 # The exchanges' month letters, January to December, and the same in lowercase, the two
 # spellings a code's letter is read in; the ten digits a year is written with.
 MONTH_LETTERS = "FGHJKMNQUVXZ"
@@ -86,18 +83,18 @@ def first_day_of(contract: str) -> np.datetime64:
     return np.datetime64(f"{year}-{month:02d}-01", "D")
 
 
-def schedule_months(
-    schedule: FuturesSchedule | PublishedSchedule,
-) -> NDArray[np.int64]:
-    """The month of every code of the schedule, as numpy counts months, one read per code: a
+def schedule_months(codes: tuple[str, ...]) -> NDArray[np.int64]:
+    """The month of every code of a schedule, its codes given, as numpy counts months, one
+    read per code: a
     code that is no contract code is refused by row, and so are two rows for one month, since a
     month resolved to two rows would name no contract. A published schedule's codes are its
     months, each once, whatever number of prints a month has, so a row here is a month's place
-    among them. The resolution reads them once,
+    among them; a Gas Daily schedule's are months already, each once, held to that when the
+    schedule was made, and read here as any other's. The codes are all that is read, so the
+    one reader serves every kind of schedule. The resolution reads them once,
     resolves the ticket's periods against them and hands them to the terms, which keep them for
     the encoding's contract-month axes since #186; since #198 the contract-price interpolation
     reads them once to place its anchors and the months between."""
-    codes = schedule.codes
     months = np.empty(len(codes), dtype=np.int64)
     for i, code in enumerate(codes):
         try:

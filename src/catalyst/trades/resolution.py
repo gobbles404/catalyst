@@ -30,6 +30,7 @@ from catalyst.globals.unit_conversions import UnitConversions
 from catalyst.index_definitions.contract_codes import month_label, schedule_months
 from catalyst.index_definitions.date_offsets import shift_days
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
+from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
 from catalyst.index_definitions.holiday_calendars import (
     KEYS_BOUND,
@@ -69,6 +70,7 @@ from catalyst.trades.terms import (
     SettlementFrequency,
     TradeSchedule,
     frequency_rules,
+    gas_daily_alone,
     marketing_reserves,
     month_bounds,
     named_trade,
@@ -285,6 +287,8 @@ def resolved(
         )
     index = indexes[0]
     paired = len(indexes) == 2
+    if paired:
+        gas_daily_alone(index, indexes[1])
     fields = _fields(template, ticket)
     spread = template.instrument is FLOAT_FLOAT
     if spread:
@@ -344,7 +348,7 @@ def resolved(
     onetime_rows = settlement_frequency == FREQUENCIES.index(SettlementFrequency.ONETIME)
     schedule = trade_schedule_of(index)
     reporting_lot_of(index)
-    months = schedule_months(schedule)
+    months = schedule_months(schedule.codes)
     counter.hit(SCHEDULE_CODES_READ, len(schedule.codes))
     schedules: list[LegSchedule] = [(months, _schedule_of(index, paired), schedule)]
     second = None
@@ -913,7 +917,8 @@ def resolve_periods(
 
 def contract_days(schedule: TradeSchedule) -> NDArray[np.datetime64]:
     """The day each contract of the schedule prices on last: a futures contract's expiry, a
-    published month's last publication date; what a onetime window's contract is found by, since
+    published month's last publication date, a Gas Daily month's last flow day; what a onetime
+    window's contract is found by, since
     the review of onetime-averaging.md's third slice, the first contract pricing on or after the
     window's first day, as the calendar gives a day its contract, window_rows' search key for a
     booking and since dated-quotes.md for a quote. A published schedule's days are never
@@ -929,6 +934,10 @@ def contract_days(schedule: TradeSchedule) -> NDArray[np.datetime64]:
             months = np.arange(len(schedule.codes), dtype=np.intp)
             last = np.searchsorted(schedule.contract, months, side="right") - 1
             return schedule.publication_date[last]
+        case GasDailySchedule():
+            # A month's last flow day: a window opening on any day of the month is the
+            # month's, and one opening after the last month's last day is refused.
+            return schedule.last_date
         case _:
             assert_never(schedule)
 
@@ -1020,7 +1029,7 @@ def _the_second_schedule(
     month, reported to the counter."""
     schedule = trade_schedule_of(index)
     reporting_lot_of(index)
-    months = schedule_months(schedule)
+    months = schedule_months(schedule.codes)
     counter.hit(SCHEDULE_CODES_READ, len(schedule.codes))
     return index, months, schedule
 
@@ -1086,7 +1095,8 @@ def _the_payments(
 ) -> PaymentTerms | None:
     """The payment terms over the legs' anchors: one anchor for every index since
     iferc-publication-payment-anchor.md, each component's last observation day, the expiry under
-    lastday on a futures index and the last publication date on a published one, and with two
+    lastday on a futures index, the last publication date on a published one and the last
+    flow day on a Gas Daily one, and with two
     legs the later of the two since two-index-fixed-float.md, the one day both legs pay from;
     handed over as a temporary, not held across the kernel's copies."""
     anchors = last_days(legs[0], occurrence.size)

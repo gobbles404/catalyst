@@ -593,6 +593,7 @@ PER_LEG = (
 )
 PAIR_LEDGER = {
     **{name: count * (2 if name in PER_LEG else 1) for name, count in LEDGER.items()},
+    "gas_daily_alone": 1,  # neither a Gas Daily index, before any other rule, issue 211
     "pair_rules": 1,  # the batch's rules over the two indexes, the kernel's one copy
     "on_one_day": 1,  # the two markets valued on one day
     "settled": 2,  # the months' sums and the price, each a hair off few digits or left

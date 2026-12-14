@@ -4816,5 +4816,75 @@ namespace Catalyst.Host.Tests
             Assert.Equal(Release.Released, Bridge.Release((string)made.Value));
             Assert.Equal(live, Bridge.LiveHandles().Live);
         }
+
+        // A swing on a Gas Daily index, issue 211: Waha's September to November with ICE's last
+        // pricing dates and Columbus Day a publishing holiday, valued on the morning of Wednesday 14
+        // October 2026 with 44 flow days fixed, October's balance at 3.10 and November at 3.20. One
+        // lot of 10,000 MMBTU a calendar day from the 12th to the 16th against 3.00: three days
+        // fixed and two to fix, 3.02 and $1,000, two lots live, paid 6 November. The same days
+        // quoted by their dates; October whole and its balance, which starts on the first flow day
+        // still to fix; a saved request's lots read on the valuation date alone. A physical
+        // settlement, an expiry's method and a pair are refused in the kernel's words.
+        [Fact]
+        public void a_gas_daily_swing_is_booked_quoted_and_read_for_its_lots()
+        {
+            var waha = Index(Seam.Call("_CreateGasDailySchedule", Column("U26", "V26", "X26"), Column(46294.0, 46324.0, 46351.0)), Publishing(), "WAHA_GDD");
+            var days = new object[44];
+            var prices = new object[44];
+            for (var i = 0; i < 44; i++)
+            {
+                var day = 46309.0 - i;
+                days[i] = day;
+                prices[i] = day == 46309.0 ? 3.05 : day >= 46305.0 ? 2.925 : day == 46304.0 ? 3.15 : 3.00;
+            }
+            var date = (string)Seam.Call("_CreateValuationDate", 46309.0, 0.5);
+            var history = (string)Seam.Call("_CreateMarketHistory", (string)Seam.Call("_CreateCalendar", date, waha), (string)Seam.Call("_CreateGasDailyFixings", Column(days), Column(prices), waha));
+            var market = (string)Seam.Call("_CreateMarket", history, (string)Seam.Call("_CreatePriceVector", "WAHA_GDD", Column(3.10, 3.20)));
+            var pays = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), 47484.0);
+            var fields = Row("quantity_unit", "quantity_per", "settlement_frequency", "nearby", "schedule_method", "route", "settlement_method", "clearing_house", "payment_day", "payment_holiday_key");
+            var template = (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("NYMEX NG", "calday", "monthly", 1.0, "asian", "cleared", "financial", "TEST_CLEARER", "+0em+5bd", pays));
+            var dated = Row("trade_id", "trade_date", "start_date", "end_date", "quantity", "fixed_price");
+            var coded = Row("trade_id", "trade_date", "contract_code", "quantity", "fixed_price");
+            var trades = (string)Trades(waha, dated, Row(1001.0, 46296.0, 46307.0, 46311.0, 1.0, 3.0), template);
+            Assert.StartsWith(Pid + ":trades:WAHA_GDD:", trades);
+            var booked = (object[,])Seam.Call("util_ReadHandle", trades);
+            Assert.Equal(46332.0, booked[2, Heading(booked, "payment_date")]);
+            var results = (string)Seam.Call("_EvaluateTrades", (string)Seam.Call("_PrepareTrades", trades, history), market, ExcelMissing.Value);
+            Assert.Equal(1000.0, (double)((object[,])Seam.Call("_ReportValues", results))[2, 0], 6);
+            // The risk by day: the valuation day, the headings, the types, the total, then the five
+            // flow days, three fixed at nothing and two a lot each.
+            var risk = (object[,])Seam.Call("_ReportRisk", results, "nominal_delta", "day");
+            Assert.Equal(9, risk.GetLength(0));
+            Assert.Equal(2.0, (double)risk[3, 1], 9);
+            Assert.Equal(46309.0, risk[6, 0]);
+            Assert.Equal(0.0, risk[6, 1]);
+            Assert.Equal(46310.0, risk[7, 0]);
+            Assert.Equal(1.0, (double)risk[7, 1], 9);
+            var quote = (string)Template("_CreateQuoteTemplate", "fixed_float", Row("route", "settlement_method", "schedule_method", "quantity_per", "payment_day", "payment_holiday_key", "settlement_frequency", "nearby", "quantity_unit"), Row("cleared", "financial", "asian", "calday", "+0em+5bd", pays, "monthly", 1.0, "NYMEX NG"));
+            Assert.Equal(3.02, (double)Seam.Call("_QuoteByDates", quote, market, 46307.0, 46311.0, "flat", ExcelMissing.Value), 12);
+            Assert.Equal(94.6 / 31, (double)Seam.Call("_Quote", quote, market, "V26", "flat", ExcelMissing.Value), 12);
+            Assert.Equal(3.10, (double)Seam.Call("_Quote", quote, market, "BALV26", "flat", ExcelMissing.Value), 12);
+            Assert.Equal(3.10, (double)Seam.Call("_QuoteByDates", quote, market, 46310.0, 46326.0, "flat", ExcelMissing.Value), 12);
+            var saved = (string)Seam.Call("_CreateRFQ", quote, waha, Row("start_date", "end_date", "quantity"), Row(46307.0, 46311.0, 1.0), ExcelMissing.Value);
+            Assert.StartsWith(Pid + ":rfq:WAHA_GDD:", saved);
+            Assert.Equal(3.02, (double)Seam.Call("_QuoteRFQ", saved, market, "flat"), 12);
+            var lots = (object[,])Seam.Call("_QuoteRisk", saved, date);
+            Assert.Equal(6, lots.GetLength(0));
+            Assert.Equal("WAHA_GDD", lots[0, 0]);
+            Assert.Equal("Request", lots[3, 0]);
+            Assert.Equal(5.0, lots[3, 1]);
+            Assert.Equal("Live", lots[4, 0]);
+            Assert.Equal(2.0, lots[4, 1]);
+            Assert.Equal("V26", lots[5, 0]);
+            Assert.Equal(2.0, lots[5, 2]);
+            // What the kind refuses: a physical settlement, an expiry's method and a second index.
+            var month = Row(1001.0, 46296.0, "V26", 1.0, 3.0);
+            var physical = Template("_CreateTradeTemplate", "fixed_float", Row("quantity_unit", "quantity_per", "settlement_frequency", "nearby", "schedule_method", "route", "settlement_method", "clearing_house"), Row("NYMEX NG", "calday", "monthly", 1.0, "asian", "cleared", "physical", "TEST_CLEARER"));
+            Assert.Equal("#ERROR _CreateTrades: ValueError: settlement_method is 'physical', expected 'financial' on a Gas Daily index; a swap on the daily midpoint is cash settled on the average of its flow days", Trades(waha, coded, month, physical));
+            var expiry = Template("_CreateTradeTemplate", "fixed_float", fields, Row("NYMEX NG", "calday", "monthly", 1.0, "lastday", "cleared", "financial", "TEST_CLEARER", "+0em+5bd", pays));
+            Assert.Equal("#ERROR _CreateTrades: ValueError: schedule_method of trade 1001 at row 1 is 'lastday', expected 'asian' on a Gas Daily index; a Gas Daily period is the average of its flow days' prices, and no flow day is an expiry", Trades(waha, coded, month, expiry));
+            var nymex = Index((string)Seam.Call("_CreateFuturesSchedule", Column("X26", "Z26"), Column(46323.0, 46351.0), ExcelMissing.Value), (string)Seam.Call("_CreateHolidayCalendar", Fresh(), 47484.0), "NYMEX_211");
+            Assert.Equal("#ERROR _CreateTrades: ValueError: index 1 'WAHA_GDD' is a Gas Daily index, expected a futures or a published index with two indexes; a pair on a Gas Daily index is not built", Trades(Row(waha, nymex), coded, Row(1001.0, 46296.0, "X26", 1.0, 3.0), template));
+        }
     }
 }

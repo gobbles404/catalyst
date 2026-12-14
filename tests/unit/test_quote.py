@@ -804,12 +804,14 @@ def test_the_period_and_the_market_refuse_what_they_cannot_price() -> None:
         "payment_day is '+9999999cd', counted from 2027-01-29 to 29406-02-23, expected a "
         "payment day within the sheet's calendar, 1900-03-01 to 9999-12-31",
     )
-    # A Gas Daily index has no fixed_float and so no quote.
-    with pytest.raises(
-        ValueError,
-        match=r"^index is .*, expected a futures or a published index for a fixed_float$",
-    ):
-        quote_on(quoted(a_gas_daily_history("2026-10-15"), 2.9), "V26", financial())
+    # A Gas Daily index averages its flow days, issue 211, and takes no expiry's method.
+    refused(
+        quoted(a_gas_daily_history("2026-10-15"), 2.9),
+        "V26",
+        financial(method="lastday"),
+        "schedule_method is 'lastday', expected 'asian' on a Gas Daily index; a Gas Daily "
+        "period is the average of its flow days' prices, and no flow day is an expiry",
+    )
     # lastday on a published month of four prints is refused, in a quote as in a batch.
     refused(
         quoted(a_published_history("2026-09-16"), 3.5, 3.65),

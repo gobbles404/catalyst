@@ -94,7 +94,7 @@ def interpolate_contracts(
     months = _anchor_months(anchor_contracts, anchor_prices)
     counter.hit(ANCHORS_READ, anchors)
     codes = schedule.codes
-    month_of_row = schedule_months(schedule)
+    month_of_row = schedule_months(codes)
     counter.hit(SCHEDULE_ROWS_READ, len(codes))
     first, last = int(months[0]), int(months[-1])
     wanted = np.arange(first, last + 1, dtype=np.int64)

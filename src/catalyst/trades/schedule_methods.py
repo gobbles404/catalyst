@@ -48,6 +48,15 @@ def supported_on_published(method: NDArray[np.intp]) -> NDArray[np.bool_]:
     )
 
 
+def supported_on_gas_daily(method: NDArray[np.intp]) -> NDArray[np.bool_]:
+    """asian alone: a Gas Daily period is the average of the prices of the flow days it covers,
+    every calendar day an equal share, a weekend and a holiday among them. The other three
+    methods take an expiry or count back from one, and no flow day is an expiry. The terms
+    refuse a batch with any other method on a Gas Daily index, and the observations read the
+    same rule."""
+    return method == METHODS.index(ScheduleMethod.ASIAN)
+
+
 def permits_physical_settlement(method: NDArray[np.intp]) -> NDArray[np.bool_]:
     """lastday alone, on a futures index: a penultimate, last3day or asian future is cash settled
     on a price other than the expiry's settle, so a physical batch is lastday rows alone. The

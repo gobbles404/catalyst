@@ -38,6 +38,7 @@ from catalyst.globals.unit_conversions import UnitConversions
 from catalyst.index_definitions.contract_codes import schedule_months
 from catalyst.index_definitions.date_offsets import Instruction, shift_days
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
+from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
 from catalyst.index_definitions.index import Index
 from catalyst.index_definitions.index_conventions import CURRENCY
@@ -81,6 +82,7 @@ from catalyst.trades.terms import (
     SettlementFrequency,
     TradeSchedule,
     frequency_rules,
+    gas_daily_alone,
     month_bounds,
     nearby_rules,
     pair_rules,
@@ -418,7 +420,9 @@ def the_second_method(terms: Terms, indexes: int, what: str) -> None:
 
 def the_pair(indexes: tuple[Index, ...], terms: Terms, what: str) -> bool:
     """Whether a quote or a request is on a pair of indexes, the rules in this order, the first
-    failure being the message: one index or two, and the template's second method with two and
+    failure being the message: with two, neither a Gas Daily index, issue 211,
+    gas_daily_alone, the batch's own rule and first as a batch's is; one index or two, and
+    the template's second method with two and
     none with one, the_second_method, `what` naming the argument that held them, a quote's
     markets or a request's indexes; then with two the pair's rules, the batch's own,
     pair_rules, two distinct indexes by object and by name, quoted and settled in one unit so
@@ -427,6 +431,8 @@ def the_pair(indexes: tuple[Index, ...], terms: Terms, what: str) -> bool:
     the spread's pair rules, pair_rules again: one quantity type, one settlement currency
     unit, heat against heat or electricity against electricity, each index otherwise
     quoting in its own unit."""
+    if len(indexes) == 2:
+        gas_daily_alone(indexes[0], indexes[1])
     if terms.spread:
         if len(indexes) != 2:
             raise ValueError(
@@ -562,6 +568,23 @@ def _the_published_terms(
         )
 
 
+def _the_gas_daily_terms(settlement: Settlement, method: ScheduleMethod, field: str) -> None:
+    """The terms a Gas Daily index takes, the batch's rules in a quote's words, issue 211: a
+    financial settlement, a swap on the daily midpoint delivering no gas, and the asian
+    method, a period being the average of its flow days' prices, every calendar day an
+    equal share; `field` names the method's own field."""
+    if settlement is Settlement.PHYSICAL:
+        raise ValueError(
+            "settlement_method is 'physical', expected 'financial' on a Gas Daily index; a "
+            "swap on the daily midpoint is cash settled on the average of its flow days"
+        )
+    if method is not ScheduleMethod.ASIAN:
+        raise ValueError(
+            f"{field} is {method.value!r}, expected 'asian' on a Gas Daily index; a Gas Daily "
+            "period is the average of its flow days' prices, and no flow day is an expiry"
+        )
+
+
 def the_method(
     terms: Terms,
     schedule: TradeSchedule,
@@ -572,13 +595,16 @@ def the_method(
     """The terms against the index's kind, the batch's rules: on a futures index a physical
     settlement with lastday alone, the other three methods settling on a price other than the
     expiry's settle; on a published index a financial settlement and asian or lastday, a
-    month being the average of its prints or its one print. The method is the template's own
+    month being the average of its prints or its one print; on a Gas Daily index, issue
+    211, a financial settlement and asian. The method is the template's own
     unless one is given, a second index's with the field it came from, since issue 294; with
     two indexes, `paired`, a published index takes lastday alone."""
     method = terms.method if method is None else method
     match schedule:
         case PublishedSchedule():
             _the_published_terms(terms.settlement, method, field, paired)
+        case GasDailySchedule():
+            _the_gas_daily_terms(terms.settlement, method, field)
         case FuturesSchedule():
             if terms.settlement is Settlement.FINANCIAL:
                 return
@@ -663,7 +689,7 @@ def the_period(
             month = np.arange(first_month, last_month + 1, dtype=np.int64)
             rows: list[NDArray[np.intp]] = []
             for _, schedule, words, _, _ in sides:
-                months = schedule_months(schedule)
+                months = schedule_months(schedule.codes)
                 counter.hit(SCHEDULE_CODES_READ, len(schedule.codes))
                 rows.append(
                     schedule_rows(
@@ -817,7 +843,8 @@ def the_payments(
     """A financial quote's payment days from its template, the batch's rules: since
     payment-day-date-or-rule.md the template's date on every month, as entered and never rolled,
     or each month's rule applied to its last observation day, the expiry under lastday on a
-    futures index and the last publication date on a published one, instruction by instruction
+    futures index, the last publication date on a published one and the last flow day on a
+    Gas Daily one, instruction by instruction
     on the payment calendar, within the sheet's calendar; either way after each month's last
     observation, when the month's final price exists, or since issue 290 on that day with a
     bilateral route, the kernel's own rule for it, payments_after_observations, so a dated

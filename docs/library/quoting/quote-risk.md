@@ -130,7 +130,7 @@ G27 and F27 share a row and are not each other's. F27 has fixed and keeps its ro
 |---|---|
 | Function | Quotes the lots a saved request holds on each pricing contract, plain and discounted, three columns per index: its name and lot, a Request row, a Live row for the days not yet fixed, then a row per contract. A spread's second index is negative. |
 | rfq | The request handle: the cell showing _CreateRFQ's result, such as B5, or a name for it. |
-| valuation_date | One valuation-date handle for the entire request, including requests with two indexes: the cell showing _CreateValuationDate's result, such as B6; pricing days before the valuation date have fixed, and the valuation date itself stays live. |
+| valuation_date | One valuation-date handle for the entire request, including requests with two indexes: the cell showing _CreateValuationDate's result, such as B6; pricing days before it have fixed and it stays live; a Gas Daily flow day fixes when its price is set. |
 
 ## The lots
 
@@ -155,6 +155,18 @@ Why both summary rows. If 100 lots were requested and 30 have fixed, the nominal
 On two indexes the share is read inside one block, its own three columns: a contract's row over the `Request` row of its own index, a number more than nothing on either index since the two carry one sign. The quote then moves by that share times what the index's price is multiplied by in the request's price: one on each index of a `fixed_float`; on a spread the factor that restates the index's price in the unit the template answers in, 42 for RB a gallon answered a barrel, and its negative on the second index. The divisor is never a net of the two blocks, which on Waha less CIG is nothing.
 
 What has fixed is the valuation date's to say, by the [calendar](../calendar/calendar.md)'s own rule for a futures day and a published print: a pricing day before the valuation day has fixed, and a pricing day on it is live whatever fraction of the day has elapsed. So G27 holds its last day's lots on its expiry day and none from the day after. The rule is read on the request's own pricing days, each a day of the index's calendar or the date of one of its prints, so the lots are those a calendar made for the day would flag, and no calendar is made. A bilateral payment that falls on its last observation day, [issue 290](https://github.com/gobbles404/catalyst/issues/290), is live on that day at a factor of one and gone the day after, the `Request` row unchanged.
+
+A Gas Daily flow day is the one that fixes before its own day, [issue #211](https://github.com/gobbles404/catalyst/issues/211): its price is set on the publishing day before it, or on its month's last pricing date when that is earlier, and it has fixed when that day is before the valuation day, [calendar.md](../calendar/calendar.md#gas-daily-which-flow-days-have-fixed). The request reads that rule off its saved index, the schedule's last pricing dates and the publication calendar, through the one function the calendar flags its own flow days by, on the request's own days: no calendar is made, and no price, fixing or history is read. So a request and the same days booked roll off on the same mornings, a weekend's days together on the Saturday and a month's last days on the morning after its last pricing date. Waha in lots of 10,000 MMBTU, 10,000 MMBTU a calendar day from 12 to 16 October 2026, on the morning of the 14th, and October whole on the morning of the 30th, every day of it fixed:
+
+| | 12 to 16 October, on the 14th | | | October, on the 30th | | |
+|---|---|---|---|---|---|---|
+| | WAHA_GDD | GD | 10000 MMBTU | WAHA_GDD | GD | 10000 MMBTU |
+| | contract | nominal_delta | delta | contract | nominal_delta | delta |
+| | Request | 5 | 5 | Request | 31 | 31 |
+| | Live | 2 | 2 | Live | 0 | 0 |
+| | V26 | 2 | 2 | V26 | 0 | 0 |
+
+A contract that has wholly fixed keeps its row at zero, a number and not a dash.
 
 The same rows booked through [_CreateTrades](../trades/create-trades.md) under a trade template of the same terms and `quantity_unit`, at any fixed price or spread price, show these lots by contract on their results, `contract_nominal_delta` and `contract_delta`, each index's on its own leg, on each valuation day through the request's fixing and its payments, the days one index has fixed and the other has not among them. They agree to the last digit or two and not always to the last: a booking sums its exposures in the settlement currency and divides by the lot once, and here each component's lots are formed first.
 
