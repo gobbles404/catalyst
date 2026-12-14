@@ -5,7 +5,7 @@ The pins are the ticket's work rules, template-based-quoting.md: the template's 
 every month resolved once, each distinct live contract read once, the fixings one per fixed
 observation, the payment rule read once and applied once over the months, the key bound once
 and each distinct payment day after the valuation day read once off the curve, a paid month
-reading nothing, and four reductions whatever the strip."""
+reading nothing, and six reductions whatever the strip."""
 
 from collections.abc import Callable
 from types import MappingProxyType
@@ -210,7 +210,7 @@ def test_a_month_and_a_strip_report_their_work() -> None:
         "payment_factors_read": 1,
         "payment_rules_read": 1,
         "payment_shifts": 1,
-        "price_reductions": 4,
+        "price_reductions": 6,
         "schedule_codes_read": 13,
         "template_fields_read": 9,
     }
@@ -227,7 +227,7 @@ def test_a_month_and_a_strip_report_their_work() -> None:
         "payment_factors_read": 7,
         "payment_rules_read": 1,
         "payment_shifts": 1,
-        "price_reductions": 4,
+        "price_reductions": 6,
         "schedule_codes_read": 13,
         "template_fields_read": 9,
     }
@@ -246,7 +246,7 @@ def test_a_month_and_a_strip_report_their_work() -> None:
         "payment_factors_read": 7,
         "payment_rules_read": 1,
         "payment_shifts": 1,
-        "price_reductions": 4,
+        "price_reductions": 6,
         "schedule_codes_read": 13,
         "template_fields_read": 9,
     }
@@ -324,6 +324,7 @@ LEDGER = {
     "requires_booked_reference": 1,
     "calendar_rows": 1,
     "_the_prices": 1,
+    "averaged": 1,  # a month of one price is that price
     "MarketHistory.fixed_prices": 1,  # each fixed day's settle, by its day and its contract
     "Market.live_prices": 1,
     "_the_quantities": 1,
@@ -467,7 +468,7 @@ def test_a_window_reports_its_work_and_the_same_dates_under_monthly_the_balances
         "payment_factors_read": 1,
         "payment_rules_read": 1,
         "payment_shifts": 1,
-        "price_reductions": 4,
+        "price_reductions": 6,
         "template_fields_read": 9,
         "windows_resolved": 1,
     }
@@ -524,7 +525,7 @@ def test_a_window_allocates_within_its_observations() -> None:
 # own market, both averaged. What is each leg's own is done once per leg, its schedule's codes
 # read, its months resolved, its observations made and its fixings and live prices read; what
 # the legs share is done once, the terms, the curve, the twelve payment days from the later
-# leg's last observation, their seven factors and the four reductions.
+# leg's last observation, their seven factors and the reductions that weigh the months.
 
 BASIS = index_on(
     "BASIS",
@@ -562,7 +563,8 @@ def test_a_pair_reports_each_legs_reads_and_one_payment_a_month() -> None:
         "payment_factors_read": 7,
         "payment_rules_read": 1,
         "payment_shifts": 1,
-        "price_reductions": 7,  # a leg's months' and largest prices twice, the rest once
+        # a leg's months' prices, their lowest and highest and its largest twice, the rest once
+        "price_reductions": 11,
         "schedule_codes_read": 2 * 13,
         "template_fields_read": 10,  # the second method the tenth
     }
@@ -587,6 +589,7 @@ PER_LEG = (
     "requires_booked_reference",
     "calendar_rows",
     "_the_prices",
+    "averaged",
     "MarketHistory.fixed_prices",
     "Market.live_prices",
     "last_days",  # each leg's last observation days, the later of the two the payment's anchor

@@ -542,6 +542,151 @@ def test_a_balance_with_no_day_left_to_fix_is_refused(waha: dict[str, Any]) -> N
     assert ENTRY["_Quote"](template, monday, "V26", "flat", NONE) == pytest.approx(realized)
 
 
+# --- a schedule that lacks the valuation day's month, review of pull request 338 ---------------
+
+
+@pytest.fixture(scope="module")
+def late_waha() -> dict[str, Any]:
+    """The same index on a schedule that begins with November: October is no month of it."""
+    schedule = ENTRY["_CreateGasDailySchedule"](
+        rows(*[[code] for code, _ in MONTHS[2:]]), column([serial(day) for _, day in MONTHS[2:]])
+    )
+    publication = ENTRY["_CreateHolidayCalendar"](
+        a_name(), column([serial(str(day)) for day in ICE_HOLIDAYS])
+    )
+    conventions = ENTRY["_CreateIndexConventions"]("DOLLAR", "MMBTU", "DOLLAR", "ENERGY", "MMBTU")
+    specifications = ENTRY["_CreateContractSpecifications"](
+        row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"),
+        rows(["GD", 10_000.0, "MMBTU", 0.0, 0.0]),
+    )
+    index = ENTRY["_CreateIndex"](
+        LATE,
+        "Waha Gas Daily from November",
+        schedule,
+        conventions,
+        specifications,
+        seam_key(publication),
+        "GD",
+        seam_calendars(),
+    )
+    pays = seam_key(ENTRY["_CreateHolidayCalendar"](a_name(), column([serial("2030-01-01")])))
+    return {"index": str(index), "pays": pays}
+
+
+LATE = "WAHA_GDD_LATE"
+
+
+def a_late_morning(late_waha: dict[str, Any], as_of: str, *fixed: str) -> object:
+    """That index's market on a morning: November at 3.20 and December at 3.30, and a midpoint
+    of 3.00 for each flow day given, newest first, a day of October priced by the publishing
+    day before it and a day of November by the schedule."""
+    fixings = ENTRY["_CreateGasDailyFixings"](
+        column([serial(day) for day in fixed]), column([3.0] * len(fixed)), late_waha["index"]
+    )
+    valuation = ENTRY["_CreateValuationDate"](serial(as_of), 0.5)
+    calendar = ENTRY["_CreateCalendar"](valuation, late_waha["index"])
+    history = str(ENTRY["_CreateMarketHistory"](calendar, fixings))
+    return a_market(history, LATE, *NOVEMBER)
+
+
+# Valued on 14 October on a schedule that begins with November, the balance of the quarter
+# holds 17 flow days of October the schedule cannot price. It is refused by the month, in the
+# words the same days typed as two dates are, and never priced from 1 November as if October's
+# days had fixed: 3.250820 where the whole schedule gives 3.217949. A spread names the code.
+def test_a_balance_the_schedule_does_not_reach_back_to_is_refused_by_the_month(
+    waha: dict[str, Any], the_14th: dict[str, Any], late_waha: dict[str, Any]
+) -> None:
+    whole = ENTRY["_Quote"](a_quote_template(waha), the_14th["market"], "BAL4Q26", "flat", NONE)
+    assert whole == pytest.approx((17 * 3.10 + 30 * 3.20 + 31 * 3.30) / 78)
+    assert whole == pytest.approx(3.217949, abs=5e-7)
+    template = a_quote_template(late_waha)
+    market = a_late_morning(late_waha, "2026-10-14", "2026-10-14")
+    lacking = "expected months the index's schedule has a contract for; it has none for 2026-10"
+
+    def quoted(code: str) -> object:
+        return ENTRY["_Quote"](template, market, code, "flat", NONE)
+
+    for code in ("BAL4Q26", "BALV26"):
+        assert quoted(code) == f"#ERROR _Quote: ValueError: contract_code is {code!r}, {lacking}"
+    assert quoted("BAL4Q26/Z26") == (
+        f"#ERROR _Quote: ValueError: contract_code code 1 is 'BAL4Q26', {lacking}"
+    )
+    assert quoted("X26/BAL4Q26") == (
+        f"#ERROR _Quote: ValueError: contract_code code 2 is 'BAL4Q26', {lacking}"
+    )
+    by_dates = ENTRY["_QuoteByDates"](
+        template, market, serial("2026-10-15"), serial("2026-12-31"), "flat", NONE
+    )
+    assert by_dates == (
+        "#ERROR _QuoteByDates: ValueError: start_date is 2026-10-15 and end_date 2026-12-31, "
+        f"{lacking}"
+    )
+    # What the schedule does hold is quoted as ever: the months by their labels, the balance
+    # of a month still ahead, which starts on its own first day, and a spread of the two.
+    assert quoted("X26-Z26") == pytest.approx((30 * 3.20 + 31 * 3.30) / 61)
+    assert quoted("BALX26") == 3.20
+    assert quoted("BALX26/Z26") == pytest.approx(3.20 - 3.30)
+
+
+# The roll over a month's end stands. On the whole schedule Friday 30 October finds October's
+# last two days priced, and the balance of the quarter starts on 1 November. On the schedule
+# from November the same balance waits for the month to begin: on Saturday 31 October its
+# first day is a day of October, refused; on Monday 2 November the first three days of
+# November have fixed and it starts on the 3rd, 28 days of November and 31 of December.
+def test_a_balance_still_rolls_over_a_months_end(
+    waha: dict[str, Any], late_waha: dict[str, Any]
+) -> None:
+    rolled = (30 * 3.20 + 31 * 3.30) / 61
+    friday = morning(waha, "2026-10-30", "2026-10-31", *NOVEMBER)["market"]
+    template = a_quote_template(waha)
+    assert ENTRY["_Quote"](template, friday, "BAL4Q26", "flat", NONE) == pytest.approx(rolled)
+    assert ENTRY["_Quote"](template, friday, "BAL4Q26/Z26", "flat", NONE) == pytest.approx(
+        rolled - 3.30
+    )
+    late = a_quote_template(late_waha)
+    saturday = a_late_morning(late_waha, "2026-10-31", "2026-11-02", "2026-11-01", "2026-10-31")
+    assert ENTRY["_Quote"](late, saturday, "BAL4Q26", "flat", NONE) == (
+        "#ERROR _Quote: ValueError: contract_code is 'BAL4Q26', expected months the index's "
+        "schedule has a contract for; it has none for 2026-10"
+    )
+    monday = a_late_morning(late_waha, "2026-11-02", "2026-11-02", "2026-11-01")
+    assert ENTRY["_Quote"](late, monday, "BAL4Q26", "flat", NONE) == pytest.approx(
+        (28 * 3.20 + 31 * 3.30) / 59
+    )
+
+
+# --- months of one price, review of pull request 338 --------------------------------------------
+
+
+# November and December both quoted at 4.670, a cleared request of 30,000 and 10,000 MMBTU,
+# agreed at 4.6705 to three decimals. A month whose days all read one price has that price:
+# 4.67 for the 30 days and for the 31, where a thirtieth of it thirty times is
+# 4.670000000000003 and a thirty-first thirty-one times 4.669999999999996, which booked the
+# two at 4.671 and 4.670. Both book at 4.671, as the sheet rounds 4.6705, by the month and by
+# the calendar day; and a live month and a live balance quote at the market's own number.
+@pytest.mark.parametrize(
+    ("per", "quantities"), [("month", (30_000.0, 10_000.0)), ("calday", (1_000.0, 1_000.0))]
+)
+def test_two_months_of_one_price_book_at_one_fixed_price(
+    waha: dict[str, Any], the_14th: dict[str, Any], per: str, quantities: tuple[float, float]
+) -> None:
+    market = a_market(the_14th["history"], WAHA, 3.10, 4.67, 4.67)
+    request = requested(
+        waha,
+        a_quote_template(waha, per, unit="MMBTU"),
+        BY_CODE,
+        ["X26", quantities[0]],
+        ["Z26", quantities[1]],
+    )
+    assert ENTRY["_QuoteRFQ"](request, market, "ftc") == 4.67
+    table = spilled(ENTRY["_QuoteFTCPrices"](request, market, 4.6705, 3.0))
+    assert [line[1] for line in table[:2]] == [4.6705, 4.671]
+    assert [line[2:] for line in table[5:]] == [[4.67, 4.671], [4.67, 4.671]]
+    template = a_quote_template(waha, per)
+    for code, price in (("X26", 4.67), ("Z26", 4.67), ("BALV26", 3.10), ("X26-Z26", 4.67)):
+        assert ENTRY["_Quote"](template, market, code, "flat", NONE) == price
+
+
 # --- the December weekend ----------------------------------------------------------------------
 
 
@@ -695,10 +840,12 @@ def test_a_quote_and_a_request_refuse_the_same_terms(
 
 # A day no month of the schedule holds is priced by nothing. A period by the month is refused
 # by the month the schedule lacks, as on any index; a onetime window, which is read by its
-# days and no month, by the first day no month holds.
-def test_days_the_schedule_does_not_cover_are_refused(waha: dict[str, Any]) -> None:
+# days and no month, by its two dates, booked, quoted and requested.
+def test_days_the_schedule_does_not_cover_are_refused(
+    waha: dict[str, Any], the_14th: dict[str, Any]
+) -> None:
     months = "the months U26 to Z26; nothing prices a day outside them"
-    flow_days = f"expected a flow day of the index's schedule, 2026-09-01 to 2026-12-31, {months}"
+    flow_days = f"expected flow days of the index's schedule, 2026-09-01 to 2026-12-31, {months}"
     early, late = ("2026-08-30", "2026-09-02"), ("2026-12-30", "2027-01-02")
     assert booked(waha, *early) == (
         "#ERROR _CreateTrades: ValueError: start_date row 1 is 2026-08-30 and end_date row 1 "
@@ -706,14 +853,57 @@ def test_days_the_schedule_does_not_cover_are_refused(waha: dict[str, Any]) -> N
         "2026-08"
     )
     assert booked(waha, *early, settlement_frequency="onetime") == (
-        f"#ERROR _CreateTrades: ValueError: {TRADE} observes 2026-08-30, {flow_days}"
+        f"#ERROR _CreateTrades: ValueError: the window of {TRADE} is covered from 2026-08-30 "
+        f"to 2026-09-02, {flow_days}"
     )
     assert booked(waha, *late, settlement_frequency="onetime") == (
-        f"#ERROR _CreateTrades: ValueError: {TRADE} observes 2027-01-01, {flow_days}"
+        f"#ERROR _CreateTrades: ValueError: the window of {TRADE} is covered from 2026-12-30 "
+        f"to 2027-01-02, {flow_days}"
     )
     assert booked(waha, "F27") == (
         "#ERROR _CreateTrades: ValueError: contract_code row 1 is 'F27', expected months the "
         "index's schedule has a contract for; it has none for 2027-01"
+    )
+    once = a_quote_template(waha, frequency="onetime", unit="MMBTU")
+    quoted = ENTRY["_QuoteByDates"](
+        a_quote_template(waha, frequency="onetime"),
+        the_14th["market"],
+        serial(late[0]),
+        serial(late[1]),
+        "flat",
+        NONE,
+    )
+    assert quoted == (
+        "#ERROR _QuoteByDates: ValueError: the window of the quote is covered from 2026-12-30 "
+        f"to 2027-01-02, {flow_days}"
+    )
+    assert requested(waha, once, BY_DATES, ["2026-10-28", "2026-11-03", 1.0], [*late, 1.0]) == (
+        "#ERROR _CreateRFQ: ValueError: the window of row 2 is covered from 2026-12-30 to "
+        f"2027-01-02, {flow_days}"
+    )
+
+
+# Twenty rows typed to end on the sheet's last day, 31 December 9999, are refused by the first
+# row's two dates, as two are: 58 million flow days are never laid out to find the first that
+# no month holds.
+def test_windows_far_past_the_schedule_are_refused_by_their_dates(waha: dict[str, Any]) -> None:
+    once = a_quote_template(waha, frequency="onetime", unit="MMBTU")
+    far: list[object] = [serial("2026-10-28"), serial("9999-12-31"), 10_000.0]
+    refusal = (
+        "the window of {who} is covered from 2026-10-28 to 9999-12-31, expected flow days of the "
+        "index's schedule, 2026-09-01 to 2026-12-31, the months U26 to Z26; nothing prices a day "
+        "outside them"
+    )
+    assert requested(waha, once, BY_DATES, *[far] * 20) == (
+        f"#ERROR _CreateRFQ: ValueError: {refusal.format(who='row 1')}"
+    )
+    fields = {**TEMPLATE, "payment_holiday_key": waha["pays"], "settlement_frequency": "onetime"}
+    lines = [[1001.0 + k, serial("2026-10-01"), *far, 3.0] for k in range(20)]
+    assert (
+        ENTRY["_CreateTrades"](
+            templated([*fields], [*fields.values()]), waha["index"], row(*DATED), rows(*lines)
+        )
+        == f"#ERROR _CreateTrades: ValueError: {refusal.format(who=TRADE)}"
     )
 
 

@@ -45,7 +45,7 @@ def summed(codes: str, template: QuoteTemplate, curves: DiscountCurveSet | None)
 
 def test_a_spread_reports_each_codes_work_and_the_terms_and_the_curve_once() -> None:
     # June less July: June's eleven fixings and its live contract, July's live contract; two
-    # months, two payments, two factors, a quote's four reductions twice and the schedule's
+    # months, two payments, two factors, a quote's six reductions twice and the schedule's
     # thirteen codes read once a code; the nine fields and the curve once.
     assert spread_counted("M27/N27", BILATERAL, RATES) == {
         "curves_selected": 1,
@@ -57,7 +57,7 @@ def test_a_spread_reports_each_codes_work_and_the_terms_and_the_curve_once() -> 
         "payment_factors_read": 2,
         "payment_rules_read": 2,
         "payment_shifts": 2,
-        "price_reductions": 8,
+        "price_reductions": 12,
         "schedule_codes_read": 26,
         "template_fields_read": 9,
     }
@@ -73,7 +73,7 @@ def test_a_spread_reports_each_codes_work_and_the_terms_and_the_curve_once() -> 
         "payment_factors_read": 14,
         "payment_rules_read": 2,
         "payment_shifts": 2,
-        "price_reductions": 8,
+        "price_reductions": 12,
         "schedule_codes_read": 26,
         "template_fields_read": 9,
     }

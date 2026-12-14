@@ -1239,21 +1239,11 @@ def observation_references(
             # The month each flow day flows in, one search of the months' last days, issue
             # 211: a monthly component's days are its own month's, and a onetime window's
             # each their own, so pricing and risk follow each day's month whatever the
-            # window crosses. A day before the schedule's first month or after its last
-            # is no flow day of the index, and nothing prices it. No calendar is read:
+            # window crosses. Every day is a flow day of the schedule, held when the
+            # observations were made, before a day was laid out. No calendar is read:
             # the publication calendar says when a price is known, never which month
             # prices a day, and the nearby is 1, the terms' rule.
-            days = observations.date
-            outside = (days < flowing.first_date[0]) | (days > flowing.last_date[-1])
-            if outside.any():
-                j = int(outside.argmax())
-                raise ValueError(
-                    f"{named(int(observations.component[j]))} observes {days[j]}, expected "
-                    f"a flow day of the index's schedule, {flowing.first_date[0]} to "
-                    f"{flowing.last_date[-1]}, the months {flowing.codes[0]} to "
-                    f"{flowing.codes[-1]}; nothing prices a day outside them"
-                )
-            return np.searchsorted(flowing.last_date, days, side="left")
+            return np.searchsorted(flowing.last_date, observations.date, side="left")
         case FuturesSchedule():
             pass
         case _:

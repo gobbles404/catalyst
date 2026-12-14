@@ -106,8 +106,12 @@ TERMS: dict[str, object] = {
 }
 
 
-def a_quote_template(unit: str | None = "MMBTU") -> QuoteTemplate:
-    values: dict[str, object] = {**TERMS, "payment_day": DayOrRule(None, "+0em+5bd")}
+def a_quote_template(unit: str | None = "MMBTU", frequency: str = "monthly") -> QuoteTemplate:
+    values: dict[str, object] = {
+        **TERMS,
+        "settlement_frequency": frequency,
+        "payment_day": DayOrRule(None, "+0em+5bd"),
+    }
     if unit is not None:
         values["quantity_unit"] = unit
     return QuoteTemplate(FIXED_FLOAT, tuple(values), MappingProxyType(values), WEEKENDS_ONLY)
@@ -160,6 +164,36 @@ def test_a_request_is_made_once_a_flow_day_and_reads_no_market(
     }
 
 
+# Twenty windows typed from 12 October 2026 to the sheet's last day, 31 December 9999: 58
+# million flow days were they laid out. Each is held to the schedule's first and last flow
+# day by its two dates before a day of it is made, so the first is refused with no observation
+# counted and nothing allocated by its days. Measured on 2026-12-14: 11,662 to 11,866 bytes
+# over four runs, the twenty rows' own columns and the refusal; a day of the windows would be
+# 24 bytes, its component, its date and its share, 1.4 gigabytes in all.
+def test_windows_past_the_schedule_are_refused_before_a_day_is_laid_out() -> None:
+    rows = 20
+    far: dict[str, object] = {
+        "start_date": np.full(rows, DAY),
+        "end_date": np.full(rows, np.datetime64("9999-12-31", "D")),
+        "quantity": np.full(rows, 10_000.0),
+    }
+    ticket = FieldValues(FIXED_FLOAT, rows, tuple(far), far)
+    once = a_quote_template(frequency="onetime")
+
+    def refused(counter: WorkCounter) -> str:
+        try:
+            rfq((WAHA,), ticket, once, None, UNITS, counter)
+        except ValueError as refusal:
+            return str(refusal)
+        return ""
+
+    counter = WorkCounter()
+    words = refused(counter)
+    assert words.startswith("the window of row 1 is covered from 2026-10-12 to 9999-12-31")
+    assert counter.freeze().as_dict().get("observations_made", 0) == 0
+    assert least_peak(lambda: refused(WorkCounter())) <= 12_000 + SLACK
+
+
 @pytest.mark.parametrize(("columns", "days", "fixed"), PERIODS, ids=IDS)
 def test_a_quote_reads_a_fixing_a_fixed_day_and_one_live_price(
     columns: dict[str, object], days: int, fixed: int
@@ -171,7 +205,7 @@ def test_a_quote_reads_a_fixing_a_fixed_day_and_one_live_price(
         assert counted(lambda c, p=pricing: quote_rfq((MARKET,), saved, p, c)) == {
             "fixings_read": fixed,
             "live_prices_read": 1,
-            "price_reductions": 4,
+            "price_reductions": 6,
         }
 
 
@@ -190,7 +224,7 @@ def test_a_label_its_balance_and_a_spread_read_what_their_days_need() -> None:
         "payment_days_made": 1,
         "payment_rules_read": 1,
         "payment_shifts": 2,
-        "price_reductions": 4,
+        "price_reductions": 6,
         "schedule_codes_read": 4,
         "template_fields_read": 8,
     }

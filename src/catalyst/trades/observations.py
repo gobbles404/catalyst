@@ -194,7 +194,7 @@ def observed(
                 schedule, method, contract, start, end, named, field, booked, dated
             )
         case GasDailySchedule():
-            return _the_flow_days(method, start, end, named, field)
+            return _the_flow_days(schedule, method, contract, start, end, named, field, booked)
         case FuturesSchedule():
             pass
         case _:
@@ -297,20 +297,30 @@ def _the_print_observations(
 
 
 def _the_flow_days(
+    schedule: GasDailySchedule,
     method: NDArray[np.intp],
+    contract: NDArray[np.intp],
     start: NDArray[np.datetime64],
     end: NDArray[np.datetime64],
     named: Callable[[int], str],
     field: str,
+    booked: Callable[[int], str] | None,
 ) -> Observations:
     """The observations of components on a Gas Daily index, issue 211: every calendar day a
     component covers, from its first day to its last, an equal share each, a weekend and a
     holiday among them. One count of the days of each component, one repeat and one running
     offset over the observations. No calendar is read and nothing is filtered: Gas Daily
     prices every flow day, and the index's publication calendar says when a price is known,
-    never whether a day counts. Whether a day is a flow day of the schedule is the
-    encoding's to say, where each day's month is found. The method is asian, the terms'
-    rule read here too, the first component of another refused by its field."""
+    never whether a day counts. The method is asian, the terms' rule read here too, the first
+    component of another refused by its field.
+
+    Every day a component covers is a flow day of the schedule, from its first month's first
+    day to its last month's last, and the first component covering a day outside them is
+    refused by what it is booked under, its trade and its two dates: two comparisons over the
+    components, made before any day is, so that a window typed to end in the year 9999 is
+    refused by its dates and never laid out day by day. A monthly component's month is the
+    schedule's already; a onetime window, read by its days and no month, is what this
+    holds. The encoding then finds each day's month and asks nothing more of the days."""
     averaged = supported_on_gas_daily(method)
     if not averaged.all():
         k = int((~averaged).argmax())
@@ -318,6 +328,16 @@ def _the_flow_days(
             f"{field} of {named(k)} is {METHODS[int(method[k])].value!r}, expected 'asian' "
             "on a Gas Daily index; a Gas Daily period is the average of its flow days' "
             "prices, and no flow day is an expiry"
+        )
+    first, last = schedule.first_date[0], schedule.last_date[-1]
+    outside = (start < first) | (end > last)
+    if outside.any():
+        k = int(outside.argmax())
+        label = schedule.codes[int(contract[k])] if booked is None else booked(k)
+        raise ValueError(
+            f"{label} of {named(k)} is covered from {start[k]} to {end[k]}, expected flow "
+            f"days of the index's schedule, {first} to {last}, the months {schedule.codes[0]} "
+            f"to {schedule.codes[-1]}; nothing prices a day outside them"
         )
     count = method.size
     days = (end - start).astype(np.int64) + 1

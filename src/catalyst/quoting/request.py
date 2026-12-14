@@ -6,7 +6,8 @@ the template's frequency, the months of a label or two dates under monthly and t
 under onetime, the request made from it, the payments a template's day or rule gives the
 components, and the pricing of a resolved request on a market:
 
-    P_i = sum(weight_ij * price_ij)      each component's observations' weighted prices
+    P_i = sum(weight_ij * price_ij)      each component's observations' weighted prices,
+                                         and the one price itself where they all read one
     D_i = 1 cleared; 1 bilateral with payment_i <= as_of; curve(payment_i) otherwise
     K   = sum(q_i D_i P_i) / sum(q_i D_i)
 
@@ -118,8 +119,9 @@ _SMALLEST_SETTLED: Final = 1e-12
 _ELEVEN_DIGITS: Final = 1e11
 HAIR: Final = 0.01
 PRICE_REDUCTIONS: Final = "price_reductions"  # the reductions formed: each leg's months'
-# prices, the largest weight's exponent, the weights and the price, four on one index; and on
-# a pair each leg's largest price, seven
+# prices with the lowest and the highest price of each month's days, three per leg, the largest
+# weight's exponent, the weights and the price, six on one index; and on a pair each leg's
+# largest price, eleven
 
 
 class Pricing(Enum):
@@ -354,8 +356,9 @@ def by_the_month(terms: Terms, who: str) -> None:
 def the_frequency(terms: Terms, kind: Kind, who: str, second: Kind | None = None) -> None:
     """The template's frequency with the terms it stands under, since dated-quotes.md the
     kernel's one rule, frequency_rules, over the template's one set of terms, named as the
-    quote or the request in a refusal: a onetime period on a futures index alone, financially
-    settled, under the asian method and in a quantity of period or calday; under monthly a
+    quote or the request in a refusal: a onetime period on a futures or a Gas Daily index,
+    financially settled, under the asian method and in a quantity of period or calday; under
+    monthly a
     quantity of month or calday, period being a window's total. `second` is the second index's
     kind, None on one index: with two, since issue 294, the frequency is monthly, a onetime
     period on a fixed_float's pair not being built, the batch's rule. A spread, since issue
@@ -929,10 +932,11 @@ def priced(
     added, own_prices and weighed_price: a convex
     combination at each step, the observations' weights summing to one and the shares to one.
     Work: the fixings and the live prices read, the factors read under flat, and the
-    reductions as made: each leg's months' prices, once per leg, and the largest weight's
-    exponent, the weights and the price, once: four on one index; on a pair each leg's
-    largest price too, own_prices's, seven, and two more on a pair whose month's own price is
-    past the largest number, weighed_price's."""
+    reductions as made: each leg's months' prices with the lowest and the highest price of
+    each month's days, averaged's three per leg, and the largest weight's exponent, the
+    weights and the price, once: six on one index; on a pair each leg's largest price too,
+    own_prices's, eleven, and two more on a pair whose month's own price is past the largest
+    number, weighed_price's."""
     prices = component_prices(request, markets, counter)
     own, grid = own_prices(request.legs, prices, counter)
     components = request.quantity.size
@@ -950,7 +954,7 @@ def priced(
                 factor = np.ones(components)
             case _:
                 assert_never(pricing)
-    counter.hit(PRICE_REDUCTIONS, 3 + len(prices))
+    counter.hit(PRICE_REDUCTIONS, 3 + 3 * len(prices))
     share = shares(request.quantity, factor)
     return weighed_price(share, request.legs, prices, own, grid, counter)
 
@@ -1096,14 +1100,15 @@ def component_prices(
     the observations' calendar rows on the market's calendar, a day before it refused by name;
     a fixed day's price off the history and a live day's off the market's quotes, each distinct
     live contract once; each component's price on that leg the sum of its observations'
-    weighted prices, the weights summing to one; and a physical request's contracts not yet
+    weighted prices, the weights summing to one, and where they all read one price that
+    price itself, averaged; and a physical request's contracts not yet
     expired, the check its prices' reading makes possible. A component's price is the sum of
     its legs', since issue 294: two indexes of one unit add, and one index is its leg's alone.
     The legs are handed back apart and as their markets price them: own_prices restates
     and adds them, and weighed_price weighs each apart where their sum is past the largest
     number.
-    Work: the fixings and the live prices read; the reductions, one per leg here, are the
-    caller's to count with its own."""
+    Work: the fixings and the live prices read; the reductions, three per leg here, averaged's,
+    are the caller's to count with its own."""
     components = request.period.first.size
     legs = request.legs
     prices: tuple[NDArray[np.float64], ...] = ()
@@ -1120,15 +1125,39 @@ def component_prices(
         rows = calendar_rows(leg.schedule, observations.date, calendar, named)
         is_fixed = calendar.is_fixed[rows]
         observed_prices = _the_prices(market, leg.references, rows, is_fixed, counter)
-        own = np.bincount(
-            observations.component,
-            weights=observations.weight * observed_prices,
-            minlength=components,
-        )
+        own = averaged(observations, observed_prices, components)
         if request.payment_date is None:
             not_expired(observations, is_fixed, calendar.valuation_date.as_of, request.component)
         prices += (own,)
     return prices
+
+
+def averaged(
+    observations: Observations, prices: NDArray[np.float64], components: int
+) -> NDArray[np.float64]:
+    """Each component's price on one leg from its observations' prices: the sum of each
+    observation's share of its price, the shares of a component summing to one. A component
+    whose observations all read one price has that price itself, as read, and never the sum
+    of its shares of it. A thirtieth of 4.67 added thirty times is 4.670000000000003 and a
+    thirty-first thirty-one times 4.669999999999996: dust that differs with the count of
+    days, so that two months of one price, moved to an agreed price a half step off, rounded
+    to fixed prices a tick apart, the review of pull request 338. Every flow day of a Gas
+    Daily month still to fix reads the month's one quote, so a month of one price is the
+    everyday case there, and a futures month whose days share a contract is one as well.
+
+    Nothing else is altered: a component of two prices or more is the sum as it comes, and no
+    number is rounded or read to a place. The observations are in component order and every
+    component holds one, the builder's rules, so each component's are one run: where each
+    begins is one search, and the lowest and the highest price of each run one reduction
+    each, the two equal exactly where the run is of one price. That price is given as zero
+    and never minus zero, as the sum gives it. Work: three reductions, the sum, the lowest
+    and the highest, the caller's to count."""
+    own = np.bincount(
+        observations.component, weights=observations.weight * prices, minlength=components
+    )
+    first = np.searchsorted(observations.component, np.arange(components, dtype=np.intp))
+    low = np.minimum.reduceat(prices, first)
+    return np.where(low == np.maximum.reduceat(prices, first), low + 0.0, own)
 
 
 def shares(quantity: NDArray[np.float64], factor: NDArray[np.float64]) -> NDArray[np.float64]:

@@ -3420,6 +3420,17 @@ $formulas = [ordered]@{
     '=_CreateTrades(AGC25,AGC7,AGN16:AGR16,AGN17:AGR17,AGC4)' = "#ERROR _CreateTrades: ValueError: schedule_method of trade 1004 at row 1 is 'lastday', expected 'asian' on a Gas Daily index; a Gas Daily period is the average of its flow days' prices, and no flow day is an expiry"
     '=_Quote(AGC21,AGC13,"BALU26","flat")' = "#ERROR _Quote: ValueError: valuation_date is 2026-10-14, after 'BALU26' ended on 2026-09-30, expected a valuation day on or before the period's last day"
     '=_CreateTrades(AGC14,HSTACK(AGC7,UX5),AGN16:AGR16,AGN17:AGR17,AGC4)' = "#ERROR _CreateTrades: ValueError: index 1 'WAHA_GDD' is a Gas Daily index, expected a futures or a published index with two indexes; a pair on a Gas Daily index is not built"
+    # From the review of pull request 338. The first day to book a balance from is the later
+    # of the balance's own first day and the first flow day still to fix: 15 October for the
+    # month in progress and 1 November for the month ahead, whose balance by its dates is its
+    # balance by its label. And a window typed to end on the sheet's last day, under the
+    # onetime template in AGC26, is refused by its two dates, no day of it laid out.
+    '=TEXT(MAX(util_StartDate("BALV26",AGC8),XLOOKUP(FALSE,INDEX(util_ReadHandle(AGC9),,4),INDEX(util_ReadHandle(AGC9),,1))),"d-mmm-yyyy")' = "15-Oct-2026"
+    '=TEXT(MAX(util_StartDate("BALX26",AGC8),XLOOKUP(FALSE,INDEX(util_ReadHandle(AGC9),,4),INDEX(util_ReadHandle(AGC9),,1))),"d-mmm-yyyy")' = "1-Nov-2026"
+    '=TEXT(util_EndDate("BALX26",AGC8),"d-mmm-yyyy")' = "30-Nov-2026"
+    '=TEXT(_Quote(AGC21,AGC13,"BALX26","flat"),"0.000000")' = "3.200000"
+    '=TEXT(_QuoteByDates(AGC21,AGC13,MAX(util_StartDate("BALX26",AGC8),XLOOKUP(FALSE,INDEX(util_ReadHandle(AGC9),,4),INDEX(util_ReadHandle(AGC9),,1))),util_EndDate("BALX26",AGC8),"flat"),"0.000000")' = "3.200000"
+    '=_CreateRFQ(AGC26,AGC7,AGN12:AGP12,AGN15:AGP15)' = "#ERROR _CreateRFQ: ValueError: the window of row 1 is covered from 2026-10-28 to 9999-12-31, expected flow days of the index's schedule, 2026-09-01 to 2026-11-30, the months U26 to X26; nothing prices a day outside them"
 }
 
 # What the cells hold before the formulas run, typed the way a person would type them.
@@ -5406,6 +5417,11 @@ $cells = [ordered]@{
     "AGC24" = "=_CreateValuationDate(DATE(2026,10,30),0.5)"
     "AGN16" = "trade_id"; "AGO16" = "trade_date"; "AGP16" = "contract_code"; "AGQ16" = "quantity"; "AGR16" = "fixed_price"
     "AGN17" = "1004"; "AGO17" = "1-Oct-2026"; "AGP17" = "V26"; "AGQ17" = "10000"; "AGR17" = "3"
+    # The review of pull request 338: the quote template's terms under onetime in row 11, its
+    # template in AGC26, and a window typed to end on the sheet's last day in row 15.
+    "AGN11" = "cleared"; "AGO11" = "financial"; "AGP11" = "asian"; "AGQ11" = "calday"; "AGR11" = "+0em+5bd"; "AGS11" = "PAY211"; "AGT11" = "onetime"; "AGU11" = "1"; "AGV11" = "MMBTU"
+    "AGC26" = '=_CreateQuoteTemplate("fixed_float",AGN9:AGV9,AGN11:AGV11,AGC4)'
+    "AGN15" = "28-Oct-2026"; "AGO15" = "31-Dec-9999"; "AGP15" = "10000"
 }
 # The one receivable's paid state, bilateral-excel-integration.md: synthetic fixings generated on the
 # UNIT index's own calendar, a settle of 3 on every business day from 1 January 2027 to 3 January

@@ -381,8 +381,16 @@ def _the_live_balance(
     is still to fix is refused, never priced on its last fixed day: on the morning after a
     month's last pricing date the month has no balance. The market holds a flow day still to
     fix, its own rule, so the row is a row. A booked balance is entered by its dates, and the
-    first of them is this day."""
-    if balance_of(contract_code) is None:
+    first of them is this day.
+
+    A balance is moved on only past days the calendar says have fixed. One whose first day is
+    before the calendar's own, the schedule holding no month for it, stands where the date
+    utilities put it: no row says which of those days have fixed, a month's last pricing date
+    being the schedule's to give, so the first flow day the calendar holds is not the first
+    still to fix. The period's own rule then refuses the month the schedule lacks by name,
+    as it does for the same days typed as two dates, and no live day is dropped unsaid. The
+    months run on without a gap, the schedule's rule, so its first day is the one bound."""
+    if balance_of(contract_code) is None or first < calendar.dates[0]:
         return first
     live = calendar.dates[calendar.first_unfixed]
     if live > last:

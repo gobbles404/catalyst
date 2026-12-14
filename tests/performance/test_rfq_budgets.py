@@ -188,7 +188,7 @@ def test_creation_resolves_once_and_reads_no_market(n: int, observations: int) -
 
 def test_quoting_a_saved_request_prices_and_resolves_nothing() -> None:
     # The year in June, as the quote reads it: 118 fixings, seven live contracts once each,
-    # seven factors ahead off the request's own curve, four reductions; no curve selected,
+    # seven factors ahead off the request's own curve, six reductions; no curve selected,
     # since issue 321 the request's to keep, no month resolved, no observation made, no
     # payment shifted. The cleared request reads no curve.
     saved = made()
@@ -196,12 +196,12 @@ def test_quoting_a_saved_request_prices_and_resolves_nothing() -> None:
         "fixings_read": 118,
         "live_prices_read": 7,
         "payment_factors_read": 7,
-        "price_reductions": 4,
+        "price_reductions": 6,
     }
     assert counted(lambda c: quote_rfq((MARKET,), made(12, CLEARED), "flat", c)) == {
         "fixings_read": 118,
         "live_prices_read": 7,
-        "price_reductions": 4,
+        "price_reductions": 6,
     }
 
 
@@ -253,6 +253,7 @@ QUOTE_LEDGER = {
     "weighed_price": 1,  # the shares' sum of the months' own prices
     "calendar_rows": 1,
     "_the_prices": 1,
+    "averaged": 1,  # a month of one price is that price
     "MarketHistory.fixed_prices": 1,  # each fixed day's settle, by its day and its contract
     "Market.live_prices": 1,
     "the_factors": 1,
@@ -280,7 +281,7 @@ def test_a_fit_to_curve_price_of_a_saved_request_reads_no_factor(
     assert counted(lambda c: quote_rfq((MARKET,), saved, "ftc", c)) == {
         "fixings_read": 118,
         "live_prices_read": 7,
-        "price_reductions": 4,
+        "price_reductions": 6,
     }
     factors = ("the_factors", "factors_on", "DiscountCurve.max_date")
     assert call_profile(lambda: quote_rfq((MARKET,), saved, "ftc", WorkCounter())) == {
@@ -687,7 +688,7 @@ def test_a_request_of_windows_resolves_each_row_once_and_reprices_resolving_noth
         "fixings_read": 57,
         "live_prices_read": 7,
         "payment_factors_read": 7,
-        "price_reductions": 4,
+        "price_reductions": 6,
     }
     assert call_profile(lambda: quote_rfq((MARKET,), saved, "flat", WorkCounter())) == QUOTE_LEDGER
     assert retained(saved) == 8 * 6 * 12 + 12 + 32 * 128
@@ -739,18 +740,19 @@ def test_a_pair_is_resolved_once_a_leg_and_quoted_off_each_legs_market() -> None
         "fixings_read": 2 * 118,
         "live_prices_read": 2 * 7,
         "payment_factors_read": 7,
-        "price_reductions": 7,  # a leg's months' and largest prices twice, the rest once
+        # a leg's months' prices, their lowest and highest and its largest twice, the rest once
+        "price_reductions": 11,
     }
     assert counted(lambda c: quote_rfq(PAIR, saved, "flat", c)) == quoted
     # The markets the other way round are matched to the same legs, for the same work.
     assert counted(lambda c: quote_rfq(PAIR[::-1], saved, "flat", c)) == quoted
     # The fit-to-curve prices read the same prices and no factor, and round a month's
-    # price once: eight reductions where one index makes five, a leg's months' prices
-    # and its largest once per leg.
+    # price once: twelve reductions where one index makes seven, a leg's months' prices,
+    # their lowest and highest and its largest once per leg.
     assert counted(lambda c: ftc_prices(PAIR, saved, 40.0, 2, c)) == {
         "fixings_read": 2 * 118,
         "live_prices_read": 2 * 7,
-        "price_reductions": 8,
+        "price_reductions": 12,
         "prices_rounded": 12,
     }
 
@@ -760,6 +762,7 @@ def test_a_pair_is_resolved_once_a_leg_and_quoted_off_each_legs_market() -> None
 PRICED_PER_LEG = (
     "calendar_rows",
     "_the_prices",
+    "averaged",
     "MarketHistory.fixed_prices",
     "Market.live_prices",
 )

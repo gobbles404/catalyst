@@ -40,7 +40,7 @@ The first four arguments are required. The template is a quote template and no o
 
 ## The price
 
-For each month `i` of the period, its floating price is its observations' weighted prices, the weights the schedule method's own, summing to one; its relative quantity is 1 for `quantity_per = month` and its calendar days, weekends and holidays included, for `calday`; and its payment factor is 1 on a cleared quote, 1 on a bilateral quote whose payment falls on or before the valuation day, and the selected curve's factor on its payment day otherwise.
+For each month `i` of the period, its floating price is its observations' weighted prices, the weights the schedule method's own, summing to one, and where they all read one price that price itself, [below](#a-month-of-one-price); its relative quantity is 1 for `quantity_per = month` and its calendar days, weekends and holidays included, for `calday`; and its payment factor is 1 on a cleared quote, 1 on a bilateral quote whose payment falls on or before the valuation day, and the selected curve's factor on its payment day otherwise.
 
 ```text
 P_i = sum_j(weight_ij * price_ij)
@@ -52,6 +52,14 @@ K   = sum_i(q_i * D_i * P_i) / sum_i(q_i * D_i)
 The factors weight both sums, so one month with one payment quotes the same price cleared or bilateral, and a common factor on every payment cancels too; two months paying on different days do not, so a cleared price cannot be passed on to recover the bilateral one. A common quantity or unit scale cancels, and `calday` weights the months without touching the method's weights within a month: pricing days are never calendar days.
 
 Each month's share of the price is its weight, quantity times factor, over the weights' sum, and the price is the shares' sum of the months' prices: a convex combination at each step, the observations' weights summing to one and the shares to one, so no product or sum runs past the largest number a finite input stays within, and a factor as small as the curve allows, positive by the curve's rule, scales nothing away; one month's share is one whatever its factor, which is the single-payment cancellation above. Since [rfq-quoting.md](../../engineering-tickets/trade-valuation-pipeline/rfq-quoting.md) each month's weight is formed from the mantissas and exponents of its quantity and its factor apart, shifted by one power of two from the largest weight's exponent, so that the largest weight is at least a quarter and none is above one: a power of two moves the exponent alone, so every price is as the plain products give it, and a factor near the smallest number, which the curve accepts, loses no month's weight to underflow. The quote refuses no arithmetic of its own: what a cell may hold is the seam's rule and a curve's factors the curve's.
+
+### A month of one price
+
+A month whose observations all read one price has that price, as read, to the last digit. The sum of its shares is not that number: a thirtieth of 4.67 added thirty times is 4.670000000000003 and a thirty-first thirty-one times 4.669999999999996, a hair that differs with the count of days. Two months of one price would then stand a hair apart, and [_QuoteFTCPrices](quote-ftc-prices.md), which moves each month to an agreed price and rounds it, would book them a tick apart where the move lands on a half step, 4.671 and 4.670 for November and December both quoted at 4.670 and agreed at 4.6705, the review of [pull request 338](https://github.com/gobbles404/catalyst/pull/338). Every flow day of a Gas Daily month still to fix reads the month's one quote, so there it is the everyday case; a futures month whose pricing days share one contract is one too.
+
+Nothing else is altered. A month of two prices or more is the sum of its shares as it comes, and no price is rounded or read to a place: the rule changes a number only where exact arithmetic gives the price itself.
+
+### Every month, paid or not
 
 Every month of the period stands in both sums whether its payment has passed, falls today or lies ahead, the agreed full-period convention: CAL27 quoted in June 2027 has January through May at their realized prices and factor 1, June at its fixed and live observations under its own payment's factor, and July through December at the day's quotes; it is never a seven-month quote, a balance of the year or a renormalization over the live observations, and a month's fixing state and its payment's timing are two facts, `payment_date <= as_of` deciding the factor and never `observation_date <= as_of`. Including paid months at factor 1 undoes no settled cash and claims nothing of a past cashflow's value; the zero-mark comparison with [_EvaluateTrades](../trades/evaluate-trades.md) holds while every payment is ahead.
 
@@ -256,7 +264,7 @@ A fully fixed period reads no live price, a period whose every payment has passe
 
 ## Work
 
-The quote reports what it did, in the counters the pipeline's stages use for the same facts: the template's values read, the schedule's codes read, the months resolved, the observations made, the fixings read, one per fixed observation, the live prices read, one per distinct live contract, the payment rule read and its instructions applied once over the months, the payment days made, the curve selected and, under `flat`, the payment factors read, one per distinct payment day after the valuation day, none read and none counted under `ftc`, and four reductions whatever the strip, the months' prices, the largest weight's exponent, the weights and the price. On two markets what is a leg's own is counted once per leg, its schedule's codes, its months, its observations, its fixings, its live prices and two of the reductions, its months' prices and the largest of them, which the settling is measured beside, seven reductions in all, and two more where a month's own price is past the largest number and each leg is weighed apart; and what the legs share once: the template's values, the curve, the payment rule, the payment days and their factors. A spread is a pair's work and the template's two unit codes more; its rules and its unit factors, two a leg, are read once whatever the period. Each request is resolved whole on every call; nothing is cached between calls, and an unchanged call recomputes the same number.
+The quote reports what it did, in the counters the pipeline's stages use for the same facts: the template's values read, the schedule's codes read, the months resolved, the observations made, the fixings read, one per fixed observation, the live prices read, one per distinct live contract, the payment rule read and its instructions applied once over the months, the payment days made, the curve selected and, under `flat`, the payment factors read, one per distinct payment day after the valuation day, none read and none counted under `ftc`, and six reductions whatever the strip, the months' prices, the lowest and the highest price of each month's days, which say whether a month is of [one price](#a-month-of-one-price), the largest weight's exponent, the weights and the price. On two markets what is a leg's own is counted once per leg, its schedule's codes, its months, its observations, its fixings, its live prices and four of the reductions, its months' prices, their lowest and highest and the largest of them, which the settling is measured beside, eleven reductions in all, and two more where a month's own price is past the largest number and each leg is weighed apart; and what the legs share once: the template's values, the curve, the payment rule, the payment days and their factors. A spread is a pair's work and the template's two unit codes more; its rules and its unit factors, two a leg, are read once whatever the period. Each request is resolved whole on every call; nothing is cached between calls, and an unchanged call recomputes the same number.
 
 Codes joined by slashes report one period's work once a code. What depends on no code is done and counted once: the template's values read and the curve selected. Each code is a quote of its own, so a contract two codes share is read once for each, and a payment day two codes share reads its factor once for each; nothing is kept from one code for the next. The codes are priced one after another and nothing of one is held while the next is priced, so the memory a spread needs is its largest code's own quote's and not the sum of its codes'.
 
@@ -286,6 +294,8 @@ A quote on a [Gas Daily](../index-definitions/gas-daily-schedule.md) index is pr
 
 **The balance starts on the first flow day still to fix.** On a futures or a published market a balance runs from the valuation day, which is live. A Gas Daily price is set a publishing day ahead, so the valuation day's own flow has fixed, and over a weekend, a holiday or a month's end so have days after it, [calendar.md](../calendar/calendar.md#gas-daily-which-flow-days-have-fixed). The balance of a Gas Daily label starts on the later of the label's first day and the market's first flow day still to fix, and keeps the label's last day. Each code of a spread joined by slashes is read the same way. Two dates given to [_QuoteByDates](quote-by-dates.md) are taken as typed.
 
+A balance is moved on only past days the calendar says have fixed. Where its first day is before the schedule's first month, nothing says which of those days have fixed, a month's last pricing date being the schedule's to give, so the balance stands on its first day and is refused by the month the schedule lacks, as the same days typed as two dates are. On a schedule that begins with November, valued on 14 October, `BAL4Q26` holds 17 flow days of October the schedule cannot price: `contract_code is 'BAL4Q26', expected months the index's schedule has a contract for; it has none for 2026-10`, and never the price of November and December alone. `BALX26`, whose first day is 1 November, is quoted. Keep a month in the schedule until the next has begun, [market-history.md](../market/market-history.md#the-library-checks).
+
 | Morning of | `BALV26` covers |
 |---|---|
 | Fri 9-Oct | 10-Oct to 31-Oct |
@@ -296,14 +306,23 @@ A quote on a [Gas Daily](../index-definitions/gas-daily-schedule.md) index is pr
 
 A balance with no day left to fix is refused, never priced on a fixed day: `contract_code is 'BALV26', the balance of a period whose last flow day, 2026-10-31, has fixed on valuation date 2026-10-30, expected a balance with a flow day still to fix; the first is 2026-11-01`. Once the month has ended the date utilities' own refusal stands, as on any market.
 
-**The same balance by its dates.** [util_StartDate](../utilities/start-date.md) reads a label and a valuation day and no market, so for `BALV26` it gives the valuation day on any index, and it is left that way. To book a trade or save a request that holds the days a Gas Daily balance quote priced, give the two dates. The first is the first flow day still to fix, the first row of the calendar's readback whose flag is `FALSE`; the last is the label's last day. With the calendar's handle in `A8`:
+**The same balance by its dates.** [util_StartDate](../utilities/start-date.md) reads a label and a valuation day and no market, so for `BALV26` it gives the valuation day on any index, and it is left that way. To book a trade or save a request that holds the days a Gas Daily balance quote priced, give the two dates. The first is the later of two days: the balance's own first day, as `util_StartDate` gives it, and the market's first flow day still to fix, the first row of the calendar's readback whose flag is `FALSE`. The last is the label's last day. With the valuation date's handle in `A6`, the calendar's in `A8` and the balance's label in `A9`:
 
 ```text
-first day   =XLOOKUP(FALSE, INDEX(util_ReadHandle(A8),,4), INDEX(util_ReadHandle(A8),,1))
-last day    =util_EndDate("V26")
+first day   =MAX(util_StartDate(A9, A6),
+                 XLOOKUP(FALSE, INDEX(util_ReadHandle(A8),,4), INDEX(util_ReadHandle(A8),,1)))
+last day    =util_EndDate(A9, A6)
 ```
 
-`_QuoteByDates` over those two dates is `BALV26`'s price, and a trade row or a request row from the first to the second holds the same days. A saved request keeps the dates it was given, and nothing in it moves as days fix.
+On the morning of 14 October the first flow day still to fix is 15 October:
+
+| `A9` | `util_StartDate` | First day to book | Last day |
+|---|---|---|---|
+| `BALV26`, the month in progress | 14-Oct | 15-Oct | 31-Oct |
+| `BAL4Q26`, the quarter in progress | 14-Oct | 15-Oct | 31-Dec |
+| `BALX26`, a month still ahead | 1-Nov | 1-Nov | 30-Nov |
+
+Neither day alone is the answer. The first flow day still to fix would start November's balance on 15 October, and `util_StartDate` would start October's on the 14th, whose price is set. `_QuoteByDates` over the two dates is the balance's price, and a trade row or a request row from the first to the second holds the same days. A saved request keeps the dates it was given, and nothing in it moves as days fix.
 
 The quote's refusals on a Gas Daily index:
 
@@ -313,6 +332,7 @@ The quote's refusals on a Gas Daily index:
 | a physical settlement | `settlement_method is 'physical', expected 'financial' on a Gas Daily index; a swap on the daily midpoint is cash settled on the average of its flow days` |
 | a nearby above 1 | `nearby of the quote is 2, expected 1 on a Gas Daily index; a flow day is priced by its own month, and there is no contract to roll` |
 | a second market, on either side | `index 1 'WAHA_GDD' is a Gas Daily index, expected a futures or a published index with two indexes; a pair on a Gas Daily index is not built` |
+| a balance whose first day is before the schedule's first month | `contract_code is 'BAL4Q26', expected months the index's schedule has a contract for; it has none for 2026-10` |
 
 ## Not here
 

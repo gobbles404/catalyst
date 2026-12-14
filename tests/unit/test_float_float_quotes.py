@@ -486,14 +486,14 @@ def test_a_month_whose_spread_is_past_the_largest_number_still_prices() -> None:
     # Two equal months on one payment day: 9.5e307 less -9.5e307 in the first, 1.9e308 and
     # past the largest number, and nothing in the second. Half of that with none of the
     # second is 9.5e307; where a month's own spread is no number each leg is weighed before
-    # the two are added, two reductions more, counted: nine where a spread makes seven.
+    # the two are added, two reductions more, counted: thirteen where a spread makes eleven.
     big = 9.5e307
     pair = on(RB, HO, (big, 0.0), (-big, 0.0), DEC_15)
     template = spread(IN_GALLONS)
     a_year_on = curve_set(curve_of((DEC_15, 1.0), (PAY, 0.95)))
     counter = WorkCounter()
     assert price(pair, "F27-G27", template, a_year_on, counter=counter) == big
-    assert counter.freeze().as_dict()["price_reductions"] == 9
+    assert counter.freeze().as_dict()["price_reductions"] == 13
     assert price(pair, "F27-G27", template, a_year_on, "ftc") == big
     # A spread that is itself past the largest number is still no number: 1e307 a gallon is
     # 4.2e308 a barrel, and 70 less is no nearer.
@@ -515,12 +515,12 @@ def test_a_spread_that_fits_prices_where_its_restated_leg_does_not() -> None:
         assert price(pair, "G27-H27", spread(), pricing=pricing) == fits / 2
     # And where the month's own spread is past the largest number too, 1.806e308 less
     # -9.5e307, each leg is weighed first and restated second, under the same power: half of
-    # 2.756e308 with none of the second month, nine reductions.
+    # 2.756e308 with none of the second month, thirteen reductions.
     past = on(RB, WTI, (4.3e306, 0.0), (-9.5e307, 0.0))
     assert price(past, "G27", spread()) == math.inf
     counter = WorkCounter()
     assert price(past, "G27-H27", spread(), counter=counter) == pytest.approx(1.378e308, **CLOSE)
-    assert counter.freeze().as_dict()["price_reductions"] == 9
+    assert counter.freeze().as_dict()["price_reductions"] == 13
 
 
 def test_two_legs_alike_are_nothing_apart_whatever_their_restating() -> None:
@@ -741,10 +741,10 @@ def test_a_spread_is_a_pairs_work_and_two_template_fields_more() -> None:
 
     added = counts_of(terms())
     parted = counts_of(spread(GAS, pays="+1bd"))
-    # The same two schedules, months, observations, prices and payments, and seven
+    # The same two schedules, months, observations, prices and payments, and eleven
     # reductions; the template holds the answer's two unit codes besides.
     assert parted == {**added, "template_fields_read": added["template_fields_read"] + 2}
-    assert parted["price_reductions"] == 7
+    assert parted["price_reductions"] == 11
 
 
 # --- the worksheet functions ---------------------------------------------------------------------

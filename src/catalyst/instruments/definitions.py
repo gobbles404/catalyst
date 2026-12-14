@@ -367,11 +367,12 @@ FIXED_FLOAT = Instrument(
             "payment_day decides: monthly makes one period per calendar month the row covers, "
             "each with its own observations, weights and quantity; onetime makes one period "
             "across the row's start_date and end_date, every pricing day it covers averaged "
-            "together on the window's one quantity, booked under asian on one futures or Gas "
-            "Daily index, "
-            "financially settled, with quantity_per = period or calday; a quote, a request for "
-            "quote, two indexes, a physical settlement, a published index or another method "
-            "refuse onetime by name",
+            "together on the window's one quantity, under asian on one futures or Gas Daily "
+            "index, financially settled, with quantity_per = period or calday: booked, quoted "
+            "across two dates by _QuoteByDates and asked for on a request for quote's rows; "
+            "_Quote, which prices a contract code by the month, takes monthly alone, and two "
+            "indexes, a physical settlement, a published index or another method refuse "
+            "onetime by name",
             quote_allowed=True,
             quote_required=True,
         ),
