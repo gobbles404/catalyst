@@ -1820,7 +1820,7 @@ def test_a_gas_daily_calendar_is_an_index_and_a_valuation_date_in_and_four_colum
         "_at_least_one": 1,
         "fixed_flow_days": 1,
         "pricing_days": 1,
-        "_publishing_day_before": 1,
+        "publishing_day_before": 1,
         "_frozen": 1,
         "_publish": 1,
     }
@@ -1970,7 +1970,7 @@ def test_a_gas_daily_history_is_two_handles_in_and_the_calendar_kept(
         "_over_the_calendars_index": 1,
         "flow_days_known": 1,  # the last print's flow day alone
         "with_holiday_calendar": 1,
-        "_publishing_day_before": 1,
+        "publishing_day_before": 1,
         "_every_fixed_flow_day": 1,
         "_frozen": 1,
         "_publish": 1,

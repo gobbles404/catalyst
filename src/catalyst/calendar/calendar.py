@@ -199,12 +199,12 @@ def pricing_days(
     a weekend and a holiday among them. One np.busday_offset over the days, a day listed
     twice, on a weekend or outside the days changing nothing, one gather of the months' dates
     and one minimum, in place."""
-    previous = _publishing_day_before(publication, days)
+    previous = publishing_day_before(publication, days)
     np.minimum(previous, schedule.last_pricing_date[months], out=previous)
     return previous
 
 
-def _publishing_day_before(
+def publishing_day_before(
     publication: HolidayCalendar, days: NDArray[np.datetime64]
 ) -> NDArray[np.datetime64]:
     """The last day before each flow day that Gas Daily publishes on, Monday to Friday less
@@ -226,7 +226,7 @@ def flow_days_known(
     earlier one's, across the calendar's two ends as within it, since a month's last pricing
     date is on or before the publishing day before its last day."""
     publication = with_holiday_calendar(calendar.index.holiday_calendar, Kind.GAS_DAILY)
-    known = _publishing_day_before(publication, days) < calendar.valuation_date.as_of
+    known = publishing_day_before(publication, days) < calendar.valuation_date.as_of
     inside = (rows >= 0) & (rows < calendar.dates.size)
     known[inside] = calendar.is_fixed[rows[inside]]
     return known

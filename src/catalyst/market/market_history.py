@@ -11,7 +11,13 @@ from typing import cast
 import numpy as np
 from numpy.typing import NDArray
 
-from catalyst.calendar.calendar import Calendar, flow_days_known, pricing_days
+from catalyst.calendar.calendar import (
+    Calendar,
+    flow_days_known,
+    pricing_days,
+    publishing_day_before,
+)
+from catalyst.index_definitions.contract_codes import code_of_month, month_label
 from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.index import Index
 from catalyst.index_definitions.kind import Kind, named, with_holiday_calendar
@@ -193,7 +199,10 @@ def gas_daily_history(fixings: GasDailyFixings, calendar: Calendar) -> MarketHis
     searched only to name the first at fault. A flow day of the calendar is read by the
     calendar's own flag; one outside it, which a series may run to on either side, allowed
     and unused, has no month of the schedule and so no last pricing date, and is read by the
-    publishing day before it alone, flow_days_known."""
+    publishing day before it alone, flow_days_known. That reading is the careful one: a month
+    the schedule has dropped may have priced its last days early, on its last pricing date,
+    and nothing here can say so, so such a day is refused in words of its own, _unverified,
+    which name the month to keep in the schedule, and never as a day with no price."""
     _over_the_calendars_index(calendar, fixings.index)
     flow_dates = fixings.dates
     dates = calendar.dates
@@ -204,6 +213,8 @@ def gas_daily_history(fixings: GasDailyFixings, calendar: Calendar) -> MarketHis
     if not known.all():
         unknown = ~flow_days_known(calendar, flow_dates, offset)
         k = int(unknown.argmax())  # kept oldest first, so the first unknown day is the earliest
+        if not inside[k]:
+            raise _unverified(calendar, flow_dates[k : k + 1])
         raise ValueError(
             f"fixings flow_date {flow_dates[k]} has no price yet on valuation date "
             f"{calendar.valuation_date.as_of}, expected flow days whose price a publishing day "
@@ -261,6 +272,38 @@ def _every_fixed_day(calendar: Calendar, rows: NDArray[np.intp]) -> None:
             f"fixings has no fixing for {calendar.dates[k]}, "
             "expected a fixing for every fixed day in calendar"
         )
+
+
+def _unverified(calendar: Calendar, day: NDArray[np.datetime64]) -> ValueError:
+    """The refusal of a print for a flow day outside the schedule's months, the one day given,
+    which the publishing day before it has not priced by the valuation date. The day's own
+    month is not in the schedule, so its last pricing date is not known here, and that date
+    may have priced the day earlier: on Friday 30 October 2026 a schedule that starts at X26
+    cannot say that Thursday priced the 31st, which a schedule keeping V26 can. So the print
+    is refused, as before, and the words say what is and is not known: the day is outside the
+    schedule, on which side, the publishing day before it and the valuation day, and the
+    month the schedule would hold to settle it, by its code where two digits of a year can
+    name it."""
+    codes = calendar.index.schedule.codes
+    publication = with_holiday_calendar(calendar.index.holiday_calendar, Kind.GAS_DAILY)
+    previous = publishing_day_before(publication, day)[0]
+    edge = (
+        f"before its first month {codes[0]!r}"
+        if day[0] < calendar.dates[0]
+        else f"after its last month {codes[-1]!r}"
+    )
+    count = int(day[0].astype("datetime64[M]").astype(np.int64))  # months since January 1970
+    wanted = (
+        repr(code_of_month(day[0]))
+        if 2000 <= 1970 + count // 12 <= 2099
+        else f"the contract of {month_label(count)}"
+    )
+    return ValueError(
+        f"fixings flow_date {day[0]} is outside the schedule, {edge}, and the publishing day "
+        f"before it, {previous}, is not before valuation date {calendar.valuation_date.as_of}, "
+        f"expected {wanted} in the schedule; a month's last pricing date may set a price "
+        "earlier, which cannot be checked for a month the schedule does not hold"
+    )
 
 
 def _every_fixed_flow_day(calendar: Calendar, rows: NDArray[np.intp]) -> None:

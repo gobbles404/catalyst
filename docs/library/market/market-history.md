@@ -126,6 +126,14 @@ So the series the desk pastes runs through the last flow day whose price is set,
 
 A package of several days is one price in several rows, each beside its own flow day, as the [fixings](../market-data/gas-daily-fixings.md) take every series. A row left out is never filled from the row beside it. The fixings' flow days increase and a later day's price is never set before an earlier one's, so the last row decides the first rule in one look. A flow day outside the calendar, before its first day or past its last, has no month of the schedule and so no last pricing date: it is held to the publishing day before it alone.
 
+That is the careful reading, and it matters when a schedule is rolled forward. On Friday 30 October 2026 Thursday has priced the 31st. A schedule that still holds V26 knows it, by October's last pricing date, and takes the fixing. A schedule rolled on to X26 alone has no date for October: the publishing day before the 31st is that same Friday, so the fixing is refused, in words that say what is not known and name the month to keep:
+
+```text
+fixings flow_date 2026-10-31 is outside the schedule, before its first month 'X26', and the publishing day before it, 2026-10-30, is not before valuation date 2026-10-30, expected 'V26' in the schedule; a month's last pricing date may set a price earlier, which cannot be checked for a month the schedule does not hold
+```
+
+So keep a month in the schedule until the next month has begun: from the 1st, every day of the old month has a publishing day before it that is before the valuation day, and the schedule's date is no longer needed. Here the same series is taken with X26 alone from Saturday the 31st. A day past the schedule's last month is refused the same way, naming the month it flows in.
+
 With a published calendar, two rules, every print being priced and every price a print of the index, since the [fixings' creator](../market-data/published-fixings.md#the-library-checks) refuses a date the schedule does not list:
 
 | Rule | Message |

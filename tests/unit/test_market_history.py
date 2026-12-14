@@ -503,6 +503,10 @@ def test_a_gas_daily_calendar_entirely_to_come_is_a_history_without_a_price() ->
 
 
 NO_PRICE_YET = "expected flow days whose price a publishing day before the valuation date set"
+UNVERIFIED = (
+    "a month's last pricing date may set a price earlier, which cannot be checked for a "
+    "month the schedule does not hold"
+)
 EVERY_FIXED_DAY = "expected a fixing for every fixed day in calendar"
 
 
@@ -527,8 +531,9 @@ EVERY_FIXED_DAY = "expected a fixing for every fixed day in calendar"
             "2026-08-14",
             "2026-08-01",
             "2026-08-20",
-            f"fixings flow_date 2026-08-15 has no price yet on valuation date 2026-08-14, "
-            f"{NO_PRICE_YET}",
+            "fixings flow_date 2026-08-15 is outside the schedule, before its first month "
+            "'U26', and the publishing day before it, 2026-08-14, is not before valuation date "
+            f"2026-08-14, expected 'Q26' in the schedule; {UNVERIFIED}",
         ),
         (
             "2026-09-25",
@@ -555,7 +560,7 @@ EVERY_FIXED_DAY = "expected a fixing for every fixed day in calendar"
     ids=[
         "a print for a day whose price is set on the valuation day",
         "prints running past the days priced, the earliest named",
-        "prints past the days priced, outside the calendar",
+        "prints past the days priced, before the calendar: the month to hold is named",
         "the first fixed day without a print",
         "the valuation day without a print",
         "prints entirely before the calendar",
@@ -626,7 +631,8 @@ def test_a_history_takes_every_flow_day_whose_price_is_set_and_no_day_after(
 
 # A flow day past the calendar's last has no month of the schedule, and so no last pricing
 # date: it is read by the publishing day before it alone. Valued on Saturday 9 January 2027,
-# after the calendar: Friday priced the weekend and Monday, and Tuesday has no price.
+# after the calendar: Friday priced the weekend and Monday, and Tuesday is refused in the
+# words of a day outside the schedule, the month that would hold it named.
 def test_a_print_past_the_calendar_is_held_to_the_publishing_day_before_it() -> None:
     made = a_gas_daily_calendar("2027-01-09")
     assert made.is_fixed.all()
@@ -635,9 +641,40 @@ def test_a_print_past_the_calendar_is_held_to_the_publishing_day_before_it() -> 
     with pytest.raises(ValueError) as failure:
         market_history(made, prints_on("2026-09-01", "2027-01-12"))
     assert str(failure.value) == (
-        f"fixings flow_date 2027-01-12 has no price yet on valuation date 2027-01-09, "
-        f"{NO_PRICE_YET}"
+        "fixings flow_date 2027-01-12 is outside the schedule, after its last month 'Z26', "
+        "and the publishing day before it, 2027-01-11, is not before valuation date "
+        f"2027-01-09, expected 'F27' in the schedule; {UNVERIFIED}"
     )
+
+
+# The review of pull request 337, a schedule rolled forward. On Friday 30 October 2026
+# Thursday has priced the 31st, which a schedule still holding V26 knows by October's last
+# pricing date, and takes. A schedule rolled on to X26 alone holds no date for October, so
+# the 31st is read by the publishing day before it, that same Friday, and refused: not as a
+# day with no price, which it has, but as one the schedule cannot vouch for, with the month
+# to keep. The series through the 30th, priced on an ordinary Thursday, is taken and
+# unused; and from Saturday the 31st has an ordinary publishing day before it.
+def test_a_month_dropped_from_the_schedule_cannot_vouch_for_its_last_days() -> None:
+    publication = closed_on(ICE_HOLIDAYS)
+    friday = valuation_date(day("2026-10-30"), 0.0)
+    kept = an_index(ice_months("V26", "X26"), publication, "Henry Hub Gas Daily")
+    rolled = an_index(ice_months("X26"), publication, "Henry Hub Gas Daily")
+    with_october = market_history(
+        calendar(friday, kept), prints_on("2026-10-01", "2026-10-31", kept)
+    )
+    assert with_october.fixed_rows.size == 31
+    with pytest.raises(ValueError) as failure:
+        market_history(calendar(friday, rolled), prints_on("2026-10-01", "2026-10-31", rolled))
+    assert str(failure.value) == (
+        "fixings flow_date 2026-10-31 is outside the schedule, before its first month 'X26', "
+        "and the publishing day before it, 2026-10-30, is not before valuation date "
+        f"2026-10-30, expected 'V26' in the schedule; {UNVERIFIED}"
+    )
+    through_the_30th = prints_on("2026-10-01", "2026-10-30", rolled)
+    assert market_history(calendar(friday, rolled), through_the_30th).fixed_rows.size == 0
+    saturday = valuation_date(day("2026-10-31"), 0.0)
+    through_monday = prints_on("2026-10-01", "2026-11-02", rolled)
+    assert market_history(calendar(saturday, rolled), through_monday).fixed_rows.size == 2
 
 
 # --- a published calendar and its prints' prices -------------------------------------------
@@ -969,7 +1006,8 @@ def test_every_fixed_flow_day_takes_its_own_print_and_no_other_day_takes_one(
         with pytest.raises(ValueError, match="fixings has no fixing for"):
             market_history(made, gas_daily_fixings(days[-2::-1], prices[-2::-1], made.index))
     longer = np.arange(days[0], known + 2 * one_day, dtype="datetime64[D]")
-    with pytest.raises(ValueError, match="has no price yet on valuation date"):
+    # A day of the calendar has no price yet; a day outside it cannot be vouched for.
+    with pytest.raises(ValueError, match=r"has no price yet on|is outside the schedule"):
         market_history(made, gas_daily_fixings(longer[::-1], np.ones(longer.size), made.index))
 
 
