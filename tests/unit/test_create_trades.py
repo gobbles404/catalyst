@@ -13,7 +13,6 @@ from typing import Any, cast
 
 import numpy as np
 import pytest
-from gas_daily_fixtures import EVERY_WEEKDAY, flow_months
 from holiday_fixtures import a_name, closed_on, index_on
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -1997,20 +1996,7 @@ def test_the_batch_fields_are_read_in_the_pages_order_the_unit_first() -> None:
     created(NG, ticket, template)
 
 
-def test_the_index_must_be_a_futures_index_with_one_contract_per_month() -> None:
-    daily = index_on(
-        "daily",
-        "Sample Gas Daily index",
-        flow_months("F26"),
-        NG.conventions,
-        NG.specifications,
-        EVERY_WEEKDAY,
-        None,
-        UNITS,
-    )
-    assert refused(daily) == (
-        "index is a Gas Daily index, expected a futures or a published index for a fixed_float"
-    )
+def test_a_futures_index_must_have_one_contract_per_month() -> None:
     labelled = an_index(contracts=(("X26", "2026-10-28"), ("c1", "2026-11-25")))
     assert refused(labelled) == (
         "index schedule row 2 is 'c1', expected a contract code, a month letter and a two-digit "

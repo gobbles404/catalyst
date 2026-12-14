@@ -22,7 +22,7 @@ The ticket's bilateral example, seven fields:
 | 3 | `=_CreateQuoteTemplate("fixed_float", A1:I1, A2:I2, B4)` | shows `30512:quote_template:41` | | | | | | | |
 | 4 | | `=_CollectHolidayCalendars(K1:K2)` | the collection holding `NYFED` and `LON` | | | | | | |
 
-`nearby`, since [nearby-selection.md](../../engineering-tickets/trade-valuation-pipeline/nearby-selection.md), is the contract each observation day is priced by, counted from the day's prompt, required of every quote template as `settlement_frequency` is; a quote, a quote by dates and a request for quote price it as a batch does, a number above 1 under `asian` on a futures index, financially settled, [quote.md](quote.md).
+`nearby`, since [nearby-selection.md](../../engineering-tickets/trade-valuation-pipeline/nearby-selection.md), is the contract each observation day is priced by, counted from the day's prompt, required of every quote template as `settlement_frequency` is; a quote, a quote by dates and a request for quote price it as a batch does, a number above 1 under `asian` on a futures index, financially settled, [quote.md](quote.md); a Gas Daily index takes 1 alone, a flow day being priced by its own month.
 
 `second_schedule_method` is the second index's method on a quote of two indexes, the sum of their prices, [quote.md](quote.md#two-indexes), read as `schedule_method` is. A template that holds it quotes pairs and a template without it quotes one index, never both: the quote refuses the field with one market and its absence with two, as a batch of trades does with its template.
 

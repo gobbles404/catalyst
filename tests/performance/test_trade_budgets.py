@@ -89,7 +89,7 @@ LETTERS = "FGHJKMNQUVXZ"
 CODES = tuple(f"{LETTERS[int(m.astype(int)) % 12]}{str(m)[2:4]}" for m in MONTHS)
 # The schedule's months as the resolution reads them, the same under both indexes below, read
 # once here so that no ledger counts the reading.
-SCHEDULE_MONTHS = schedule_months(futures_schedule(CODES, EXPIRIES, None))
+SCHEDULE_MONTHS = schedule_months(futures_schedule(CODES, EXPIRIES, None).codes)
 PAYS: NDArray[np.datetime64] = np.array(
     (MONTHS + np.timedelta64(1, "M")).astype("datetime64[D]") - np.timedelta64(1, "D"),
     dtype="datetime64[D]",
@@ -1480,6 +1480,7 @@ def test_a_monthly_batch_observes_once_a_component_and_runs_the_kernel_on_monthl
         "trade_schedule_of": 1,
         "supported_on_published": 1,  # the methods' fact the observations read on this kind
         "_whole_months": 1,  # lastday's rule, a component its whole month
+        "_the_print_observations": 1,  # a published index's arm of the observations
         "_the_prints": 1,  # each component's run of prints, one here
         "observations": 1,
     }
@@ -1675,6 +1676,7 @@ def test_a_published_batch_observes_each_months_prints_and_runs_the_kernel_on_th
         "observed": 1,
         "trade_schedule_of": 1,
         "supported_on_published": 1,  # the methods' fact the observations read on this kind
+        "_the_print_observations": 1,  # a published index's arm of the observations
         "_the_prints": 1,  # each component's run of prints, a month's by code or a window's by date
         "observations": 1,
     }

@@ -127,7 +127,7 @@ def terms_of(
     contract = np.array([row[0] for row in rows], dtype=np.intp)
     unit = np.array([row[3] if len(row) > 3 else LOT for row in rows], dtype=np.intp)
     basis = [QuantityPer(row[4]) if len(row) > 4 else QuantityPer.MONTH for row in rows]
-    months = schedule_months(cast(FuturesSchedule, GAS.schedule))
+    months = schedule_months(GAS.schedule.codes)
     cleared = route is Route.CLEARED
     return resolved_trades(
         FIXED_FLOAT,

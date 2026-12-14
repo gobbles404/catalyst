@@ -666,16 +666,17 @@ def test_creation_reads_each_legs_schedule_once_and_a_quote_reads_only_prices_an
         "fixings_read": 0,
         "live_prices_read": 2 + 2,
         "payment_factors_read": 2,
-        "price_reductions": 7,  # a leg's months' and largest prices twice, the rest once
+        # a leg's months' prices, their lowest and highest and its largest twice, the rest once
+        "price_reductions": 11,
     }
-    # The fit-to-curve prices: eight reductions, the average the one more, and a rounding
+    # The fit-to-curve prices: twelve reductions, the average the one more, and a rounding
     # a row.
     counter = WorkCounter()
     ftc_prices(markets(), saved, 3.80, 2, counter)
     assert counter.freeze().as_dict() == {
         "fixings_read": 0,
         "live_prices_read": 2 + 2,
-        "price_reductions": 8,
+        "price_reductions": 12,
         "prices_rounded": 2,
     }
 

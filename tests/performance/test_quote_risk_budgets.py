@@ -155,6 +155,7 @@ LEDGER = {
     "on_the_calendar": 1,  # a calendar can be made, and no pricing day is before it begins
     "within_a_sheet": 1,  # the last expiry within a sheet's rows of the first, two reads
     "begins_on": 1,  # the day after the first expiry, a futures calendar's first
+    "_the_fixed": 1,  # which days have fixed, by the leg's kind of index, issue 211
     "fixed_days": 1,  # the calendar's rule on the leg's own days
     "_by_contract": 2,  # the two columns, each summed by contract under the request's figure
     "_signed": 1,  # the leg's sign, once and last
@@ -192,6 +193,7 @@ def test_a_month_and_three_years_run_the_same_functions_once(call_profile: CallP
         "on_the_calendar": 1,
         "within_a_sheet": 1,
         "begins_on": 1,
+        "_the_fixed": 1,
         "fixed_days": 1,
         "_by_contract": 1,  # the one column
         "_signed": 1,
@@ -272,6 +274,7 @@ PER_LEG = (
     "on_the_calendar",
     "within_a_sheet",
     "begins_on",
+    "_the_fixed",
     "fixed_days",
     "_by_contract",
     "_signed",

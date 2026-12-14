@@ -163,7 +163,7 @@ def test_the_same_dates_quote_by_the_templates_frequency() -> None:
         "payment_days_made": 1,
         "payment_rules_read": 0,
         "payment_shifts": 0,
-        "price_reductions": 4,
+        "price_reductions": 6,
         "template_fields_read": 8,
         "windows_resolved": 1,
     }
@@ -175,7 +175,7 @@ def test_the_same_dates_quote_by_the_templates_frequency() -> None:
         "payment_days_made": 2,
         "payment_rules_read": 0,
         "payment_shifts": 0,
-        "price_reductions": 4,
+        "price_reductions": 6,
         "schedule_codes_read": 12,
         "template_fields_read": 8,
     }

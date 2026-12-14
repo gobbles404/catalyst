@@ -19,6 +19,7 @@ from numpy.typing import NDArray
 
 from catalyst.calendar.calendar import open_days
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
+from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
 from catalyst.index_definitions.index import Index
 from catalyst.index_definitions.kind import Kind, with_holiday_calendar
@@ -28,6 +29,7 @@ from catalyst.trades.schedule_methods import (
     ScheduleMethod,
     counts_back_from_expiry,
     requires_whole_month,
+    supported_on_gas_daily,
     supported_on_published,
 )
 from catalyst.trades.terms import TradeSchedule, trade_schedule_of
@@ -188,58 +190,11 @@ def observed(
         raise ValueError(f"method has {method.size}, expected {count}, one per component")
     match schedule:
         case PublishedSchedule():
-            # The prints a component covers, an equal share each, and no calendar read. A
-            # component entered as a contract code takes the prints that count toward its month,
-            # the schedule's rows on its contract, one run found by two searches of the column
-            # that says each print's month, so no date is compared. One entered as two dates is
-            # a window: the prints dated from its first day to its last, two searches of the
-            # schedule's dates, each print pricing off the month its own row names. A window
-            # holding no print is refused. Under lastday a component covers its whole month and
-            # holds one print, the month of a monthly index such as Inside FERC's: a part of a
-            # month and several prints are refused, the second by its count, since no one print
-            # is the month's.
-            supported = supported_on_published(method)
-            if not supported.all():
-                k = int((~supported).argmax())
-                raise ValueError(
-                    f"{field} of {named(k)} is {METHODS[int(method[k])].value!r}, "
-                    "expected 'asian' or 'lastday' on a published index; a published month "
-                    "is the average of its prints, or its one print"
-                )
-            lastday = method == METHODS.index(ScheduleMethod.LASTDAY)
-            single = bool(lastday.any())
-            if single:
-                _whole_months(
-                    schedule, contract, start, end, method, lastday, named, PUBLISHED_LASTDAY
-                )
-            first, prints = _the_prints(schedule, contract, start, end, dated)
-            if (prints == 0).any():
-                k = int((prints == 0).argmax())
-                label = schedule.codes[int(contract[k])] if booked is None else booked(k)
-                raise ValueError(
-                    f"{label} of {named(k)} has no print from {start[k]} to {end[k]}, expected "
-                    "a print dated in the days it covers; a published index prices on its "
-                    "prints alone"
-                )
-            if single:
-                several = lastday & (prints > 1)
-                if several.any():
-                    k = int(several.argmax())
-                    raise ValueError(
-                        f"{field} of {named(k)} is 'lastday' on "
-                        f"{schedule.codes[int(contract[k])]}, a month of {int(prints[k])} "
-                        "prints, expected a month of one print; lastday is a month's one "
-                        "print, and asian averages several"
-                    )
-            total = int(prints.sum())
-            place = np.arange(total) - np.repeat(np.cumsum(prints) - prints, prints)
-            place += np.repeat(first, prints)
-            return observations(
-                np.repeat(np.arange(count, dtype=np.intp), prints),
-                schedule.publication_date[place],
-                np.repeat(1.0 / prints, prints),
-                count,
+            return _the_print_observations(
+                schedule, method, contract, start, end, named, field, booked, dated
             )
+        case GasDailySchedule():
+            return _the_flow_days(schedule, method, contract, start, end, named, field, booked)
         case FuturesSchedule():
             pass
         case _:
@@ -276,6 +231,123 @@ def observed(
         order = np.lexsort((date.astype(np.int64), component))
         component, date, weight = component[order], date[order], weight[order]
     return observations(component, date, weight, count)
+
+
+def _the_print_observations(
+    schedule: PublishedSchedule,
+    method: NDArray[np.intp],
+    contract: NDArray[np.intp],
+    start: NDArray[np.datetime64],
+    end: NDArray[np.datetime64],
+    named: Callable[[int], str],
+    field: str,
+    booked: Callable[[int], str] | None,
+    dated: NDArray[np.bool_] | None,
+) -> Observations:
+    """The observations of components on a published index: the prints a component covers, an
+    equal share each, and no calendar read. A component entered as a contract code takes the
+    prints that count toward its month, the schedule's rows on its contract, one run found by
+    two searches of the column that says each print's month, so no date is compared. One entered
+    as two dates is a window: the prints dated from its first day to its last, two searches of
+    the schedule's dates, each print pricing off the month its own row names. A window holding
+    no print is refused. Under lastday a component covers its whole month and holds one print,
+    the month of a monthly index such as Inside FERC's: a part of a month and several prints are
+    refused, the second by its count, since no one print is the month's."""
+    count = contract.size
+    supported = supported_on_published(method)
+    if not supported.all():
+        k = int((~supported).argmax())
+        raise ValueError(
+            f"{field} of {named(k)} is {METHODS[int(method[k])].value!r}, "
+            "expected 'asian' or 'lastday' on a published index; a published month "
+            "is the average of its prints, or its one print"
+        )
+    lastday = method == METHODS.index(ScheduleMethod.LASTDAY)
+    single = bool(lastday.any())
+    if single:
+        _whole_months(schedule, contract, start, end, method, lastday, named, PUBLISHED_LASTDAY)
+    first, prints = _the_prints(schedule, contract, start, end, dated)
+    if (prints == 0).any():
+        k = int((prints == 0).argmax())
+        label = schedule.codes[int(contract[k])] if booked is None else booked(k)
+        raise ValueError(
+            f"{label} of {named(k)} has no print from {start[k]} to {end[k]}, expected "
+            "a print dated in the days it covers; a published index prices on its "
+            "prints alone"
+        )
+    if single:
+        several = lastday & (prints > 1)
+        if several.any():
+            k = int(several.argmax())
+            raise ValueError(
+                f"{field} of {named(k)} is 'lastday' on "
+                f"{schedule.codes[int(contract[k])]}, a month of {int(prints[k])} "
+                "prints, expected a month of one print; lastday is a month's one "
+                "print, and asian averages several"
+            )
+    total = int(prints.sum())
+    place = np.arange(total) - np.repeat(np.cumsum(prints) - prints, prints)
+    place += np.repeat(first, prints)
+    return observations(
+        np.repeat(np.arange(count, dtype=np.intp), prints),
+        schedule.publication_date[place],
+        np.repeat(1.0 / prints, prints),
+        count,
+    )
+
+
+def _the_flow_days(
+    schedule: GasDailySchedule,
+    method: NDArray[np.intp],
+    contract: NDArray[np.intp],
+    start: NDArray[np.datetime64],
+    end: NDArray[np.datetime64],
+    named: Callable[[int], str],
+    field: str,
+    booked: Callable[[int], str] | None,
+) -> Observations:
+    """The observations of components on a Gas Daily index, issue 211: every calendar day a
+    component covers, from its first day to its last, an equal share each, a weekend and a
+    holiday among them. One count of the days of each component, one repeat and one running
+    offset over the observations. No calendar is read and nothing is filtered: Gas Daily
+    prices every flow day, and the index's publication calendar says when a price is known,
+    never whether a day counts. The method is asian, the terms' rule read here too, the first
+    component of another refused by its field.
+
+    Every day a component covers is a flow day of the schedule, from its first month's first
+    day to its last month's last, and the first component covering a day outside them is
+    refused by what it is booked under, its trade and its two dates: two comparisons over the
+    components, made before any day is, so that a window typed to end in the year 9999 is
+    refused by its dates and never laid out day by day. A monthly component's month is the
+    schedule's already; a onetime window, read by its days and no month, is what this
+    holds. The encoding then finds each day's month and asks nothing more of the days."""
+    averaged = supported_on_gas_daily(method)
+    if not averaged.all():
+        k = int((~averaged).argmax())
+        raise ValueError(
+            f"{field} of {named(k)} is {METHODS[int(method[k])].value!r}, expected 'asian' "
+            "on a Gas Daily index; a Gas Daily period is the average of its flow days' "
+            "prices, and no flow day is an expiry"
+        )
+    first, last = schedule.first_date[0], schedule.last_date[-1]
+    outside = (start < first) | (end > last)
+    if outside.any():
+        k = int(outside.argmax())
+        label = schedule.codes[int(contract[k])] if booked is None else booked(k)
+        raise ValueError(
+            f"{label} of {named(k)} is covered from {start[k]} to {end[k]}, expected flow "
+            f"days of the index's schedule, {first} to {last}, the months {schedule.codes[0]} "
+            f"to {schedule.codes[-1]}; nothing prices a day outside them"
+        )
+    count = method.size
+    days = (end - start).astype(np.int64) + 1
+    offset = np.arange(int(days.sum())) - np.repeat(np.cumsum(days) - days, days)
+    return observations(
+        np.repeat(np.arange(count, dtype=np.intp), days),
+        np.repeat(start, days) + offset.astype("timedelta64[D]"),
+        np.repeat(1.0 / days, days),
+        count,
+    )
 
 
 def _the_days(

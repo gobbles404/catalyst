@@ -64,11 +64,13 @@ Each fixed price is rounded alone, as the sheet's own `ROUND` rounds, so that a 
 
 On two indexes a price is rounded beside its request's largest leg, as its quote is settled, [quote.md](quote.md). The move a month's price makes, `price - quote`, leaves dust as large as the legs, and where the legs nearly cancel the price is small, so a cell's fifteen digits of it do not hide that dust. A price within a hair under a half step therefore rounds as the half step, a hair being one in the thirteenth digit of the request's largest leg: two months whose prices are 0.125 by exact arithmetic and a hair apart by the cell's both book at 0.13. Where the allowed decimals are finer than that leg's eleventh digit a hair is no small part of a step, and nothing is allowed for it. On one index nothing is, and the fifteen digits alone decide.
 
+Two months of one price book at one fixed price. A month whose days all read one price has that price itself, [quote.md](quote.md#a-month-of-one-price), so the move and the rounding meet the same number in both: November and December quoted at 4.670, 30,000 and 10,000 MMBTU on a Gas Daily index, agreed at 4.6705 with three decimals, are 4.671 and 4.671, which average 4.671.
+
 ## The check
 
 The fixed prices are not fitted to the agreed price. Each is within half a step of its unrounded price, and the unrounded prices average to the agreed price, so the average is within half a step of it; where it matters that they tie, to the dollar or beyond the decimals, the desk sees the difference and moves a month by hand, in the customer's favor.
 
-The average and the difference are read to the fifteen significant digits a cell shows, as the rounding reads a price. A month's own price is a sum of weighted observations and carries the sixteenth digit's dust, twenty settles of 4.30 averaging 4.299999999999999, so that prices which tie to the cent would otherwise differ from the agreed price by 4e-16, and a check that says so is no check. Read as shown, prices that tie say zero. A difference that is not zero is the one the sheet's own subtraction of the two cells above it gives, 3.95333333333333 less 3.95 showing 0.00333333333332986: its last digits are the subtraction's, and no one's miss.
+The average and the difference are read to the fifteen significant digits a cell shows, as the rounding reads a price. The average is a sum of shares of prices and carries the sixteenth digit's dust, as a month's own price does where its days read more than one price, so that prices which tie to the cent would otherwise differ from the agreed price by 4e-16, and a check that says so is no check. Read as shown, prices that tie say zero. A difference that is not zero is the one the sheet's own subtraction of the two cells above it gives, 3.95333333333333 less 3.95 showing 0.00333333333332986: its last digits are the subtraction's, and no one's miss.
 
 ## The library checks
 
@@ -85,7 +87,7 @@ The curve's checks are not among them: no factor is read and no day of the reque
 
 ## Work
 
-The function reports what it did in the quote's counters: the fixings read, one per fixed observation, and the live prices read, one per distinct live contract, as a quote of the request reads them; five reductions, the components' prices, the largest weight's exponent, the weights, the quote and the average, and on a pair eight, each leg's components' prices and the largest of them counted once per leg; and `prices_rounded`, one per component. No curve is selected and no factor read, and nothing of the request's periods, observations or payments is made again. The rounding is one pass over the components. The budgets under `tests/performance` pin the counts, the functions it runs once whatever the request and the peak, within the quote's own.
+The function reports what it did in the quote's counters: the fixings read, one per fixed observation, and the live prices read, one per distinct live contract, as a quote of the request reads them; seven reductions, the components' prices with the lowest and the highest price of each component's days, the largest weight's exponent, the weights, the quote and the average, and on a pair twelve, each leg's components' prices, their lowest and highest and the largest of them counted once per leg; and `prices_rounded`, one per component. No curve is selected and no factor read, and nothing of the request's periods, observations or payments is made again. The rounding is one pass over the components. The budgets under `tests/performance` pin the counts, the functions it runs once whatever the request and the peak, within the quote's own.
 
 ## Not here
 

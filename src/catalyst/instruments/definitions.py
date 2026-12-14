@@ -153,7 +153,8 @@ FIXED_FLOAT = Instrument(
             "asian, lastday, penultimate, last3day",
             "A library rule selected by the trade; all four are built on a futures index, asian "
             "averaging the month's pricing days; on a published index asian, the average of the "
-            "month's prints, or lastday where the month has one print",
+            "month's prints, or lastday where the month has one print; on a Gas Daily index "
+            "asian alone, the average of the period's flow days",
             quote_allowed=True,
             quote_required=True,
         ),
@@ -308,7 +309,8 @@ FIXED_FLOAT = Instrument(
             "A date is the row's one payment day, every component of the row paying on it as "
             "entered, never rolled; a rule is applied in order from each component's last "
             "observation day, business days on the payment calendar: the expiry under lastday on "
-            "a futures index, the last publication date on a published one. Either way a "
+            "a futures index, the last publication date on a published one, the last flow day "
+            "on a Gas Daily one. Either way a "
             "bilateral payment falls on or after the last observation it pays for and a cleared "
             "one after it; +1bd for PHH, +2bd for Waha",
             quote_allowed=True,
@@ -365,10 +367,12 @@ FIXED_FLOAT = Instrument(
             "payment_day decides: monthly makes one period per calendar month the row covers, "
             "each with its own observations, weights and quantity; onetime makes one period "
             "across the row's start_date and end_date, every pricing day it covers averaged "
-            "together on the window's one quantity, booked under asian on one futures index, "
-            "financially settled, with quantity_per = period or calday; a quote, a request for "
-            "quote, two indexes, a physical settlement, a published index or another method "
-            "refuse onetime by name",
+            "together on the window's one quantity, under asian on one futures or Gas Daily "
+            "index, financially settled, with quantity_per = period or calday: booked, quoted "
+            "across two dates by _QuoteByDates and asked for on a request for quote's rows; "
+            "_Quote, which prices a contract code by the month, takes monthly alone, and two "
+            "indexes, a physical settlement, a published index or another method refuse "
+            "onetime by name",
             quote_allowed=True,
             quote_required=True,
         ),
@@ -383,8 +387,8 @@ FIXED_FLOAT = Instrument(
             "expiry, 2 the next the schedule lists and so on, found afresh for every day by the "
             "calendar's own roll, the expiry day the expiring contract's; a number above 1 is "
             "booked and quoted under asian on one futures index, financially settled, and refused "
-            "by name under another method, on a published index, with two indexes and under a "
-            "physical settlement",
+            "by name under another method, on a published or a Gas Daily index, with two "
+            "indexes and under a physical settlement",
             quote_allowed=True,
             quote_required=True,
         ),
