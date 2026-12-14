@@ -2543,14 +2543,29 @@ def cl_months() -> object:
     )
 
 
+def aup_months() -> object:
+    """Issue #341's published index through the seam: J27, K27 and M27, one print each, on 3 May,
+    1 June and 1 July 2027; it takes no holiday calendar."""
+    return an_index(
+        PATH["_CreatePublishedSchedule"](
+            Cells.from_rows([["J27"], ["K27"], ["M27"]]),
+            Cells.from_rows([[46510.0], [46539.0], [46569.0]]),
+        )
+    )
+
+
 # The handle resolved and the two columns read as any text column and number column are; the
 # library's one reading of the anchors, one of the schedule and one interpolation; and the three
-# columns laid out through the table builder, the expiries to serials. Twenty-five functions,
-# the accept rule once per argument; nothing is published.
+# columns laid out through the table builder, the dates to serials. Twenty-six functions,
+# the accept rule once per argument; nothing is published. The same ledgers on a futures index
+# and on a published index of one print a month, whose dates are its publications.
+@pytest.mark.parametrize(
+    "months", [cl_months, aup_months], ids=["a futures index", "a published index"]
+)
 def test_an_interpolation_resolves_one_handle_reads_two_columns_and_lays_out_three(
-    call_profile: CallProfile, numpy_calls: CallProfile
+    call_profile: CallProfile, numpy_calls: CallProfile, months: Callable[[], object]
 ) -> None:
-    index = cl_months()
+    index = months()
     anchors = Cells.from_rows([["202704"], ["202706"]])
     prices = Cells.from_rows([[70.0], [76.0]])
     PATH["util_InterpolateContracts"](index, anchors, prices)
@@ -2569,6 +2584,7 @@ def test_an_interpolation_resolves_one_handle_reads_two_columns_and_lays_out_thr
         "util_InterpolateContracts": 1,
         "WorkCounter.__init__": 1,
         "interpolate_contracts": 1,
+        "_the_dates": 1,  # the schedule's dates by its kind
         "_anchor_months": 1,
         "_month_of": 2,  # one reading per anchor label
         "month_and_year": 3,  # the schedule's three codes; the anchors are CME months
@@ -2577,7 +2593,7 @@ def test_an_interpolation_resolves_one_handle_reads_two_columns_and_lays_out_thr
         "MixedArray.table": 1,
         "_table_column": 2,
         "_column": 1,
-        "_serials": 1,  # the expiries
+        "_serials": 1,  # the expiries, or the publication dates
         "_unit": 1,
         "_mixed_out": 1,
         "_bad_mixed": 1,

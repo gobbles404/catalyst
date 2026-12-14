@@ -292,15 +292,15 @@ def test_the_interpolation_explains_itself() -> None:
     description, arguments, hidden = SPECS["util_InterpolateContracts"]
     assert not hidden
     assert description == (
-        "Infers every monthly contract from the first anchor's month through the last's, each "
-        "with the index's futures expiry and the price on the straight line between its anchors "
-        "weighted by calendar days, and spills contract_code, future_expiry and price."
+        "Infers every monthly contract from the first anchor's through the last's, each with its "
+        "futures expiry or publication date and the price on the straight line between its "
+        "anchors weighted by calendar days, and spills contract_code, that date and price."
     )
     assert arguments == [
         (
             "index",
             "The index handle: the cell showing _CreateIndex's result, such as B9, or a name for "
-            "it; a futures index, whose schedule has a futures expiry per contract.",
+            "it; a futures index or a published index with one print per contract month.",
         ),
         (
             "anchor_contracts",

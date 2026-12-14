@@ -1489,7 +1489,7 @@ def util_InterpolateContracts(
     index: Annotated[
         Handle[Index],
         "The index handle: the cell showing _CreateIndex's result, such as B9, or a name for it; a "
-        "futures index, whose schedule has a futures expiry per contract.",
+        "futures index or a published index with one print per contract month.",
     ],
     anchor_contracts: Annotated[
         TextColumn,
@@ -1502,14 +1502,14 @@ def util_InterpolateContracts(
         "without a header, such as B2:B3.",
     ],
 ) -> MixedArray:
-    """Infers every monthly contract from the first anchor's month through the last's, each with
-    the index's futures expiry and the price on the straight line between its anchors weighted
-    by calendar days, and spills contract_code, future_expiry and price."""
+    """Infers every monthly contract from the first anchor's through the last's, each with its
+    futures expiry or publication date and the price on the straight line between its anchors
+    weighted by calendar days, and spills contract_code, that date and price."""
     made = interpolate_contracts(index, anchor_contracts, anchor_prices, WorkCounter())
     return MixedArray.table(
-        [("contract_code", "future_expiry", "price"), ("str", "datetime64[D]", "float64")],
+        [("contract_code", made.dated_by, "price"), ("str", "datetime64[D]", "float64")],
         made.codes,
-        made.expiries,
+        made.dates,
         made.prices,
     )
 

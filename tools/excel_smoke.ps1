@@ -3471,6 +3471,36 @@ $formulas = [ordered]@{
     # 15th and is refused as a part of the month both ways.
     '=TEXT(_Quote(_CreateQuoteTemplate("float_float",AHN6:AHZ6,HSTACK(AHN7:AHS7,"lastday","asian",AHV7:AHZ7),AHC4),VSTACK(AHC15,AHC14),"Z26","flat",AHC16),"0.000000")' = "-0.350000"
     '=_Quote(_CreateQuoteTemplate("float_float",AHN6:AHZ6,HSTACK(AHN7:AHS7,"lastday","asian",AHV7:AHZ7),AHC4),VSTACK(AHC15,AHC14),"BALZ26","flat",AHC16)' = "#ERROR _Quote: ValueError: Z26 of the quote is covered from 2026-12-15 to 2026-12-31, part of its month, expected the whole month under lastday; under lastday a month's one print is the price of the whole month"
+    # Contract prices interpolated on a published index, issue 341: AUP_M in AJC3, one print a
+    # month, H27, J27, K27 and M27 published 1 April, 3 May, 1 June and 1 July 2027, quoted 20
+    # for J27 and 20.59 for M27 in AJA6:AJB7. The spill is headed publication_date and K27 is 29
+    # of 59 days along, 20.29; with its print a day later, AJC10, 30 of 59, 20.30, the anchors
+    # as they were. A month of two prints, AJC15, a month missing between the anchors, AJC21, a
+    # month past the schedule's end and a Gas Daily index are refused. Then the one index all
+    # the way: on 15 April the calendar's prompt is J27 and the spill's prices are the market's
+    # vector, AJC7; on 4 May the prompt is K27 and the run starts a row lower, AJC25.
+    '=MID(AJC3,FIND(":",AJC3)+1,12)' = "index:AUP_M:"
+    '=ROWS(util_InterpolateContracts(AJC3,AJA6:AJA7,AJB6:AJB7))&"x"&COLUMNS(util_InterpolateContracts(AJC3,AJA6:AJA7,AJB6:AJB7))' = "5x3"
+    '=TEXTJOIN(",",TRUE,CHOOSEROWS(util_InterpolateContracts(AJC3,AJA6:AJA7,AJB6:AJB7),1))' = "contract_code,publication_date,price"
+    '=TEXTJOIN(",",TRUE,CHOOSEROWS(util_InterpolateContracts(AJC3,AJA6:AJA7,AJB6:AJB7),2))' = "str,datetime64[D],float64"
+    '=TEXTJOIN(",",TRUE,DROP(CHOOSECOLS(util_InterpolateContracts(AJC3,AJA6:AJA7,AJB6:AJB7),1),2))' = "J27,K27,M27"
+    '=TEXTJOIN(",",TRUE,TEXT(DROP(CHOOSECOLS(util_InterpolateContracts(AJC3,AJA6:AJA7,AJB6:AJB7),2),2),"d-mmm-yyyy"))' = "3-May-2027,1-Jun-2027,1-Jul-2027"
+    '=TEXTJOIN(",",TRUE,TEXT(DROP(CHOOSECOLS(util_InterpolateContracts(AJC3,AJA6:AJA7,AJB6:AJB7),3),2),"0.000000"))' = "20.000000,20.290000,20.590000"
+    "=INDEX(util_InterpolateContracts(AJC3,AJA6:AJA7,AJB6:AJB7),3,3)" = "20"
+    "=INDEX(util_InterpolateContracts(AJC3,AJA6:AJA7,AJB6:AJB7),5,3)" = "20.59"
+    '=TEXT(INDEX(util_InterpolateContracts(AJC3,{"202704";"202706"},AJB6:AJB7),4,3),"0.000000")' = "20.290000"
+    '=TEXT(INDEX(util_InterpolateContracts(AJC10,AJA6:AJA7,AJB6:AJB7),4,2),"d-mmm-yyyy")' = "2-Jun-2027"
+    '=TEXTJOIN(",",TRUE,TEXT(DROP(CHOOSECOLS(util_InterpolateContracts(AJC10,AJA6:AJA7,AJB6:AJB7),3),2),"0.000000"))' = "20.000000,20.300000,20.590000"
+    "=util_InterpolateContracts(AJC15,AJA6:AJA7,AJB6:AJB7)" = "#ERROR util_InterpolateContracts: ValueError: the index's published schedule has 2 prints for 'K27', expected one print per contract month, whose publication date weights the month"
+    "=util_InterpolateContracts(AJC21,AJA6:AJA7,AJB6:AJB7)" = "#ERROR util_InterpolateContracts: ValueError: the index's schedule has no contract for 2027-05, K27, expected every month from 2027-04 to 2027-06, the anchors' range"
+    '=util_InterpolateContracts(AJC3,{"J27";"N27"},AJB6:AJB7)' = "#ERROR util_InterpolateContracts: ValueError: the index's schedule has no contract for 2027-07, N27, expected every month from 2027-04 to 2027-07, the anchors' range"
+    '=util_InterpolateContracts(AHC6,{"Z26";"F27"},AJB6:AJB7)' = "#ERROR util_InterpolateContracts: ValueError: index is a Gas Daily index, expected a futures index, whose schedule has a futures expiry per contract, or a published index with one print per contract month"
+    "=util_ReadPrompt(AJC5)" = "J27"
+    '=MID(AJC7,FIND(":",AJC7)+1,13)' = "market:AUP_M:"
+    '=TEXTJOIN(",",TRUE,DROP(CHOOSECOLS(util_ReadHandle(AJC7),2),2))' = "H27,J27,K27,M27"
+    '=TEXTJOIN(",",TRUE,TEXT(DROP(CHOOSECOLS(util_ReadHandle(AJC7),5),2),"0.000000"))' = "19.500000,20.000000,20.290000,20.590000"
+    "=util_ReadPrompt(AJC23)" = "K27"
+    '=TEXTJOIN(",",TRUE,TEXT(DROP(CHOOSECOLS(util_ReadHandle(AJC25),5),2),"0.000000"))' = "19.500000,20.050000,20.290000,20.590000"
 }
 
 # What the cells hold before the formulas run, typed the way a person would type them.
@@ -5511,6 +5541,45 @@ $cells = [ordered]@{
     "AHN16" = "8-Jan-2027"; "AHO16" = "0.99"
     "AHC24" = '=_CollectDiscountCurves(_CreateDiscountCurve("SOFR",AHN1:AHO1,AHN15:AHO16))'
     "AHC25" = "=_CreateRFQ(AHC21,VSTACK(AHC6,AHC7),AHN12:AHO12,AHN13:AHO13,AHC24)"
+    # The published index of issue 341, quoted in cents a pound in the aluminium premium's lots,
+    # ABB2: its four prints from AJA1 and the two anchors from AJA6; the same prints with K27's
+    # a day later from AJA9, with two prints for K27 from AJA14, and with K27 missing from
+    # AJA20. The handles down AJC: the index, the calendar of 15 April and the market on the
+    # spill's three prices; the calendar of 4 May and the market on the spill's last two.
+    "AJA1" = "H27"; "AJB1" = "1-Apr-2027"
+    "AJA2" = "J27"; "AJB2" = "3-May-2027"
+    "AJA3" = "K27"; "AJB3" = "1-Jun-2027"
+    "AJA4" = "M27"; "AJB4" = "1-Jul-2027"
+    "AJA6" = "J27"; "AJB6" = "20"
+    "AJA7" = "M27"; "AJB7" = "20.59"
+    "AJC1" = "=_CreatePublishedSchedule(AJA1:AJA4,AJB1:AJB4)"
+    "AJC2" = '=_CreateIndexConventions("CENT","LB","DOLLAR","MASS","LB")'
+    "AJC3" = '=_CreateIndex("AUP_M","A sample aluminium premium, one print a month",AJC1,AJC2,ABB2,,"lots")'
+    "AJC4" = "=_CreateValuationDate(DATE(2027,4,15),0.5)"
+    "AJC5" = "=_CreateCalendar(AJC4,AJC3)"
+    "AJC6" = "=_CreateMarketHistory(AJC5,_CreatePublishedFixings(AJB1,19.5,AJC3))"
+    "AJC7" = '=_CreateMarket(AJC6,_CreatePriceVector("AUP_M",DROP(CHOOSECOLS(util_InterpolateContracts(AJC3,AJA6:AJA7,AJB6:AJB7),3),2)))'
+    "AJA9" = "H27"; "AJB9" = "1-Apr-2027"
+    "AJA10" = "J27"; "AJB10" = "3-May-2027"
+    "AJA11" = "K27"; "AJB11" = "2-Jun-2027"
+    "AJA12" = "M27"; "AJB12" = "1-Jul-2027"
+    "AJC9" = "=_CreatePublishedSchedule(AJA9:AJA12,AJB9:AJB12)"
+    "AJC10" = '=_CreateIndex("AUP_M2","The same, May published a day later",AJC9,AJC2,ABB2,,"lots")'
+    "AJA14" = "H27"; "AJB14" = "1-Apr-2027"
+    "AJA15" = "J27"; "AJB15" = "3-May-2027"
+    "AJA16" = "K27"; "AJB16" = "1-Jun-2027"
+    "AJA17" = "K27"; "AJB17" = "15-Jun-2027"
+    "AJA18" = "M27"; "AJB18" = "1-Jul-2027"
+    "AJC14" = "=_CreatePublishedSchedule(AJA14:AJA18,AJB14:AJB18)"
+    "AJC15" = '=_CreateIndex("AUP_M3","The same, May published twice",AJC14,AJC2,ABB2,,"lots")'
+    "AJA20" = "J27"; "AJB20" = "3-May-2027"
+    "AJA21" = "M27"; "AJB21" = "1-Jul-2027"
+    "AJC20" = "=_CreatePublishedSchedule(AJA20:AJA21,AJB20:AJB21)"
+    "AJC21" = '=_CreateIndex("AUP_M4","The same, May missing",AJC20,AJC2,ABB2,,"lots")'
+    "AJC22" = "=_CreateValuationDate(DATE(2027,5,4),0.5)"
+    "AJC23" = "=_CreateCalendar(AJC22,AJC3)"
+    "AJC24" = "=_CreateMarketHistory(AJC23,_CreatePublishedFixings(VSTACK(AJB2,AJB1),VSTACK(20.05,19.5),AJC3))"
+    "AJC25" = '=_CreateMarket(AJC24,_CreatePriceVector("AUP_M",DROP(CHOOSECOLS(util_InterpolateContracts(AJC3,AJA6:AJA7,AJB6:AJB7),3),3)))'
 }
 # The one receivable's paid state, bilateral-excel-integration.md: synthetic fixings generated on the
 # UNIT index's own calendar, a settle of 3 on every business day from 1 January 2027 to 3 January
