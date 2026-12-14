@@ -3,17 +3,25 @@ schedule, and the four columns made once."""
 
 import numpy as np
 import pytest
+from gas_daily_fixtures import (
+    EVERY_WEEKDAY,
+    ICE_HOLIDAYS,
+    codes_from,
+    flow_months,
+    ice_months,
+    last_flow_days,
+)
 from holiday_fixtures import closed_on, index_on
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from numpy.typing import NDArray
 
-from catalyst.calendar.calendar import Calendar, calendar
+from catalyst.calendar.calendar import Calendar, calendar, fixed_days, pricing_days
 from catalyst.globals.unit_conversions import UNITS
 from catalyst.globals.valuation_date import ValuationDate, valuation_date
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.futures_schedule import FuturesSchedule, futures_schedule
-from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule, gas_daily_schedule
+from catalyst.index_definitions.gas_daily_schedule import gas_daily_schedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
 from catalyst.index_definitions.index import Index
 from catalyst.index_definitions.index_conventions import index_conventions
@@ -504,28 +512,15 @@ def test_making_a_calendar_changes_no_source_and_a_second_calendar_leaves_the_fi
 # --- a Gas Daily schedule: every flow day, its month on each ------------------------
 
 
-def a_gas_daily_schedule(*months: tuple[str, str, str]) -> GasDailySchedule:
-    codes = tuple(code for code, _, _ in months)
-    firsts = dates(*(first for _, first, _ in months))
-    lasts = dates(*(last for _, _, last in months))
-    return gas_daily_schedule(codes, firsts, lasts)
-
-
-# The Gas Daily schedule page's sample, three months of one index, valued on 25 September 2026.
-U26 = ("U26", "2026-09-01", "2026-09-30")
-V26 = ("V26", "2026-10-01", "2026-10-31")
-Z26 = ("Z26", "2026-12-01", "2026-12-31")
-F27 = ("F27", "2027-01-01", "2027-01-31")
-GAS_DAILY = a_gas_daily_schedule(
-    U26,
-    V26,
-    ("X26", "2026-11-01", "2026-11-30"),
-)
+# The Gas Daily schedule page's sample, three months of one index with ICE's own last trade
+# dates, on ICE's holidays of the year, valued on Friday 25 September 2026.
+GAS_DAILY = ice_months("U26", "V26", "X26")
+GDD = closed_on(ICE_HOLIDAYS)
 SEP_25 = valuation_date(day("2026-09-25"), 0.5)
 
 
 def test_the_gas_daily_sample_runs_from_the_first_months_first_day_to_the_lasts_last() -> None:
-    made = calendar(SEP_25, an_index(GAS_DAILY, None))
+    made = calendar(SEP_25, an_index(GAS_DAILY, GDD))
     assert made.index.kind is Kind.GAS_DAILY
     assert made.dates.size == 91
     assert made.dates[0] == day("2026-09-01") and made.dates[-1] == day("2026-11-30")
@@ -534,107 +529,176 @@ def test_the_gas_daily_sample_runs_from_the_first_months_first_day_to_the_lasts_
     assert codes_of(made)[30:61] == ["V26"] * 31
     assert codes_of(made)[61:] == ["X26"] * 30
     assert made.is_priced.all()
+    # A Friday morning: Thursday priced Friday, and Saturday's price is set today.
     assert made.is_fixed.tolist() == [bool(date <= day("2026-09-25")) for date in made.dates]
     assert int(made.is_fixed.sum()) == 25
     assert made.first_unfixed == 25
-    assert made.index.schedule is GAS_DAILY and made.index.holiday_calendar is None
+    assert made.index.schedule is GAS_DAILY and made.index.holiday_calendar is GDD
     assert made.valuation_date is SEP_25
 
 
-def test_a_gas_daily_schedule_of_one_month_or_of_one_day_is_a_calendar() -> None:
-    one = calendar(SEP_25, an_index(a_gas_daily_schedule(U26), None))
+def test_a_gas_daily_schedule_of_one_month_is_a_calendar() -> None:
+    one = calendar(SEP_25, an_index(flow_months("U26"), EVERY_WEEKDAY))
     assert one.dates.size == 30 and codes_of(one) == ["U26"] * 30
-    day_long = calendar(
-        SEP_25, an_index(a_gas_daily_schedule(("U26", "2026-09-01", "2026-09-01")), None)
-    )
-    assert day_long.dates.tolist() == [day("2026-09-01")] and codes_of(day_long) == ["U26"]
 
 
-def test_gas_daily_months_across_a_month_end_and_a_year_end_are_a_row_per_day() -> None:
-    made = calendar(SEP_25, an_index(a_gas_daily_schedule(Z26, F27), None))
+def test_gas_daily_months_across_a_year_end_are_a_row_per_day() -> None:
+    made = calendar(SEP_25, an_index(ice_months("Z26", "F27"), GDD))
     assert made.dates.size == 62
     assert codes_of(made)[30:32] == ["Z26", "F27"]
     assert not made.is_fixed.any()
 
 
 def test_a_gas_daily_calendar_prices_every_day_wherever_the_valuation_date_falls() -> None:
-    before = calendar(valuation_date(day("2026-01-01"), 0.5), an_index(GAS_DAILY, None))
+    before = calendar(valuation_date(day("2026-01-01"), 0.5), an_index(GAS_DAILY, GDD))
     assert before.is_priced.all() and not before.is_fixed.any()
     assert before.first_unfixed == 0
-    after = calendar(valuation_date(day("2027-01-01"), 0.0), an_index(GAS_DAILY, None))
+    after = calendar(valuation_date(day("2027-01-01"), 0.0), an_index(GAS_DAILY, GDD))
     assert after.is_priced.all() and after.is_fixed.all()
     assert after.first_unfixed == 91
-    on_the_first = calendar(valuation_date(day("2026-09-01"), 0.0), an_index(GAS_DAILY, None))
+    on_the_first = calendar(valuation_date(day("2026-09-01"), 0.0), an_index(GAS_DAILY, GDD))
     assert on_the_first.is_fixed.tolist()[:2] == [True, False]
     assert on_the_first.first_unfixed == 1
 
 
+# The schedule's order was checked when the schedule was made and its last pricing dates when
+# the index was, so the one rule left to the calendar is a month to make a row of.
+def test_a_gas_daily_schedule_of_no_month_cannot_make_a_calendar() -> None:
+    with pytest.raises(ValueError) as failure:
+        calendar(SEP_25, an_index(gas_daily_schedule((), dates()), EVERY_WEEKDAY))
+    assert str(failure.value) == "index has 0 contracts, expected at least 1"
+
+
+# A hundred years of months, every month two digits of a year can name, is a calendar: no
+# sheet's rows bound it, as they bound a futures calendar.
+def test_the_longest_gas_daily_schedule_is_a_calendar() -> None:
+    century = codes_from("F00", 1200)
+    made = calendar(SEP_25, an_index(flow_months(*century), EVERY_WEEKDAY))
+    assert made.dates.size == 36_525
+    assert made.dates[0] == day("2000-01-01") and made.dates[-1] == day("2099-12-31")
+    assert codes_of(made)[0] == "F00" and codes_of(made)[-1] == "Z99"
+
+
+# --- which flow days have fixed: the publishing day before, or the month's last pricing date --
+
+
+def flow_calendar(as_of: str) -> Calendar:
+    """The sample's months and December on ICE's calendar, valued that morning."""
+    return calendar(
+        valuation_date(day(as_of), 0.0), an_index(ice_months("U26", "V26", "X26", "Z26"), GDD)
+    )
+
+
+# Issue 211's table, a morning before that day's prices, and the days around it: Friday prices
+# the weekend and Monday; the Friday before Columbus Day the four days to Tuesday; Thursday 29
+# October the last two days of the month, so October has no live day on the 30th; that Friday
+# the first two days of November; the day before Veterans Day two days; and the Wednesday
+# before Thanksgiving the five days to the month's end.
 @pytest.mark.parametrize(
-    ("schedule", "message"),
+    ("as_of", "fixed_through", "prompt", "first_live"),
     [
-        (
-            a_gas_daily_schedule(U26, ("U26", "2026-10-01", "2026-10-31")),
-            "contract_code row 2 is 'U26', already given at row 1",
-        ),
-        (
-            a_gas_daily_schedule(U26, ("V26", "2026-10-01", "2026-09-30")),
-            "last_date row 2 is 2026-09-30, expected a date on or after row 2's first_date "
-            "2026-10-01",
-        ),
-        (
-            a_gas_daily_schedule(U26, ("V26", "2026-10-02", "2026-10-31")),
-            "first_date row 2 is 2026-10-02, expected 2026-10-01, "
-            "the day after row 1's last_date 2026-09-30",
-        ),
-        (
-            a_gas_daily_schedule(U26, ("V26", "2026-09-30", "2026-10-31")),
-            "first_date row 2 is 2026-09-30, expected 2026-10-01, "
-            "the day after row 1's last_date 2026-09-30",
-        ),
-        (
-            a_gas_daily_schedule(V26, U26),
-            "first_date row 2 is 2026-09-01, expected 2026-11-01, "
-            "the day after row 1's last_date 2026-10-31",
-        ),
-        (
-            a_gas_daily_schedule(U26, ("V26", "2026-10-01", "4897-07-26")),
-            "last_date row 2 is 4897-07-26, "
-            "expected within 1048573 days of row 1's first_date 2026-09-01",
-        ),
-        (gas_daily_schedule((), dates(), dates()), "index has 0 contracts, expected at least 1"),
-    ],
-    ids=[
-        "a code twice",
-        "a month whose last day precedes its first",
-        "a gap of a day between two months",
-        "an overlap of a day",
-        "months out of order",
-        "a span no sheet could show",
-        "no month",
+        ("2026-10-08", "2026-10-08", "V26", "2026-10-09"),
+        ("2026-10-09", "2026-10-09", "V26", "2026-10-10"),
+        ("2026-10-10", "2026-10-13", "V26", "2026-10-14"),
+        ("2026-10-11", "2026-10-13", "V26", "2026-10-14"),
+        ("2026-10-12", "2026-10-13", "V26", "2026-10-14"),
+        ("2026-10-13", "2026-10-13", "V26", "2026-10-14"),
+        ("2026-10-14", "2026-10-14", "V26", "2026-10-15"),
+        ("2026-10-29", "2026-10-29", "V26", "2026-10-30"),
+        ("2026-10-30", "2026-10-31", "X26", "2026-11-01"),
+        ("2026-10-31", "2026-11-02", "X26", "2026-11-03"),
+        ("2026-11-01", "2026-11-02", "X26", "2026-11-03"),
+        ("2026-11-02", "2026-11-02", "X26", "2026-11-03"),
+        ("2026-11-10", "2026-11-10", "X26", "2026-11-11"),
+        ("2026-11-11", "2026-11-12", "X26", "2026-11-13"),
+        ("2026-11-25", "2026-11-25", "X26", "2026-11-26"),
+        ("2026-11-26", "2026-11-30", "Z26", "2026-12-01"),
+        ("2026-11-30", "2026-11-30", "Z26", "2026-12-01"),
+        ("2026-12-01", "2026-12-01", "Z26", "2026-12-02"),
+        ("2026-12-11", "2026-12-11", "Z26", "2026-12-12"),
+        ("2026-12-12", "2026-12-14", "Z26", "2026-12-15"),
+        ("2026-12-14", "2026-12-14", "Z26", "2026-12-15"),
+        ("2026-12-30", "2026-12-30", "Z26", "2026-12-31"),
     ],
 )
-def test_a_gas_daily_schedule_that_cannot_make_a_calendar_says_why(
-    schedule: GasDailySchedule, message: str
+def test_a_flow_day_is_fixed_once_the_publishing_day_before_it_has_passed(
+    as_of: str, fixed_through: str, prompt: str, first_live: str
 ) -> None:
-    with pytest.raises(ValueError) as failure:
-        calendar(SEP_25, an_index(schedule, None))
-    assert str(failure.value) == message
+    made = flow_calendar(as_of)
+    assert made.dates[made.first_unfixed - 1] == day(fixed_through)
+    assert made.dates[made.first_unfixed] == day(first_live)
+    assert made.is_fixed[: made.first_unfixed].all()
+    assert not made.is_fixed[made.first_unfixed :].any()
+    assert made.prompt_code() == prompt
+    assert made.is_priced.all()
 
 
-# Both ends are rows here, so the longest Gas Daily calendar a sheet shows ends a day before the
-# longest futures calendar from the same first day, and one day longer is refused.
-def test_the_longest_gas_daily_calendar_a_sheet_shows_is_made_and_one_day_longer_is_refused() -> (
-    None
-):
-    made = calendar(SEP_25, an_index(a_gas_daily_schedule(("a", "2026-09-01", "4897-07-24")), None))
-    assert made.dates.size == 1_048_574
-    assert codes_of(made)[-1] == "a"
-    with pytest.raises(ValueError) as failure:
-        calendar(SEP_25, an_index(a_gas_daily_schedule(("a", "2026-09-01", "4897-07-25")), None))
-    assert str(failure.value) == (
-        "last_date row 1 is 4897-07-25, expected within 1048573 days of row 1's first_date "
-        "2026-09-01"
-    )
+# Friday 30 October: Thursday's price fixed the 30th and the 31st, so October has no live day
+# and the first price is November's, the whole month.
+def test_a_month_has_no_live_day_on_the_morning_after_its_last_pricing_date() -> None:
+    made = flow_calendar("2026-10-30")
+    october = np.array(codes_of(made)) == "V26"
+    assert made.is_fixed[october].all()
+    assert not made.is_fixed[np.array(codes_of(made)) == "X26"].any()
+
+
+# The same morning on a schedule whose October ends as any week does, its last price set on
+# the Friday: the 31st is live, the cap being the schedule's alone.
+def test_the_last_pricing_date_is_what_fixes_a_month_ends_weekend_early() -> None:
+    plain = flow_months("U26", "V26", "X26")
+    assert plain.last_pricing_date.tolist() == [
+        day("2026-09-29"),
+        day("2026-10-30"),
+        day("2026-11-27"),
+    ]
+    made = calendar(valuation_date(day("2026-10-30"), 0.0), an_index(plain, EVERY_WEEKDAY))
+    assert made.dates[made.first_unfixed] == day("2026-10-31")
+    assert made.prompt_code() == "V26"
+
+
+# ICE's own sessions from September to December 2026, each trade date and the flow days it
+# prices, read off its next-day gas calendar; every other flow day is priced the weekday
+# before it.
+SESSIONS = (
+    ("2026-09-04", "2026-09-05", "2026-09-08"),
+    ("2026-10-09", "2026-10-10", "2026-10-13"),
+    ("2026-10-29", "2026-10-30", "2026-10-31"),
+    ("2026-10-30", "2026-11-01", "2026-11-02"),
+    ("2026-11-10", "2026-11-11", "2026-11-12"),
+    ("2026-11-25", "2026-11-26", "2026-11-30"),
+    ("2026-12-24", "2026-12-25", "2026-12-28"),
+)
+
+
+def test_every_flow_day_is_priced_on_the_exchanges_own_trade_date() -> None:
+    schedule = ice_months("U26", "V26", "X26", "Z26")
+    days = np.arange(day("2026-09-01"), day("2027-01-01"), dtype="datetime64[D]")
+    months = np.searchsorted(schedule.last_date, days)
+    expected = np.busday_offset(days - np.timedelta64(1, "D"), 0, roll="backward")
+    for trade, first, last in SESSIONS:
+        expected[(days >= day(first)) & (days <= day(last))] = day(trade)
+    assert np.array_equal(pricing_days(schedule, GDD, days, months), expected)
+    # The Friday after Thanksgiving is on no list of ICE's by name: left off the calendar it
+    # would price the weekend, but for the month's last pricing date, the Wednesday.
+    unnamed = closed_on(ICE_HOLIDAYS[day("2026-11-27") != ICE_HOLIDAYS])
+    assert np.array_equal(pricing_days(schedule, unnamed, days, months), expected)
+
+
+# Monday 14 December: Friday priced the 12th, the 13th and the 14th, so the valuation day's
+# own flow has fixed, while a futures day or a published print dated the 14th is live.
+def test_a_flow_day_on_the_valuation_day_has_fixed_and_a_futures_day_has_not() -> None:
+    made = flow_calendar("2026-12-14")
+    assert made.dates[made.first_unfixed] == day("2026-12-15")
+    assert not fixed_days(dates("2026-12-14"), made.valuation_date).any()
+    assert fixed_days(dates("2026-12-11"), made.valuation_date).all()
+
+
+def test_the_fraction_of_the_valuation_day_fixes_no_flow_day() -> None:
+    flags = [
+        calendar(valuation_date(day("2026-10-09"), fraction), an_index(GAS_DAILY, GDD)).is_fixed
+        for fraction in (0.0, 0.5, 1.0)
+    ]
+    assert np.array_equal(flags[0], flags[1]) and np.array_equal(flags[1], flags[2])
 
 
 # --- a published schedule: one row per print, dated by its publication date --------------
@@ -731,30 +795,47 @@ def test_every_flow_day_of_gas_daily_months_laid_end_to_end_is_one_row_on_its_mo
     data: st.DataObject,
 ) -> None:
     count = data.draw(st.integers(1, 40))
-    codes = tuple(
-        data.draw(
-            st.lists(st.text(min_size=1, max_size=6), unique=True, min_size=count, max_size=count)
-        )
-    )
-    lengths = np.array(
-        data.draw(st.lists(st.integers(1, 40), min_size=count, max_size=count)), dtype=np.int64
-    )
-    start = np.datetime64("2000-01-01", "D") + np.timedelta64(
-        data.draw(st.integers(0, 20_000)), "D"
+    codes = codes_from(
+        data.draw(st.sampled_from("FGHJKMNQUVXZ")) + f"{data.draw(st.integers(0, 90)):02d}", count
     )
     one_day = np.timedelta64(1, "D")
-    lasts = start + np.cumsum(lengths).astype("timedelta64[D]") - one_day
-    firsts = lasts - lengths.astype("timedelta64[D]") + one_day
-    schedule = gas_daily_schedule(codes, firsts, lasts)
-    as_of = start + np.timedelta64(data.draw(st.integers(-10, 2000)), "D")
-    made = calendar(valuation_date(as_of, 0.5), an_index(schedule, None))
-    assert made.dates.size == int(lengths.sum())
+    lasts = last_flow_days(codes)
+    firsts = np.concatenate(
+        [lasts[:1].astype("datetime64[M]").astype("datetime64[D]"), lasts[:-1] + one_day]
+    )
+    span = int((lasts[-1] - firsts[0]).astype(np.int64))
+    # A few holidays anywhere in the span, weekends among them: never a month's every weekday.
+    closed = firsts[0] + np.array(
+        data.draw(st.lists(st.integers(0, span), max_size=8)), dtype="timedelta64[D]"
+    )
+    publication = closed_on(closed)
+    # Each month's last price set on the publishing day before its last day, so no flow day is
+    # moved by it, or a publishing day earlier in the month, which fixes the month's end early.
+    natural = np.busday_offset(lasts - one_day, 0, roll="backward", holidays=closed)
+    early = np.array(
+        data.draw(st.lists(st.integers(0, 3), min_size=count, max_size=count)), dtype=np.int64
+    )
+    last_pricing = np.busday_offset(natural, -early, roll="backward", holidays=closed)
+    schedule = gas_daily_schedule(codes, last_pricing)
+    as_of = firsts[0] + np.timedelta64(data.draw(st.integers(-10, span + 10)), "D")
+    made = calendar(valuation_date(as_of, 0.5), an_index(schedule, publication))
+    assert made.dates.size == span + 1
     assert np.all(np.diff(made.dates) == one_day)
     assert made.dates[0] == firsts[0] and made.dates[-1] == lasts[-1]
     assert np.all((firsts[made.contract] <= made.dates) & (made.dates <= lasts[made.contract]))
-    assert np.bincount(made.contract, minlength=count).tolist() == lengths.tolist()
     assert made.is_priced.all()
-    assert np.array_equal(made.is_fixed, made.dates <= as_of)
+    # A flow day has fixed when no publishing day from the valuation day to the day before it
+    # is still to come, or when its month's last price was set before the valuation day.
+    to_come = np.busday_count(as_of, np.maximum(made.dates, as_of), holidays=closed)
+    capped = last_pricing[made.contract] < as_of
+    assert np.array_equal(made.is_fixed, (to_come == 0) | capped)
+    # Every flow day through the valuation day has fixed, and the fixed days come first.
+    assert made.is_fixed[made.dates <= as_of].all()
+    assert made.first_unfixed == int(np.count_nonzero(made.is_fixed))
+    assert made.is_fixed[: made.first_unfixed].all()
+    assert not made.is_fixed[made.first_unfixed :].any()
+    for column in (made.dates, made.contract, made.is_priced, made.is_fixed):
+        assert not column.flags.writeable
 
 
 @settings(deadline=None)
@@ -798,8 +879,9 @@ def test_every_published_print_is_one_row_on_its_month_dated_by_its_publication_
 
 # The ticket's examples, each kind's own rule: on a futures calendar the contract prompt on the
 # valuation day, the expiring one on its expiry day and the next from the day after; on a Gas
-# Daily calendar the month of the day after the valuation day, the next month from a month's
-# last day; on a published calendar the month of the first print dated on or after the
+# Daily calendar the month of the first flow day whose price is not yet set, the next month
+# from the morning after a month's last pricing date; on a published calendar the month of
+# the first print dated on or after the
 # valuation day, on one of one print a month the first month not yet published. Nothing here
 # is a new rule: it is the row the calendar counted and the contract on it, read as the market
 # reads them.
@@ -813,11 +895,12 @@ def test_every_published_print_is_one_row_on_its_month_dated_by_its_publication_
         (SCHEDULE, CLOSED_MAY_25, "2026-05-01", "n26"),
         (SCHEDULE, CLOSED_MAY_25, "2026-05-19", "n26"),
         (SCHEDULE, CLOSED_MAY_25, "2026-07-21", "q26"),
-        (GAS_DAILY, None, "2026-09-18", "U26"),
-        (GAS_DAILY, None, "2026-09-30", "V26"),
-        (GAS_DAILY, None, "2026-10-31", "X26"),
-        (GAS_DAILY, None, "2026-11-29", "X26"),
-        (GAS_DAILY, None, "2026-08-15", "U26"),
+        (GAS_DAILY, GDD, "2026-09-18", "U26"),
+        (GAS_DAILY, GDD, "2026-09-30", "V26"),
+        (GAS_DAILY, GDD, "2026-10-29", "V26"),
+        (GAS_DAILY, GDD, "2026-10-30", "X26"),
+        (GAS_DAILY, GDD, "2026-11-25", "X26"),
+        (GAS_DAILY, GDD, "2026-08-15", "U26"),
         (MONTHLY, None, "2026-10-01", "V26"),
         (MONTHLY, None, "2026-10-02", "X26"),
         (MONTHLY, None, "2026-11-15", "Z26"),
@@ -841,8 +924,9 @@ def test_every_published_print_is_one_row_on_its_month_dated_by_its_publication_
         "futures, the last day: the last contract",
         "Gas Daily, inside a month: that month",
         "Gas Daily, a month's last day: the next month, the last flow day having fixed",
-        "Gas Daily, the second month's last day: the third month",
-        "Gas Daily, the day before the last flow day: the last month",
+        "Gas Daily, a month's last pricing date: that month still, its last days live",
+        "Gas Daily, the morning after it, two flow days left: the next month",
+        "Gas Daily, the last month's last pricing date: the last month",
         "Gas Daily, before the calendar: the first month",
         "monthly, the publication day: the month publishing, not yet fixed",
         "monthly, the day after publication: the next month",
@@ -869,7 +953,7 @@ def test_the_prompt_code_is_the_contract_of_the_first_unfixed_period(
 def test_the_fraction_of_the_valuation_day_changes_the_prompt_code_of_no_kind() -> None:
     for schedule, holidays, as_of in (
         (SCHEDULE, CLOSED_MAY_25, "2026-06-22"),
-        (GAS_DAILY, None, "2026-09-30"),
+        (GAS_DAILY, GDD, "2026-09-30"),
         (MONTHLY, None, "2026-11-02"),
         (PUBLISHED, None, "2026-09-28"),
     ):
@@ -886,13 +970,13 @@ def test_the_fraction_of_the_valuation_day_changes_the_prompt_code_of_no_kind() 
     ("schedule", "holidays", "as_of"),
     [
         (SCHEDULE, CLOSED_MAY_25, "2026-07-22"),
-        (GAS_DAILY, None, "2026-11-30"),
+        (GAS_DAILY, GDD, "2026-11-26"),
         (MONTHLY, None, "2026-12-02"),
         (PUBLISHED, None, "2026-10-06"),
     ],
     ids=[
         "futures, the day after the last expiry",
-        "Gas Daily, the last flow day",
+        "Gas Daily, the morning after the last month's last pricing date",
         "monthly, the day after the last publication",
         "published, the day after the last print",
     ],

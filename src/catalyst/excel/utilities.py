@@ -146,9 +146,16 @@ def futures_schedule_table(obj: FuturesSchedule) -> MixedArray:
 
 @shown.register
 def gas_daily_schedule_table(obj: GasDailySchedule) -> MixedArray:
+    # The creator's own two columns first, so that a readback's first two columns make the
+    # schedule again; then each month's first and last flow day, read off its code when the
+    # schedule was made, so the sheet shows what the code was read as.
     return MixedArray.table(
-        [("contract_code", "first_date", "last_date"), ("str", "datetime64[D]", "datetime64[D]")],
+        [
+            ("contract_code", "last_pricing_date", "first_date", "last_date"),
+            ("str", "datetime64[D]", "datetime64[D]", "datetime64[D]"),
+        ],
         obj.codes,
+        obj.last_pricing_date,
         obj.first_date,
         obj.last_date,
     )

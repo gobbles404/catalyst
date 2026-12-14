@@ -379,25 +379,21 @@ def test_the_gas_daily_schedule_creator_explains_itself() -> None:
     description, arguments, hidden = SPECS["_CreateGasDailySchedule"]
     assert not hidden
     assert description == (
-        "Creates a Gas Daily schedule from the contract months of one index and the first and "
-        "last day of gas each month's price covers, and shows its handle, the text other "
+        "Creates a Gas Daily schedule from the contract months of one index and the day the "
+        "last price for each month's gas is set, and shows its handle, the text other "
         "formulas take as the schedule."
     )
     assert arguments == [
         (
             "contract_code",
             "The column of contract codes, such as A2:A4 holding U26 to X26, one per contract "
-            "month.",
+            "month, consecutive months in order; a month's flow days are read off its code.",
         ),
         (
-            "first_date",
-            "The column of each month's first day of gas, beside the codes, such as B2:B4, one "
-            "per code.",
-        ),
-        (
-            "last_date",
-            "The column of each month's last day of gas, beside the codes, such as C2:C4, one "
-            "per code.",
+            "last_pricing_date",
+            "The column of the day the last price for each month's gas is set, beside the "
+            "codes, such as B2:B4, one per code: a publishing day of the month before its last "
+            "day.",
         ),
     ]
 
@@ -602,8 +598,8 @@ def test_the_index_creator_explains_itself() -> None:
     assert not hidden
     assert description == (
         "Creates the index behind one reference price from its name, a description, "
-        "schedule, conventions, specifications, a futures index's holiday key and the lot "
-        "its delta is reported in, and shows its handle, the text other formulas take as the "
+        "schedule, conventions, specifications, a futures or a Gas Daily index's holiday key "
+        "and its reporting lot, and shows its handle, the text other formulas take as the "
         "index."
     )
     assert arguments == [
@@ -633,9 +629,10 @@ def test_the_index_creator_explains_itself() -> None:
         ),
         (
             "[holiday_key]",
-            "The market's holiday calendar with a futures schedule, by key: one calendar's name, "
-            "such as NYMEX, or several joined by +, such as NYMEX+ICE, closed when any is; left "
-            "out for any other schedule.",
+            "The holiday calendar by key, one calendar's name, such as NYMEX, or several joined "
+            "by +, such as NYMEX+ICE, closed when any is: the market's with a futures schedule, "
+            "the days no price is published with a Gas Daily one; left out with a published "
+            "one.",
         ),
         (
             "[reporting_lot]",

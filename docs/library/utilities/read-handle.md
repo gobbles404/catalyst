@@ -58,7 +58,7 @@ What each kind shows:
 | `futures_schedule` | `contract_code`, `future_expiry`, then `option_expiry` when the index has options | `str`, then `datetime64[D]` per date column | one per contract |
 | `holiday_calendar` | `holiday`, `name` | `datetime64[D]`, `str` | one per holiday, the calendar's name repeated beside each |
 | `holiday_calendars` | `name`, `holidays` | `str`, `int64` | one per calendar in the order given, its name and how many days it lists; the days are each calendar's own handle's to spill; [collect-holiday-calendars.md](../index-definitions/collect-holiday-calendars.md) |
-| `gas_daily_schedule` | `contract_code`, `first_date`, `last_date` | `str`, `datetime64[D]`, `datetime64[D]` | one per contract month |
+| `gas_daily_schedule` | `contract_code`, `last_pricing_date`, `first_date`, `last_date` | `str`, `datetime64[D]`, `datetime64[D]`, `datetime64[D]` | one per contract month: the creator's two columns, then the month's first and last flow day as read off its code; [gas-daily-schedule.md](../index-definitions/gas-daily-schedule.md) |
 | `published_schedule` | `contract_code`, `publication_date` | `str`, `datetime64[D]` | one per print, the code of the month it counts toward on every print of that month, the creator's own form; [published-schedule.md](../index-definitions/published-schedule.md) |
 | `index_conventions` | `quote_currency_unit`, `quote_quantity_unit`, `currency_unit`, `quantity_type`, `quantity_unit` | `str` five times | one |
 | `contract_specifications` | `name`, `lot_size`, `lot_unit`, `brokerage_rate_per_lot`, `clearing_rate_per_lot` | `str`, `float64`, `str`, `float64`, `float64` | one per word for a quantity |
@@ -117,7 +117,7 @@ The tests are `tests/unit/test_utilities.py`, through the seam; the help is pinn
 | the six-contract schedule with options: three columns; without options: two | example |
 | a three-day calendar: one column of dates under its two heading rows | example |
 | the published schedule: two headers, two types, then a row per print, its month's code as text and its date as a serial | example |
-| the Gas Daily schedule: three headers, three types, then a code as text and a month's first and last day as serials per contract month | example |
+| the Gas Daily schedule: four headers, four types, then a code as text and three dates as serials per contract month, the last pricing date and the month's first and last day | example |
 | index conventions: one row of five texts under its two heading rows | example |
 | contract specifications: one row per contract, the name as text and the lot size and fees as numbers, under its two heading rows | example |
 | the index: one row, the name, the display name and the kind as text, the two counts as numbers and the holiday flag a boolean, with a holiday calendar and without | example |

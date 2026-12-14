@@ -34,7 +34,8 @@ def gas_daily_fixings(
 
     The series is given as the desk keeps it, the newest flow day in the first row, so that a new
     day is a row added at the top. The index is a Gas Daily index, since Gas Daily fixings belong
-    to one, and nothing else is read from it: a Gas Daily index has no holiday calendar, and the
+    to one, and nothing else is read from it: its publication calendar says when a flow day's
+    price is known, which is the history's question and none of a series', and the
     flow days are not held to its schedule, since a series may run past the calendar on either
     side, allowed and unused there. One price per flow day, since the seam never compares two
     columns and a series is rows. And each flow day the day before the row above, since a series

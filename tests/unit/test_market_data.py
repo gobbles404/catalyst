@@ -395,7 +395,7 @@ def test_a_handle_of_another_kind_is_not_an_index() -> None:
 def test_an_index_of_another_kind_is_refused_in_the_librarys_words() -> None:
     schedule = bridge.call(
         "_CreateGasDailySchedule",
-        [Cells.from_rows([["U26"]]), Cells.from_rows([[46266.0]]), Cells.from_rows([[46295.0]])],
+        [Cells.from_rows([["U26"]]), Cells.from_rows([[46294.0]])],
     )
     conventions = bridge.call(
         "_CreateIndexConventions", ["DOLLAR", "MMBTU", "DOLLAR", "ENERGY", "MMBTU"]
@@ -425,9 +425,9 @@ def test_an_index_of_another_kind_is_refused_in_the_librarys_words() -> None:
             schedule,
             conventions,
             specifications,
+            seam_key(the_calendar()),
             MISSING,
-            MISSING,
-            MISSING,
+            seam_calendars(),
         ],
     )
     assert bridge.call("_CreateFuturesFixings", [DATES, SETTLES, gas_daily]) == (
@@ -450,12 +450,13 @@ GAS_DAILY_HANDLE = re.compile(r"[0-9]+:gas_daily_fixings:.+:([0-9]+)")
 
 @functools.cache
 def the_gas_daily_index() -> str:
-    """The Gas Daily index of one month, September 2026, made once."""
+    """The Gas Daily index of one month, September 2026, its last price set on the 29th,
+    publishing on the_calendar's days, made once."""
     schedule = bridge.call(
         "_CreateGasDailySchedule",
-        [Cells.from_rows([["U26"]]), Cells.from_rows([[46266.0]]), Cells.from_rows([[46295.0]])],
+        [Cells.from_rows([["U26"]]), Cells.from_rows([[46294.0]])],
     )
-    return an_index_of("Henry Hub Gas Daily", schedule, MISSING)
+    return an_index_of("Henry Hub Gas Daily", schedule, the_calendar())
 
 
 # The market history reads Gas Daily fixings, but this hidden reader proves on its own that a
@@ -652,8 +653,7 @@ def test_a_handle_of_another_kind_is_not_gas_daily_fixings() -> None:
             "_CreateGasDailySchedule",
             [
                 Cells.from_rows([["U26"], ["V26"]]),
-                Cells.from_rows([[46266.0], [46296.0]]),
-                Cells.from_rows([[46295.0], [46326.0]]),
+                Cells.from_rows([[46294.0], [46324.0]]),
             ],
         ),
     )

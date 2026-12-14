@@ -97,6 +97,13 @@ namespace Catalyst.Host.Tests
             return key;
         }
 
+        // A publication calendar for a Gas Daily index, closed on Columbus Day, 12 October
+        // 2026: Gas Daily publishes on every other weekday.
+        private static string Publishing()
+        {
+            return (string)Seam.Call("_CreateHolidayCalendar", Fresh(), 46307.0);
+        }
+
         private static object Calendars()
         {
             return Named.Count == 0 ? (object)ExcelMissing.Value : Seam.Call("_CollectHolidayCalendars", Column(Named.ToArray()));
@@ -440,12 +447,14 @@ namespace Catalyst.Host.Tests
             yield return new object[] { "_CreatePublishedSchedule", new object[] { Column("U26", 46023.0), Column(46272.0, 46279.0) }, "#ERROR _CreatePublishedSchedule: contract_code cell (2, 1) is number 46023.0, expected text" };
             yield return new object[] { "_CreatePublishedSchedule", new object[] { Column("U26", "U26"), ExcelMissing.Value }, "#ERROR _CreatePublishedSchedule: publication_date is missing, expected column of dates" };
             yield return new object[] { "_CreatePublishedSchedule", new object[] { Column("U26", "U26"), Row(46272.0, 46279.0) }, "#ERROR _CreatePublishedSchedule: publication_date is 1x2 array, expected column of dates" };
-            // The Gas Daily schedule: a first-date column one row short, the library's words; a blank among the last dates, a number among the codes, the last dates left out and a row where a column is expected, the seam's.
-            yield return new object[] { "_CreateGasDailySchedule", new object[] { Column("U26", "V26", "X26"), Column(46266.0, 46296.0), Column(46295.0, 46326.0, 46356.0) }, "#ERROR _CreateGasDailySchedule: ValueError: first_date has 2 dates, expected 3, one per contract_code" };
-            yield return new object[] { "_CreateGasDailySchedule", new object[] { Column("U26", "V26"), Column(46266.0, 46296.0), Column(46295.0, ExcelEmpty.Value) }, "#ERROR _CreateGasDailySchedule: last_date cell (2, 1) is blank, expected date" };
-            yield return new object[] { "_CreateGasDailySchedule", new object[] { Column("U26", 46023.0), Column(46266.0, 46296.0), Column(46295.0, 46326.0) }, "#ERROR _CreateGasDailySchedule: contract_code cell (2, 1) is number 46023.0, expected text" };
-            yield return new object[] { "_CreateGasDailySchedule", new object[] { Column("U26", "V26"), Column(46266.0, 46296.0), ExcelMissing.Value }, "#ERROR _CreateGasDailySchedule: last_date is missing, expected column of dates" };
-            yield return new object[] { "_CreateGasDailySchedule", new object[] { Column("U26", "V26"), Row(46266.0, 46296.0), Column(46295.0, 46326.0) }, "#ERROR _CreateGasDailySchedule: first_date is 1x2 array, expected column of dates" };
+            // The Gas Daily schedule: a date column one row short, a month skipped and a month's last day for its last pricing date, the library's words; a blank among the dates, a number among the codes, the dates left out and a row where a column is expected, the seam's.
+            yield return new object[] { "_CreateGasDailySchedule", new object[] { Column("U26", "V26", "X26"), Column(46294.0, 46324.0) }, "#ERROR _CreateGasDailySchedule: ValueError: last_pricing_date has 2 dates, expected 3, one per contract_code" };
+            yield return new object[] { "_CreateGasDailySchedule", new object[] { Column("U26", "X26"), Column(46294.0, 46351.0) }, "#ERROR _CreateGasDailySchedule: ValueError: contract_code row 2 is 'X26', expected the contract of 2026-10, the month after row 1's 'U26'" };
+            yield return new object[] { "_CreateGasDailySchedule", new object[] { Column("U26", "V26"), Column(46294.0, 46326.0) }, "#ERROR _CreateGasDailySchedule: ValueError: last_pricing_date row 2 is 2026-10-31, expected a day of 'V26' from 2026-10-01 to 2026-10-30, before the month's last flow day" };
+            yield return new object[] { "_CreateGasDailySchedule", new object[] { Column("U26", "V26"), Column(46294.0, ExcelEmpty.Value) }, "#ERROR _CreateGasDailySchedule: last_pricing_date cell (2, 1) is blank, expected date" };
+            yield return new object[] { "_CreateGasDailySchedule", new object[] { Column("U26", 46023.0), Column(46294.0, 46324.0) }, "#ERROR _CreateGasDailySchedule: contract_code cell (2, 1) is number 46023.0, expected text" };
+            yield return new object[] { "_CreateGasDailySchedule", new object[] { Column("U26", "V26"), ExcelMissing.Value }, "#ERROR _CreateGasDailySchedule: last_pricing_date is missing, expected column of dates" };
+            yield return new object[] { "_CreateGasDailySchedule", new object[] { Column("U26", "V26"), Row(46294.0, 46324.0) }, "#ERROR _CreateGasDailySchedule: last_pricing_date is 1x2 array, expected column of dates" };
             // The index conventions: five text scalars, a blank and a number where a code is expected, and a code left out.
             yield return new object[] { "_CreateIndexConventions", new object[] { "DOLLAR", "BBL", "DOLLAR", "VOLUME", ExcelEmpty.Value }, "#ERROR _CreateIndexConventions: quantity_unit is blank, expected text" };
             yield return new object[] { "_CreateIndexConventions", new object[] { "DOLLAR", "BBL", 1.0, "VOLUME", "BBL" }, "#ERROR _CreateIndexConventions: currency_unit is number 1.0, expected text" };
@@ -3021,30 +3030,35 @@ namespace Catalyst.Host.Tests
             Assert.Equal(3, ((object[,])Seam.Call("util_ReadHandle", one)).GetLength(0));
         }
 
-        // A Gas Daily schedule: three columns make one, three single cells make one of one contract
-        // month, and util_ReadHandle spills it back, the three headers, the three types, then a
-        // row per contract month, the code as text and both dates as serials.
+        // A Gas Daily schedule: two columns make one, two single cells make one of one contract
+        // month, and util_ReadHandle spills it back, the four headers, the four types, then a
+        // row per contract month, the code as text, the last pricing date as it went in and
+        // the month's first and last flow day, read off the code, as serials.
         [Fact]
-        public void a_gas_daily_schedule_is_created_from_three_columns_and_read_back_through_its_handle()
+        public void a_gas_daily_schedule_is_created_from_two_columns_and_read_back_through_its_handle()
         {
-            var handle = (string)Seam.Call("_CreateGasDailySchedule", Column("U26", "V26", "X26"), Column(46266.0, 46296.0, 46327.0), Column(46295.0, 46326.0, 46356.0));
+            var handle = (string)Seam.Call("_CreateGasDailySchedule", Column("U26", "V26", "X26"), Column(46294.0, 46324.0, 46351.0));
             Assert.StartsWith(Pid + ":gas_daily_schedule:", handle);
             var spill = (object[,])Seam.Call("util_ReadHandle", handle);
             Assert.Equal(5, spill.GetLength(0));
-            Assert.Equal(3, spill.GetLength(1));
+            Assert.Equal(4, spill.GetLength(1));
             Assert.Equal("contract_code", spill[0, 0]);
-            Assert.Equal("first_date", spill[0, 1]);
-            Assert.Equal("last_date", spill[0, 2]);
+            Assert.Equal("last_pricing_date", spill[0, 1]);
+            Assert.Equal("first_date", spill[0, 2]);
+            Assert.Equal("last_date", spill[0, 3]);
             Assert.Equal("str", spill[1, 0]);
             Assert.Equal("datetime64[D]", spill[1, 1]);
             Assert.Equal("datetime64[D]", spill[1, 2]);
+            Assert.Equal("datetime64[D]", spill[1, 3]);
             Assert.Equal("U26", spill[2, 0]);
-            Assert.Equal(46266.0, spill[2, 1]);
-            Assert.Equal(46295.0, spill[2, 2]);
+            Assert.Equal(46294.0, spill[2, 1]);
+            Assert.Equal(46266.0, spill[2, 2]);
+            Assert.Equal(46295.0, spill[2, 3]);
             Assert.Equal("X26", spill[4, 0]);
-            Assert.Equal(46327.0, spill[4, 1]);
-            Assert.Equal(46356.0, spill[4, 2]);
-            var oneMonth = (string)Seam.Call("_CreateGasDailySchedule", "U26", 46266.0, 46295.0);
+            Assert.Equal(46351.0, spill[4, 1]);
+            Assert.Equal(46327.0, spill[4, 2]);
+            Assert.Equal(46356.0, spill[4, 3]);
+            var oneMonth = (string)Seam.Call("_CreateGasDailySchedule", "U26", 46294.0);
             Assert.NotEqual(handle, oneMonth);
             Assert.Equal(3, ((object[,])Seam.Call("util_ReadHandle", oneMonth)).GetLength(0));
         }
@@ -3095,7 +3109,8 @@ namespace Catalyst.Host.Tests
         // row, the name, the description, the kind, three contracts, two specifications and TRUE; a published schedule
         // without a holiday calendar makes one whose row says published and FALSE. The library's rules
         // answer through the same objects: the futures schedule without its holiday calendar, the
-        // Gas Daily schedule with one, a holiday calendar where the schedule should be, and a handle
+        // Gas Daily schedule without its publication calendar and with a last pricing date on a
+        // Saturday, a holiday calendar where the schedule should be, and a handle
         // of another kind where the conventions should be.
         [Fact]
         public void an_index_is_created_from_two_texts_and_four_handles_and_read_back_through_its_handle()
@@ -3140,8 +3155,13 @@ namespace Catalyst.Host.Tests
             Assert.Equal("published", monthly[2, 2]);
             Assert.Equal(false, monthly[2, 5]);
             Assert.Equal("#ERROR _CreateIndex: ValueError: holiday_key is missing, expected a holiday calendar's key with a futures schedule", Seam.Call("_CreateIndex", "Henry Hub NYMEX", "Henry Hub natural gas - NYMEX", schedule, conventions, specifications, Key(ExcelMissing.Value), ExcelMissing.Value, Calendars()));
-            var gasDaily = (string)Seam.Call("_CreateGasDailySchedule", Column("U26", "V26", "X26"), Column(46266.0, 46296.0, 46327.0), Column(46295.0, 46326.0, 46356.0));
-            Assert.Equal("#ERROR _CreateIndex: ValueError: holiday_key is '" + Key(holidays) + "', expected none with a Gas Daily schedule", Seam.Call("_CreateIndex", "Henry Hub Gas Daily", "Henry Hub natural gas - Platts Gas Daily", gasDaily, conventions, specifications, Key(holidays), ExcelMissing.Value, Calendars()));
+            var gasDaily = (string)Seam.Call("_CreateGasDailySchedule", Column("U26", "V26", "X26"), Column(46294.0, 46324.0, 46351.0));
+            Assert.Equal("#ERROR _CreateIndex: ValueError: holiday_key is missing, expected a holiday calendar's key with a Gas Daily schedule", Seam.Call("_CreateIndex", "Henry Hub Gas Daily", "Henry Hub natural gas - Platts Gas Daily", gasDaily, conventions, specifications, Key(ExcelMissing.Value), ExcelMissing.Value, Calendars()));
+            var onASaturday = (string)Seam.Call("_CreateGasDailySchedule", "V26", 46319.0);
+            Assert.Equal("#ERROR _CreateIndex: ValueError: schedule's last_pricing_date row 1 is 2026-10-24, a weekend or a holiday of calendar '" + Key(holidays) + "', expected a day Gas Daily publishes", Seam.Call("_CreateIndex", "Henry Hub Gas Daily", "Henry Hub natural gas - Platts Gas Daily", onASaturday, conventions, specifications, Key(holidays), ExcelMissing.Value, Calendars()));
+            var onItsCalendar = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateIndex", "Henry Hub Gas Daily", "Henry Hub natural gas - Platts Gas Daily", gasDaily, conventions, specifications, Key(holidays), ExcelMissing.Value, Calendars()));
+            Assert.Equal("Gas Daily", onItsCalendar[2, 2]);
+            Assert.Equal(true, onItsCalendar[2, 5]);
             Assert.Equal("#ERROR _CreateIndex: ValueError: schedule is a holiday calendar, expected a futures, Gas Daily or published schedule", Seam.Call("_CreateIndex", "Henry Hub NYMEX", "Henry Hub natural gas - NYMEX", holidays, conventions, specifications, Key(ExcelMissing.Value), ExcelMissing.Value, Calendars()));
             // A published index: its kind read off the schedule, its contracts the three months
             // of its six prints, no holiday calendar, and a key given refused.
@@ -3155,7 +3175,7 @@ namespace Catalyst.Host.Tests
         }
 
         // The word for nothing, issue 295: one _CreateIndex call, every argument in its place, serves
-        // a futures index with its holiday key, reporting lot and collection, and a Gas Daily index
+        // a futures index with its holiday key, reporting lot and collection, and a published index
         // with #NONE in all three, which is the index the three left out make. A futures index
         // handed #NONE for its key is refused in the library's words for a key left out, and a
         // required argument handed the word is refused by name in the seam's.
@@ -3168,15 +3188,15 @@ namespace Catalyst.Host.Tests
             var holidays = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), 46167.0);
             var conventions = (string)Seam.Call("_CreateIndexConventions", "DOLLAR", "MMBTU", "DOLLAR", "ENERGY", "MMBTU");
             var specifications = (string)Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), new object[,] { { "NYMEX NG", 10000.0, "MMBTU", 3.0, 2.0 }, { "ICE NG", 2500.0, "MMBTU", 0.75, 0.5 } });
-            var gasDaily = (string)Seam.Call("_CreateGasDailySchedule", Column("U26", "V26", "X26"), Column(46266.0, 46296.0, 46327.0), Column(46295.0, 46326.0, 46356.0));
+            var monthly = (string)Seam.Call("_CreatePublishedSchedule", Column("V26", "X26", "Z26"), Column(46296.0, 46328.0, 46357.0));
             var futures = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateIndex", "Henry Hub NYMEX", "Henry Hub natural gas - NYMEX", schedule, conventions, specifications, Key(holidays), "NYMEX NG", Calendars()));
             Assert.Equal("futures", futures[2, 2]);
             Assert.Equal(true, futures[2, 5]);
             Assert.Equal("NYMEX NG", futures[2, 6]);
-            var daily = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateIndex", "Henry Hub Gas Daily", "Henry Hub natural gas - Platts Gas Daily", gasDaily, conventions, specifications, none, none, none));
-            var leftOut = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateIndex", "Henry Hub Gas Daily", "Henry Hub natural gas - Platts Gas Daily", gasDaily, conventions, specifications, ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value));
+            var daily = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateIndex", "Henry Hub IFERC", "Henry Hub natural gas - Inside FERC monthly index", monthly, conventions, specifications, none, none, none));
+            var leftOut = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateIndex", "Henry Hub IFERC", "Henry Hub natural gas - Inside FERC monthly index", monthly, conventions, specifications, ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value));
             Assert.Equal(7, daily.GetLength(1));
-            Assert.Equal("Gas Daily", daily[2, 2]);
+            Assert.Equal("published", daily[2, 2]);
             Assert.Equal(false, daily[2, 5]);
             Assert.Equal("unset", daily[2, 6]);
             Assert.Equal(7, leftOut.GetLength(1));
@@ -3224,7 +3244,7 @@ namespace Catalyst.Host.Tests
             Assert.Equal("#ERROR _CreateFuturesFixings: ValueError: date row 2 is 2026-05-01, expected 2026-05-04, the business day before row 1's 2026-05-05", Seam.Call("_CreateFuturesFixings", Column(46147.0, 46143.0), Column(102.27, 101.94), index));
             Assert.Equal("#ERROR _CreateFuturesFixings: ValueError: date row 1 is 2026-05-02, a Saturday, expected a business day", Seam.Call("_CreateFuturesFixings", Column(46144.0, 46143.0), Column(100.0, 101.94), index));
             Assert.Equal("#ERROR _CreateFuturesFixings: ValueError: date row 1 is 2026-01-19, a holiday, expected a business day", Seam.Call("_CreateFuturesFixings", 46041.0, 100.0, index));
-            var gasDaily = Index(Seam.Call("_CreateGasDailySchedule", Column("U26"), Column(46266.0), Column(46295.0)), ExcelMissing.Value);
+            var gasDaily = Index(Seam.Call("_CreateGasDailySchedule", Column("U26"), Column(46294.0)), Publishing());
             Assert.Equal("#ERROR _CreateFuturesFixings: ValueError: index is a Gas Daily index, expected a futures index", Seam.Call("_CreateFuturesFixings", 46143.0, 101.94, gasDaily));
             Assert.Equal("#ERROR _CreateFuturesFixings: index is futures fixings handle '" + handle + "', expected index handle", Seam.Call("_CreateFuturesFixings", 46143.0, 101.94, handle));
             // nearby-selection.md: a settle range two columns wide keeps a column for each nearby contract, the
@@ -3535,8 +3555,8 @@ namespace Catalyst.Host.Tests
             Assert.Equal("#ERROR _CreateCalendar: ValueError: future_expiry row 2 is 4897-04-12, expected within 1048574 days of row 1's 2026-05-19", Seam.Call("_CreateCalendar", valuation, Index(tooLong, holidays)));
             Assert.Equal("#ERROR _CreateCalendar: index is calendar handle '" + handle + "', expected index handle", Seam.Call("_CreateCalendar", valuation, handle));
             Assert.Equal("#ERROR _CreateCalendar: index is futures schedule handle '" + schedule + "', expected index handle", Seam.Call("_CreateCalendar", valuation, schedule));
-            var gasDaily = (string)Seam.Call("_CreateGasDailySchedule", Column("U26", "V26", "X26"), Column(46266.0, 46296.0, 46327.0), Column(46295.0, 46326.0, 46356.0));
-            var flowDays = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateCalendar", (string)Seam.Call("_CreateValuationDate", 46290.0, 0.5), Index(gasDaily, ExcelMissing.Value)));
+            var gasDaily = (string)Seam.Call("_CreateGasDailySchedule", Column("U26", "V26", "X26"), Column(46294.0, 46324.0, 46351.0));
+            var flowDays = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateCalendar", (string)Seam.Call("_CreateValuationDate", 46290.0, 0.5), Index(gasDaily, Publishing())));
             Assert.Equal(93, flowDays.GetLength(0));
             Assert.Equal("U26", flowDays[2, 1]);
             Assert.Equal(true, flowDays[26, 3]);
@@ -3549,7 +3569,7 @@ namespace Catalyst.Host.Tests
             Assert.Equal(true, months[3, 3]);
             Assert.Equal(false, months[4, 3]);
             Assert.Equal("n26", Seam.Call("util_ReadPrompt", handle));
-            var gasCalendar = (string)Seam.Call("_CreateCalendar", (string)Seam.Call("_CreateValuationDate", 46290.0, 0.5), Index(gasDaily, ExcelMissing.Value));
+            var gasCalendar = (string)Seam.Call("_CreateCalendar", (string)Seam.Call("_CreateValuationDate", 46290.0, 0.5), Index(gasDaily, Publishing()));
             Assert.Equal("U26", Seam.Call("util_ReadPrompt", gasCalendar));
             var monthlyCalendar = (string)Seam.Call("_CreateCalendar", (string)Seam.Call("_CreateValuationDate", 46341.0, 0.5), Index(monthlySchedule, ExcelMissing.Value));
             Assert.Equal("Z26", Seam.Call("util_ReadPrompt", monthlyCalendar));
@@ -3632,8 +3652,8 @@ namespace Catalyst.Host.Tests
         [Fact]
         public void a_gas_daily_and_a_monthly_history_are_created_from_two_handles_each_and_read_back()
         {
-            var gasDaily = (string)Seam.Call("_CreateGasDailySchedule", Column("U26", "V26", "X26"), Column(46266.0, 46296.0, 46327.0), Column(46295.0, 46326.0, 46356.0));
-            var gasIndex = Index(gasDaily, ExcelMissing.Value, "Henry Hub Gas Daily");
+            var gasDaily = (string)Seam.Call("_CreateGasDailySchedule", Column("U26", "V26", "X26"), Column(46294.0, 46324.0, 46351.0));
+            var gasIndex = Index(gasDaily, Publishing(), "Henry Hub Gas Daily");
             var september = (string)Seam.Call("_CreateCalendar", (string)Seam.Call("_CreateValuationDate", 46276.0, 0.5), gasIndex);
             var prints = (string)Seam.Call("_CreateGasDailyFixings", Column(46276.0, 46275.0, 46274.0, 46273.0, 46272.0, 46271.0, 46270.0, 46269.0, 46268.0, 46267.0, 46266.0), Column(3.0, 2.95, 2.9, 2.875, 2.875, 2.875, 2.875, 2.93, 2.93, 2.92, 2.91), gasIndex);
             var daily = (string)Seam.Call("_CreateMarketHistory", september, prints);
@@ -3661,7 +3681,7 @@ namespace Catalyst.Host.Tests
             Assert.Equal(2.10, months[3, 4]);
             Assert.Equal("unfixed", months[4, 4]);
             var earlier = (string)Seam.Call("_CreateCalendar", (string)Seam.Call("_CreateValuationDate", 46275.0, 0.5), gasIndex);
-            Assert.Equal("#ERROR _CreateMarketHistory: ValueError: fixings flow_date 2026-09-11 is after valuation date 2026-09-10, expected flow days on or before the valuation date", Seam.Call("_CreateMarketHistory", earlier, prints));
+            Assert.Equal("#ERROR _CreateMarketHistory: ValueError: fixings flow_date 2026-09-11 has no price yet on valuation date 2026-09-10, expected flow days whose price a publishing day before the valuation date set", Seam.Call("_CreateMarketHistory", earlier, prints));
             var december = (string)Seam.Call("_CreatePublishedFixings", Column(46357.0, 46328.0, 46296.0), Column(2.20, 2.10, 1.85), monthlyIndex);
             Assert.Equal("#ERROR _CreateMarketHistory: ValueError: fixings publication_date 2026-12-01 is a print not yet fixed in calendar, expected a price for fixed prints alone; a print is fixed from the day after its date", Seam.Call("_CreateMarketHistory", november, december));
             Assert.Equal("#ERROR _CreateMarketHistory: ValueError: fixings is over another index, 'Henry Hub IFERC', expected the calendar's, 'Henry Hub Gas Daily'", Seam.Call("_CreateMarketHistory", september, indices));
@@ -3768,8 +3788,8 @@ namespace Catalyst.Host.Tests
         [Fact]
         public void a_gas_daily_and_a_monthly_market_are_created_from_two_handles_each_and_read_back()
         {
-            var gasDaily = (string)Seam.Call("_CreateGasDailySchedule", Column("U26", "V26", "X26"), Column(46266.0, 46296.0, 46327.0), Column(46295.0, 46326.0, 46356.0));
-            var gasIndex = Index(gasDaily, ExcelMissing.Value, "Henry Hub Gas Daily");
+            var gasDaily = (string)Seam.Call("_CreateGasDailySchedule", Column("U26", "V26", "X26"), Column(46294.0, 46324.0, 46351.0));
+            var gasIndex = Index(gasDaily, Publishing(), "Henry Hub Gas Daily");
             var september = (string)Seam.Call("_CreateCalendar", (string)Seam.Call("_CreateValuationDate", 46276.0, 0.5), gasIndex);
             var prints = (string)Seam.Call("_CreateGasDailyFixings", Column(46276.0, 46275.0, 46274.0, 46273.0, 46272.0, 46271.0, 46270.0, 46269.0, 46268.0, 46267.0, 46266.0), Column(3.0, 2.95, 2.9, 2.875, 2.875, 2.875, 2.875, 2.93, 2.93, 2.92, 2.91), gasIndex);
             var daily = (string)Seam.Call("_CreateMarketHistory", september, prints);
@@ -3827,8 +3847,8 @@ namespace Catalyst.Host.Tests
         [Fact]
         public void gas_daily_fixings_are_created_from_two_columns_and_an_index_and_read_back_through_their_handle()
         {
-            var schedule = (string)Seam.Call("_CreateGasDailySchedule", "U26", 46266.0, 46295.0);
-            var index = Index(schedule, ExcelMissing.Value, "Henry Hub Gas Daily");
+            var schedule = (string)Seam.Call("_CreateGasDailySchedule", "U26", 46294.0);
+            var index = Index(schedule, Publishing(), "Henry Hub Gas Daily");
             var handle = (string)Seam.Call("_CreateGasDailyFixings", Column(46272.0, 46271.0, 46270.0, 46269.0), Column(2.875, 2.875, 2.875, 2.93), index);
             Assert.StartsWith(Pid + ":gas_daily_fixings:Henry Hub Gas Daily:", handle);
             var spill = (object[,])Seam.Call("util_ReadHandle", handle);
@@ -3920,7 +3940,7 @@ namespace Catalyst.Host.Tests
             Assert.Equal("#ERROR _CreatePublishedFixings: ValueError: price has 2 prices, expected 3, one per publication_date", Seam.Call("_CreatePublishedFixings", Column(46279.0, 46272.0, 46265.0), Column(3.20, 3.00), index));
             Assert.Equal("#ERROR _CreatePublishedFixings: ValueError: publication_date row 2 is 2026-09-07, expected a date before row 1's 2026-08-31", Seam.Call("_CreatePublishedFixings", Column(46265.0, 46272.0), Column(2.95, 3.00), index));
             Assert.Equal("#ERROR _CreatePublishedFixings: ValueError: publication_date row 1 is 2026-09-15, expected the publication date of one of the index's prints", Seam.Call("_CreatePublishedFixings", Column(46280.0, 46272.0), Column(3.20, 3.00), index));
-            var daily = Index(Seam.Call("_CreateGasDailySchedule", "U26", 46266.0, 46295.0), ExcelMissing.Value, "Henry Hub Gas Daily");
+            var daily = Index(Seam.Call("_CreateGasDailySchedule", "U26", 46294.0), Publishing(), "Henry Hub Gas Daily");
             Assert.Equal("#ERROR _CreatePublishedFixings: ValueError: index is a Gas Daily index, expected a published index", Seam.Call("_CreatePublishedFixings", 46272.0, 3.00, daily));
             Assert.Equal("#ERROR _CreatePublishedFixings: index is published schedule handle '" + schedule + "', expected index handle", Seam.Call("_CreatePublishedFixings", 46272.0, 3.00, schedule));
         }

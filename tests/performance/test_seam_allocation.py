@@ -321,23 +321,19 @@ def monthly_columns(contracts: int) -> tuple[Cells, Cells]:
     return codes, publications
 
 
-def gas_daily_columns(contracts: int) -> tuple[Cells, Cells, Cells]:
-    """Codes and the first and last day of gas of that many contract months, as the sheet sends
-    them: the codes, the options and the third date column of schedule_columns, any dates
-    serving a peak."""
-    codes, _, first, last = schedule_columns(contracts)
-    return codes, first, last
-
-
-# A Gas Daily schedule keeps a copy of each of its two date columns, as a futures schedule with
-# options does: measured 4,928 bytes at 120 contract months on 2026-09-24 and 39,516 at 1,200,
-# that schedule's figures to the byte, under the same ceiling.
-def test_a_gas_daily_schedule_keeps_a_copy_of_each_date_column() -> None:
+# A Gas Daily schedule keeps three columns of dates a month long, its copy of the last
+# pricing dates and each month's first and last day read off its code, 24 bytes per month,
+# and on the way pays each code's month as a count, the months' own array, the month after
+# each and the two rules' masks: measured 8,047 bytes at 120 contract months on 2026-12-13,
+# 50 bytes per month beyond a creator's small objects, and 48,039 at 888, every month from
+# January 2026 that two digits of a year can name, 52 per month. It kept two typed columns
+# and read no code until issue 211: 4,928 bytes at 120 months on 2026-09-24.
+def test_a_gas_daily_schedule_keeps_three_columns_of_dates_a_month_long() -> None:
     contracts = 120
-    codes, first, last = gas_daily_columns(contracts)
+    codes, last_pricing = gas_daily_month_columns(contracts)
     assert (
-        least_peak(lambda: ENTRY["_CreateGasDailySchedule"](codes, first, last))
-        <= 32 * contracts + 2 * SLACK
+        least_peak(lambda: ENTRY["_CreateGasDailySchedule"](codes, last_pricing))
+        <= 60 * contracts + 2 * SLACK
     )
 
 
@@ -638,33 +634,42 @@ def test_a_periods_days_cost_the_same_for_a_month_and_a_century(period: str) -> 
     assert bridge.live_handles() == live
 
 
-def gas_daily_month_columns(months: int) -> tuple[Cells, Cells, Cells]:
-    """Codes and the first and last day of that many calendar months from January 2026, laid
-    end to end, as the sheet sends them."""
+def gas_daily_month_columns(months: int) -> tuple[Cells, Cells]:
+    """Codes and the day the last price is set for that many calendar months from January
+    2026, as the sheet sends them: F26 on, and for each the last Monday-to-Friday day before
+    its last day."""
     firsts = np.arange("2026-01", "2126-01", dtype="datetime64[M]")[: months + 1]
-    starts = firsts[:-1].astype("datetime64[D]")
     ends = firsts[1:].astype("datetime64[D]") - np.timedelta64(1, "D")
+    priced = np.busday_offset(ends - np.timedelta64(1, "D"), 0, roll="backward")
     # Days since 1970 to the sheet's serials: 1 January 1970 is serial 25569.
-    first = starts.astype(np.int64) + 25569
-    last = ends.astype(np.int64) + 25569
+    serials = priced.astype(np.int64) + 25569
     return (
-        Cells.from_rows([[f"c{i}"] for i in range(months)]),
-        Cells.from_rows([[float(first[i])] for i in range(months)]),
-        Cells.from_rows([[float(last[i])] for i in range(months)]),
+        Cells.from_rows([[f"{'FGHJKMNQUVXZ'[i % 12]}{26 + i // 12:02d}"] for i in range(months)]),
+        Cells.from_rows([[float(serials[i])] for i in range(months)]),
     )
 
 
+def a_publication_calendar() -> object:
+    """The handle of a publication calendar for a Gas Daily index, closed on New Year's Day
+    2026: Gas Daily publishes every other weekday."""
+    return ENTRY["_CreateHolidayCalendar"](a_name(), Cells.from_rows([[46023.0]]))
+
+
 # A Gas Daily calendar keeps the futures calendar's four columns, 18 bytes per day, and pays the
-# arange, the searchsorted and the flags' temporaries the same way, less a business-day look:
-# measured 7,969 bytes at 365 days on 2026-09-25, about 22 bytes per day, and 67,351 at 3,653,
-# 18 bytes per day, which the futures calendar's 25 per day covers.
+# arange and the searchsorted the same way; since issue 211 each flow day's pricing day
+# besides, the day before it rolled back to a publishing day and the month's last pricing
+# date gathered beside it, two arrays of days a day long at once, 16 bytes per day: measured
+# 14,357 bytes at 365 days on 2026-12-13, 34 bytes per day beyond a creator's small objects,
+# 122,828 at 3,652 and 894,236 at 27,028, the longest schedule from January 2026, 33 per day.
+# The fixed flag was one comparison of the days with the valuation day until then: 7,969
+# bytes at 365 days on 2026-09-25 and 67,351 at 3,653, 18 per day.
 def test_a_gas_daily_calendar_keeps_four_columns_per_period() -> None:
     valuation = ENTRY["_CreateValuationDate"](46276.0, 0.5)
     gas_daily = ENTRY["_CreateGasDailySchedule"](*gas_daily_month_columns(12))
-    gas_daily_index = an_index(gas_daily)
+    gas_daily_index = an_index(gas_daily, a_publication_calendar())
     assert (
         least_peak(lambda: ENTRY["_CreateCalendar"](valuation, gas_daily_index))
-        <= 25 * 365 + 2 * SLACK
+        <= 40 * 365 + 2 * SLACK
     )
 
 
@@ -758,7 +763,7 @@ def gas_daily_history_sources() -> tuple[object, object]:
     that every fixed day has one."""
     valuation = ENTRY["_CreateValuationDate"](46276.0, 0.5)
     schedule = ENTRY["_CreateGasDailySchedule"](*gas_daily_month_columns(12))
-    index = an_index(schedule)
+    index = an_index(schedule, a_publication_calendar())
     made = ENTRY["_CreateCalendar"](valuation, index)
     days = 46276 - 46023 + 1  # New Year's Day 2026 is serial 46023
     newest_first = range(days - 1, -1, -1)  # the sheet's order, the 11th in the first row
@@ -840,7 +845,9 @@ def flow_day_columns(count: int) -> tuple[Cells, Cells]:
 def test_gas_daily_fixings_keep_a_copy_of_each_column() -> None:
     count = 365
     flow_days, prices = flow_day_columns(count)
-    index = an_index(ENTRY["_CreateGasDailySchedule"](*gas_daily_month_columns(12)))
+    index = an_index(
+        ENTRY["_CreateGasDailySchedule"](*gas_daily_month_columns(12)), a_publication_calendar()
+    )
     assert (
         least_peak(lambda: ENTRY["_CreateGasDailyFixings"](flow_days, prices, index))
         <= 40 * count + 2 * SLACK

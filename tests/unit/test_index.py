@@ -64,9 +64,7 @@ FUTURES = futures_schedule(
 # One print a month, the shape of a monthly index such as Inside FERC's.
 MONTHLY = published_schedule(("V26", "X26", "Z26"), dates("2026-10-01", "2026-11-02", "2026-12-01"))
 GAS_DAILY = gas_daily_schedule(
-    ("U26", "V26", "X26"),
-    dates("2026-09-01", "2026-10-01", "2026-11-01"),
-    dates("2026-09-30", "2026-10-31", "2026-11-30"),
+    ("U26", "V26", "X26"), dates("2026-09-29", "2026-10-29", "2026-11-25")
 )
 PUBLISHED = published_schedule(
     ("U26", "U26", "U26", "U26", "V26"),
@@ -111,7 +109,7 @@ def test_the_futures_sample_binds_its_four_objects_and_reads_its_kind_off_the_sc
     assert made.specifications is SPECIFICATIONS
 
 
-def test_the_monthly_and_gas_daily_samples_carry_no_holiday_calendar() -> None:
+def test_the_monthly_sample_carries_no_holiday_calendar_and_the_gas_daily_one_its_own() -> None:
     monthly = index(
         "Henry Hub IFERC",
         "Henry Hub natural gas - Inside FERC monthly index",
@@ -132,14 +130,15 @@ def test_the_monthly_and_gas_daily_samples_carry_no_holiday_calendar() -> None:
         GAS_DAILY,
         CONVENTIONS,
         SPECIFICATIONS,
-        None,
+        "ICE",
         None,
         UNITS,
         CALENDARS,
         WorkCounter(),
     )
     assert daily.kind is Kind.GAS_DAILY
-    assert daily.schedule is GAS_DAILY and daily.holiday_calendar is None
+    # The publication calendar, the collection's own by reference, as a futures index's is.
+    assert daily.schedule is GAS_DAILY and daily.holiday_calendar is ICE
     assert monthly.conventions is daily.conventions is CONVENTIONS
 
 
@@ -209,7 +208,9 @@ def test_an_object_that_is_not_a_schedule_is_refused_naming_what_it_is() -> None
         )
 
 
-def test_a_futures_index_needs_its_holiday_key_and_the_other_two_refuse_one() -> None:
+def test_a_futures_and_a_gas_daily_index_need_a_holiday_key_and_a_published_one_refuses_it() -> (
+    None
+):
     with pytest.raises(ValueError) as failure:
         index(
             "Henry Hub NYMEX",
@@ -247,13 +248,15 @@ def test_a_futures_index_needs_its_holiday_key_and_the_other_two_refuse_one() ->
             GAS_DAILY,
             CONVENTIONS,
             SPECIFICATIONS,
-            "NYMEX",
+            None,
             None,
             UNITS,
             CALENDARS,
             WorkCounter(),
         )
-    assert str(failure.value) == "holiday_key is 'NYMEX', expected none with a Gas Daily schedule"
+    assert str(failure.value) == (
+        "holiday_key is missing, expected a holiday calendar's key with a Gas Daily schedule"
+    )
 
 
 # --- the key, holiday-keys.md -------------------------------------------------
@@ -317,24 +320,113 @@ def test_a_key_needs_a_collection_that_holds_its_names_exactly() -> None:
 
 
 def test_the_kind_is_read_before_the_key_is_looked_up() -> None:
-    # A published or a Gas Daily index refuses a key whatever it says and whether or not a
-    # collection came with it: nothing is looked up for an index that reads no calendar.
-    for schedule, words in ((MONTHLY, "a published"), (GAS_DAILY, "a Gas Daily")):
+    # A published index refuses a key whatever it says and whether or not a collection came
+    # with it: nothing is looked up for an index that reads no calendar.
+    for calendars in (CALENDARS, None):
+        with pytest.raises(ValueError) as failure:
+            keyed("NOWHERE", calendars, MONTHLY)
+        assert str(failure.value) == (
+            "holiday_key is 'NOWHERE', expected none with a published schedule"
+        )
+    # And a futures or a Gas Daily index with no key is told the key is missing, collection or
+    # none, each in the words of its own schedule.
+    for schedule, words in ((FUTURES, "a futures"), (GAS_DAILY, "a Gas Daily")):
         for calendars in (CALENDARS, None):
             with pytest.raises(ValueError) as failure:
-                keyed("NOWHERE", calendars, schedule)
+                keyed(None, calendars, schedule)
             assert str(failure.value) == (
-                f"holiday_key is 'NOWHERE', expected none with {words} schedule"
+                f"holiday_key is missing, expected a holiday calendar's key with {words} schedule"
             )
-    # And a futures index with no key is told the key is missing, collection or none.
-    for calendars in (CALENDARS, None):
-        with pytest.raises(ValueError, match=r"^holiday_key is missing, expected"):
-            keyed(None, calendars)
 
 
 def test_a_collection_nothing_selects_from_is_read_for_nothing() -> None:
     assert keyed(None, CALENDARS, MONTHLY).holiday_calendar is None
-    assert keyed(None, None, GAS_DAILY).holiday_calendar is None
+    assert keyed(None, None, MONTHLY).holiday_calendar is None
+
+
+# --- a Gas Daily index's publication calendar and its schedule's last pricing dates ---------
+
+
+# The key is bound as a futures index's is, one name or several, and held by reference.
+def test_a_gas_daily_index_binds_its_publication_calendar_by_key() -> None:
+    assert keyed("ICE", CALENDARS, GAS_DAILY).holiday_calendar is ICE
+    assert keyed("NYMEX", CALENDARS, GAS_DAILY).holiday_calendar is HOLIDAYS
+    union = keyed("NYMEX+ICE", CALENDARS, GAS_DAILY).holiday_calendar
+    assert union is not None and union.name == "ICE+NYMEX"
+    with pytest.raises(ValueError) as failure:
+        keyed("GDD", CALENDARS, GAS_DAILY)
+    assert str(failure.value) == (
+        "holiday_key is 'GDD', expected names of the collection's calendars, 'NYMEX' and 'ICE'; "
+        "it holds no 'GDD'"
+    )
+    with pytest.raises(ValueError) as failure:
+        keyed("ICE", None, GAS_DAILY)
+    assert str(failure.value) == (
+        "holiday_calendars is missing, expected a _CollectHolidayCalendars collection, which "
+        "holiday_key selects a calendar from"
+    )
+
+
+# The one fact that lives across the schedule and the calendar, checked where they meet: each
+# month's last price is set on a day the calendar publishes, Monday to Friday and no holiday of
+# it, the first that is not refused by its row with the calendar's name, a union's among them.
+@pytest.mark.parametrize(
+    ("last_pricing", "key", "message"),
+    [
+        (
+            ("2026-09-29", "2026-10-24", "2026-11-25"),
+            "ICE",
+            "schedule's last_pricing_date row 2 is 2026-10-24, a weekend or a holiday of "
+            "calendar 'ICE', expected a day Gas Daily publishes",
+        ),
+        (
+            ("2026-09-27", "2026-10-24", "2026-11-25"),
+            "ICE",
+            "schedule's last_pricing_date row 1 is 2026-09-27, a weekend or a holiday of "
+            "calendar 'ICE', expected a day Gas Daily publishes",
+        ),
+        (
+            ("2026-09-29", "2026-10-29", "2026-11-25"),
+            "GDD",
+            "schedule's last_pricing_date row 3 is 2026-11-25, a weekend or a holiday of "
+            "calendar 'GDD', expected a day Gas Daily publishes",
+        ),
+        (
+            ("2026-09-29", "2026-10-29", "2026-11-25"),
+            "ICE+GDD",
+            "schedule's last_pricing_date row 3 is 2026-11-25, a weekend or a holiday of "
+            "calendar 'GDD+ICE', expected a day Gas Daily publishes",
+        ),
+    ],
+    ids=[
+        "a Saturday",
+        "a Sunday and a Saturday, the first named",
+        "a holiday of the calendar",
+        "a holiday of one calendar of a union",
+    ],
+)
+def test_a_last_pricing_date_the_publication_calendar_closes_is_refused_by_its_row(
+    last_pricing: tuple[str, ...], key: str, message: str
+) -> None:
+    closed = holiday_calendar("GDD", dates("2026-10-12", "2026-11-25"))
+    calendars = collect_holiday_calendars((HOLIDAYS, ICE, closed), WorkCounter())
+    schedule = gas_daily_schedule(("U26", "V26", "X26"), dates(*last_pricing))
+    with pytest.raises(ValueError) as failure:
+        keyed(key, calendars, schedule)
+    assert str(failure.value) == message
+    # The same schedule on a calendar that publishes on those days is an index.
+    if key != "ICE":
+        assert keyed("ICE", calendars, schedule).schedule is schedule
+
+
+# The key is bound before the dates are looked at, so a key that names no calendar is the
+# message whatever the dates.
+def test_the_key_is_bound_before_the_last_pricing_dates_are_looked_at() -> None:
+    weekend = gas_daily_schedule(("V26",), dates("2026-10-24"))
+    with pytest.raises(ValueError, match=r"^holiday_key is 'GDD', expected names of"):
+        keyed("GDD", CALENDARS, weekend)
+    with pytest.raises(ValueError, match=r"^holiday_key is missing, expected"):
+        keyed(None, CALENDARS, weekend)
 
 
 def test_the_work_of_an_index_is_its_one_key_and_a_unions_own_counts() -> None:
@@ -351,6 +443,10 @@ def test_the_work_of_an_index_is_its_one_key_and_a_unions_own_counts() -> None:
         "holiday_keys_bound": 1,
     }
     assert counted(None, MONTHLY) == {}
+    # A Gas Daily index binds its one key as a futures index does, and holding its schedule's
+    # last pricing dates to the calendar counts nothing more.
+    assert counted("ICE", GAS_DAILY) == {"holiday_keys_bound": 1}
+    assert counted("NYMEX+ICE", GAS_DAILY) == counted("NYMEX+ICE")
 
 
 def test_the_schedule_is_checked_before_the_holiday_key() -> None:
@@ -567,7 +663,7 @@ def test_any_kind_of_schedule_and_any_name_make_an_index_of_that_kind(
         np.zeros(count),
         UNITS,
     )
-    key = "NYMEX" if kind is Kind.FUTURES else None
+    key = None if kind is Kind.PUBLISHED else "NYMEX"
     made = index(
         name,
         f"{name} index",
@@ -582,7 +678,7 @@ def test_any_kind_of_schedule_and_any_name_make_an_index_of_that_kind(
     )
     assert made.name == name and made.kind is kind
     assert made.schedule is schedule
-    assert made.holiday_calendar is (HOLIDAYS if kind is Kind.FUTURES else None)
+    assert made.holiday_calendar is (None if kind is Kind.PUBLISHED else HOLIDAYS)
     assert made.conventions is CONVENTIONS and made.specifications is specifications
     with pytest.raises(ValueError):
         index(
