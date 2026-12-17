@@ -3890,21 +3890,10 @@ namespace Catalyst.Host.Tests
             Assert.Equal("#ERROR _CreateMarket: ValueError: market_history has no unfixed period, expected at least one to quote", Seam.Call("_CreateMarket", published, oneQuote));
         }
 
-        // A Gas Daily price vector from three markets, issue 344, on 15 December 2026: the Gas
-        // Daily history of December and January with the fifteen flow days set at 1.936; the
-        // futures, December's expired at 3.269 on 25 November and January's quoted 3.50; the
-        // basis, December's printed at -1.319 and January's quoted -1.20; the index future,
-        // its prints dated at Gas Daily's last pricing dates, December's quoted 0.3547 and
-        // January's 0.20. The creator makes a vector of its own kind named for the Gas Daily
-        // index, and util_ReadHandle spills it back, the month's code beside its price:
-        // December's balance, 2.65035625, what the sixteen days to come must average for the
-        // month to come to 2.3047, and January's 2.50. The market made of it with the same
-        // history reads back the print on a fixed day and the balance on the first day still
-        // to set. The library's rules answer through the same objects, the basis in the index
-        // future's place and the same morning's history made again; a market where the
-        // history should be and an argument left out fail in the seam's words.
-        [Fact]
-        public void a_gas_daily_price_vector_is_created_from_a_history_and_three_markets_and_read_back()
+        // The desk of 15 December 2026 the price vector's fact and the source risk's share: the
+        // Gas Daily history of December and January with fifteen flow days set at 1.936, and the
+        // three markets, each with its index and its history, by name.
+        private static System.Collections.Generic.Dictionary<string, string> Waha15December()
         {
             var valuation = (string)Seam.Call("_CreateValuationDate", 46371.0, 0.5);
             var gasIndex = Index((string)Seam.Call("_CreateGasDailySchedule", Column("Z26", "F27"), Column(46386.0, 46415.0)), Publishing(), "Waha GDD");
@@ -3935,6 +3924,42 @@ namespace Catalyst.Host.Tests
             var indexFutureIndex = Index((string)Seam.Call("_CreatePublishedSchedule", Column("X26", "Z26", "F27"), Column(46351.0, 46386.0, 46415.0)), ExcelMissing.Value, "WAI");
             var indexFutureHistory = (string)Seam.Call("_CreateMarketHistory", (string)Seam.Call("_CreateCalendar", valuation, indexFutureIndex), (string)Seam.Call("_CreatePublishedFixings", 46351.0, 0.10, indexFutureIndex));
             var indexFuture = (string)Seam.Call("_CreateMarket", indexFutureHistory, (string)Seam.Call("_CreatePriceVector", "WAI", Column(0.3547, 0.20)));
+            return new System.Collections.Generic.Dictionary<string, string>
+            {
+                { "gasIndex", gasIndex }, { "history", history }, { "futures", futures }, { "basis", basis },
+                { "indexFutureIndex", indexFutureIndex }, { "indexFutureHistory", indexFutureHistory }, { "indexFuture", indexFuture },
+            };
+        }
+
+        // A Gas Daily price vector from three markets, issue 344, on 15 December 2026: the Gas
+        // Daily history of December and January with the fifteen flow days set at 1.936; the
+        // futures, December's expired at 3.269 on 25 November and January's quoted 3.50; the
+        // basis, December's printed at -1.319 and January's quoted -1.20; the index future,
+        // its prints dated at Gas Daily's last pricing dates, December's quoted 0.3547 and
+        // January's 0.20. The creator makes a vector of its own kind named for the Gas Daily
+        // index, and util_ReadHandle spills it back, the month's code beside its price:
+        // December's balance, 2.65035625, what the sixteen days to come must average for the
+        // month to come to 2.3047, and January's 2.50. The market made of it with the same
+        // history reads back the print on a fixed day and the balance on the first day still
+        // to set. The library's rules answer through the same objects, the basis in the index
+        // future's place and the same morning's history made again; a market where the
+        // history should be and an argument left out fail in the seam's words.
+        [Fact]
+        public void a_gas_daily_price_vector_is_created_from_a_history_and_three_markets_and_read_back()
+        {
+            var desk = Waha15December();
+            var gasIndex = desk["gasIndex"];
+            var history = desk["history"];
+            var futures = desk["futures"];
+            var basis = desk["basis"];
+            var indexFuture = desk["indexFuture"];
+            var flowDays = new object[15];
+            var prints = new object[15];
+            for (var i = 0; i < 15; i++)
+            {
+                flowDays[i] = 46371.0 - i;
+                prints[i] = 1.936;
+            }
             var vector = (string)Seam.Call("_CreateGasDailyPriceVector", history, futures, basis, indexFuture);
             Assert.StartsWith(Pid + ":gas_daily_price_vector:Waha GDD:", vector);
             var spill = (object[,])Seam.Call("util_ReadHandle", vector);
@@ -3962,6 +3987,67 @@ namespace Catalyst.Host.Tests
             Assert.Equal("#ERROR _CreateMarket: ValueError: price_vector was made over another market history of index 'Waha GDD', expected the one given; a history made again, a corrected fixing among them, wants its vector made again", Seam.Call("_CreateMarket", again, vector));
             Assert.Equal("#ERROR _CreateGasDailyPriceVector: gdd_history is market handle '" + market + "', expected market history handle", Seam.Call("_CreateGasDailyPriceVector", market, futures, basis, indexFuture));
             Assert.Equal("#ERROR _CreateGasDailyPriceVector: index_future_market is missing, expected market handle", Seam.Call("_CreateGasDailyPriceVector", history, futures, basis, ExcelMissing.Value));
+        }
+
+        // The risk of a swing valued on the derived market, issue 345, on the same desk: one lot of
+        // 10,000 MMBTU a calendar day of December against 2.25. By day it reads on its own index,
+        // a lot on each of the sixteen flow days still to set. By month and by year it reads on
+        // the three markets its price is made from, under their names: nothing on the futures or
+        // the basis, whose December has fixed, and 31 lots on the index future, the 160,000 MMBTU
+        // left times 31 sixteenths. A short 31 lots of the index future, valued on the market the
+        // vector was made from, nets it by month in a collection and stands on its own day, the
+        // 30th; valued on another vector of the same index, the collection is refused.
+        [Fact]
+        public void a_swing_on_a_derived_market_reads_by_day_on_its_index_and_by_month_on_its_sources()
+        {
+            var desk = Waha15December();
+            var vector = (string)Seam.Call("_CreateGasDailyPriceVector", desk["history"], desk["futures"], desk["basis"], desk["indexFuture"]);
+            var market = (string)Seam.Call("_CreateMarket", desk["history"], vector);
+            var pays = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), 46388.0);
+            var fields = Row("quantity_unit", "quantity_per", "settlement_frequency", "nearby", "schedule_method", "route", "settlement_method", "clearing_house", "payment_day", "payment_holiday_key");
+            var coded = Row("trade_id", "trade_date", "contract_code", "quantity", "fixed_price");
+            var swing = (string)Trades(desk["gasIndex"], coded, Row(1001.0, 46346.0, "Z26", 1.0, 2.25), (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("NYMEX NG", "calday", "monthly", 1.0, "asian", "cleared", "financial", "TEST_CLEARER", "+0em+5bd", pays)));
+            var held = (string)Seam.Call("_EvaluateTrades", (string)Seam.Call("_PrepareTrades", swing, desk["history"]), market, ExcelMissing.Value);
+            Assert.Equal(310000 * (2.3047 - 2.25), (double)((object[,])Seam.Call("_ReportValues", held))[2, 0], 6);
+            var byDay = (object[,])Seam.Call("_ReportRisk", held, "nominal_delta", "day");
+            Assert.Equal(2, byDay.GetLength(1));
+            Assert.Equal("Waha GDD nominal_delta [NYMEX NG]", byDay[1, 1]);
+            Assert.Equal(16.0, (double)byDay[3, 1], 9);
+            Assert.Equal(35, byDay.GetLength(0));
+            Assert.Equal(0.0, byDay[18, 1]);
+            Assert.Equal(1.0, (double)byDay[19, 1], 9);
+            foreach (var bucket in new[] { "month", "year" })
+            {
+                var bySource = (object[,])Seam.Call("_ReportRisk", held, "nominal_delta", bucket);
+                Assert.Equal(5, bySource.GetLength(0));
+                Assert.Equal(4, bySource.GetLength(1));
+                Assert.Equal("NG nominal_delta [NYMEX NG]", bySource[1, 1]);
+                Assert.Equal("WAH nominal_delta [NYMEX NG]", bySource[1, 2]);
+                Assert.Equal("WAI nominal_delta [NYMEX NG]", bySource[1, 3]);
+                Assert.Equal(0.0, bySource[3, 1]);
+                Assert.Equal(0.0, bySource[3, 2]);
+                Assert.Equal(31.0, (double)bySource[3, 3], 9);
+                Assert.Equal(31.0, (double)bySource[4, 3], 9);
+            }
+            var lastday = (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("NYMEX NG", "month", "monthly", 1.0, "lastday", "cleared", "financial", "TEST_CLEARER", "+0em+5bd", pays));
+            var hedge = (string)Trades(desk["indexFutureIndex"], coded, Row(2001.0, 46346.0, "Z26", -31.0, 0.25), lastday);
+            var prepared = (string)Seam.Call("_PrepareTrades", hedge, desk["indexFutureHistory"]);
+            var short31 = (string)Seam.Call("_EvaluateTrades", prepared, desk["indexFuture"], ExcelMissing.Value);
+            var both = (string)Seam.Call("_AggregateResults", Column(held, short31));
+            var netted = (object[,])Seam.Call("_ReportRisk", both, "nominal_delta", "month");
+            Assert.Equal(4, netted.GetLength(1));
+            Assert.Equal("WAI nominal_delta [NYMEX NG]", netted[1, 3]);
+            Assert.Equal(0.0, (double)netted[3, 3], 9);
+            Assert.Equal(0.0, (double)netted[4, 3], 9);
+            var dated = (object[,])Seam.Call("_ReportRisk", both, "nominal_delta", "day");
+            Assert.Equal(3, dated.GetLength(1));
+            Assert.Equal("Waha GDD nominal_delta [NYMEX NG]", dated[1, 1]);
+            Assert.Equal("WAI nominal_delta [NYMEX NG]", dated[1, 2]);
+            Assert.Equal(16.0, (double)dated[3, 1], 9);
+            Assert.Equal(-31.0, (double)dated[3, 2], 9);
+            var again = (string)Seam.Call("_CreateMarket", desk["indexFutureHistory"], (string)Seam.Call("_CreatePriceVector", "WAI", Column(0.3547, 0.21)));
+            var other = (string)Seam.Call("_EvaluateTrades", prepared, again, ExcelMissing.Value);
+            Assert.Equal("#ERROR _AggregateResults: ValueError: results 2 is on index 'WAI' quoted off another price vector than results 1, expected one price vector for one index", Seam.Call("_AggregateResults", Column(held, other)));
         }
 
         // Gas Daily fixings: a column of flow days, newest first, a column of midpoints and the index

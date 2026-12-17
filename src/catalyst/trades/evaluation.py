@@ -34,13 +34,16 @@ from catalyst.index_definitions.index_conventions import CURRENCY
 from catalyst.instrumentation.work_counts import KERNEL, WorkCounter
 from catalyst.market.market import Market
 from catalyst.trades.contributions import CrossContribution, RateContribution
-from catalyst.trades.display_axes import EarlyRisk, early_risk
+from catalyst.trades.display_axes import NO_PLACES, EarlyRisk, early_risk
 from catalyst.trades.encoding import CurveAxes, PaymentAxes, group_label
 from catalyst.trades.preparation import PreparedLeg, PreparedTrades, UnpaidPayments
-from catalyst.trades.results import LegResults, TradeResults
+from catalyst.trades.results import LegResults, SourceRisk, TradeResults
+from catalyst.trades.risk_report import NO_DAYS, NOTHING
 from catalyst.trades.terms import Route, Settlement, named_trade
 
 LIVE_PRICES_READ = "live_prices_read"  # quotes read off the market, one per live reference
+# One per market a leg's market was made from, issue 345; a batch on quotes typed in, none.
+SOURCE_RISKS_RESTATED = "source_risks_restated"
 # The bilateral path's counts, since #176: factors read off the curve, one per distinct unpaid
 # payment day; unpaid groups discounted, each with its time fraction and its DV01; live slots
 # weighted by their group's factor; and the reductions, of the discounted lots onto the
@@ -136,6 +139,9 @@ def trade_results(
         quotes_read += int(leg.live_references.size)
     counter.hit(KERNEL)
     counter.hit(LIVE_PRICES_READ, quotes_read)
+    restated = sum([len(market.sources) for market in matched])
+    if restated:  # a batch on quotes typed in restates nothing and reports nothing of it
+        counter.hit(SOURCE_RISKS_RESTATED, restated)
     if curves:
         return _discounted(prepared, matched, curves, contributions, quotes, counter)
     currency_unit = legs[0].encoded.leg.index.conventions.currency_unit
@@ -287,7 +293,245 @@ def _cleared_leg(
         early_delta=leg.early_nominal,  # the same lots: worded as the delta when asked for
         cross_gamma_total=0.0,
         cross_contributions=(),
+        # A market of quotes typed in has no source, and nothing is called for it.
+        sources=(
+            _the_source_risks(
+                leg, market, None, None, leg.history.calendar.valuation_date.as_of, ()
+            )
+            if market.sources
+            else ()
+        ),
     )
+
+
+def _the_source_risks(
+    leg: PreparedLeg,
+    market: Market,
+    delta: NDArray[np.float64] | None,
+    cross_gamma: NDArray[np.float64] | None,
+    as_of: np.datetime64,
+    curves: tuple[DiscountCurve, ...],
+) -> tuple[SourceRisk, ...]:
+    """A leg's lots restated on each market its market's prices were made from, since issue
+    345; a market of quotes typed in has none and is not brought here. Each of the leg's
+    contracts is a price of the derived vector, and each source's weight there says how far
+    that price moves with the source's quote: the leg's lots in the contract, as the
+    physical quantity one of its lots stands for, times that weight, over the source's lot,
+    are its lots on the source, a contract before the vector's first, wholly fixed, nothing.
+    Summed onto the leg's own
+    contract months and years, the nominal lots and, for a bilateral leg, the discounted
+    lots and each curve's cross-gamma, a cleared leg's discounted lots the nominal arrays
+    themselves; with the facts refusing a month or a year report of each standing before the
+    valuation day's period. A source whose index has no reporting lot has no lots to count
+    in, and is refused; every new number is finite or refused by the source and its period.
+
+    Work: per source, one weight per contract and two reductions per vector restated; nothing
+    per slot and nothing per day."""
+    encoded = leg.encoded
+    leg_terms = encoded.leg
+    lot = leg_terms.reporting_lot
+    references = encoded.references
+    months, years = encoded.contract_months, encoded.contract_years
+    month_of, year_of = encoded.contract_month_of_reference, encoded.contract_year_of_month
+    place = references - market.first_contract  # each contract's place among the vector's prices
+    priced = (place >= 0) & (place < market.price_vector.prices.size)
+    at = place[priced]
+    made: list[SourceRisk] = []
+    for source in market.sources:
+        index = source.market.market_history.calendar.index
+        source_lot = index.reporting_lot
+        if source_lot is None:
+            raise ValueError(
+                f"index {index.name!r}, which the market of index {leg_terms.index.name!r} is "
+                "made from, has no reporting lot, expected one to count the trades' lots on it in"
+            )
+        owner = f"index {index.name!r}"
+        weight = np.zeros(references.size)
+        weight[priced] = source.weights[at]
+        weight *= lot.quote_quantity / source_lot.quote_quantity
+        with np.errstate(over="ignore", invalid="ignore"):  # the rule below is the judge
+            monthly = np.bincount(
+                month_of, weights=leg.nominal_delta * weight, minlength=months.size
+            )
+            yearly = np.bincount(year_of, weights=monthly, minlength=years.size)
+            total = float(monthly.sum())
+            if delta is None:  # cleared: nothing discounts, the same lots
+                weighted_monthly, weighted_yearly, weighted_total = monthly, yearly, total
+            else:
+                weighted_monthly = np.bincount(
+                    month_of, weights=delta * weight, minlength=months.size
+                )
+                weighted_yearly = np.bincount(
+                    year_of, weights=weighted_monthly, minlength=years.size
+                )
+                weighted_total = float(weighted_monthly.sum())
+        for measure, by_month, by_year, in_all in (
+            ("nominal delta", monthly, yearly, total),
+            ("delta", weighted_monthly, weighted_yearly, weighted_total),
+        ):
+            _source_finite(
+                owner, measure, source_lot.words, months, by_month, years, by_year, in_all
+            )
+        early_nominal = early_risk(
+            owner,
+            "contract",
+            as_of,
+            source_lot.words,
+            months,
+            monthly,
+            leg.by_month.contract_from,
+            years,
+            yearly,
+            leg.by_year.contract_from,
+        )
+        early_delta = (
+            early_nominal
+            if delta is None
+            else early_risk(
+                owner,
+                "contract",
+                as_of,
+                source_lot.words,
+                months,
+                weighted_monthly,
+                leg.by_month.contract_from,
+                years,
+                weighted_yearly,
+                leg.by_year.contract_from,
+            )
+        )
+        crosses: tuple[CrossContribution, ...] = ()
+        cross_total = 0.0
+        if cross_gamma is not None:
+            crosses, cross_total = _source_cross_gamma(
+                leg, owner, source_lot.words, cross_gamma, weight, as_of, curves
+            )
+        for array in (monthly, yearly, weighted_monthly, weighted_yearly):
+            array.setflags(write=False)
+        made.append(
+            SourceRisk(
+                market=source.market,
+                reporting_lot=source_lot,
+                months=months,
+                monthly_lots=monthly,
+                discounted_monthly_lots=weighted_monthly,
+                years=years,
+                yearly_lots=yearly,
+                discounted_yearly_lots=weighted_yearly,
+                nominal_delta_total=total,
+                delta_total=weighted_total,
+                early_nominal=early_nominal,
+                early_delta=early_delta,
+                cross_gamma_total=cross_total,
+                cross_contributions=crosses,
+            )
+        )
+    return tuple(made)
+
+
+def _source_finite(
+    owner: str,
+    measure: str,
+    words: str,
+    months: NDArray[np.datetime64],
+    monthly: NDArray[np.float64],
+    years: NDArray[np.datetime64],
+    yearly: NDArray[np.float64],
+    total: float,
+) -> None:
+    """A source's restated vectors and their total each finite, the months before the years
+    and the total, else the first that is not refused by the source, the measure and its
+    period."""
+    for label, starts, values in (
+        ("the contract month from", months, monthly),
+        ("the contract year from", years, yearly),
+    ):
+        outrun = ~np.isfinite(values)
+        if outrun.any():
+            b = int(outrun.argmax())
+            raise ValueError(
+                f"{label} {starts[b]} has {float(values[b])!r} of {measure} on {owner}, expected "
+                f"a finite number of {words}; the trades' lots, restated on the market their "
+                "price is made from, outrun the largest number"
+            )
+    if not np.isfinite(total):
+        raise ValueError(
+            f"the batch has {total!r} of {measure} on {owner} in all, expected a finite number "
+            f"of {words}; the months' lots, each finite, sum past the largest number"
+        )
+
+
+def _source_cross_gamma(
+    leg: PreparedLeg,
+    owner: str,
+    words: str,
+    cross_gamma: NDArray[np.float64],
+    weight: NDArray[np.float64],
+    as_of: np.datetime64,
+    curves: tuple[DiscountCurve, ...],
+) -> tuple[tuple[CrossContribution, ...], float]:
+    """A source's share of a leg's cross-gamma, every curve's at once: the leg's cross-gamma
+    by contract, a row per curve, times the source's weight on each contract, summed onto the
+    leg's contract months and years as the leg's own is; each curve's vectors, total and the
+    facts refusing a report standing before the valuation day's period, and the totals
+    summed. By month and by year alone: a source has no day axis of the leg's."""
+    encoded = leg.encoded
+    places = cast(CurveAxes, encoded.curve_axes)  # made with the bilateral batch
+    months, years = encoded.contract_months, encoded.contract_years
+    curve_count = len(curves)
+    per_bp = f"{words} per basis point"
+    with np.errstate(over="ignore", invalid="ignore"):  # the rule below is the judge
+        by_reference = (cross_gamma.reshape(curve_count, weight.size) * weight).ravel()
+        by_month = np.bincount(
+            places.contract_month_of_reference,
+            weights=by_reference,
+            minlength=curve_count * months.size,
+        )
+        by_year = np.bincount(
+            places.contract_year_of_month, weights=by_month, minlength=curve_count * years.size
+        )
+        totals = by_month.reshape(curve_count, months.size).sum(axis=1)
+        total = float(totals.sum())
+    made: list[CrossContribution] = []
+    for c, curve in enumerate(curves):
+        monthly = by_month[c * months.size : (c + 1) * months.size]
+        yearly = by_year[c * years.size : (c + 1) * years.size]
+        on = f"{owner} on {curve.name}"
+        _source_finite(on, "cross-gamma", per_bp, months, monthly, years, yearly, float(totals[c]))
+        made.append(
+            CrossContribution(
+                curve,
+                NO_PLACES,
+                NOTHING,
+                NO_DAYS,
+                NOTHING,
+                months,
+                monthly,
+                years,
+                yearly,
+                float(totals[c]),
+                early_risk(
+                    on,
+                    "contract",
+                    as_of,
+                    per_bp,
+                    months,
+                    monthly,
+                    leg.by_month.contract_from,
+                    years,
+                    yearly,
+                    leg.by_year.contract_from,
+                ),
+            )
+        )
+    if not np.isfinite(total):
+        raise ValueError(
+            f"the batch has {total!r} of cross-gamma on {owner} in all, expected a finite number "
+            f"of {per_bp}; the curves' cross-gammas, each finite, sum past the largest number"
+        )
+    for array in (by_month, by_year):
+        array.setflags(write=False)
+    return tuple(made), total
 
 
 def _the_curves(
@@ -765,6 +1009,11 @@ def _discounted_leg(
                 )
                 for c, curve in enumerate(curves)
             ]
+        ),
+        sources=(
+            _the_source_risks(leg, market, delta, cross_gamma, as_of, curves)
+            if market.sources
+            else ()
         ),
     )
 

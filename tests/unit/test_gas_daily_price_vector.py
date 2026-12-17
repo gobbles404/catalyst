@@ -612,8 +612,7 @@ def test_a_price_that_is_not_finite_is_refused_by_its_contract() -> None:
 # --- through the seam, as a sheet makes it -----------------------------------------------------
 
 
-@pytest.fixture(scope="module")
-def sheet() -> dict[str, Any]:
+def a_sheet() -> dict[str, Any]:
     """The four indexes as a sheet makes them, the fixtures' own schedules, and a payment
     calendar closed on weekends and New Year's Day."""
     publication = ENTRY["_CreateHolidayCalendar"](
@@ -644,9 +643,16 @@ def sheet() -> dict[str, Any]:
     }
 
 
-def a_published_market(
-    sheet: dict[str, Any], name: str, as_of: str, fixed: dict[str, float], quotes: Sequence[float]
+@pytest.fixture(scope="module")
+def sheet() -> dict[str, Any]:
+    return a_sheet()
+
+
+def a_published_history(
+    sheet: dict[str, Any], name: str, as_of: str, fixed: dict[str, float]
 ) -> str:
+    """A published index's history that morning: each print dated before it at the price given
+    for its date."""
     valuation = ENTRY["_CreateValuationDate"](serial(as_of), 0.5)
     calendar = ENTRY["_CreateCalendar"](valuation, sheet[name.lower()])
     printed = fixed_days(calendar)
@@ -654,7 +660,13 @@ def a_published_market(
     fixings = ENTRY["_CreatePublishedFixings"](
         column(printed), column([by_day[day] for day in printed]), sheet[name.lower()]
     )
-    return a_market(str(ENTRY["_CreateMarketHistory"](calendar, fixings)), name, *quotes)
+    return str(ENTRY["_CreateMarketHistory"](calendar, fixings))
+
+
+def a_published_market(
+    sheet: dict[str, Any], name: str, as_of: str, fixed: dict[str, float], quotes: Sequence[float]
+) -> str:
+    return a_market(a_published_history(sheet, name, as_of, fixed), name, *quotes)
 
 
 def a_gdd_history(sheet: dict[str, Any], as_of: str) -> dict[str, Any]:
@@ -669,26 +681,37 @@ def a_gdd_history(sheet: dict[str, Any], as_of: str) -> dict[str, Any]:
     }
 
 
-@pytest.fixture(scope="module")
-def on_the_15th(sheet: dict[str, Any]) -> dict[str, Any]:
-    """The issue's morning on the sheet: the history, the three markets, the vector made of
-    them and the market made of that."""
-    as_of = "2026-12-15"
+def a_morning(
+    sheet: dict[str, Any],
+    as_of: str,
+    ng: Sequence[float],
+    wah: Sequence[float],
+    wai: Sequence[float],
+    wai_fixed: dict[str, float] | None = None,
+) -> dict[str, Any]:
+    """One morning on the sheet: Gas Daily's history, each source's history and its market
+    over the quotes given from its own prompt on, the vector made of them and the market
+    made of that."""
     on = a_gdd_history(sheet, as_of)
-    on["ng"] = a_market(
-        a_history(sheet["ng"], "2026-10-29", as_of, [*NG_HOLIDAYS], NG_SETTLES),
-        "NG",
-        3.50,
-        3.40,
-        3.30,
+    on["ng history"] = a_history(sheet["ng"], "2026-10-29", as_of, [*NG_HOLIDAYS], NG_SETTLES)
+    on["wah history"] = a_published_history(sheet, "WAH", as_of, BASIS_FIXED)
+    on["wai history"] = a_published_history(
+        sheet, "WAI", as_of, INDEX_FUTURE_FIXED if wai_fixed is None else wai_fixed
     )
-    on["wah"] = a_published_market(sheet, "WAH", as_of, BASIS_FIXED, [-1.20, -1.15])
-    on["wai"] = a_published_market(sheet, "WAI", as_of, INDEX_FUTURE_FIXED, [0.3547, 0.20, 0.18])
+    on["ng"] = a_market(on["ng history"], "NG", *ng)
+    on["wah"] = a_market(on["wah history"], "WAH", *wah)
+    on["wai"] = a_market(on["wai history"], "WAI", *wai)
     on["vector"] = str(
         ENTRY["_CreateGasDailyPriceVector"](on["history"], on["ng"], on["wah"], on["wai"])
     )
     on["market"] = str(ENTRY["_CreateMarket"](on["history"], on["vector"]))
     return on
+
+
+@pytest.fixture(scope="module")
+def on_the_15th(sheet: dict[str, Any]) -> dict[str, Any]:
+    """The issue's morning on the sheet."""
+    return a_morning(sheet, "2026-12-15", [3.50, 3.40, 3.30], [-1.20, -1.15], [0.3547, 0.20, 0.18])
 
 
 # The cell shows a handle of the vector's own kind, named for the Gas Daily index, and its
@@ -755,6 +778,7 @@ def test_a_quote_a_request_and_a_booking_equal_those_on_the_same_numbers_typed_i
     prepared = ENTRY["_PrepareTrades"](trades, on_the_15th["history"])
     seen: list[list[object]] = []
     marks: list[float] = []
+    by_month: list[list[list[object]]] = []
     for made_on in (on_the_15th["market"], typed):
         results = str(ENTRY["_EvaluateTrades"](prepared, made_on, NONE))
         marks.append(valued(results)[0])
@@ -765,12 +789,22 @@ def test_a_quote_a_request_and_a_booking_equal_those_on_the_same_numbers_typed_i
                     for code in ("BALZ26", "Z26", "F27", "Z26-G27")
                 ],
                 ENTRY["_QuoteRFQ"](request, made_on, "flat"),
-                valued(results),
-                spilled(ENTRY["_ReportRisk"](results, "all", "month")),
-                spilled(ENTRY["_ReportRisk"](results, "nominal_delta", "day")),
+                spilled(ENTRY["_ReportValues"](results)),
+                spilled(ENTRY["_ReportRisk"](results, "all", "day")),
             ]
         )
+        by_month.append(spilled(ENTRY["_ReportRisk"](results, "nominal_delta", "month")))
     assert seen[0] == seen[1]
+    # By month the two answer different questions, issue 345: the typed market's lots stand on
+    # the Gas Daily index, and the derived market's on the three markets its prices are made
+    # from, test_gas_daily_source_risk.py.
+    assert by_month[1][1] == ["period", "WAHA_GDD nominal_delta [LOT]"]
+    assert by_month[0][1] == [
+        "period",
+        "NG nominal_delta [LOT]",
+        "WAH nominal_delta [LOT]",
+        "WAI nominal_delta [LOT]",
+    ]
     # The long swing: sixteen days of December at the balance against fifteen set at 1.9360,
     # the whole month worth 2.3047 against 2.25, and January at 2.50 against 2.40.
     assert marks[0] == pytest.approx(310_000 * (2.3047 - 2.25) + 310_000 * 0.10, abs=1e-6)

@@ -196,6 +196,13 @@ def test_a_collection_runs_the_same_functions_at_any_size(
     assert call_profile(lambda: aggregate_results(sources, counter)) == {
         "aggregate_results": 1,
         "_grouped_by_index": 1,
+        # Since issue 345 each source's legs are read once a grouping, each leg joins its
+        # index's group, each occurrence's months and years are read for the sums, and each
+        # cross contribution joins its pair's group; one of each a source here.
+        "_legs_of": 2 * count,
+        "_joined": count,
+        "_period_share": count,
+        "_joined_cross": count,
         "_contributions_of": 1,
         "_cross_contributions": 2 * count,  # once for the count, once for the words
         "_curve_words": 1,
