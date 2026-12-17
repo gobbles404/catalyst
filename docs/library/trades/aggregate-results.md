@@ -102,6 +102,15 @@ A leg valued on a market made from other markets, [`_CreateGasDailyPriceVector`]
 
 So by month and year the swing and its hedges are summed on the same index, and a column under the Gas Daily index appears by day alone. A hedge is never spread over the flow days: January's future is observed on its expiry day in December and stays there.
 
+Each view lists its indexes in the order that view first met them, and neither order follows the other's. Collected as the swing, the index future, the basis and the futures:
+
+| View | Columns |
+|---|---|
+| by day | `WAHA_GDD`, `WAI`, `WAH`, `NG`: the order of the batches, the same as with the Gas Daily prices typed in |
+| by month and year | `NG`, `WAH`, `WAI`: the swing is met first, and its sources in the order its market holds them |
+
+The cross-gamma's columns follow the same two orders.
+
 The lots net where both stand on one market: the hedge is valued on the very market the vector was made from, the same history and the same vector of quotes, the objects and not their numbers. A market of that index made again from equal quotes is another vector, refused as for any index: `results 2 is on index 'WAI' quoted off another price vector than results 1, expected one price vector for one index`. On a sheet that means the hedge's `_EvaluateTrades` and the `_CreateGasDailyPriceVector` name the same market cell.
 
 Long January's swing, 10,000 MMBtu a day, against short 31 lots of 10,000 of the futures and 124 lots of 2,500 of the basis and of the index future. The swing's exposure on each source, in MMBtu:

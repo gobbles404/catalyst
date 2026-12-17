@@ -3,13 +3,21 @@ sheet reads it: by day on the booked flow days, in Gas Daily lots, and by month 
 the three markets the price is made from, each in its own lots. The issue's December in
 delivery, the December close and the January reports under the desk's convention for the
 index future's fixing, the payment check, the January hedge on four mornings, a bilateral
-swing, an index swap, and what is still refused."""
+swing, an index swap, an index two legs stand on, the order of a collection's day report,
+and what is refused."""
 
+from dataclasses import fields
 from typing import Any, cast
 
+import numpy as np
 import pytest
 import test_gas_daily_swing as swing
-from gas_daily_vector_fixtures import BASIS_PRINTS, INDEX_FUTURE_FIXED, MONTHS
+from gas_daily_vector_fixtures import (
+    BASIS_FIXED,
+    BASIS_PRINTS,
+    INDEX_FUTURE_FIXED,
+    MONTHS,
+)
 from test_gas_daily_index_swap import (
     TERMS,
     a_published_index,
@@ -17,12 +25,35 @@ from test_gas_daily_index_swap import (
     specifications,
     the_curve,
 )
-from test_gas_daily_price_vector import a_morning, a_published_history, a_sheet
+from test_gas_daily_price_vector import (
+    a_morning,
+    a_published_history,
+    a_sheet,
+)
 from test_trade_valuation import ENTRY, a_market, by_header, column, row, rows, serial, spilled
 
 from catalyst.excel import bridge
+from catalyst.excel.bridge import Handle, register
+from catalyst.trades.results import TradeResults
 
 NONE = bridge.MISSING
+CAUGHT: list[TradeResults] = []
+
+
+def CatchSourceRisk(results: Handle[TradeResults]) -> float:
+    """A hidden consumer: the results a handle stands for, caught on their way through."""
+    CAUGHT.append(results)
+    return 0.0
+
+
+register(CatchSourceRisk, hidden=True)
+
+
+def behind(results: object) -> TradeResults:
+    assert bridge.call("CatchSourceRisk", [results]) == 0.0, results
+    return CAUGHT.pop()
+
+
 # Each source's quotes from its own prompt contract on, by morning: the futures roll to
 # February on 30 December, the index future to January on the 31st, the basis to February on
 # 5 January, the day after its January price is printed.
@@ -540,6 +571,27 @@ def test_a_bilateral_swing_carries_its_factor_onto_each_source(sheet: dict[str, 
 # --- an index swap -------------------------------------------------------------------------------
 
 
+def a_swap(sheet: dict[str, Any], second: object, **changed: object) -> object:
+    """January's Gas Daily average less a monthly index, 10,000 MMBtu a day at a spread of
+    0.25, bilateral on SOFR, a term changed where said."""
+    fields = {**TERMS, "payment_holiday_key": sheet["pays"], **changed}
+    return ENTRY["_CreateTrades"](
+        ENTRY["_CreateTradeTemplate"]("float_float", row(*fields), row(*fields.values())),
+        rows([sheet["index"]], [second]),
+        row("trade_id", "trade_date", "contract_code", "quantity", "spread_price"),
+        rows([1001.0, serial("2026-12-01"), "F27", 10_000.0, 0.25]),
+    )
+
+
+def swapped(trades: object, on: dict[str, Any], history: object, market: object) -> object:
+    """The swap valued that morning: the Gas Daily leg on the derived market and the other
+    leg on the history and the market given, on SOFR; a handle, or the refusal."""
+    prepared = ENTRY["_PrepareTrades"](trades, rows([on["history"]], [history]))
+    return ENTRY["_EvaluateTrades"](
+        prepared, rows([on["market"]], [market]), the_curve("2026-12-15")
+    )
+
+
 # Gas Daily less a monthly index supplied on its own: the Gas Daily leg stands on its three
 # sources and the index leg on its own index, in its own column. Nothing is netted between
 # the index and the futures or the basis, whatever its price is.
@@ -551,17 +603,7 @@ def test_an_index_swaps_gas_daily_leg_stands_on_the_sources_and_the_index_on_its
     fixed = {"2026-11-02": 2.40, "2026-12-01": 1.95}
     index_history = a_published_history({"w_iferc": iferc}, "W_IFERC", "2026-12-15", fixed)
     index_market = a_market(index_history, "W_IFERC", 2.30, 2.25)
-    fields = {**TERMS, "payment_holiday_key": sheet["pays"]}
-    trades = ENTRY["_CreateTrades"](
-        ENTRY["_CreateTradeTemplate"]("float_float", row(*fields), row(*fields.values())),
-        rows([sheet["index"]], [iferc]),
-        row("trade_id", "trade_date", "contract_code", "quantity", "spread_price"),
-        rows([1001.0, serial("2026-12-01"), "F27", 10_000.0, 0.25]),
-    )
-    prepared = ENTRY["_PrepareTrades"](trades, rows([on["history"]], [index_history]))
-    results = ENTRY["_EvaluateTrades"](
-        prepared, rows([on["market"]], [index_market]), the_curve("2026-12-15")
-    )
+    results = swapped(a_swap(sheet, iferc), on, index_history, index_market)
     labels, totals, rows_ = report(results, "nominal_delta", "month")
     assert labels == [*NOMINAL, "W_IFERC nominal_delta [LOT]"]
     assert totals == pytest.approx([31.0, 124.0, 124.0, -124.0], abs=1e-9)
@@ -571,6 +613,206 @@ def test_an_index_swaps_gas_daily_leg_stands_on_the_sources_and_the_index_on_its
     }
     labels, totals, _ = report(results, "nominal_delta", "day")
     assert (labels, totals) == ([GDD_NOMINAL, "W_IFERC nominal_delta [LOT]"], [124.0, -124.0])
+    # The collection of the one result reads the same: the index is no source, and stays
+    # its own.
+    assert report(collected(results), "all", "month") == report(results, "all", "month")
+
+
+# --- an index two legs stand on ------------------------------------------------------------------
+
+
+ALL_BY_MONTH = [
+    "NG nominal_delta [LOT]",
+    "NG delta [LOT]",
+    "WAH nominal_delta [LOT]",
+    "WAH delta [LOT]",
+    "WAI nominal_delta [LOT]",
+    "WAI delta [LOT]",
+    "SOFR USD dv01 [DOLLAR per basis point]",
+    "NG SOFR cross_gamma [LOT per basis point]",
+    "WAH SOFR cross_gamma [LOT per basis point]",
+    "WAI SOFR cross_gamma [LOT per basis point]",
+]
+
+
+# Gas Daily less the basis itself, valued on the market the Gas Daily price was made from.
+# The Gas Daily leg has 124 lots on the basis and the basis leg is 124 short of it: one
+# index, one column, and nothing in it, by month and by year, the delta and the cross-gamma
+# with it; the futures and the index future are what is left. The collection of the one
+# result reads the same, and the day report is each leg on its own index, as it was. The
+# basis half a dollar higher on that one market moves the value by nothing.
+def test_a_leg_on_a_market_the_other_legs_price_is_made_from_shows_that_index_once(
+    sheet: dict[str, Any],
+) -> None:
+    on = morning(sheet, "2026-12-15")
+    trades = a_swap(sheet, sheet["wah"])
+    results = swapped(trades, on, on["wah history"], on["wah"])
+    for bucket in ("month", "year"):
+        labels, totals, _ = report(results, "nominal_delta", bucket)
+        assert labels == NOMINAL
+        assert totals == pytest.approx([31.0, 0.0, 124.0], abs=1e-9)
+    assert report(results, "nominal_delta", "month")[2] == {
+        DECEMBER: [0.0] * 3,
+        JANUARY: pytest.approx([31.0, 0.0, 124.0], abs=1e-9),
+    }
+    labels, totals, _ = report(results, "all", "month")
+    assert labels == ALL_BY_MONTH
+    tau = 52 / 365  # 15 December to 5 February
+    expected = [
+        31.0,
+        31.0 * 0.98,
+        0.0,
+        0.0,
+        124.0,
+        124.0 * 0.98,
+        -0.0001 * tau * 1_048_110.0,
+        -0.0001 * tau * 31.0 * 0.98,
+        0.0,
+        -0.0001 * tau * 124.0 * 0.98,
+    ]
+    assert totals == pytest.approx(expected, abs=1e-9)
+    both = collected(results)
+    for risk in ("nominal_delta", "delta", "dv01", "cross_gamma", "all"):
+        for bucket in ("month", "year"):
+            assert report(both, risk, bucket) == report(results, risk, bucket)
+    labels, totals, _ = report(results, "nominal_delta", "day")
+    assert (labels, totals) == ([GDD_NOMINAL, "WAH nominal_delta [LOT]"], [124.0, -124.0])
+    assert value(results) == pytest.approx(1_048_110.0, abs=1e-6)
+    up = morning(sheet, "2026-12-15", wah=[-0.70, -0.65])
+    assert value(swapped(trades, up, up["wah history"], up["wah"])) == pytest.approx(
+        1_048_110.0, abs=1e-6
+    )
+
+
+# The same swap with its basis leg on another market of the basis than the one in the Gas
+# Daily price would value the basis two ways in one number: 896,210 where both at -1.20
+# give 1,048,110. It is refused where it is valued, by the index and the two places it
+# stands; so is a market of the same numbers in another cell, another history of the
+# index, and another index of the name.
+def test_an_index_valued_two_ways_in_one_batch_is_refused(sheet: dict[str, Any]) -> None:
+    on = morning(sheet, "2026-12-15")
+    trades = a_swap(sheet, sheet["wah"])
+    places = (
+        "the one the market of index 'WAHA_GDD' is made from and the one of the market given for it"
+    )
+    refusal = "#ERROR _EvaluateTrades: ValueError: "
+    for quotes in ([-0.70, -0.65], [-1.20, -1.15]):
+        other = a_market(on["wah history"], "WAH", *quotes)
+        assert swapped(trades, on, on["wah history"], other) == (
+            f"{refusal}index 'WAH' is quoted off two price vectors, {places}, expected one "
+            "price vector for one index in a valuation"
+        )
+    again = a_published_history(sheet, "WAH", "2026-12-15", BASIS_FIXED)
+    assert swapped(trades, on, again, a_market(again, "WAH", -1.20, -1.15)) == (
+        f"{refusal}index 'WAH' is valued over two histories, {places}, expected one history "
+        "for one index in a valuation"
+    )
+    twin = a_published_index("WAH", list(zip(MONTHS, BASIS_PRINTS, strict=True)))
+    history = a_published_history({"wah": twin}, "WAH", "2026-12-15", BASIS_FIXED)
+    assert swapped(a_swap(sheet, twin), on, history, a_market(history, "WAH", -1.20, -1.15)) == (
+        f"{refusal}two indexes are named 'WAH', {places}, expected one index for one name in "
+        "a valuation"
+    )
+    # A leg's own index is held to the rule as well: a basis named as the Gas Daily index
+    # makes a vector and a market, and a swing valued on them is refused, as a collection
+    # of its results would be.
+    named = a_published_index("WAHA_GDD", list(zip(MONTHS, BASIS_PRINTS, strict=True)))
+    history = a_published_history({"waha_gdd": named}, "WAHA_GDD", "2026-12-15", BASIS_FIXED)
+    vector = ENTRY["_CreateGasDailyPriceVector"](
+        on["history"], on["ng"], a_market(history, "WAHA_GDD", -1.20, -1.15), on["wai"]
+    )
+    prepared = ENTRY["_PrepareTrades"](a_swing(sheet, "Z26"), on["history"])
+    assert ENTRY["_EvaluateTrades"](
+        prepared, ENTRY["_CreateMarket"](on["history"], vector), NONE
+    ) == (
+        f"{refusal}two indexes are named 'WAHA_GDD', the one of the market given for it and "
+        "the one the market of index 'WAHA_GDD' is made from, expected one index for one "
+        "name in a valuation"
+    )
+
+
+# --- the order of a collection's day report ------------------------------------------------------
+
+
+# January's swing and its hedges collected as swing, index future, basis, futures. The day
+# report is the booked observation days on each index in the order the collection met them,
+# and it is the same report whether the swing's market is the derived one or one of the
+# same numbers typed in: the markets its price was made from are met first by month and by
+# year, and that order stays there.
+def test_a_derived_market_leaves_the_collections_day_report_as_it_was(
+    sheet: dict[str, Any],
+) -> None:
+    on = morning(sheet, "2026-12-16")
+    book = january_book(sheet)
+    valued = valued_book(book, on)
+    typed = a_market(
+        on["history"],
+        "WAHA_GDD",
+        *[cast(float, line[1]) for line in spilled(ENTRY["util_ReadHandle"](on["vector"]))[2:]],
+    )
+    plain = str(
+        ENTRY["_EvaluateTrades"](ENTRY["_PrepareTrades"](book["swing"], on["history"]), typed, NONE)
+    )
+    hedges = [valued[name] for name in ("wai", "wah", "ng")]
+    derived, as_typed = collected(valued["swing"], *hedges), collected(plain, *hedges)
+    by_day = [GDD_NOMINAL, NOMINAL[2], NOMINAL[1], NOMINAL[0]]
+    assert report(derived, "nominal_delta", "day")[0] == by_day
+    for risk in ("nominal_delta", "delta", "dv01", "cross_gamma", "all"):
+        assert report(derived, risk, "day") == report(as_typed, risk, "day")
+    assert report(derived, "cross_gamma", "day")[0] == [
+        "WAHA_GDD cleared cross_gamma [LOT per basis point]",
+        "WAI cleared cross_gamma [LOT per basis point]",
+        "WAH cleared cross_gamma [LOT per basis point]",
+        "NG cleared cross_gamma [LOT per basis point]",
+    ]
+    # By month the swing's sources are met first, in the order its market holds them.
+    assert report(derived, "nominal_delta", "month")[0] == NOMINAL
+    assert report(as_typed, "nominal_delta", "month")[0] == by_day
+
+
+# --- what the result keeps -----------------------------------------------------------------------
+
+
+# Every vector a result keeps of its risk by month and by year is frozen, a curve's row of
+# a cross-gamma among them: December's bilateral swing on its three sources, and the swap
+# whose two legs stand on the basis, its lots there summed. A write is refused and the
+# reported total is what it was.
+def test_the_saved_risk_by_month_and_year_is_frozen(sheet: dict[str, Any]) -> None:
+    on = morning(sheet, "2026-12-15")
+    rates = the_curve("2026-12-15")
+    swing_trades = a_swing(
+        sheet,
+        "Z26",
+        route="bilateral",
+        clearing_house=None,
+        counterparty="ACME Trading",
+        discount_curve_key="SOFR",
+    )
+    held = worth(swing_trades, on, rates=rates)
+    netted = swapped(a_swap(sheet, sheet["wah"]), on, on["wah history"], on["wah"])
+    seen = 0
+    for results in (held, netted):
+        record = behind(results)
+        assert len(record.period_risks) == 3
+        for risk in record.period_risks:
+            arrays = [
+                getattr(risk, field.name)
+                for field in fields(risk)
+                if isinstance(getattr(risk, field.name), np.ndarray)
+            ]
+            assert len(arrays) == 6
+            assert len(risk.cross_contributions) == 1
+            for contribution in risk.cross_contributions:
+                arrays += [contribution.cross_gamma_by_month, contribution.cross_gamma_by_year]
+            for array in arrays:
+                assert not array.flags.writeable
+                with pytest.raises(ValueError, match="read-only"):
+                    array[0] = 42.0
+                seen += 1
+    assert seen == 2 * 3 * 8
+    assert report(held, "cross_gamma", "month")[1] == pytest.approx(
+        [0.0, 0.0, -0.0001 * (24 / 365) * 124.0 * 0.99], abs=1e-12
+    )
 
 
 # --- what is refused -----------------------------------------------------------------------------

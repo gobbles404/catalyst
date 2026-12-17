@@ -664,7 +664,8 @@ def test_a_collection_report_resolves_one_handle_and_copies_through_saved_places
 # and all four since #197 within eight slacks. Measured 2026-12-17, issue 345: the collection
 # 19,353 bytes before and 19,697 after, 344 more, the groups gathered as small records with
 # two lists each before they are summed, an occurrence's months and years read into a tuple;
-# within twenty slacks.
+# and 19,961 after its review, 264 more, the places of the groups each view shows, kept in the
+# order that view met them; within twenty slacks.
 def test_a_collection_allocates_by_the_saved_entries_and_its_report_by_the_rectangle(
     sheet: dict[str, Any], bilateral: dict[str, Any]
 ) -> None:

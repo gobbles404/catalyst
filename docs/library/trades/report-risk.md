@@ -88,7 +88,16 @@ The middle term is the [vector's](../market/gas-daily-price-vector.md#how-far-a-
 - **The rows.** By month and by year the rows are the batch's own contract months and years, from the valuation day's, as on any batch. A source's contract for a delivery month is shown in that month.
 - **The delta and the cross-gamma.** A bilateral batch's delta on a source is its nominal lots there at each payment's factor, and its cross-gamma that delta at each payment's time, a column a source and curve. A cleared batch's delta is its nominal delta and its cross-gamma nothing.
 - **The DV01** is the trade's, one column a curve, once, whatever market the price was made from.
-- **A pair.** On an index swap the Gas Daily leg reads on its three sources and the other leg on its own index, in its own column. Nothing is netted between them here, whatever the other index's price is.
+- **A pair.** On an index swap the Gas Daily leg reads on its three sources and the other leg on its own index. A monthly index supplied on its own keeps its own column, and nothing is netted between it and the futures or the basis, whatever its price is.
+- **A pair on one of the sources.** Where the other leg is on a market the Gas Daily price was made from, that index has one column, the two legs' lots summed when the batch was evaluated. January's Gas Daily average less the basis itself, 10,000 MMBtu a day:
+
+  | Heading | Gas Daily leg | Basis leg | Shown |
+  |---|---:|---:|---:|
+  | `NG nominal_delta [LOT]` | 31 | | 31 |
+  | `WAH nominal_delta [LOT]` | 124 | -124 | 0 |
+  | `WAI nominal_delta [LOT]` | 124 | | 124 |
+
+  The delta and the cross-gamma are summed the same way, a column an index and curve. By day each leg stays on its own index. Both legs are valued on the one market of the basis, or [the batch is refused](evaluate-trades.md#a-market-made-from-other-markets).
 - **The refusal of risk before the first period** stands as above, and names the source: `the nominal delta of index 'WAI' in the contract month from 2026-12-01 is ...`.
 - **`all`** by month or year is each source's nominal delta and delta, then the DV01, then each source's cross-gamma.
 

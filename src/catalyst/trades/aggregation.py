@@ -72,7 +72,7 @@ from catalyst.trades.display_axes import (
     places_from,
     rows_through,
 )
-from catalyst.trades.results import LegResults, SourceRisk, TradeResults
+from catalyst.trades.results import LegResults, PeriodRisk, TradeResults
 from catalyst.trades.risk_report import (
     NO_DAYS,
     NOTHING,
@@ -118,13 +118,14 @@ class IndexGroup:
 
     Since issue 345 the occurrences by day and those by month and year are two lists. By day,
     and by reference, they are the legs on the index, whatever market each was valued on,
-    by_day saying there is one, with the two totals above. By month and by year they are the
-    legs valued on quotes typed in and the shares of legs valued on a market made from this
-    index's own, a derived Gas Daily leg's lots restated on the futures, the basis and the
-    index future; by_period says there is one, and period_nominal_delta_total and
-    period_delta_total are their saved totals summed. A leg valued on a derived market is in
-    its own index's days and in its sources' months and years, never in both for one index;
-    for a collection with no such leg the two lists are one and the totals equal."""
+    with the two totals above. By month and by year they are the legs of results valued on
+    quotes typed in and, for a result with a leg valued on a market made from other markets,
+    its period risks on this index, a derived Gas Daily leg's lots restated on the futures,
+    the basis and the index future; period_nominal_delta_total and period_delta_total are
+    their saved totals summed. A leg valued on a derived market is in its own index's days
+    and in its sources' months and years, never in both for one index; for a collection
+    with no such leg the two lists are one and the totals equal. Which groups a view shows,
+    and in what order, is the collection's to say, shown."""
 
     index: Index
     reporting_lot: ReportingLot
@@ -147,8 +148,6 @@ class IndexGroup:
     discounted_yearly_lots: NDArray[np.float64]
     period_nominal_delta_total: float
     period_delta_total: float
-    by_day: bool
-    by_period: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -191,9 +190,10 @@ class CrossGroup:
     and vectors with a total of 0.0, nothing summed and no buffer made, so that a cleared source
     shows its zero column beside a bilateral one and nothing is summed across curves. Every array
     frozen. Since issue 345, as an index group's: the contributions by reference and by day are
-    the legs' on the index, by_day, and those by month and by year the legs' valued on quotes
-    typed in and the shares of legs valued on a market made from the index's own, by_period,
-    with period_cross_gamma_total their totals summed."""
+    the legs' on the index, and those by month and by year the legs' of results valued on
+    quotes typed in and the period risks' of results with a leg valued on a derived market,
+    with period_cross_gamma_total their totals summed; which groups a view shows is the
+    collection's to say, crosses_shown."""
 
     index: Index
     reporting_lot: ReportingLot
@@ -210,24 +210,23 @@ class CrossGroup:
     years: NDArray[np.datetime64]
     cross_gamma_by_year: NDArray[np.float64]
     period_cross_gamma_total: float
-    by_day: bool
-    by_period: bool
 
 
 @dataclass(slots=True)
 class _Gathered:
-    """An index group while its occurrences are gathered: what every occurrence shares, the
-    positions of the sources contributing, a source once, the legs on the index, and the
-    occurrences its months and years are summed over, a leg valued on quotes typed in or a
-    leg's share on this index as a source of its market."""
+    """An index group while its occurrences are gathered: its place among the groups, what
+    every occurrence shares, the positions of the sources contributing, a source once, the
+    legs on the index, and the occurrences its months and years are summed over, a leg of a
+    result valued on quotes typed in or a period risk of a result with a derived leg."""
 
+    place: int
     index: Index
     reporting_lot: ReportingLot
     history: MarketHistory
     price_vector: PriceVector
     positions: list[int]
     dated: list[LegResults]
-    periods: list[LegResults | SourceRisk]
+    periods: list[LegResults | PeriodRisk]
 
 
 @dataclass(slots=True)
@@ -235,7 +234,7 @@ class _GatheredCross:
     """A cross group while its contributions are gathered: the index, its reporting lot and
     the curve, none for a cleared pair, the positions of the sources contributing, the
     contributions by reference and by day and those by month and by year, and whether any
-    occurrence stands on each."""
+    occurrence stands on each, a cleared one having no contribution to show for it."""
 
     index: Index
     reporting_lot: ReportingLot
@@ -245,6 +244,18 @@ class _GatheredCross:
     periods: list[CrossContribution]
     by_day: bool
     by_period: bool
+
+
+@dataclass(frozen=True, slots=True)
+class Shown:
+    """Which groups each view of a collection shows, as places among the groups, in the
+    order the view first met them, since issue 345: by day a group is met when a leg
+    stands on its index, and by month and year when a leg of a result valued on quotes
+    typed in or a period risk does. The two orders are kept apart, so that a hedge the day
+    view meets third is its third column whatever the months and years met before it."""
+
+    by_day: tuple[int, ...]
+    by_period: tuple[int, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -292,7 +303,8 @@ class AggregateResults:
     refusing a month or a year report whose summed risk stands in a period before the valuation
     day's, or none, found here so that a report words them with the measure asked for and scans
     nothing, and since #197 early_cross_gamma, one per cross group, the same facts for the
-    cross-gamma. Nothing here
+    cross-gamma. Since issue 345 shown and crosses_shown, the index groups and the cross
+    groups each view shows, in the order that view first met them. Nothing here
     is a copy of a source's preparation, market or curve, and nothing is written after it is
     made."""
 
@@ -309,6 +321,8 @@ class AggregateResults:
     early_delta: tuple[EarlyRisk, ...]
     early_dv01: tuple[EarlyRisk, ...]
     early_cross_gamma: tuple[EarlyRisk, ...]
+    shown: Shown
+    crosses_shown: Shown
 
     def report(self, risk: Risk, bucket: Bucket) -> RiskView:
         """The content of the risk report asked for: aggregate_view's selection of the collection's
@@ -340,10 +354,10 @@ def aggregate_results(sources: Sequence[Source], counter: WorkCounter) -> Aggreg
     if not results:
         raise ValueError("results are none, expected at least one evaluated batch")
     as_of = results[0].as_of
-    by_index = _grouped_by_index(results, as_of)
+    by_index, shown = _grouped_by_index(results, as_of)
     words = _curve_words(results)
     by_curve = _grouped_by_curve(results)
-    by_pair = _grouped_by_index_and_curve(results)
+    by_pair, crosses_shown = _grouped_by_index_and_curve(results)
     counter.hit(SOURCES_COLLECTED, len(results))
     counter.hit(CONTRIBUTIONS_COLLECTED, _contributions_of(results))
     counter.hit(INDEX_GROUPS, len(by_index))
@@ -453,6 +467,8 @@ def aggregate_results(sources: Sequence[Source], counter: WorkCounter) -> Aggreg
         early_delta,
         early_dv01,
         early_cross,
+        shown,
+        crosses_shown,
     )
 
 
@@ -480,14 +496,16 @@ def _early_lots(
     )
 
 
-def _legs_of(source: Source) -> tuple[LegResults, ...]:
-    """A source's legs: a batch of trades', and none for a batch of cashflows, which has no
-    index, history or price vector and joins no index group and no cross group."""
+def _legs_of(source: Source) -> tuple[tuple[LegResults, ...], tuple[PeriodRisk, ...]]:
+    """A source's legs and its period risks: a batch of trades', the risks none unless a leg
+    was valued on a market made from other markets; and neither for a batch of cashflows,
+    which has no index, history or price vector and joins no index group and no cross
+    group."""
     match source:
         case TradeResults():
-            return source.legs
+            return source.legs, source.period_risks
         case CashflowResults():
-            return ()
+            return (), ()
         case _:
             assert_never(source)
 
@@ -515,7 +533,7 @@ def _joined(
                 f"{groups[named].positions[0] + 1}, expected one index for one name"
             )
         by_identity[id(ix)] = by_name[ix.name] = len(groups)
-        groups.append(_Gathered(ix, lot, history, vector, [k], [], []))
+        groups.append(_Gathered(len(groups), ix, lot, history, vector, [k], [], []))
         return groups[-1]
     found = groups[g]
     if history is not found.history:
@@ -533,7 +551,9 @@ def _joined(
     return found
 
 
-def _grouped_by_index(results: tuple[Source, ...], as_of: np.datetime64) -> list[_Gathered]:
+def _grouped_by_index(
+    results: tuple[Source, ...], as_of: np.datetime64
+) -> tuple[list[_Gathered], Shown]:
     """The trade occurrences grouped by the exact index object, in first-appearance order, each
     occurrence in the order given held to the valuation day, then to its group's first
     occurrence's history and price vector, the objects and not their values; a distinct index
@@ -541,21 +561,27 @@ def _grouped_by_index(results: tuple[Source, ...], as_of: np.datetime64) -> list
     to show and not a group to make. A batch of cashflows is held to the valuation day and to
     nothing else, having no index, history or price vector, and joins no group. Each leg of a
     result joins its own index's group, a pair two groups under one position, since
-    two-index-fixed-float.md. Since issue 345 a leg valued on a market made from other markets
-    joins its own group for the days alone and, for the months and years, the group of each
-    market its price was made from, held there to that market's history and price vector, the
-    objects a hedge on that market is held to; a leg valued on quotes typed in joins its own
-    group for both, as it did."""
+    two-index-fixed-float.md. Since issue 345 a result with a leg valued on a market made from
+    other markets joins by day as any result does, each leg its own index's group, and by
+    month and year through its period risks, each the group of the index it stands on, held
+    there to that market's history and price vector, the objects a hedge on that market is
+    held to; a result valued on quotes typed in joins each leg's own group for both, as it
+    did. Beside the groups, the places of those each view shows, in the order that view
+    first met them: a group is met by day when a leg stands on it, and by month and year
+    when a leg or a period risk does, so that neither order follows the other's."""
     groups: list[_Gathered] = []
     by_identity: dict[int, int] = {}
     by_name: dict[str, int] = {}
+    by_day: list[int] = []
+    by_period: list[int] = []
     for k, source in enumerate(results):
         if source.as_of != as_of:
             raise ValueError(
                 f"results {k + 1} is valued on {source.as_of}, expected {as_of}, the valuation "
                 "day of results 1"
             )
-        for leg in _legs_of(source):  # each leg its index's, a pair in two groups
+        legs, risks = _legs_of(source)
+        for leg in legs:  # each leg its index's, a pair in two groups
             terms = leg.prepared.encoded.leg
             own = _joined(
                 groups,
@@ -567,41 +593,50 @@ def _grouped_by_index(results: tuple[Source, ...], as_of: np.datetime64) -> list
                 leg.prepared.history,
                 leg.market.price_vector,
             )
+            if not own.dated:
+                by_day.append(own.place)
             own.dated.append(leg)
-            if not leg.sources:
+            if not risks:  # valued on quotes typed in: its months and years its own
+                if not own.periods:
+                    by_period.append(own.place)
                 own.periods.append(leg)
-            for share in leg.sources:  # the markets a derived leg's price was made from
-                made_from = share.market
-                history = made_from.market_history
-                _joined(
-                    groups,
-                    by_identity,
-                    by_name,
-                    k,
-                    history.calendar.index,
-                    share.reporting_lot,
-                    history,
-                    made_from.price_vector,
-                ).periods.append(share)
-    return groups
+        for risk in risks:  # the indexes a result with a derived leg stands on by period
+            history = risk.market.market_history
+            stood = _joined(
+                groups,
+                by_identity,
+                by_name,
+                k,
+                history.calendar.index,
+                risk.reporting_lot,
+                history,
+                risk.market.price_vector,
+            )
+            if not stood.periods:
+                by_period.append(stood.place)
+            stood.periods.append(risk)
+    return groups, Shown(tuple(by_day), tuple(by_period))
 
 
 def _cross_contributions(source: Source) -> tuple[CrossContribution, ...]:
     """A source's cross contributions: a batch of trades' legs' own, in leg order, the one leg's
-    by reference, and since issue 345 each leg's shares on the markets its price was made
-    from after its own; a batch of cashflows' none, having no commodity risk."""
+    by reference, and since issue 345 its period risks' after them, each once, a risk that
+    is a leg's own vectors by reference bringing none of its own; a batch of cashflows'
+    none, having no commodity risk."""
     match source:
         case TradeResults():
-            if len(source.legs) == 1 and not source.legs[0].sources:
+            if len(source.legs) == 1 and not source.period_risks:
                 return source.legs[0].cross_contributions
+            own = {id(leg.cross_contributions) for leg in source.legs}
             return tuple(
                 [
-                    c
-                    for leg in source.legs
-                    for c in (
-                        *leg.cross_contributions,
-                        *[c for share in leg.sources for c in share.cross_contributions],
-                    )
+                    *[c for leg in source.legs for c in leg.cross_contributions],
+                    *[
+                        c
+                        for risk in source.period_risks
+                        if id(risk.cross_contributions) not in own
+                        for c in risk.cross_contributions
+                    ],
                 ]
             )
         case CashflowResults():
@@ -655,7 +690,7 @@ def _grouped_by_curve(
 
 
 def _period_share(
-    member: LegResults | SourceRisk,
+    member: LegResults | PeriodRisk,
 ) -> tuple[
     NDArray[np.datetime64],
     NDArray[np.float64],
@@ -668,7 +703,7 @@ def _period_share(
 ]:
     """What an occurrence brings to its group's months and years: the two axes, each with the
     nominal and the discounted lots saved on it, and the two totals; a leg's are its own
-    index's, and a share's the leg's lots restated on the source."""
+    index's, and a period risk's its result's on the index it stands on."""
     match member:
         case LegResults():
             prepared = member.prepared
@@ -682,7 +717,7 @@ def _period_share(
                 member.nominal_delta_total,
                 member.delta_total,
             )
-        case SourceRisk():
+        case PeriodRisk():
             return (
                 member.months,
                 member.monthly_lots,
@@ -797,8 +832,6 @@ def _index_group(gathered: _Gathered, counter: WorkCounter) -> IndexGroup:
         discounted_yearly,
         period_total,
         period_discounted_total,
-        bool(members),
-        bool(shares),
     )
 
 
@@ -859,6 +892,7 @@ def _rate_group(
 def _joined_cross(
     groups: list[_GatheredCross],
     where: dict[tuple[int, int | None], int],
+    shown: tuple[list[int], list[int]],
     k: int,
     ix: Index,
     lot: ReportingLot,
@@ -870,7 +904,8 @@ def _joined_cross(
     """A contribution joined to the group of its index object and curve object, a cleared
     occurrence's on no curve and nothing gathered for it: the group made when the pair is
     first met, the source's position joined once, and the contribution standing by reference
-    and by day, by month and by year, or both, as its caller says."""
+    and by day, by month and by year, or both, as its caller says; the group's place joins
+    the places each view shows when that view first meets it."""
     key = (id(ix), None if c is None else id(c.curve))
     g = where.get(key)
     if g is None:
@@ -882,16 +917,22 @@ def _joined_cross(
     if group.positions[-1] != k:
         group.positions.append(k)
     if by_day:
+        if not group.by_day:
+            shown[0].append(g)
         group.by_day = True
         if c is not None:
             group.dated.append(c)
     if by_period:
+        if not group.by_period:
+            shown[1].append(g)
         group.by_period = True
         if c is not None:
             group.periods.append(c)
 
 
-def _grouped_by_index_and_curve(results: tuple[Source, ...]) -> list[_GatheredCross]:
+def _grouped_by_index_and_curve(
+    results: tuple[Source, ...],
+) -> tuple[list[_GatheredCross], Shown]:
     """The trade occurrences' cross contributions grouped by the exact index object and the exact
     curve object, a cleared occurrence's pair on no curve and nothing gathered for it, in
     first-appearance order of the pair, since #197, each group with the positions of the sources
@@ -899,32 +940,43 @@ def _grouped_by_index_and_curve(results: tuple[Source, ...]) -> list[_GatheredCr
     groups, so that an index's occurrences are compatible whatever curves they are on. A batch of
     cashflows, with no index, is in no group. Since issue 345, as the index groups: a leg's own
     contributions stand by reference and by day on its own index, and by month and by year
-    there too unless its market was made from other markets, when its shares stand on those
-    markets' indexes by month and by year instead."""
+    there too unless its result has a leg valued on a market made from other markets, when
+    the result's period risks stand by month and by year instead, each on its own index;
+    and beside the groups, the places of those each view shows, in the order it met them."""
     groups: list[_GatheredCross] = []
     where: dict[tuple[int, int | None], int] = {}
+    shown: tuple[list[int], list[int]] = ([], [])
     for k, source in enumerate(results):
-        for leg in _legs_of(source):  # each leg its index's pairs, two-index-fixed-float.md
+        legs, risks = _legs_of(source)
+        for leg in legs:  # each leg its index's pairs, two-index-fixed-float.md
             terms = leg.prepared.encoded.leg
-            typed = not leg.sources  # valued on quotes typed in: its months and years its own
             for c in leg.cross_contributions or (None,):
                 _joined_cross(
                     groups,
                     where,
+                    shown,
                     k,
                     terms.index,
                     terms.reporting_lot,
                     c,
                     by_day=True,
-                    by_period=typed,
+                    by_period=not risks,  # on quotes typed in: its months and years its own
                 )
-            for share in leg.sources:  # the markets a derived leg's price was made from
-                ix = share.market.market_history.calendar.index
-                for c in share.cross_contributions or (None,):
-                    _joined_cross(
-                        groups, where, k, ix, share.reporting_lot, c, by_day=False, by_period=True
-                    )
-    return groups
+        for risk in risks:  # the indexes a result with a derived leg stands on by period
+            ix = risk.market.market_history.calendar.index
+            for c in risk.cross_contributions or (None,):
+                _joined_cross(
+                    groups,
+                    where,
+                    shown,
+                    k,
+                    ix,
+                    risk.reporting_lot,
+                    c,
+                    by_day=False,
+                    by_period=True,
+                )
+    return groups, Shown(tuple(shown[0]), tuple(shown[1]))
 
 
 def _cross_group(
@@ -958,8 +1010,6 @@ def _cross_group(
             NO_DAYS,
             NOTHING,
             0.0,
-            gathered.by_day,
-            gathered.by_period,
         )
     # Contributions on this curve: the four vectors were made with the axes beside them.
     dated, periods = gathered.dated, gathered.periods
@@ -1020,8 +1070,6 @@ def _cross_group(
         years,
         by_year,
         period_total,
-        gathered.by_day,
-        gathered.by_period,
     )
 
 
@@ -1207,20 +1255,17 @@ def aggregate_view(aggregate: AggregateResults, risk: Risk, bucket: Bucket) -> R
     if not aggregate.index_groups:
         _refuse_commodity_risk(risk)
     _refuse_early(aggregate, risk, bucket)
-    # Since issue 345 a group is shown where it has an occurrence: by day the legs on the
-    # index, by month and year the legs valued on quotes typed in and the shares of derived
-    # legs; a collection with no derived leg shows every group in every view.
+    # Since issue 345 a group is shown where it has an occurrence, in the order the view
+    # first met it: by day the legs on the index, by month and year the legs of results
+    # valued on quotes typed in and the period risks of results with a derived leg; a
+    # collection with no derived leg shows every group in every view, in the one order.
     by_day = bucket is Bucket.DAY
-    groups = [
-        (k, g)
-        for k, g in enumerate(aggregate.index_groups)
-        if (g.by_day if by_day else g.by_period)
-    ]
+    shown, crosses_shown = aggregate.shown, aggregate.crosses_shown
+    groups = [(k, aggregate.index_groups[k]) for k in (shown.by_day if by_day else shown.by_period)]
     rates = aggregate.rate_groups
     crosses = [
-        (k, c)
-        for k, c in enumerate(aggregate.cross_groups)
-        if (c.by_day if by_day else c.by_period)
+        (k, aggregate.cross_groups[k])
+        for k in (crosses_shown.by_day if by_day else crosses_shown.by_period)
     ]
     pairs = [delta_labels(g.index, g.reporting_lot) for _, g in groups]
     nominal = tuple([pair[0] for pair in pairs])

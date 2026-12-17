@@ -597,7 +597,7 @@ def test_the_collection_owns_its_membership_and_writes_nothing(
         "index", "reporting_lot", "history", "price_vector", "nominal_delta_total",
         "delta_total", "curve", "word", "currency", "currency_unit", "dv01",
         "cross_gamma_total", "period_nominal_delta_total", "period_delta_total",
-        "period_cross_gamma_total", "by_day", "by_period",
+        "period_cross_gamma_total",
     }  # fmt: skip
     frozen: list[Any] = []
     for group in (*agg.index_groups, *agg.rate_groups, *agg.cross_groups):

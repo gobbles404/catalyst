@@ -43,30 +43,40 @@ from catalyst.trades.terms import Route
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class SourceRisk:
-    """A leg's commodity risk on one of the markets its market's prices were made from, since
-    issue 345: the source market by reference and its index's reporting lot; and the leg's
-    lots restated on that source, by contract month and by contract year on the leg's own
-    axes, months and years, held by reference, nominal and discounted, with their totals. A
-    month's lots are the leg's lots still to price in that month, turned into the physical
-    quantity they stand for, times how far the month's price moves with the source's quote,
-    over the source's lot: 64 lots of 2,500 on the sixteen days left of a month of 31 are 124
-    lots of 2,500 on a source whose quote moves the balance 31 sixteenths as far, and nothing
-    on a source whose price for the month has fixed. early_nominal and early_delta are the
-    facts refusing a month or a year report of them standing before the valuation day's
-    period; cross_contributions, one per curve the batch was valued on, the cross-gamma
-    restated the same way, by month and by year alone, a cleared leg's none, and
-    cross_gamma_total their totals summed. There is no view by day: the days a source's own
-    price is read on are its own trades' to say, and the leg's days are its own index's."""
+class PeriodRisk:
+    """A result's commodity risk by contract month and year on one market, since issue 345,
+    kept by a result with a leg valued on a market made from other markets: the market by
+    reference and its index's reporting lot; the lots on it by contract month and by contract
+    year, nominal and discounted, each beside the axis it stands on, with their totals; and
+    by_month and by_year, the display axes those vectors are placed through. One per index
+    the valuation stands on, in first-appearance order: a leg valued on quotes typed in
+    stands on its own index, its own vectors by reference, and a leg valued on a derived
+    market on each market its price was made from and not on its own, its lots restated
+    there. A month's restated lots are the leg's lots still to price in that month, turned
+    into the physical quantity they stand for, times how far the month's price moves with
+    the source's quote, over the source's lot: 64 lots of 2,500 on the sixteen days left of
+    a month of 31 are 124 lots of 2,500 on a source whose quote moves the balance 31
+    sixteenths as far, and nothing on a source whose price for the month has fixed. Where
+    two legs stand on one index, a leg valued on a market the other leg's price was made
+    from, their lots are summed into the one record, on the union of their months and of
+    their years: an index has one column, and what cancels shows as nothing. early_nominal
+    and early_delta are the facts refusing a month or a year
+    report of them standing before the valuation day's period; cross_contributions, one per
+    curve the batch was valued on, the cross-gamma the same way, by month and by year, a
+    cleared result's none, and cross_gamma_total their totals summed. There is no view by
+    day here: the days a source's own price is read on are its own trades' to say, and a
+    leg's days are its own index's."""
 
     market: Market
     reporting_lot: ReportingLot
     months: NDArray[np.datetime64]
     monthly_lots: NDArray[np.float64]
     discounted_monthly_lots: NDArray[np.float64]
+    by_month: PeriodAxis
     years: NDArray[np.datetime64]
     yearly_lots: NDArray[np.float64]
     discounted_yearly_lots: NDArray[np.float64]
+    by_year: PeriodAxis
     nominal_delta_total: float
     delta_total: float
     early_nominal: EarlyRisk
@@ -110,11 +120,9 @@ class LegResults:
     none for a cleared batch, whose lots nothing discounts, the known zero and no buffer. And
     cross_gamma_total the contributions' totals summed: the leg's cross-gamma with every used
     curve shifted by one basis point together, explicitly not the sensitivity to one curve
-    alone, zero for a cleared batch. And since issue 345 sources, one SourceRisk per market
-    the leg's market was made from, a derived Gas Daily market's three, the leg's lots by
-    contract month and year restated on each, and none for a market of quotes typed in; the
-    fields above are the leg's own index's whatever its market, what the day report and the
-    readback show.
+    alone, zero for a cleared batch. Every field is the leg's own index's whatever its market,
+    what the day report and the readback show; the months and years of a leg valued on a
+    market made from other markets are read off the result's period_risks, since issue 345.
 
     No value is a leg's, since two-index-one-price.md: a group's payment, NPV and DV01 are the
     trade's, one amount against its one outright fixed price, and a leg's floating side is read
@@ -140,7 +148,6 @@ class LegResults:
     early_delta: EarlyRisk
     cross_gamma_total: float
     cross_contributions: tuple[CrossContribution, ...]
-    sources: tuple[SourceRisk, ...]
 
     def codes(self) -> tuple[str, ...]:
         """The axis spelled as the schedule spells its codes, one per contract of the leg."""
@@ -182,7 +189,15 @@ class TradeResults:
     refusing an early month or year, in key order, each the share of the groups on that curve;
     none for a cleared batch. The batch's dv01 is the contributions' totals summed: the batch's
     risk with every used curve shifted by one basis point together, explicitly not the
-    sensitivity to one curve alone. The commodity risk and the cross-gamma are each leg's own."""
+    sensitivity to one curve alone. The commodity risk and the cross-gamma are each leg's own.
+
+    Since issue 345 period_risks, for a result with a leg valued on a market made from other
+    markets: the commodity risk by contract month and year, one PeriodRisk per index the
+    valuation stands on, in first-appearance order, the legs' in leg order and a derived
+    leg's sources in the order its market holds them, the lots of two legs on one index
+    summed once; what a month or a year report and a collection read for this result. None
+    for a result whose every leg is valued on quotes typed in, whose months and years are
+    each leg's own."""
 
     prepared: PreparedTrades
     legs: tuple[LegResults, ...]
@@ -200,6 +215,7 @@ class TradeResults:
     dv01_by_group: NDArray[np.float64] | None
     payment_factor: NDArray[np.float64] | None
     rate_contributions: tuple[RateContribution, ...]
+    period_risks: tuple[PeriodRisk, ...]
 
     def report(self, risk: Risk, bucket: Bucket) -> RiskView:
         """The content of the risk report asked for, since #180: risk_view's selection of this
@@ -240,16 +256,18 @@ def risk_view(results: TradeResults, risk: Risk, bucket: Bucket) -> RiskView:
     two legs would, _pair_view's, each leg's deltas and cross-gamma under its own index and
     the DV01 the trade's.
 
-    A leg valued on a derived market, since issue 345, reads by month and by year on the
-    markets its price was made from, _source_period_view's, a block of columns per source and
-    none under its own index; by day it reads as any leg does, on its own index.
+    A result with a leg valued on a derived market, since issue 345, reads by month and by
+    year off its period_risks, _source_period_view's: a block of columns per index the
+    valuation stands on, a derived leg's on the markets its price was made from and none
+    under its own index, an index two legs stand on once; by day it reads as any result
+    does, each leg on its own index.
 
     Work: a copy per column through the saved places, by reference where a day axis is the
     risk's own, a column of zeros for a cleared result's cross-gamma; nothing summed, nothing
     sorted, nothing discovered, the Total the scalar the evaluation stored.
     """
     match bucket:
-        case Bucket.MONTH | Bucket.YEAR if any([leg.sources for leg in results.legs]):
+        case Bucket.MONTH | Bucket.YEAR if results.period_risks:
             return _source_period_view(results, risk, bucket)
         case _:
             pass
@@ -526,9 +544,8 @@ def _saved(
 class _Side:
     """One block of a month or a year report's commodity columns: an index and its reporting
     lot, the display axis its vectors are placed on, the nominal and the discounted lots of
-    the bucket with their totals, the facts refusing each, and the cross-gamma by curve. A
-    leg valued on quotes typed in is one side, its own; a leg valued on a derived market is a
-    side per source and none of its own."""
+    the bucket with their totals, the facts refusing each, and the cross-gamma by curve: one
+    of a result's period risks, read for the bucket asked for."""
 
     index: Index
     reporting_lot: ReportingLot
@@ -543,50 +560,35 @@ class _Side:
 
 
 def _sides(results: TradeResults, bucket: Period) -> list[_Side]:
-    """The sides of a result's month or year report, in leg order, a derived leg's sources in
-    the order its market holds them."""
+    """The sides of a result's month or year report: its period risks in the order saved, one
+    per index the valuation stands on, each read for the bucket."""
     sides: list[_Side] = []
-    for leg in results.legs:
-        _, axis, nominal, discounted = _saved(leg, bucket)
-        if not leg.sources:
-            terms = leg.prepared.encoded.leg
-            sides.append(
-                _Side(
-                    terms.index,
-                    terms.reporting_lot,
-                    axis,
-                    nominal,
-                    discounted,
-                    leg.nominal_delta_total,
-                    leg.delta_total,
-                    leg.prepared.early_nominal,
-                    leg.early_delta,
-                    leg.cross_contributions,
+    for risk in results.period_risks:
+        match bucket:
+            case Bucket.MONTH:
+                axis, lots, weighted = (
+                    risk.by_month,
+                    risk.monthly_lots,
+                    risk.discounted_monthly_lots,
                 )
+            case Bucket.YEAR:
+                axis, lots, weighted = risk.by_year, risk.yearly_lots, risk.discounted_yearly_lots
+            case _:
+                assert_never(bucket)
+        sides.append(
+            _Side(
+                risk.market.market_history.calendar.index,
+                risk.reporting_lot,
+                axis,
+                lots,
+                weighted,
+                risk.nominal_delta_total,
+                risk.delta_total,
+                risk.early_nominal,
+                risk.early_delta,
+                risk.cross_contributions,
             )
-            continue
-        for source in leg.sources:
-            match bucket:
-                case Bucket.MONTH:
-                    lots, weighted = source.monthly_lots, source.discounted_monthly_lots
-                case Bucket.YEAR:
-                    lots, weighted = source.yearly_lots, source.discounted_yearly_lots
-                case _:
-                    assert_never(bucket)
-            sides.append(
-                _Side(
-                    source.market.market_history.calendar.index,
-                    source.reporting_lot,
-                    axis,
-                    lots,
-                    weighted,
-                    source.nominal_delta_total,
-                    source.delta_total,
-                    source.early_nominal,
-                    source.early_delta,
-                    source.cross_contributions,
-                )
-            )
+        )
     return sides
 
 
@@ -596,13 +598,14 @@ Block = tuple[list[str], list[float], list[NDArray[np.float64]]]
 def _source_period_view(results: TradeResults, risk: Risk, bucket: Period) -> RiskView:
     """A month or a year report of a result with a leg valued on a derived market, since
     issue 345: the commodity risk stands on the markets that move the price, a block of
-    columns per source under its own index and reporting lot, by the contract month or year
-    of the leg's own axis, and none under the derived index itself, whose lots by day the day
-    report shows; a leg valued on quotes typed in, the other leg of a pair, keeps its own
-    block. The DV01 is the trade's, as ever. Each saved vector is placed through the leg's
-    saved places from the valuation period, a saved value before it refused from the side's
-    own facts. Nothing is summed across sides: the lots of one index are never added to
-    another's."""
+    columns per period risk the evaluation saved, each under its own index and reporting
+    lot by contract month or year, and none under the derived index itself, whose lots by
+    day the day report shows; a leg valued on quotes typed in, the other leg of a pair,
+    keeps its own block, and an index two legs stand on has one, their lots summed when the
+    result was made. The DV01 is the trade's, as ever. Each saved vector is placed through
+    its saved places from the valuation period, a saved value before it refused from the
+    side's own facts. Nothing is summed here, and nothing across sides: the lots of one
+    index are never added to another's."""
     unit: Unit = "M" if bucket is Bucket.MONTH else "Y"
     sides = _sides(results, bucket)
     rates = results.rate_contributions
@@ -620,8 +623,10 @@ def _source_period_view(results: TradeResults, risk: Risk, bucket: Period) -> Ri
         cross_labels = [
             cross_gamma_label(side.index, CLEARED, side.reporting_lot) for side in sides
         ]
-    axes = [side.axis for side in sides]
-    first = axes[0]  # the payment rows are the trade's, alike on every axis
+    # The rows are the legs': every side's periods are among some leg's, and the payment rows
+    # the trade's, alike on every leg's axis.
+    axes = [_saved(leg, bucket)[1] for leg in results.legs]
+    first = axes[0]
     rows = max([axis.delta_rows for axis in axes])
     match risk:
         case Risk.NOMINAL_DELTA:

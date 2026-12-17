@@ -3568,6 +3568,13 @@ $formulas = [ordered]@{
     '=TEXTJOIN(",",TRUE,CHOOSEROWS(_ReportRisk(AKC54,"nominal_delta","day"),2))' = "period,W_GDD nominal_delta [LOT],W_WAI nominal_delta [LOT]"
     '=TEXTJOIN(",",TRUE,TEXT(ROUND(DROP(CHOOSEROWS(_ReportRisk(AKC54,"nominal_delta","day"),4),,1),6),"0.00"))' = "68.00,-124.00"
     '=_AggregateResults(VSTACK(AKC51,_EvaluateTrades(_PrepareTrades(AKC52,AKC14),_CreateMarket(AKC14,_CreatePriceVector("W_WAI",VSTACK(0.3547,0.21))))))' = "#ERROR _AggregateResults: ValueError: results 2 is on index 'W_WAI' quoted off another price vector than results 1, expected one price vector for one index"
+    # A pair with a leg on one of the sources, AKC61: the basis has one column, the Gas Daily
+    # leg's 124 lots on it and the basis leg's 124 short summed to nothing; and the basis leg
+    # on another market of the basis than the one in the Gas Daily price is refused.
+    '=TEXTJOIN(",",TRUE,CHOOSEROWS(_ReportRisk(AKC61,"nominal_delta","month"),2))' = "period,W_NG nominal_delta [LOT],W_WAH nominal_delta [LOT],W_WAI nominal_delta [LOT]"
+    '=TEXTJOIN(",",TRUE,TEXT(ROUND(DROP(CHOOSEROWS(_ReportRisk(AKC61,"nominal_delta","month"),4),,1),6),"0.00"))' = "124.00,0.00,124.00"
+    '=TEXTJOIN(",",TRUE,TEXT(ROUND(DROP(CHOOSEROWS(_ReportRisk(AKC61,"nominal_delta","day"),4),,1),6),"0.00"))' = "124.00,-124.00"
+    '=_EvaluateTrades(_PrepareTrades(AKC60,VSTACK(AHC12,AKC9)),VSTACK(AKC17,_CreateMarket(AKC9,_CreatePriceVector("W_WAH",-0.7))),AHC16)' = "#ERROR _EvaluateTrades: ValueError: index 'W_WAH' is quoted off two price vectors, the one the market of index 'W_GDD' is made from and the one of the market given for it, expected one price vector for one index in a valuation"
 }
 
 # What the cells hold before the formulas run, typed the way a person would type them.
@@ -5716,6 +5723,12 @@ $cells = [ordered]@{
     "AKC53" = "=_EvaluateTrades(_PrepareTrades(AKC52,AKC14),AKC15)"
     "AKC54" = "=_AggregateResults(VSTACK(AKC51,AKC53))"
     "AKC55" = '=_EvaluateTrades(_PrepareTrades(AKC50,AHC12),_CreateMarket(AHC12,_CreatePriceVector("W_GDD",DROP(CHOOSECOLS(util_ReadHandle(AKC16),2),2))))'
+    # A pair with a leg on one of the sources: January's Gas Daily average less the basis
+    # itself in AKC60, 10,000 MMBTU a day, valued in AKC61 on the derived market and on the
+    # market of the basis that market was made from.
+    "AKH5" = "3003"; "AKI5" = "1-Dec-2026"; "AKJ5" = "F27"; "AKK5" = "10000"; "AKL5" = "0.25"
+    "AKC60" = "=_CreateTrades(AHC17,VSTACK(AHC6,AKC7),AHN9:AHR9,AKH5:AKL5,AHC4)"
+    "AKC61" = "=_EvaluateTrades(_PrepareTrades(AKC60,VSTACK(AHC12,AKC9)),VSTACK(AKC17,AKC10),AHC16)"
 }
 # The one receivable's paid state, bilateral-excel-integration.md: synthetic fixings generated on the
 # UNIT index's own calendar, a settle of 3 on every business day from 1 January 2027 to 3 January
