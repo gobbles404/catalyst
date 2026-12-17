@@ -64,6 +64,7 @@ from catalyst.index_definitions.holiday_calendar import HolidayCalendar
 from catalyst.index_definitions.index import Index
 from catalyst.instruments.definitions import FieldType, Instrument
 from catalyst.instruments.fields import DatesOrTexts, FieldValues, selected
+from catalyst.market.gas_daily_price_vector import GasDailyPriceVector
 from catalyst.market.market import Market
 from catalyst.market.market_history import MarketHistory
 from catalyst.market_data.futures_fixings import FuturesFixings
@@ -1496,6 +1497,7 @@ _NAMED: Final[dict[type[object], str]] = {
     PublishedFixings: "index.name",
     MarketHistory: "calendar.index.name",
     PriceVector: "index_name",
+    GasDailyPriceVector: "price_vector.index_name",  # the Gas Daily index its prices are of
     Market: "market_history.calendar.index.name",
     Trades: "resolved.descriptor",
     PreparedTrades: "encoded.terms.descriptor",
@@ -2230,12 +2232,15 @@ def release(text: str) -> bool:
 
 def live_handles() -> tuple[int, int]:
     """The store's live count and the bytes of prices the live price vectors hold, for the host's
-    status function and the lifetime tests: a diagnostic read, never part of a call."""
-    prices = sum(
-        cast(PriceVector, held.value).prices.nbytes
-        for held in _HANDLES.values()
-        if held.kind is PriceVector
-    )
+    status function and the lifetime tests: a diagnostic read, never part of a call. A vector
+    made from three markets counts its own prices, one a month; the quotes it was made from
+    are their own vectors' and are counted there, once."""
+    prices = 0
+    for held in _HANDLES.values():
+        if held.kind is PriceVector:
+            prices += cast(PriceVector, held.value).prices.nbytes
+        elif held.kind is GasDailyPriceVector:
+            prices += cast(GasDailyPriceVector, held.value).price_vector.prices.nbytes
     return len(_HANDLES), prices
 
 
