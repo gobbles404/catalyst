@@ -79,16 +79,20 @@ def gas_daily_price_vector(
     over a futures index or a published index of one print a month, so that a delivery month
     has one price on it; is valued on the history's valuation day; and quotes in the Gas Daily
     index's price unit, nothing being converted. Which market plays which part is the desk's
-    to say: no name and no ticker is read. The months are matched by the month each contract
-    code names, whatever each market's own prompt is, and a source's price for a month is its
-    quote while its contract is live and, once it has fixed, its history's fixing on the day
-    it fixed, a future's settle on its expiry day or a print's price. The vector runs from
-    the first month through the last every source prices without a gap, so the shortest
-    source decides its length; a source with no price for the first month is refused by its
-    argument, the contract and why, and nothing is shifted, interpolated or filled in. And
-    the index future fixes no earlier than Gas Daily's last pricing date for each month the
-    vector covers, the same day allowed, both being read on the morning: fixed sooner, a
-    month with flow days still to set would be priced off a number that no longer moves.
+    to say: no ticker is read and no name is matched to a part. The three are over three
+    different indexes, by name, whatever the market cells: one index given twice would have
+    its price added twice and its quote moving the vector twice over, so the first pair that
+    share a name is refused by its two arguments. The months are matched by the month each
+    contract code names, whatever each market's own prompt is, and a source's price for a
+    month is its quote while its contract is live and, once it has fixed, its history's
+    fixing on the day it fixed, a future's settle on its expiry day or a print's price. The
+    vector runs from the first month through the last every source prices without a gap, so
+    the shortest source decides its length; a source with no price for the first month is
+    refused by its argument, the contract and why, and nothing is shifted, interpolated or
+    filled in. And the index future fixes no earlier than Gas Daily's last pricing date for
+    each month the vector covers, the same day allowed, both being read on the morning: fixed
+    sooner, a month with flow days still to set would be priced off a number that no longer
+    moves.
 
     Then the prices. A month's whole price is the futures price and the basis and then the
     index future, added in that order. On a month none of whose days has fixed that is the
@@ -124,6 +128,7 @@ def gas_daily_price_vector(
         _read("basis_market", basis_market, wanted, as_of, unit, counter),
         _read("index_future_market", index_future_market, wanted, as_of, unit, counter),
     )
+    _three_indexes(reads)
     months = min([_leading(read.is_priced) for read in reads])
     if months == 0:
         raise _unpriced(reads, int(wanted[0]), schedule.codes[first_contract])
@@ -283,6 +288,22 @@ def _read(
 def _leading(flags: NDArray[np.bool_]) -> int:
     """How many flags are set before the first that is not."""
     return int(flags.size) if flags.all() else int(flags.argmin())
+
+
+def _three_indexes(reads: tuple[_Read, _Read, _Read]) -> None:
+    """The three sources are over three different indexes: the first pair, in the order
+    given, whose indexes share a name is refused by its two arguments and the name. The name
+    is the rule and not the market cell, two markets of one index being that index twice;
+    which index plays which part is not read."""
+    first: dict[str, str] = {}
+    for read in reads:
+        name = read.market.market_history.calendar.index.name
+        earlier = first.setdefault(name, read.name)
+        if earlier != read.name:
+            raise ValueError(
+                f"{earlier} and {read.name} are both over index {name!r}, expected three "
+                "different indexes, each source's price being added once"
+            )
 
 
 def _unpriced(reads: tuple[_Read, _Read, _Read], month: int, code: str) -> ValueError:

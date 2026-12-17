@@ -46,6 +46,7 @@ LIBRARY_LEDGER = {
     "gas_daily_price_vector": 1,
     "_read": 3,  # each source against the months
     "schedule_months": 3,
+    "_three_indexes": 1,  # the three names, each seen once
     "_leading": 6,  # each source's months listed without a gap, and those it prices
     "Market.last_contract": 3,  # where each source's quotes end
     "_unfixed_through_the_month": 1,  # the index future's dates against the last pricing dates

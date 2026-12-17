@@ -31,6 +31,7 @@ from gas_daily_vector_fixtures import (
     gdd_print,
     morning,
     published_market,
+    requoted,
     the_15th,
 )
 from holiday_fixtures import a_name, closed_on
@@ -600,6 +601,51 @@ def test_the_basis_in_the_index_futures_place_is_refused_by_its_schedule() -> No
     )
 
 
+# One index in two places is refused by the two arguments and its name, whichever pair it is.
+# The index future given as the basis too would add its 0.3547 twice, have the balance of
+# December at 5.89315 and move it twice as far; and the basis given twice is told so before
+# its schedule is held against the index future's rule.
+@pytest.mark.parametrize(
+    ("given", "pair", "name"),
+    [
+        ((0, 0, 2), "ng_market and basis_market", "NG"),
+        ((0, 1, 0), "ng_market and index_future_market", "NG"),
+        ((0, 2, 2), "basis_market and index_future_market", "WAI"),
+        ((0, 1, 1), "basis_market and index_future_market", "WAH"),
+        ((2, 2, 2), "ng_market and basis_market", "WAI"),
+    ],
+    ids=[
+        "the futures as the basis too",
+        "the futures as the index future too",
+        "the index future as the basis too",
+        "the basis as the index future too",
+        "one index three times, its first pair",
+    ],
+)
+def test_one_index_in_two_places_is_refused_by_both_arguments(
+    given: tuple[int, int, int], pair: str, name: str
+) -> None:
+    desk = the_15th()
+    sources = (desk.ng, desk.basis, desk.index_future)
+    refused(
+        Desk(desk.gdd_history, *[sources[place] for place in given]),
+        f"{pair} are both over index {name!r}, expected three different indexes, each "
+        "source's price being added once",
+    )
+
+
+# The index's name is the rule and not the market: two markets of one index, the second made
+# again over the same history from other quotes, are that index twice.
+def test_two_markets_of_one_index_are_that_index_twice() -> None:
+    desk = the_15th()
+    again = requoted(desk.index_future, [0.3647, 0.21, 0.19])
+    refused(
+        Desk(desk.gdd_history, desk.ng, again, desk.index_future),
+        "basis_market and index_future_market are both over index 'WAI', expected three "
+        "different indexes, each source's price being added once",
+    )
+
+
 def test_a_price_that_is_not_finite_is_refused_by_its_contract() -> None:
     desk = morning("2026-12-15", [1.7e308, 3.40], [1.7e308, -1.15], [0.3547, 0.20, 0.18])
     refused(
@@ -728,6 +774,34 @@ def test_the_cell_shows_a_handle_named_for_the_index_and_reads_back_codes_and_pr
     assert [line[1] for line in table[2:]] == prices(the_15th())
 
 
+# The store's diagnostic read counts every price a live vector holds, once. The issue's
+# morning made again: eight quotes typed on the three markets, three for the futures, two for
+# the basis and three for the index future, and the three prices of the vector made from
+# them, 88 bytes in all. The derived vector's 24 are its own months' prices; its sources'
+# quotes are their own vectors' and are not counted a second time under it, so letting it go
+# takes out its 24 and leaves their 64.
+def test_the_live_count_carries_a_derived_vectors_own_price_bytes(
+    sheet: dict[str, Any], on_the_15th: dict[str, Any]
+) -> None:
+    as_of = "2026-12-15"
+    held = bridge.live_handles()[1]
+    ng = a_market(
+        a_history(sheet["ng"], "2026-10-29", as_of, [*NG_HOLIDAYS], NG_SETTLES),
+        "NG",
+        3.50,
+        3.40,
+        3.30,
+    )
+    wah = a_published_market(sheet, "WAH", as_of, BASIS_FIXED, [-1.20, -1.15])
+    wai = a_published_market(sheet, "WAI", as_of, INDEX_FUTURE_FIXED, [0.3547, 0.20, 0.18])
+    typed = bridge.live_handles()
+    assert typed[1] == held + 8 * 8
+    vector = str(ENTRY["_CreateGasDailyPriceVector"](on_the_15th["history"], ng, wah, wai))
+    assert bridge.live_handles() == (typed[0] + 1, held + 88)
+    assert bridge.release(vector) is True
+    assert bridge.live_handles() == typed
+
+
 # An ordinary vector reads back as it did, one column of prices.
 def test_an_ordinary_vector_reads_back_its_prices_alone() -> None:
     vector = ENTRY["_CreatePriceVector"]("WAHA_GDD", column([2.65, 2.50]))
@@ -842,6 +916,11 @@ def test_the_sheet_is_told_what_is_wrong_with_an_argument(on_the_15th: dict[str,
         "scheduled to fix on 2026-12-01, before 2026-12-30, the last pricing date of the Gas "
         "Daily index's 'Z26', expected a day on or after it, so that the index future is unfixed "
         "while flow days remain to set"
+    )
+    assert ENTRY["_CreateGasDailyPriceVector"](on["history"], on["ng"], on["wai"], on["wai"]) == (
+        "#ERROR _CreateGasDailyPriceVector: ValueError: basis_market and index_future_market "
+        "are both over index 'WAI', expected three different indexes, each source's price "
+        "being added once"
     )
     assert ENTRY["_CreateGasDailyPriceVector"](on["market"], on["ng"], on["wah"], on["wai"]) == (
         f"#ERROR _CreateGasDailyPriceVector: gdd_history is market handle {on['market']!r}, "

@@ -2232,12 +2232,15 @@ def release(text: str) -> bool:
 
 def live_handles() -> tuple[int, int]:
     """The store's live count and the bytes of prices the live price vectors hold, for the host's
-    status function and the lifetime tests: a diagnostic read, never part of a call."""
-    prices = sum(
-        cast(PriceVector, held.value).prices.nbytes
-        for held in _HANDLES.values()
-        if held.kind is PriceVector
-    )
+    status function and the lifetime tests: a diagnostic read, never part of a call. A vector
+    made from three markets counts its own prices, one a month; the quotes it was made from
+    are their own vectors' and are counted there, once."""
+    prices = 0
+    for held in _HANDLES.values():
+        if held.kind is PriceVector:
+            prices += cast(PriceVector, held.value).prices.nbytes
+        elif held.kind is GasDailyPriceVector:
+            prices += cast(GasDailyPriceVector, held.value).price_vector.prices.nbytes
     return len(_HANDLES), prices
 
 
