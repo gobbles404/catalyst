@@ -61,6 +61,7 @@ pid:kind:count
 | published fixings | `30512:published_fixings:HNG:41` | `index.name` |
 | market history | `30512:market_history:WTI:34` | `calendar.index.name` |
 | price vector | `30512:price_vector:WTI:35` | `index_name`, the text typed to `_CreatePriceVector` since #112 |
+| Gas Daily price vector | `30512:gas_daily_price_vector:WAHA_GDD:40` | `price_vector.index_name`, the name of the Gas Daily index whose history it was made over |
 | market | `30512:market:WTI:36` | `market_history.calendar.index.name` |
 | trades | `30512:trades:WTI:41` | `resolved.descriptor`, the legs' index names joined by `+` in leg order since [two-index-fixed-float.md](../engineering-tickets/trade-valuation-pipeline/two-index-fixed-float.md), one index's name today, a readable descriptor and nothing more; the index the batch was resolved against since #139 |
 | prepared trades, trade results | `30512:prepared_trades:WTI:43`, `30512:trade_results:WTI:45` | the batch's descriptor through the records, `encoded.terms.descriptor` and `prepared.encoded.terms.descriptor`, since #141 |

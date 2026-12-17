@@ -297,7 +297,7 @@ $core = {
     $failed = Text $state $sheet "D10"
     Check "text among the prices fails in the seam's words" ($failed -eq "#ERROR _CreatePriceVector: prices cell (1, 1) is text 'x', expected number") $failed
     $relayed = Text $state $sheet "D11"
-    Check "and the market relays the creator's failure" ($relayed.StartsWith("#ERROR _CreateMarket: price_vector is the creator's failure, expected price vector handle: #ERROR _CreatePriceVector")) $relayed
+    Check "and the market relays the creator's failure" ($relayed.StartsWith("#ERROR _CreateMarket: price_vector is the creator's failure, expected price vector or gas daily price vector handle: #ERROR _CreatePriceVector")) $relayed
     $c = Settle $state $sheet { param($c) $c.Live -eq ($ChainCreators - 2) }
     Check "the failed chain owns nothing: two fewer live, nothing published" ($c.Live -eq 10 -and $c.Published -eq 15) $c.Text
     Put $state $sheet "A10" "73.5"

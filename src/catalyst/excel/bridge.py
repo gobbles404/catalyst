@@ -64,6 +64,7 @@ from catalyst.index_definitions.holiday_calendar import HolidayCalendar
 from catalyst.index_definitions.index import Index
 from catalyst.instruments.definitions import FieldType, Instrument
 from catalyst.instruments.fields import DatesOrTexts, FieldValues, selected
+from catalyst.market.gas_daily_price_vector import GasDailyPriceVector
 from catalyst.market.market import Market
 from catalyst.market.market_history import MarketHistory
 from catalyst.market_data.futures_fixings import FuturesFixings
@@ -1496,6 +1497,7 @@ _NAMED: Final[dict[type[object], str]] = {
     PublishedFixings: "index.name",
     MarketHistory: "calendar.index.name",
     PriceVector: "index_name",
+    GasDailyPriceVector: "price_vector.index_name",  # the Gas Daily index its prices are of
     Market: "market_history.calendar.index.name",
     Trades: "resolved.descriptor",
     PreparedTrades: "encoded.terms.descriptor",
