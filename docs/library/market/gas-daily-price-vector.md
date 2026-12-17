@@ -21,7 +21,7 @@ At Waha the three are NYMEX natural gas (NG), the Waha basis (WAH) and the Waha 
 | GDDPrices | `=_CreateGasDailyPriceVector(GDDHistory, NGMarket, BasisMarket, IndexFutureMarket)` | `30512:gas_daily_price_vector:WAHA_GDD:40` |
 | GDDMarket | `=_CreateMarket(GDDHistory, GDDPrices)` | `30512:market:WAHA_GDD:41` |
 
-Four handles, all required, none with a default: the Gas Daily index's market history and three markets, each the cell showing its creator's result or a name for it. Which market plays which part is the desk's to say by where it puts it: no name and no ticker is read. The seam resolves the four handles and checks each is of its kind, as [inputs.md](../../seam/inputs.md) says, `ng_market is market history handle '30512:market_history:NG:31', expected market handle`; nothing here restates that. The result is a handle of the vector's own kind, named for the Gas Daily index. The fixings, the calendar, the history and the market are made as they were before.
+Four handles, all required, none with a default: the Gas Daily index's market history and three markets, each the cell showing its creator's result or a name for it. Which market plays which part is the desk's to say by where it puts it: no ticker is read and no name is matched to a part, only that the three are three different indexes. The seam resolves the four handles and checks each is of its kind, as [inputs.md](../../seam/inputs.md) says, `ng_market is market history handle '30512:market_history:NG:31', expected market handle`; nothing here restates that. The result is a handle of the vector's own kind, named for the Gas Daily index. The fixings, the calendar, the history and the market are made as they were before.
 
 `util_ReadHandle` shows the month's code beside its price, from the first month with a flow day still to set, and nothing of the sources; each source's own handle spills its own market.
 
@@ -128,6 +128,7 @@ In this order, the first failure being the message. `ng_market` stands for any o
 | a source is valued on the history's valuation day | `ng_market is valued on 2026-12-16, expected 2026-12-15, gdd_history's valuation day` |
 | a source quotes in the Gas Daily index's price unit, since the three prices are added as they are | `ng_market's index 'NG_CENTS' quotes in CENT/MMBTU, expected DOLLAR/MMBTU, the Gas Daily index's price unit; no price is converted` |
 | a source's codes are contract codes, a month being found by its code | `ng_market's index schedule row 1 is 'NGX6', expected a contract code, a month letter and a two-digit year such as F26` |
+| the three sources are over three different indexes, by name | `basis_market and index_future_market are both over index 'WAI_INDEX', expected three different indexes, each source's price being added once` |
 | every source has a price for the first month | one of the three messages below |
 | the index future fixes on or after Gas Daily's last pricing date, for each month the vector covers | `index_future_market's 'Z26' is scheduled to fix on 2026-11-30, before 2026-12-30, the last pricing date of the Gas Daily index's 'Z26', expected a day on or after it, so that the index future is unfixed while flow days remain to set` |
 | each price is finite | `the price of 'F27' is inf, expected a finite price; the three sources' prices outrun the largest number` |
@@ -141,6 +142,8 @@ A source with no price for the first month is refused by what is missing:
 | a quote of a contract still quoted | `basis_market has no quote for 'F27', expected a price for 'F27', the Gas Daily index's first month still to set; its live-price coverage runs from 'Z26' through 'Z26'` |
 
 Only the first month is required. After it the vector runs through the last month every source prices without a gap, so the shortest source decides its length, and the market refuses a later month where a price is asked of it, as it does on any vector that stops early. Nothing is shifted, interpolated or filled in.
+
+One index in two places is refused by its two arguments and its name: its price would be added twice, and its quote would move the vector twice as far. The name is the rule and not the cell, so two markets of one index, one of them made from other quotes, are that index twice. With the index future given as the basis too, the December example's balance would come to 5.89315 and not 2.65035625.
 
 The rule on the index future is on the fourth argument alone. The basis and the index future add to the same number in either order, and their schedules do not swap: the basis in the index future's place is refused by its print's date.
 
