@@ -15,6 +15,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from catalyst.globals.discount_curve import DiscountCurve
+from catalyst.index_definitions.index import Index, ReportingLot
 from catalyst.market.market import Market
 from catalyst.trades.contributions import (
     CLEARED,
@@ -39,6 +40,49 @@ from catalyst.trades.risk_report import (
     placed,
 )
 from catalyst.trades.terms import Route
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PeriodRisk:
+    """A result's commodity risk by contract month and year on one market, since issue 345,
+    kept by a result with a leg valued on a market made from other markets: the market by
+    reference and its index's reporting lot; the lots on it by contract month and by contract
+    year, nominal and discounted, each beside the axis it stands on, with their totals; and
+    by_month and by_year, the display axes those vectors are placed through. One per index
+    the valuation stands on, in first-appearance order: a leg valued on quotes typed in
+    stands on its own index, its own vectors by reference, and a leg valued on a derived
+    market on each market its price was made from and not on its own, its lots restated
+    there. A month's restated lots are the leg's lots still to price in that month, turned
+    into the physical quantity they stand for, times how far the month's price moves with
+    the source's quote, over the source's lot: 64 lots of 2,500 on the sixteen days left of
+    a month of 31 are 124 lots of 2,500 on a source whose quote moves the balance 31
+    sixteenths as far, and nothing on a source whose price for the month has fixed. Where
+    two legs stand on one index, a leg valued on a market the other leg's price was made
+    from, their lots are summed into the one record, on the union of their months and of
+    their years: an index has one column, and what cancels shows as nothing. early_nominal
+    and early_delta are the facts refusing a month or a year
+    report of them standing before the valuation day's period; cross_contributions, one per
+    curve the batch was valued on, the cross-gamma the same way, by month and by year, a
+    cleared result's none, and cross_gamma_total their totals summed. There is no view by
+    day here: the days a source's own price is read on are its own trades' to say, and a
+    leg's days are its own index's."""
+
+    market: Market
+    reporting_lot: ReportingLot
+    months: NDArray[np.datetime64]
+    monthly_lots: NDArray[np.float64]
+    discounted_monthly_lots: NDArray[np.float64]
+    by_month: PeriodAxis
+    years: NDArray[np.datetime64]
+    yearly_lots: NDArray[np.float64]
+    discounted_yearly_lots: NDArray[np.float64]
+    by_year: PeriodAxis
+    nominal_delta_total: float
+    delta_total: float
+    early_nominal: EarlyRisk
+    early_delta: EarlyRisk
+    cross_gamma_total: float
+    cross_contributions: tuple[CrossContribution, ...]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -76,7 +120,9 @@ class LegResults:
     none for a cleared batch, whose lots nothing discounts, the known zero and no buffer. And
     cross_gamma_total the contributions' totals summed: the leg's cross-gamma with every used
     curve shifted by one basis point together, explicitly not the sensitivity to one curve
-    alone, zero for a cleared batch.
+    alone, zero for a cleared batch. Every field is the leg's own index's whatever its market,
+    what the day report and the readback show; the months and years of a leg valued on a
+    market made from other markets are read off the result's period_risks, since issue 345.
 
     No value is a leg's, since two-index-one-price.md: a group's payment, NPV and DV01 are the
     trade's, one amount against its one outright fixed price, and a leg's floating side is read
@@ -143,7 +189,15 @@ class TradeResults:
     refusing an early month or year, in key order, each the share of the groups on that curve;
     none for a cleared batch. The batch's dv01 is the contributions' totals summed: the batch's
     risk with every used curve shifted by one basis point together, explicitly not the
-    sensitivity to one curve alone. The commodity risk and the cross-gamma are each leg's own."""
+    sensitivity to one curve alone. The commodity risk and the cross-gamma are each leg's own.
+
+    Since issue 345 period_risks, for a result with a leg valued on a market made from other
+    markets: the commodity risk by contract month and year, one PeriodRisk per index the
+    valuation stands on, in first-appearance order, the legs' in leg order and a derived
+    leg's sources in the order its market holds them, the lots of two legs on one index
+    summed once; what a month or a year report and a collection read for this result. None
+    for a result whose every leg is valued on quotes typed in, whose months and years are
+    each leg's own."""
 
     prepared: PreparedTrades
     legs: tuple[LegResults, ...]
@@ -161,6 +215,7 @@ class TradeResults:
     dv01_by_group: NDArray[np.float64] | None
     payment_factor: NDArray[np.float64] | None
     rate_contributions: tuple[RateContribution, ...]
+    period_risks: tuple[PeriodRisk, ...]
 
     def report(self, risk: Risk, bucket: Bucket) -> RiskView:
         """The content of the risk report asked for, since #180: risk_view's selection of this
@@ -201,10 +256,21 @@ def risk_view(results: TradeResults, risk: Risk, bucket: Bucket) -> RiskView:
     two legs would, _pair_view's, each leg's deltas and cross-gamma under its own index and
     the DV01 the trade's.
 
+    A result with a leg valued on a derived market, since issue 345, reads by month and by
+    year off its period_risks, _source_period_view's: a block of columns per index the
+    valuation stands on, a derived leg's on the markets its price was made from and none
+    under its own index, an index two legs stand on once; by day it reads as any result
+    does, each leg on its own index.
+
     Work: a copy per column through the saved places, by reference where a day axis is the
     risk's own, a column of zeros for a cleared result's cross-gamma; nothing summed, nothing
     sorted, nothing discovered, the Total the scalar the evaluation stored.
     """
+    match bucket:
+        case Bucket.MONTH | Bucket.YEAR if results.period_risks:
+            return _source_period_view(results, risk, bucket)
+        case _:
+            pass
     if results.prepared.encoded.pair is not None:
         return _pair_view(results, risk, bucket)
     leg = results.legs[0]  # one leg: its index names the deltas and the cross-gamma
@@ -472,6 +538,198 @@ def _saved(
             return "Y", prepared.by_year, prepared.yearly_lots, results.discounted_yearly_lots
         case _:
             assert_never(bucket)
+
+
+@dataclass(frozen=True, slots=True)
+class _Side:
+    """One block of a month or a year report's commodity columns: an index and its reporting
+    lot, the display axis its vectors are placed on, the nominal and the discounted lots of
+    the bucket with their totals, the facts refusing each, and the cross-gamma by curve: one
+    of a result's period risks, read for the bucket asked for."""
+
+    index: Index
+    reporting_lot: ReportingLot
+    axis: PeriodAxis
+    nominal: NDArray[np.float64]
+    discounted: NDArray[np.float64]
+    nominal_total: float
+    delta_total: float
+    early_nominal: EarlyRisk
+    early_delta: EarlyRisk
+    crosses: tuple[CrossContribution, ...]
+
+
+def _sides(results: TradeResults, bucket: Period) -> list[_Side]:
+    """The sides of a result's month or year report: its period risks in the order saved, one
+    per index the valuation stands on, each read for the bucket."""
+    sides: list[_Side] = []
+    for risk in results.period_risks:
+        match bucket:
+            case Bucket.MONTH:
+                axis, lots, weighted = (
+                    risk.by_month,
+                    risk.monthly_lots,
+                    risk.discounted_monthly_lots,
+                )
+            case Bucket.YEAR:
+                axis, lots, weighted = risk.by_year, risk.yearly_lots, risk.discounted_yearly_lots
+            case _:
+                assert_never(bucket)
+        sides.append(
+            _Side(
+                risk.market.market_history.calendar.index,
+                risk.reporting_lot,
+                axis,
+                lots,
+                weighted,
+                risk.nominal_delta_total,
+                risk.delta_total,
+                risk.early_nominal,
+                risk.early_delta,
+                risk.cross_contributions,
+            )
+        )
+    return sides
+
+
+Block = tuple[list[str], list[float], list[NDArray[np.float64]]]
+
+
+def _source_period_view(results: TradeResults, risk: Risk, bucket: Period) -> RiskView:
+    """A month or a year report of a result with a leg valued on a derived market, since
+    issue 345: the commodity risk stands on the markets that move the price, a block of
+    columns per period risk the evaluation saved, each under its own index and reporting
+    lot by contract month or year, and none under the derived index itself, whose lots by
+    day the day report shows; a leg valued on quotes typed in, the other leg of a pair,
+    keeps its own block, and an index two legs stand on has one, their lots summed when the
+    result was made. The DV01 is the trade's, as ever. Each saved vector is placed through
+    its saved places from the valuation period, a saved value before it refused from the
+    side's own facts. Nothing is summed here, and nothing across sides: the lots of one
+    index are never added to another's."""
+    unit: Unit = "M" if bucket is Bucket.MONTH else "Y"
+    sides = _sides(results, bucket)
+    rates = results.rate_contributions
+    crosses = [(side, c) for side in sides for c in side.crosses]
+    if rates or crosses:
+        words = curve_words([c.curve for c in (*rates, *[c for _, c in crosses])])
+        dv01_labels = [dv01_label(words[id(c.curve)], c.currency, c.currency_unit) for c in rates]
+        cross_labels = [
+            cross_gamma_label(side.index, words[id(c.curve)], side.reporting_lot)
+            for side, c in crosses
+        ]
+    else:
+        # Cleared: no curve values, the one DV01 column and a cross-gamma column of nothing a side.
+        dv01_labels = [dv01_label(CLEARED, results.currency, results.currency_unit)]
+        cross_labels = [
+            cross_gamma_label(side.index, CLEARED, side.reporting_lot) for side in sides
+        ]
+    # The rows are the legs': every side's periods are among some leg's, and the payment rows
+    # the trade's, alike on every leg's axis.
+    axes = [_saved(leg, bucket)[1] for leg in results.legs]
+    first = axes[0]
+    rows = max([axis.delta_rows for axis in axes])
+    match risk:
+        case Risk.NOMINAL_DELTA:
+            blocks = [_delta_block(sides, unit, rows, nominal=True, weighted=False)]
+        case Risk.DELTA:
+            blocks = [_delta_block(sides, unit, rows, nominal=False, weighted=True)]
+        case Risk.DV01:
+            if not rates:
+                return RiskView(NO_DAYS, tuple(dv01_labels), (results.dv01,), (NOTHING,))
+            paid = _dv01_block(results, bucket, unit, first, dv01_labels, first.dv01_rows)
+            return _of_blocks(first.periods[: first.dv01_rows], [paid])
+        case Risk.CROSS_GAMMA:
+            blocks = [_cross_block(sides, crosses, bucket, unit, cross_labels, rows)]
+        case Risk.ALL:
+            rows = max(rows, first.dv01_rows)
+            blocks = [
+                _delta_block(sides, unit, rows, nominal=True, weighted=True),
+                _dv01_block(results, bucket, unit, first, dv01_labels, rows),
+                _cross_block(sides, crosses, bucket, unit, cross_labels, rows),
+            ]
+        case _:
+            assert_never(risk)
+    return _of_blocks(_periods_of(axes, rows), blocks)
+
+
+def _of_blocks(dates: NDArray[np.datetime64], blocks: list[Block]) -> RiskView:
+    """A report of the blocks given, in order."""
+    return RiskView(
+        dates,
+        tuple([label for labels, _, _ in blocks for label in labels]),
+        tuple([total for _, totals, _ in blocks for total in totals]),
+        tuple([column for _, _, columns in blocks for column in columns]),
+    )
+
+
+def _delta_block(
+    sides: list[_Side], unit: Unit, rows: int, *, nominal: bool, weighted: bool
+) -> Block:
+    """Each side's nominal delta, its delta or both, a side at a time, placed on the rows; a
+    saved value before the start refused from the side's own facts."""
+    labels: list[str] = []
+    totals: list[float] = []
+    columns: list[NDArray[np.float64]] = []
+    for side in sides:
+        nominal_label, delta_label = delta_labels(side.index, side.reporting_lot)
+        places, start = side.axis.contract_in, side.axis.contract_from
+        if nominal:
+            side.early_nominal.refuse("nominal delta", unit)
+            labels.append(nominal_label)
+            totals.append(side.nominal_total)
+            columns.append(placed(rows, places, side.nominal[start:]))
+        if weighted:
+            side.early_delta.refuse("delta", unit)
+            labels.append(delta_label)
+            totals.append(side.delta_total)
+            columns.append(placed(rows, places, side.discounted[start:]))
+    return labels, totals, columns
+
+
+def _dv01_block(
+    results: TradeResults,
+    bucket: Period,
+    unit: Unit,
+    axis: PeriodAxis,
+    labels: list[str],
+    rows: int,
+) -> Block:
+    """The trade's DV01, a column per curve on the payment rows, or one of zeros where no
+    curve values."""
+    rates = results.rate_contributions
+    if not rates:
+        return labels, [results.dv01], [np.zeros(rows)]
+    for c in rates:
+        c.early_dv01.refuse("DV01", unit)
+    return (
+        labels,
+        [c.dv01 for c in rates],
+        [placed(rows, axis.paid_in, _dv01_of(c, bucket)[axis.paid_from :]) for c in rates],
+    )
+
+
+def _cross_block(
+    sides: list[_Side],
+    crosses: list[tuple[_Side, CrossContribution]],
+    bucket: Period,
+    unit: Unit,
+    labels: list[str],
+    rows: int,
+) -> Block:
+    """Each side's cross-gamma, a column per curve, or one of zeros a side where no curve
+    values, the known zero."""
+    if not crosses:
+        return labels, [0.0 for _ in sides], [np.zeros(rows) for _ in sides]
+    for _, c in crosses:
+        c.early_cross_gamma.refuse("cross-gamma", unit)
+    return (
+        labels,
+        [c.cross_gamma_total for _, c in crosses],
+        [
+            placed(rows, side.axis.contract_in, _cross_of(c, bucket)[side.axis.contract_from :])
+            for side, c in crosses
+        ],
+    )
 
 
 PairLabels = tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...], tuple[str, ...]]

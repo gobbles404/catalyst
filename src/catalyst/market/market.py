@@ -15,6 +15,22 @@ from catalyst.market_data.price_vector import PriceVector
 
 
 @dataclass(frozen=True, slots=True)
+class Source:
+    """One of the markets a derived vector's prices are made from, the market itself and not a
+    copy, so that a position on it and a position priced off the vector stand on one snapshot;
+    and two columns aligned with the vector's prices, both read-only: contracts[k] is the row
+    of this market's schedule whose contract prices the vector's k-th month, and weights[k]
+    how far that price moves for a move of one in this market's quote of that contract, 1 on
+    a month none of whose days has fixed, the month's days over its days still to set on the
+    month in delivery, and 0 where this market's price for the month has fixed and no quote
+    moves it. docs/library/market/gas-daily-price-vector.md is the page."""
+
+    market: "Market"
+    contracts: NDArray[np.intp]
+    weights: NDArray[np.float64]
+
+
+@dataclass(frozen=True, slots=True)
 class Market:
     """The two objects the market was made from, kept by reference, and one number:
     first_contract is the row of the schedule whose contract the first unfixed period belongs
@@ -22,12 +38,16 @@ class Market:
     covers is price_vector.prices[calendar.contract[row] - first_contract], and the price on a
     fixed period is the history's fixing. The live-price coverage is the vector's own length,
     read and not held: it runs from first_contract through last_contract, which may come before
-    the schedule's last. Nothing else is held: the periods, the contracts, the flags, the
-    fixings and the quotes stay where they are."""
+    the schedule's last. And sources, since issue 345: the markets the vector's prices were
+    made from, a derived Gas Daily vector's three with each month's contract and weight on
+    each, and none for a vector of quotes typed in, so that an evaluation counts the risk of
+    a derived price on the markets that move it. Nothing else is held: the periods, the
+    contracts, the flags, the fixings and the quotes stay where they are."""
 
     market_history: MarketHistory
     price_vector: PriceVector
     first_contract: int
+    sources: tuple[Source, ...]
 
     @property
     def last_contract(self) -> int:
@@ -123,4 +143,4 @@ def market(market_history: MarketHistory, price_vector: PriceVector) -> Market:
             f"price_vector has {given} prices, expected {bound}, "
             f"one per contract from {codes[first_contract]!r} through {codes[-1]!r}"
         )
-    return Market(market_history, price_vector, first_contract)
+    return Market(market_history, price_vector, first_contract, ())

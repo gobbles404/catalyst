@@ -1197,7 +1197,8 @@ def test_the_market_keeps_both_objects_themselves_and_makes_no_array() -> None:
     assert made.price_vector is QUOTES
     assert made.market_history.calendar is HISTORY.calendar
     assert made.price_vector.prices is QUOTES.prices
-    assert Market.__slots__ == ("market_history", "price_vector", "first_contract")
+    assert Market.__slots__ == ("market_history", "price_vector", "first_contract", "sources")
+    assert made.sources == ()  # quotes typed in: made from no other market
     field = "first_contract"
     with pytest.raises(dataclasses.FrozenInstanceError):
         setattr(made, field, 0)

@@ -272,8 +272,14 @@ def index_on_the_sheet(index: Index) -> object:
 
 
 def history_on_the_sheet(history: MarketHistory) -> object:
-    """The history made again through the seam: its index, its calendar on the same day and
-    its fixings by its kind, newest first as each creator takes them."""
+    """The history made again through the seam."""
+    return history_and_index_on_the_sheet(history)[0]
+
+
+def history_and_index_on_the_sheet(history: MarketHistory) -> tuple[object, object]:
+    """The history made again through the seam, and its index's handle: its index, its
+    calendar on the same day and its fixings by its kind, newest first as each creator takes
+    them."""
     made = history.calendar
     index = index_on_the_sheet(made.index)
     valuation = PATH["_CreateValuationDate"](serials(np.array([made.valuation_date.as_of]))[0], 0.5)
@@ -286,7 +292,7 @@ def history_on_the_sheet(history: MarketHistory) -> object:
             fixings = PATH["_CreateGasDailyFixings"](days, prices, index)
         case PublishedSchedule():
             fixings = PATH["_CreatePublishedFixings"](days, prices, index)
-    return PATH["_CreateMarketHistory"](PATH["_CreateCalendar"](valuation, index), fixings)
+    return PATH["_CreateMarketHistory"](PATH["_CreateCalendar"](valuation, index), fixings), index
 
 
 def market_on_the_sheet(made: Market) -> tuple[object, object]:

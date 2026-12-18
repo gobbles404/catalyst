@@ -91,6 +91,41 @@ The ticket's four sources on 4 January 2027, one-barrel indexes HNG, whose F27 e
 
 Per occurrence, from the seam: one resolution of its cell, after one check of the range's shape and one pass decoding the cells, each text taken in turn; one publication of the record. From each result, the collector reads `encoded.references` with the saved `nominal_delta` and `delta`, the preparation's `daily_lots`, `monthly_lots` and `yearly_lots` on the encoding's day, month and year axes, each rate contribution's `dv01_by_day`, `_by_month` and `_by_year` on its saved payment axes, a trade result's and a batch of cashflows' alike, each cross contribution's `cross_gamma`, `cross_gamma_by_day`, `_by_month` and `_by_year` on the delta axes again, and the saved totals; it reads contributions and never results, so a result on several curves joins several groups. It concatenates the occurrences' axes, takes the unique days and their places by one search, sums each occurrence's entries into its places with one compensated pass per occurrence under a guard against overflow, and takes the unions of the groups' axes for the three report levels. Work: `sources_collected`, `contributions_collected`, `index_groups`, `rate_groups`, `cross_groups`, `entries_aligned`, `aggregate_reductions` and `report_coordinates`, each reported to the counter, a bilateral pair four more reductions over its four delta axes and a cleared pair none; `_summed` once per vector, `_compensated` once per occurrence per vector, `_outrun` once per total. A read of the collection makes one copy per column through the saved places and nothing else, [report-risk.md](report-risk.md).
 
+## A swing on a derived market and its hedges
+
+A leg valued on a market made from other markets, [`_CreateGasDailyPriceVector`](../market/gas-daily-price-vector.md), stands in two places in a collection, since [issue #345](https://github.com/gobbles404/catalyst/issues/345), as it does in [its own report](report-risk.md#a-batch-valued-on-a-derived-market).
+
+| View | The swing's lots stand on | A direct hedge's lots stand on |
+|---|---|---|
+| by day | the Gas Daily index, on its booked flow days | its own index, on the day it is observed: a future's expiry day, a print's date |
+| by month and year | each market its price is made from | its own index, in its contract's month |
+
+So by month and year the swing and its hedges are summed on the same index, and a column under the Gas Daily index appears by day alone. A hedge is never spread over the flow days: January's future is observed on its expiry day in December and stays there.
+
+Each view lists its indexes in the order that view first met them, and neither order follows the other's. Collected as the swing, the index future, the basis and the futures:
+
+| View | Columns |
+|---|---|
+| by day | `WAHA_GDD`, `WAI`, `WAH`, `NG`: the order of the batches, the same as with the Gas Daily prices typed in |
+| by month and year | `NG`, `WAH`, `WAI`: the swing is met first, and its sources in the order its market holds them |
+
+The cross-gamma's columns follow the same two orders.
+
+The lots net where both stand on one market: the hedge is valued on the very market the vector was made from, the same history and the same vector of quotes, the objects and not their numbers. A market of that index made again from equal quotes is another vector, refused as for any index: `results 2 is on index 'WAI' quoted off another price vector than results 1, expected one price vector for one index`. On a sheet that means the hedge's `_EvaluateTrades` and the `_CreateGasDailyPriceVector` name the same market cell.
+
+Long January's swing, 10,000 MMBtu a day, against short 31 lots of 10,000 of the futures and 124 lots of 2,500 of the basis and of the index future. The swing's exposure on each source, in MMBtu:
+
+| Morning | Gas still to set | Futures | Basis | Index future |
+|---|---:|---:|---:|---:|
+| 16 December 2026 | 310,000 | 310,000 | 310,000 | 310,000 |
+| 30 December, the futures expired on the 29th | 310,000 | 0 | 310,000 | 310,000 |
+| 4 January 2027, four days set | 270,000 | 0 | 310,000 | 310,000 |
+| 5 January, the basis printed on the 4th | 260,000 | 0 | 0 | 310,000 |
+
+On each morning the collection of the four has no lot on any source by month. The gas still to set falls while each source's 310,000 stands until that source fixes: the weight makes up for the days already printed. A bilateral swing against a cleared hedge nets in nominal lots and leaves a discounted difference, the factor's.
+
+The membership readback is as it was, each leg on its own index with its own saved lots; a leg's lots on its sources are the month and year reports' to show.
+
 ## Tests
 
 | Where | What |

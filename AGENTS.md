@@ -46,6 +46,27 @@ Never add `# type: ignore` or `# noqa` to make it pass; fix the code.
   A link to the pull request or ticket that explains a decision stays; a ticket carries its own
   status, and `docs/seam/history.md` the chronology.
 
+## GitHub issues and Projects
+
+Keep scope and acceptance criteria in the GitHub issue. When creating or updating one,
+maintain its [Catalyst project](https://github.com/users/gobbles404/projects/1) fields in the same task.
+
+- Check for an existing issue and parent arc first. For work in an arc, use GitHub's
+  **sub-issue** relationship. A mention of the parent in the body does not populate
+  the arc's filtered views. Leave standalone issues unparented.
+- For a new arc, describe the outcome and stopping point in the parent issue.
+  Set `Level` to `Arc` and `Next step` to the next decision or action.
+- Set `Level` to `Issue` for sub-issues and standalone work. Put prerequisite issue
+  numbers in `Depends on` and a short, observable acceptance check in `Desk check`
+  where applicable. Leave unused fields blank.
+- Set `Status` to match the work. Use `Discovery` for open requirements, `Backlog`
+  for queued or blocked work, `Ready` when engineering can start, `In progress` for
+  implementation or review, `UAT` for desk verification, and `Done` once verified.
+  Closing an issue sets `Done`. Moving a card to `Done` leaves the issue open.
+- Open issues are added automatically. Verify the parent and saved fields in the
+  project and check the relevant view. If access is missing, report the issue link
+  and exactly which updates remain.
+
 ## Pull requests
 
 - One purpose. Conventional commit titles: `feat(scope): ...`, `fix(scope): ...`, `chore: ...`.

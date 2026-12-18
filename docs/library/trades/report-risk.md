@@ -55,6 +55,54 @@ The encoding's delta axes: since #166 the distinct observation days, increasing,
 
 A `float_float`, [float-float-spread.md](../../engineering-tickets/trade-valuation-pipeline/float-float-spread.md), reads in a pair's layout: a nominal delta and a delta column per index in its lot, one DV01 column per curve and currency unit and a cross gamma column per index and curve. The second index is the one a positive quantity pays, so its lots carry the opposite sign of the first's.
 
+## A batch valued on a derived market
+
+A Gas Daily batch may be valued on a market whose prices were made from three other markets, [`_CreateGasDailyPriceVector`](../market/gas-daily-price-vector.md). Since [issue #345](https://github.com/gobbles404/catalyst/issues/345) its risk is read two ways. They answer two questions, and their totals need not match.
+
+| `bucket` | The question | What the report shows |
+|---|---|---|
+| `day` | how much gas still has to set, and on which days | the batch's own index: its lots on each booked flow day, as on any market |
+| `month`, `year` | which market moves the value, and by how much | a block of columns for each market the price is made from, under that market's index name and in its reporting lot; no column under the Gas Daily index |
+
+The example of the vector's page, the morning of 15 December 2026: long 10,000 MMBtu a day of December, 16 flow days left. The futures' December and the basis's have fixed; the index future's is still quoted.
+
+| Report | Heading | Total |
+|---|---|---:|
+| `=_ReportRisk(results,"nominal_delta","day")` | `WAHA_GDD nominal_delta [LOT]` | 64 |
+| `=_ReportRisk(results,"nominal_delta","month")` | `NG nominal_delta [LOT]` | 0 |
+| | `WAH nominal_delta [LOT]` | 0 |
+| | `WAI nominal_delta [LOT]` | 124 |
+
+The 64 are the 160,000 MMBtu still to set, in Gas Daily lots of 2,500. The 124 are what the index future's quote moves: the 160,000 times 31 over 16, the month's days over its days left, 310,000 MMBtu in its own lots of 2,500. A cent on the index future is worth $3,100 to the swing, 124 lots of 2,500 at a cent.
+
+A month's lots on a source are worked out when the batch is evaluated and saved with it:
+
+```text
+lots on a source = the trade's physical quantity still to price in the month
+                   x how far the month's price moves with that source's quote
+                   / the source's lot
+```
+
+The middle term is the [vector's](../market/gas-daily-price-vector.md#how-far-a-price-moves-with-a-quote): 1 on a month none of whose days has fixed, the month's days over its days left on the month in delivery, and 0 where the source's own price for the month has fixed. So a source drops to nothing on the morning after it fixes, and a month all of whose flow days have set shows nothing on any source.
+
+- **The rows.** By month and by year the rows are the batch's own contract months and years, from the valuation day's, as on any batch. A source's contract for a delivery month is shown in that month.
+- **The delta and the cross-gamma.** A bilateral batch's delta on a source is its nominal lots there at each payment's factor, and its cross-gamma that delta at each payment's time, a column a source and curve. A cleared batch's delta is its nominal delta and its cross-gamma nothing.
+- **The DV01** is the trade's, one column a curve, once, whatever market the price was made from.
+- **A pair.** On an index swap the Gas Daily leg reads on its three sources and the other leg on its own index. A monthly index supplied on its own keeps its own column, and nothing is netted between it and the futures or the basis, whatever its price is.
+- **A pair on one of the sources.** Where the other leg is on a market the Gas Daily price was made from, that index has one column, the two legs' lots summed when the batch was evaluated. January's Gas Daily average less the basis itself, 10,000 MMBtu a day:
+
+  | Heading | Gas Daily leg | Basis leg | Shown |
+  |---|---:|---:|---:|
+  | `NG nominal_delta [LOT]` | 31 | | 31 |
+  | `WAH nominal_delta [LOT]` | 124 | -124 | 0 |
+  | `WAI nominal_delta [LOT]` | 124 | | 124 |
+
+  The delta and the cross-gamma are summed the same way, a column an index and curve. By day each leg stays on its own index. Both legs are valued on the one market of the basis, or [the batch is refused](evaluate-trades.md#a-market-made-from-other-markets).
+- **The refusal of risk before the first period** stands as above, and names the source: `the nominal delta of index 'WAI' in the contract month from 2026-12-01 is ...`.
+- **`all`** by month or year is each source's nominal delta and delta, then the DV01, then each source's cross-gamma.
+
+The results readback, [`_ReportValues`](report-values.md) and [`_QuoteRisk`](../quoting/quote-risk.md) are as they were: the booked leg on its own index. A batch valued on quotes typed in reads on its own index in every view, as before.
+
 ## Tests
 
 | Where | What |

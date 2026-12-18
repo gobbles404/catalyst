@@ -101,7 +101,7 @@ A stale mark is carried as far. On the last pricing date one remaining day takes
 
 ### What the vector keeps
 
-Beside its prices the vector keeps, by reference, the history it was made over and the three markets, and for each market the contract that prices each month and how far the month's price moves with that contract's quote: 1 on a whole month, `N / R` on the month in delivery, and 0 where the source has fixed. None of it is shown. It is there for the risk by source of [issue #345](https://github.com/gobbles404/catalyst/issues/345).
+Beside its prices the vector keeps, by reference, the history it was made over and the three markets, and for each market the contract that prices each month and how far the month's price moves with that contract's quote: 1 on a whole month, `N / R` on the month in delivery, and 0 where the source has fixed. None of it is shown on the vector. A market made of the vector keeps the three, and a batch valued on it counts its lots on each by month and year, [`_ReportRisk`](../trades/report-risk.md#a-batch-valued-on-a-derived-market), so that the swing nets against hedges on those same markets in a collection, [`_AggregateResults`](../trades/aggregate-results.md#a-swing-on-a-derived-market-and-its-hedges).
 
 ## The desk's convention for the index future's fixing
 
@@ -162,6 +162,5 @@ On a sheet the vector's formula names the history's cell, so a corrected history
 
 - **A balance of the month typed in.** The balance is worked out from the index future's mark; there is no override. [Issue #346](https://github.com/gobbles404/catalyst/issues/346) tracks one.
 - **The index future priced from a balance.** Nothing flows from this vector back to the index future's market. [Issue #347](https://github.com/gobbles404/catalyst/issues/347) tracks it.
-- **Risk by source.** A batch valued on the derived market reports its lots on the Gas Daily index, as on any market. Showing them on the three sources, and netting them against the hedges, is [issue #345](https://github.com/gobbles404/catalyst/issues/345).
 - **A monthly outright made of the futures and the basis.** An index supplied on its own, such as Inside FERC's on an index swap, stays its own input.
 - **Unit conversion, a shifted month, an interpolated price or a missing one filled in.** Each is refused, never guessed.

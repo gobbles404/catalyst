@@ -20,7 +20,7 @@ from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.kind import Kind, described
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.instrumentation.work_counts import WorkCounter
-from catalyst.market.market import Market
+from catalyst.market.market import Market, Source
 from catalyst.market.market_history import MarketHistory
 from catalyst.market_data.price_vector import PriceVector, price_vector
 
@@ -29,22 +29,6 @@ FIXED_FLOW_DAYS_READ: Final = "fixed_flow_days_read"  # the prints of the month 
 SOURCE_PRICES_READ: Final = "source_prices_read"  # a quote or a fixing, one per source and month
 MONTHS_DERIVED: Final = "months_derived"  # the vector's prices, one per Gas Daily month
 ONE_DAY: Final = np.timedelta64(1, "D")
-
-
-@dataclass(frozen=True, slots=True)
-class Source:
-    """One of the three markets a derived vector's prices are made from, the market itself and
-    not a copy, so that a position on it and a position priced off the vector stand on one
-    snapshot; and two columns aligned with the vector's prices, both read-only: contracts[k]
-    is the row of this market's schedule whose contract prices the vector's k-th month, and
-    weights[k] how far that price moves for a move of one in this market's quote of that
-    contract, 1 on a month none of whose days has fixed, the month's days over its days still
-    to set on the month in delivery, and 0 where this market's price for the month has fixed
-    and no quote moves it."""
-
-    market: Market
-    contracts: NDArray[np.intp]
-    weights: NDArray[np.float64]
 
 
 @dataclass(frozen=True, slots=True)
@@ -197,7 +181,8 @@ def gas_daily_price_vector(
 
 def gas_daily_market(market_history: MarketHistory, price_vector: GasDailyPriceVector) -> Market:
     """The market of a derived vector: the vector's own history and its prices, its first
-    contract the one the vector found, nothing checked again and nothing built. The history
+    contract the one the vector found and, since issue 345, its three sources by reference,
+    nothing checked again and nothing built. The history
     is the object the vector was made over, else refused: the vector's first month and the
     prints in its first price are that history's, so a history of another index is refused
     by the two names, as an ordinary vector's is, and another history of the same index, one
@@ -215,7 +200,12 @@ def gas_daily_market(market_history: MarketHistory, price_vector: GasDailyPriceV
             "the one given; a history made again, a corrected fixing among them, wants its "
             "vector made again"
         )
-    return Market(market_history, price_vector.price_vector, price_vector.first_contract)
+    return Market(
+        market_history,
+        price_vector.price_vector,
+        price_vector.first_contract,
+        price_vector.sources,
+    )
 
 
 def _read(
