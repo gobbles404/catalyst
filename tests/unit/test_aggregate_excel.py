@@ -871,6 +871,7 @@ def cent_settled_index(name: str, expiry: str) -> str:
             seam_key(calendar),
             "LOT",
             seam_calendars(),
+            bridge.MISSING,
         )
     )
 

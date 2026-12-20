@@ -125,6 +125,7 @@ def an_index() -> object:
         seam_key(a_calendar()),
         "NYMEX NG",
         seam_calendars(),
+        bridge.MISSING,
     )
 
 

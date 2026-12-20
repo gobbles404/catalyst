@@ -127,6 +127,7 @@ def an_index(
         seam_key(calendar),
         bridge.MISSING if lot is None else lot,
         seam_calendars(),
+        bridge.MISSING,
     )
     return str(made), str(calendar)
 
@@ -2476,6 +2477,7 @@ def mixed() -> dict[str, Any]:
             seam_key(holidays),
             "GAL",
             seam_calendars(),
+            bridge.MISSING,
         )
     )
     payments = ENTRY["_CreateHolidayCalendar"](a_name(), column([serial("2027-01-01")]))
@@ -2722,6 +2724,7 @@ def ete_index(
         seam_key(calendar),
         reporting_lot,
         seam_calendars(),
+        bridge.MISSING,
     )
     return str(made)
 
@@ -3558,6 +3561,7 @@ def a_monthly_index(name: str, months: list[tuple[str, str]], lots: list[tuple[s
             specifications,
             bridge.MISSING,
             lots[0][0],
+            bridge.MISSING,
             bridge.MISSING,
         )
     )

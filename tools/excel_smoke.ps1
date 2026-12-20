@@ -3608,6 +3608,28 @@ $formulas = [ordered]@{
     '=_CreatePowerBlock("CAISO","2x16","NERC",ALC2)' = "#ERROR _CreatePowerBlock: ValueError: block is '2x16', expected one of atc, 7x16, 7x8, peak, offpeak or 1x16 for CAISO"
     '=_CreatePowerBlock("ERCOT","peak","NYFED",ALC2)' = "#ERROR _CreatePowerBlock: ValueError: holiday_key is 'NYFED', expected names of the collection's calendars, 'NERC'; it holds no 'NYFED'"
     '=_CreatePowerBlock("ERCOT","peak","NERC")' = "#ERROR _CreatePowerBlock: holiday_calendars is missing, expected holiday calendars handle"
+    # A power block on an index, issue 351. ALC13 to ALC15 are ERCOT North's three indexes,
+    # EDI, ECI and ERN, on one schedule of two delivery months, one conventions and one
+    # specification of a megawatt hour, each with its block as the ninth argument. An index
+    # reads back its operator and block in two columns after its lot's. ALC16 repeats ALC13's
+    # formula and shows ALC13's handle; ALC17 changes the block and nothing else and shows
+    # another; ALC18 leaves the block out and reads back the eleven columns an index had. A
+    # block stands on a published schedule of one print a month and no other.
+    '=MID(ALC13,FIND(":",ALC13)+1,10)' = "index:EDI:"
+    '=TEXTJOIN(",",TRUE,util_ReadHandle(ALC13))' = "name,display_name,kind,contracts,specifications,has_holiday_calendar,reporting_lot,lot_size,lot_unit,lot_quote_quantity,lot_coefficient,power_operator,power_block,str,str,str,int64,int64,bool,str,float64,str,float64,float64,str,str,EDI,ERCOT North RT 7x16,published,2,1,FALSE,MWH,1,MWH,1,1,ERCOT,7x16"
+    '=TEXTJOIN(",",TRUE,TAKE(util_ReadHandle(ALC14),-1,-2))' = "ERCOT,7x8"
+    '=TEXTJOIN(",",TRUE,TAKE(util_ReadHandle(ALC15),-1,-2))' = "ERCOT,peak"
+    '=TEXTJOIN(",",TRUE,util_HourCount(ALA17,ALC3),util_HourCount(ALA18,ALC3),util_HourCount(ALA17,ALC4),util_HourCount(ALA18,ALC4),util_HourCount(ALA17,ALC5),util_HourCount(ALA18,ALC5))' = "448,496,224,247,320,368"
+    '=ALC13=ALC16' = "TRUE"
+    '=ALC13=ALC17' = "FALSE"
+    '=TEXTJOIN(",",TRUE,TAKE(util_ReadHandle(ALC17),-1,-2))' = "ERCOT,7x8"
+    '=COLUMNS(util_ReadHandle(ALC18))' = "11"
+    '=TEXTJOIN(",",TRUE,TAKE(util_ReadHandle(_CreateIndex("EDI","ERCOT North RT 7x16",ALC10,ALC11,ALC12,,,,ALC3)),-1,-3))' = "unset,ERCOT,7x16"
+    '=_CreateIndex("EDI","ERCOT North RT 7x16",ALC10,ALC11,ALC12,,"MWH",,448)' = "#ERROR _CreateIndex: power_block is number 448.0, expected power block handle"
+    '=_CreateIndex("EDI","ERCOT North RT 7x16",ALC10,ALC11,ALC12,,"MWH",,ALZ99)' = "#ERROR _CreateIndex: power_block is blank, expected power block handle"
+    '=LEFT(_CreateIndex("EDI","ERCOT North RT 7x16",ALC10,ALC11,ALC12,,"MWH",,ALC10),63)' = "#ERROR _CreateIndex: power_block is published schedule handle '"
+    '=_CreateIndex("EDI","ERCOT North RT 7x16",_CreatePublishedSchedule(VSTACK("G27","G27","H27"),VSTACK(DATE(2027,2,8),DATE(2027,2,15),DATE(2027,3,1))),ALC11,ALC12,,"MWH",,ALC3)' = "#ERROR _CreateIndex: ValueError: power_block is given with a published schedule of 2 prints for 'G27', expected a published schedule with one print per contract month, a delivery month of power having one price"
+    '=_CreateIndex("EDI","ERCOT North RT 7x16",_CreateFuturesSchedule(ALA17:ALA18,VSTACK(DATE(2027,1,27),DATE(2027,2,24))),ALC11,ALC12,"NERC","MWH",ALC2,ALC3)' = "#ERROR _CreateIndex: ValueError: power_block is given with a futures schedule, expected a published schedule with one print per contract month, a delivery month of power having one price"
 }
 
 # What the cells hold before the formulas run, typed the way a person would type them.
@@ -5774,6 +5796,22 @@ $cells = [ordered]@{
     "ALC5" = '=_CreatePowerBlock("ERCOT","peak","NERC",ALC2)'
     "ALC6" = '=_CreatePowerBlock("PJM","offpeak","NERC",ALC2)'
     "ALC7" = '=_CreatePowerBlock("CAISO","peak","NERC",ALC2)'
+    # A power block on an index, issue 351: two delivery months down ALA17 with the print
+    # that fixes each beside it, the specification of a megawatt hour in ALE1:ALI2, and the
+    # schedule, the conventions and the specifications the indexes below them share.
+    "ALA17" = "G27"; "ALB17" = "5-Mar-2027"
+    "ALA18" = "H27"; "ALB18" = "7-Apr-2027"
+    "ALE1" = "name"; "ALF1" = "lot_size"; "ALG1" = "lot_unit"; "ALH1" = "brokerage_rate_per_lot"; "ALI1" = "clearing_rate_per_lot"
+    "ALE2" = "MWH"; "ALF2" = "1"; "ALG2" = "MWH"; "ALH2" = "0"; "ALI2" = "0"
+    "ALC10" = "=_CreatePublishedSchedule(ALA17:ALA18,ALB17:ALB18)"
+    "ALC11" = '=_CreateIndexConventions("DOLLAR","MWH","DOLLAR","ENERGY","MWH")'
+    "ALC12" = "=_CreateContractSpecifications(ALE1:ALI1,ALE2:ALI2)"
+    "ALC13" = '=_CreateIndex("EDI","ERCOT North RT 7x16",ALC10,ALC11,ALC12,,"MWH",,ALC3)'
+    "ALC14" = '=_CreateIndex("ECI","ERCOT North RT 7x8",ALC10,ALC11,ALC12,,"MWH",,ALC4)'
+    "ALC15" = '=_CreateIndex("ERN","ERCOT North RT peak",ALC10,ALC11,ALC12,,"MWH",,ALC5)'
+    "ALC16" = '=_CreateIndex("EDI","ERCOT North RT 7x16",ALC10,ALC11,ALC12,,"MWH",,ALC3)'
+    "ALC17" = '=_CreateIndex("EDI","ERCOT North RT 7x16",ALC10,ALC11,ALC12,,"MWH",,ALC4)'
+    "ALC18" = '=_CreateIndex("EDI","ERCOT North RT 7x16",ALC10,ALC11,ALC12,,"MWH")'
 }
 # The one receivable's paid state, bilateral-excel-integration.md: synthetic fixings generated on the
 # UNIT index's own calendar, a settle of 3 on every business day from 1 January 2027 to 3 January

@@ -3,7 +3,7 @@ quoted in, the contract specifications it trades as, for a futures index the hol
 its market and for a Gas Daily index the calendar of the days its prices are published, chosen
 by key from a collection, objects the sheet already holds and a name, bound once, and, where
 the desk named one, the specification a batch's delta is reported in lots of, resolved once
-here.
+here; and for a monthly power index the block of hours its price is for, since issue 351.
 docs/library/index-definitions/index.md is the page."""
 
 import math
@@ -22,10 +22,12 @@ from catalyst.index_definitions.holiday_calendars import HolidayCalendars, calen
 from catalyst.index_definitions.index_conventions import CURRENCY, IndexConventions, a_unit_of
 from catalyst.index_definitions.kind import (
     Kind,
+    described,
     named,
     with_holiday_calendar,
     without_holiday_key,
 )
+from catalyst.index_definitions.power_block import PowerBlock
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.instrumentation.work_counts import WorkCounter
 
@@ -73,7 +75,10 @@ class Index:
     read across two of them; and the reporting lot, the specification a batch's delta is reported
     in lots of with its conversions resolved once, None when the index was made without one, as an
     index that only builds markets may be. Nothing else is read out of them here or checked
-    again."""
+    again. And power_block, since issue 351: the block of delivery hours a power index's
+    monthly price is for, by reference, and None on every other index. It is the market's
+    own fact, as its name is: two indexes alike in everything but their blocks are two
+    markets with two prices, and one block may stand on the indexes of several hubs."""
 
     name: str
     display_name: str
@@ -83,6 +88,7 @@ class Index:
     conventions: IndexConventions
     specifications: ContractSpecifications
     reporting_lot: ReportingLot | None
+    power_block: PowerBlock | None
 
 
 def index(
@@ -95,6 +101,7 @@ def index(
     reporting_lot: str | None,
     units: UnitConversions,
     holiday_calendars: HolidayCalendars | None,
+    power_block: PowerBlock | None,
     counter: WorkCounter,
 ) -> Index:
     """The one way to make an Index: the schedule's kind chooses which index is made, the
@@ -113,7 +120,10 @@ def index(
     pricing dates is a day that calendar publishes, Monday to Friday and no holiday of it,
     the one fact that lives across the schedule and the calendar and so is checked where they
     meet, the first that is not refused by its row; a published index leaves the key out, and
-    one given is refused before it is looked up. Then each lot unit of the specifications is a
+    one given is refused before it is looked up. Then the power block, since issue 351,
+    where one is given: it stands on a published schedule with one print per contract month
+    and no other, _the_power_block's rule, and is kept by reference; left out, the index has
+    none, as every index had. Then each lot unit of the specifications is a
     unit of the conventions'
     quantity type, read from the tables passed in: a barrel row and a gallon row both stand
     under a volume index, and an MMBTU row does not, the one fact that lives across two of the
@@ -138,6 +148,7 @@ def index(
     """
     kind = _of(schedule)
     calendar = _the_calendar(kind, schedule, holiday_key, holiday_calendars, counter)
+    block = _the_power_block(kind, schedule, power_block)
     measure = units.categories[conventions.quantity_type].sizes
     for row, unit in enumerate(specifications.lot_units, start=1):
         if unit not in measure:
@@ -151,7 +162,7 @@ def index(
         else _the_reporting_lot(reporting_lot, conventions, specifications, units)
     )
     typed = cast(Schedule, schedule)  # what the kind said
-    return Index(name, display_name, kind, typed, calendar, conventions, specifications, lot)
+    return Index(name, display_name, kind, typed, calendar, conventions, specifications, lot, block)
 
 
 def _the_reporting_lot(
@@ -234,6 +245,40 @@ def _the_calendar(
         case Kind.PUBLISHED:
             without_holiday_key(holiday_key, kind)
             return None
+        case _:
+            assert_never(kind)
+
+
+def _the_power_block(
+    kind: Kind, schedule: object, power_block: PowerBlock | None
+) -> PowerBlock | None:
+    """The power block an index carries, since issue 351: none where none is given, whatever
+    the kind. One given stands on a published schedule with one print per contract month: a
+    delivery month of power has one price, the month's average over the block's hours, set
+    after the month has delivered, and the block says which hours those are and how many. A
+    futures schedule and a Gas Daily schedule price by the day and are refused by their
+    kind; a published schedule with two prints in a month is refused by the first such
+    month. Nothing says the index is of electricity: no unit and no name is read for it."""
+    if power_block is None:
+        return None
+    wanted = (
+        "expected a published schedule with one print per contract month, a delivery month "
+        "of power having one price"
+    )
+    match kind:
+        case Kind.FUTURES | Kind.GAS_DAILY:
+            raise ValueError(f"power_block is given with {described(kind, 'schedule')}, {wanted}")
+        case Kind.PUBLISHED:
+            published = cast(PublishedSchedule, schedule)
+            listed = len(published.codes)
+            if published.contract.size != listed:
+                prints = np.bincount(published.contract, minlength=listed)
+                m = int((prints > 1).argmax())  # the first month with more than one print
+                raise ValueError(
+                    f"power_block is given with a published schedule of {int(prints[m])} "
+                    f"prints for {published.codes[m]!r}, {wanted}"
+                )
+            return power_block
         case _:
             assert_never(kind)
 

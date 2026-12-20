@@ -732,6 +732,7 @@ def sheet() -> dict[str, object]:
             key_in(holidays),
             "lot",
             PATH["_CollectHolidayCalendars"](holidays),
+            bridge.MISSING,
         ),
         "template": PATH["_CreateTradeTemplate"](
             "fixed_float", Cells.from_rows([list(TEMPLATE_FIELDS)]), Cells.from_rows([values])

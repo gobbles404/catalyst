@@ -87,6 +87,7 @@ def a_gas_daily_index(name: str) -> str:
             seam_key(publication),
             "LOT",
             seam_calendars(),
+            NONE,
         )
     )
 
@@ -108,6 +109,7 @@ def a_published_index(
             specifications(lot),
             NONE,
             "LOT",
+            NONE,
             NONE,
         )
     )
