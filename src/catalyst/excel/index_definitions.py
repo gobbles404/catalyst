@@ -106,23 +106,19 @@ def _CollectHolidayCalendars(
 def _CreateGasDailySchedule(
     contract_code: Annotated[
         TextColumn,
-        "The column of contract codes, such as A2:A4 holding U26 to X26, one per contract month.",
+        "The column of contract codes, such as A2:A4 holding U26 to X26, one per contract "
+        "month, consecutive months in order; a month's flow days are read off its code.",
     ],
-    first_date: Annotated[
+    last_pricing_date: Annotated[
         DateColumn,
-        "The column of each month's first day of gas, beside the codes, such as B2:B4, one per "
-        "code.",
-    ],
-    last_date: Annotated[
-        DateColumn,
-        "The column of each month's last day of gas, beside the codes, such as C2:C4, one per "
-        "code.",
+        "The column of the day the last price for each month's gas is set, beside the codes, "
+        "such as B2:B4, one per code: a publishing day of the month before its last day.",
     ],
 ) -> Handle[GasDailySchedule]:
-    """Creates a Gas Daily schedule from the contract months of one index and the first and
-    last day of gas each month's price covers, and shows its handle, the text other formulas
+    """Creates a Gas Daily schedule from the contract months of one index and the day the
+    last price for each month's gas is set, and shows its handle, the text other formulas
     take as the schedule."""
-    return gas_daily_schedule(contract_code, first_date, last_date)
+    return gas_daily_schedule(contract_code, last_pricing_date)
 
 
 @excel_function
@@ -204,9 +200,9 @@ def _CreateIndex(
     ],
     holiday_key: Annotated[
         str | None,
-        "The market's holiday calendar with a futures schedule, by key: one calendar's name, "
-        "such as NYMEX, or several joined by +, such as NYMEX+ICE, closed when any is; left out "
-        "for any other schedule.",
+        "The holiday calendar by key, one calendar's name, such as NYMEX, or several joined by "
+        "+, such as NYMEX+ICE, closed when any is: the market's with a futures schedule, the "
+        "days no price is published with a Gas Daily one; left out with a published one.",
     ] = None,
     reporting_lot: Annotated[
         str | None,
@@ -221,8 +217,8 @@ def _CreateIndex(
     ] = None,
 ) -> Handle[Index]:
     """Creates the index behind one reference price from its name, a description, schedule,
-    conventions, specifications, a futures index's holiday key and the lot its delta is
-    reported in, and shows its handle, the text other formulas take as the index."""
+    conventions, specifications, a futures or a Gas Daily index's holiday key and its
+    reporting lot, and shows its handle, the text other formulas take as the index."""
     return index(
         name,
         display_name,

@@ -13,6 +13,7 @@ from typing import Any, cast
 
 import numpy as np
 import pytest
+from gas_daily_fixtures import EVERY_WEEKDAY, flow_months
 from holiday_fixtures import a_name, closed_on, index_on
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -23,7 +24,6 @@ from catalyst.excel.bridge import Cells, Handle, register
 from catalyst.globals.unit_conversions import UNITS
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.futures_schedule import futures_schedule
-from catalyst.index_definitions.gas_daily_schedule import gas_daily_schedule
 from catalyst.index_definitions.holiday_calendar import (
     HolidayCalendar,
     holiday_calendar,
@@ -2001,10 +2001,10 @@ def test_the_index_must_be_a_futures_index_with_one_contract_per_month() -> None
     daily = index_on(
         "daily",
         "Sample Gas Daily index",
-        gas_daily_schedule(("c0",), dates("2026-01-01"), dates("2026-01-31")),
+        flow_months("F26"),
         NG.conventions,
         NG.specifications,
-        None,
+        EVERY_WEEKDAY,
         None,
         UNITS,
     )

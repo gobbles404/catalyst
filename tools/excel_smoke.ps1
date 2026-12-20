@@ -225,9 +225,10 @@ $formulas = [ordered]@{
     "=_CreateContractSpecifications(EI1:EM1,EI11:EM11)" = "#ERROR _CreateContractSpecifications: ValueError: lot_unit row 1 is 'usd', expected a VOLUME, MASS or ENERGY unit"
     '=_CreateIndex(EC2,"Henry Hub natural gas - NYMEX",AI1,AP1,EN12,"AM1",,ZU1)' = "#ERROR _CreateIndex: ValueError: specifications row 1 lot_unit is 'MMBTU', expected a VOLUME unit, GAL, BBL, L or M3"
     # The index: a creator over a name, the futures schedule in AI1, the conventions in AP1, the
-    # specifications in BY1 and the holiday calendar in AM1, and over the monthly published schedule in DE1
-    # and the Gas Daily schedule in DK1 without one, each read back through util_ReadHandle as one
-    # row; the futures schedule without its holiday calendar, the Gas Daily schedule with one and a
+    # specifications in BY1 and the holiday calendar in AM1, over the monthly published schedule in DE1
+    # without one and over the Gas Daily schedule in DK1 with AM1 for its publication calendar, each
+    # read back through util_ReadHandle as one row; the futures and the Gas Daily schedule without a
+    # holiday key, a Gas Daily schedule whose last pricing date is a Saturday, in DK3, and a
     # holiday calendar where the schedule should be, the library's words; the specifications left
     # out and a blank where the name should be, the seam's.
     '=MID(EB1,FIND(":",EB1)+1,6)' = "index:"
@@ -277,8 +278,10 @@ $formulas = [ordered]@{
     "=COLUMNS(util_ReadHandle(EB2))"   = "7"
     "=INDEX(util_ReadHandle(EB3),3,3)" = "Gas Daily"
     "=INDEX(util_ReadHandle(EB3),3,4)" = "3"
+    "=INDEX(util_ReadHandle(EB3),3,6)" = "TRUE"
     '=_CreateIndex(EC2,"Henry Hub natural gas - NYMEX",AI1,AP1,BY1)' = "#ERROR _CreateIndex: ValueError: holiday_key is missing, expected a holiday calendar's key with a futures schedule"
-    '=_CreateIndex(EC4,"Henry Hub natural gas - Platts Gas Daily",DK1,AP1,BY1,"AM1",,ZU1)' = "#ERROR _CreateIndex: ValueError: holiday_key is 'AM1', expected none with a Gas Daily schedule"
+    '=_CreateIndex(EC4,"Henry Hub natural gas - Platts Gas Daily",DK1,AP1,BY1)' = "#ERROR _CreateIndex: ValueError: holiday_key is missing, expected a holiday calendar's key with a Gas Daily schedule"
+    '=_CreateIndex(EC4,"Henry Hub natural gas - Platts Gas Daily",DK3,AP1,BY1,"AM1",,ZU1)' = "#ERROR _CreateIndex: ValueError: schedule's last_pricing_date row 1 is 2026-10-24, a weekend or a holiday of calendar 'AM1', expected a day Gas Daily publishes"
     '=_CreateIndex(EC2,"Henry Hub natural gas - NYMEX",AM1,AP1,BY1)' = "#ERROR _CreateIndex: ValueError: schedule is a holiday calendar, expected a futures, Gas Daily or published schedule"
     '=_CreateIndex(EC2,"Henry Hub natural gas - NYMEX",AI1,AP1)' = "#ERROR _CreateIndex: contract_specifications is missing, expected contract specifications handle"
     '=_CreateIndex(C2,"Henry Hub natural gas - NYMEX",AI1,AP1,BY1,"AM1",,ZU1)' = "#ERROR _CreateIndex: name is blank, expected text"
@@ -419,11 +422,12 @@ $formulas = [ordered]@{
     # The calendar: a creator over the valuation date in AA2, the futures schedule in AI1 and the
     # holiday calendar in AM1, read back through util_ReadHandle, every day from 20 May to 20
     # October 2026 with the contract on it, whether it prices and whether it has fixed; one over
-    # the Gas Daily schedule in DK1 and one over the monthly published schedule in DE1, the holiday calendar
-    # left out; a schedule of one contract, a code given twice, expiries backwards, a span no sheet
-    # could show, a Gas Daily gap, the holiday calendar left out with a futures schedule and given
-    # with a Gas Daily one, and a holiday calendar where the schedule should be, the library's
-    # words.
+    # the Gas Daily schedule in DK1 and one over the monthly published schedule in DE1; a schedule
+    # of one contract, a code given twice, expiries backwards and a span no sheet
+    # could show, the library's words. And the Gas Daily calendar in DJ8, valued on Friday 30
+    # October 2026, the morning after October's last pricing date: Thursday priced the 30th and
+    # the 31st, so the 31st has fixed, 1 November has not, the prompt is X26 and the first row
+    # still to fix, found by XLOOKUP on the readback, is 1 November.
     '=MID(AR1,FIND(":",AR1)+1,9)' = "calendar:"
     "=INDEX(util_ReadHandle(AR1),1,2)" = "contract"
     "=INDEX(util_ReadHandle(AR1),2,4)" = "bool"
@@ -453,7 +457,14 @@ $formulas = [ordered]@{
     "=INDEX(util_ReadHandle(AR7),3,2)" = "V26"
     "=INDEX(util_ReadHandle(AR7),5,4)" = "FALSE"
     "=_CreateCalendar(AA2,C2)" = "#ERROR _CreateCalendar: index is blank, expected index handle"
-    "=_CreateCalendar(AA2,ED8)" = "#ERROR _CreateCalendar: ValueError: first_date row 2 is 2026-10-02, expected 2026-10-01, the day after row 1's last_date 2026-09-30"
+    "=INDEX(util_ReadHandle(DJ8),62,4)" = "TRUE"
+    "=INDEX(util_ReadHandle(DJ8),63,1)" = "46326"
+    "=INDEX(util_ReadHandle(DJ8),63,4)" = "TRUE"
+    "=INDEX(util_ReadHandle(DJ8),64,4)" = "FALSE"
+    "=INDEX(util_ReadHandle(DJ8),64,2)" = "X26"
+    "=util_ReadPrompt(DJ8)" = "X26"
+    "=XLOOKUP(FALSE,INDEX(util_ReadHandle(DJ8),,4),INDEX(util_ReadHandle(DJ8),,1))" = "46327"
+    "=XLOOKUP(FALSE,INDEX(util_ReadHandle(AR6),,4),INDEX(util_ReadHandle(AR6),,1))" = "46277"
     # The prompt reader: the contract of a calendar's first unfixed period, as text in the
     # schedule's own spelling. V26 on the six-contract futures calendar in AR1, valued 11-Sep-2026,
     # the contract prompt that day; n26 on CT5, the two-contract calendar valued 26-May; q26 on
@@ -1617,7 +1628,7 @@ $formulas = [ordered]@{
     "=INDEX(util_ReadHandle(DW4),3,5)" = "1.85"
     "=INDEX(util_ReadHandle(DW4),4,5)" = "2.1"
     "=INDEX(util_ReadHandle(DW4),5,5)" = "unfixed"
-    "=_CreateMarketHistory(DW6,DU1)" = "#ERROR _CreateMarketHistory: ValueError: fixings flow_date 2026-09-11 is after valuation date 2026-09-10, expected flow days on or before the valuation date"
+    "=_CreateMarketHistory(DW6,DU1)" = "#ERROR _CreateMarketHistory: ValueError: fixings flow_date 2026-09-11 has no price yet on valuation date 2026-09-10, expected flow days whose price a publishing day before the valuation date set"
     "=_CreateMarketHistory(AR6,DW3)" = "#ERROR _CreateMarketHistory: ValueError: fixings is over another index, 'Henry Hub IFERC', expected the calendar's, 'Henry Hub Gas Daily'"
     "=_CreateMarketHistory(CT5,CT7)" = "#ERROR _CreateMarketHistory: ValueError: fixings is a market history, expected futures, Gas Daily or published fixings"
     # The price vector: a creator over one column of prices, read back through util_ReadHandle
@@ -1889,27 +1900,33 @@ $formulas = [ordered]@{
     '=_CreateTradeTemplate("fixed_float",HSTACK(ABD9:ABL9,"fixed_price_unit"),HSTACK(ABD10:ABL10,"DOLLAR/MT"))' = "#ERROR _CreateTradeTemplate: fields cell (1, 10) is text 'fixed_price_unit', expected a field of fixed_float: trade_id, trade_date, contract_code, start_date, end_date, schedule_method, route, settlement_method, clearing_house, counterparty, discount_curve_key, broker, quantity, quantity_unit, quantity_per, fixed_price, second_schedule_method, payment_day, payment_holiday_key, marketing_reserve, cva_reserve, settlement_frequency, nearby, fixed_price_currency_unit, fixed_price_quantity_unit"
     '=_CreateTrades(ABB9,ABB3,HSTACK(ABD12:ABI12,"fixed_price_unit"),HSTACK(ABD13:ABI13,"DOLLAR/MT"),ZU1)' = "#ERROR _CreateTrades: fields cell (1, 7) is text 'fixed_price_unit', expected a field of fixed_float: trade_id, trade_date, contract_code, start_date, end_date, schedule_method, route, settlement_method, clearing_house, counterparty, discount_curve_key, broker, quantity, quantity_unit, quantity_per, fixed_price, second_schedule_method, payment_day, payment_holiday_key, marketing_reserve, cva_reserve, settlement_frequency, nearby, fixed_price_currency_unit, fixed_price_quantity_unit"
     '=_CreateQuoteTemplate("fixed_float",HSTACK(XQ47:XX47,"fixed_price_quantity_unit"),HSTACK(XQ50:XX50,"MT"),ZU1)' = "#ERROR _CreateQuoteTemplate: ValueError: fixed_price_quantity_unit is a field of booking alone, expected one a quote template holds: schedule_method, route, settlement_method, discount_curve_key, quantity_unit, quantity_per, second_schedule_method, payment_day, payment_holiday_key, settlement_frequency, nearby"
-    # The Gas Daily schedule: a creator over three contract months, their codes and the first and
-    # last day of gas of each, in DG to DI, and over the first row alone, read back through
-    # util_ReadHandle; a first-date column one row long and a last-date column one row short, the
-    # library's words; a blank among the last dates, a number among the codes, the last dates left
-    # out and a row where a column is expected, the seam's.
+    # The Gas Daily schedule: a creator over three contract months, their codes and the day the
+    # last price for each month's gas is set, in DG and DH, and over the first row alone, read back
+    # through util_ReadHandle, the two columns and then each month's first and last flow day; a
+    # date column one row long and one row short, a month skipped and a month's last day for its
+    # last pricing date, the library's words; a blank among the dates, a number among the codes,
+    # the dates left out and a row where a column is expected, the seam's.
     '=MID(DK1,FIND(":",DK1)+1,19)' = "gas_daily_schedule:"
     '=MID(DK2,FIND(":",DK2)+1,19)' = "gas_daily_schedule:"
     "=INDEX(util_ReadHandle(DK1),1,1)" = "contract_code"
-    "=INDEX(util_ReadHandle(DK1),1,3)" = "last_date"
+    "=INDEX(util_ReadHandle(DK1),1,2)" = "last_pricing_date"
+    "=INDEX(util_ReadHandle(DK1),1,3)" = "first_date"
+    "=INDEX(util_ReadHandle(DK1),1,4)" = "last_date"
     "=INDEX(util_ReadHandle(DK1),2,2)" = "datetime64[D]"
     "=INDEX(util_ReadHandle(DK1),3,1)" = "U26"
-    "=INDEX(util_ReadHandle(DK1),4,2)" = "46296"
-    "=INDEX(util_ReadHandle(DK1),5,3)" = "46356"
-    "=COLUMNS(util_ReadHandle(DK1))"   = "3"
+    "=INDEX(util_ReadHandle(DK1),4,2)" = "46324"
+    "=INDEX(util_ReadHandle(DK1),4,3)" = "46296"
+    "=INDEX(util_ReadHandle(DK1),5,4)" = "46356"
+    "=COLUMNS(util_ReadHandle(DK1))"   = "4"
     "=ROWS(util_ReadHandle(DK2))"      = "3"
-    "=_CreateGasDailySchedule(DG2:DG4,DH2:DH5,DI2:DI4)" = "#ERROR _CreateGasDailySchedule: ValueError: first_date has 4 dates, expected 3, one per contract_code"
-    "=_CreateGasDailySchedule(DG2:DG4,DH2:DH4,DI2:DI3)" = "#ERROR _CreateGasDailySchedule: ValueError: last_date has 2 dates, expected 3, one per contract_code"
-    "=_CreateGasDailySchedule(DG2:DG4,DH2:DH4,DJ2:DJ4)" = "#ERROR _CreateGasDailySchedule: last_date cell (2, 1) is blank, expected date"
-    "=_CreateGasDailySchedule(DG6:DG7,DH2:DH3,DI2:DI3)" = "#ERROR _CreateGasDailySchedule: contract_code cell (2, 1) is number 46023.0, expected text"
-    "=_CreateGasDailySchedule(DG2:DG4,DH2:DH4)" = "#ERROR _CreateGasDailySchedule: last_date is missing, expected column of dates"
-    "=_CreateGasDailySchedule(DG2:DG4,DH2:DI2,DI2:DI4)" = "#ERROR _CreateGasDailySchedule: first_date is 1x2 array, expected column of dates"
+    "=_CreateGasDailySchedule(DG2:DG4,DH2:DH5)" = "#ERROR _CreateGasDailySchedule: ValueError: last_pricing_date has 4 dates, expected 3, one per contract_code"
+    "=_CreateGasDailySchedule(DG2:DG4,DH2:DH3)" = "#ERROR _CreateGasDailySchedule: ValueError: last_pricing_date has 2 dates, expected 3, one per contract_code"
+    "=_CreateGasDailySchedule(DG8:DG9,DL2:DL3)" = "#ERROR _CreateGasDailySchedule: ValueError: contract_code row 2 is 'X26', expected the contract of 2026-10, the month after row 1's 'U26'"
+    "=_CreateGasDailySchedule(DG2:DG3,DL2:DL3)" = "#ERROR _CreateGasDailySchedule: ValueError: last_pricing_date row 2 is 2026-10-31, expected a day of 'V26' from 2026-10-01 to 2026-10-30, before the month's last flow day"
+    "=_CreateGasDailySchedule(DG2:DG4,DI2:DI4)" = "#ERROR _CreateGasDailySchedule: last_pricing_date cell (2, 1) is blank, expected date"
+    "=_CreateGasDailySchedule(DG6:DG7,DH2:DH3)" = "#ERROR _CreateGasDailySchedule: contract_code cell (2, 1) is number 46023.0, expected text"
+    "=_CreateGasDailySchedule(DG2:DG4)" = "#ERROR _CreateGasDailySchedule: last_pricing_date is missing, expected column of dates"
+    "=_CreateGasDailySchedule(DG2:DG3,DH2:DI2)" = "#ERROR _CreateGasDailySchedule: last_pricing_date is 1x2 array, expected column of dates"
     # The Gas Daily fixings: a creator over six flow days, Labor Day week 2026, newest first, and
     # the midpoint printed for each, in DM and DN, with the Gas Daily index in EB3, and over the
     # first row alone, read back through util_ReadHandle in the order given; the creator again
@@ -3270,7 +3287,7 @@ $formulas = [ordered]@{
     "=ADA1=ADA2"                          = "TRUE"
     "=INDEX(util_ReadHandle(ADA3),3,3)"   = "futures"
     "=INDEX(util_ReadHandle(ADA3),3,7)"   = "lots"
-    "=INDEX(util_ReadHandle(ADA4),3,3)"   = "Gas Daily"
+    "=INDEX(util_ReadHandle(ADA4),3,3)"   = "published"
     "=INDEX(util_ReadHandle(ADA4),3,6)"   = "FALSE"
     "=INDEX(util_ReadHandle(ADA4),3,7)"   = "unset"
     "=AND(util_ReadHandle(ADA4)=util_ReadHandle(ADA5))" = "TRUE"
@@ -4361,16 +4378,20 @@ $cells = [ordered]@{
     # of gas of each, a fourth first date for a column one row long, a copy of the last-date column
     # with a blank, a code over a number, and two creator cells, over the three rows and over the
     # first row alone.
-    "DG2" = "U26"; "DH2" = "1-Sep-2026"; "DI2" = "30-Sep-2026"; "DJ2" = "30-Sep-2026"
-    "DG3" = "V26"; "DH3" = "1-Oct-2026"; "DI3" = "31-Oct-2026"
-    "DG4" = "X26"; "DH4" = "1-Nov-2026"; "DI4" = "30-Nov-2026"; "DJ4" = "30-Nov-2026"
-    "DH5" = "1-Dec-2026"
+    "DG2" = "U26"; "DH2" = "29-Sep-2026"; "DI2" = "29-Sep-2026"
+    "DG3" = "V26"; "DH3" = "29-Oct-2026"
+    "DG4" = "X26"; "DH4" = "25-Nov-2026"; "DI4" = "25-Nov-2026"
+    "DH5" = "30-Dec-2026"
     "DG6" = "U26"; "DG7" = "46023"
-    "DK1" = "=_CreateGasDailySchedule(DG2:DG4,DH2:DH4,DI2:DI4)"
-    "DK2" = "=_CreateGasDailySchedule(DG2,DH2,DI2)"
+    "DG8" = "U26"; "DG9" = "X26"
+    "DK1" = "=_CreateGasDailySchedule(DG2:DG4,DH2:DH4)"
+    "DK2" = "=_CreateGasDailySchedule(DG2,DH2)"
     # A second pair of first days for the calendar to refuse, the second month starting a day late.
-    "DL2" = "1-Sep-2026"; "DL3" = "2-Oct-2026"
-    "DK3" = "=_CreateGasDailySchedule(DG2:DG3,DL2:DL3,DI2:DI3)"
+    "DL2" = "29-Sep-2026"; "DL3" = "31-Oct-2026"; "DL5" = "24-Oct-2026"
+    "DK3" = "=_CreateGasDailySchedule(DG3,DL5)"
+    "DJ6" = "30-Oct-2026"
+    "DJ7" = "=_CreateValuationDate(DJ6,0)"
+    "DJ8" = "=_CreateCalendar(DJ7,EB3)"
     # The Gas Daily fixings: six flow days of Henry Hub over Labor Day week 2026, the newest
     # first as the desk keeps them, and the midpoint printed for each, Friday 4 September's print
     # carrying Saturday to Tuesday; the first two prices with the second blank; a pair of days
@@ -4445,16 +4466,17 @@ $cells = [ordered]@{
     "EA7" = "=_CreatePublishedFixings(DX5:DX7,DY5:DY7,EB2)"
     "EA8" = "=_CreateMarketHistory(EA6,EA7)"
     # The index: three names, and creator cells over the futures schedule in AI1 with the holiday
-    # calendar in AM1, the monthly published schedule in DE1 and the Gas Daily schedule in DK1, each with the
+    # calendar in AM1, the monthly published schedule in DE1 and the Gas Daily schedule in DK1 with AM1
+    # for its publication calendar, each with the
     # conventions in AP1 and the specifications in BY1.
     "EC2" = "Henry Hub NYMEX"; "EC3" = "Henry Hub IFERC"; "EC4" = "Henry Hub Gas Daily"
     "EB1" = '=_CreateIndex(EC2,"Henry Hub natural gas - NYMEX",AI1,AP1,BY1,"AM1","lots",ZU1)'
     "EB2" = '=_CreateIndex(EC3,"Henry Hub natural gas - Inside FERC monthly index",DE1,AP1,BY1)'
-    "EB3" = '=_CreateIndex(EC4,"Henry Hub natural gas - Platts Gas Daily",DK1,AP1,BY1)'
+    "EB3" = '=_CreateIndex(EC4,"Henry Hub natural gas - Platts Gas Daily",DK1,AP1,BY1,"AM1",,ZU1)'
     # The indices the calendars and the futures fixings take, the schedule and the holiday calendar
     # reached through them: over the two-contract schedule in CT4 with the holiday calendar in AM1
     # and with the one in CT10, over the two contracts after m26 in CW3, over the four schedules
-    # the calendar refuses, AR2 to AR5, and over the Gas Daily schedule with a gap in DK3.
+    # the calendar refuses, AR2 to AR5.
     "ED1" = '=_CreateIndex(EC2,"Henry Hub natural gas - NYMEX",CT4,AP1,BY1,"AM1","lots",ZU1)'
     "ED2" = '=_CreateIndex(EC2,"Henry Hub natural gas - NYMEX",CT4,AP1,BY1,"CT10",,ZU1)'
     "ED3" = '=_CreateIndex(EC2,"Henry Hub natural gas - NYMEX",CW3,AP1,BY1,"AM1",,ZU1)'
@@ -4462,7 +4484,6 @@ $cells = [ordered]@{
     "ED5" = '=_CreateIndex(EC2,"Henry Hub natural gas - NYMEX",AR3,AP1,BY1,"AM1",,ZU1)'
     "ED6" = '=_CreateIndex(EC2,"Henry Hub natural gas - NYMEX",AR4,AP1,BY1,"AM1",,ZU1)'
     "ED7" = '=_CreateIndex(EC2,"Henry Hub natural gas - NYMEX",AR5,AP1,BY1,"AM1",,ZU1)'
-    "ED8" = '=_CreateIndex(EC4,"Henry Hub natural gas - Platts Gas Daily",DK3,AP1,BY1)'
     # A date shifted by a text offset: the synthetic holiday calendar of date-offset-utility.md,
     # Monday 12 October 2026 closed and nothing else, in PA2 over PA1; Friday 9 October, the
     # Saturday, the Sunday and the closed Monday in PA3 to PA6.
@@ -5195,13 +5216,13 @@ $cells = [ordered]@{
     "XD7" = "=_CreateValuationDate(DATE(2027,1,12),0)"
     # The word for nothing, issue 295: util_None's cell in ADA1 and the same word typed by hand
     # in ADA2; one _CreateIndex formula with every argument in its place, a futures index with
-    # its key, its lot and its collection in ADA3, a Gas Daily index with the word in all three
+    # its key, its lot and its collection in ADA3, a published index with the word in all three
     # in ADA4, by the typed word in ADA6, and the index the three left out make in ADA5.
     "ADA1" = "=util_None()"; "ADA2" = "#NONE"
     "ADA3" = '=_CreateIndex(EC2,"Henry Hub natural gas - NYMEX",AI1,AP1,BY1,"AM1","lots",ZU1)'
-    "ADA4" = '=_CreateIndex(EC4,"Henry Hub natural gas - Platts Gas Daily",DK1,AP1,BY1,ADA1,ADA1,ADA1)'
-    "ADA5" = '=_CreateIndex(EC4,"Henry Hub natural gas - Platts Gas Daily",DK1,AP1,BY1)'
-    "ADA6" = '=_CreateIndex(EC4,"Henry Hub natural gas - Platts Gas Daily",DK1,AP1,BY1,ADA2,ADA2,ADA2)'
+    "ADA4" = '=_CreateIndex(EC3,"Henry Hub natural gas - Inside FERC monthly index",DE1,AP1,BY1,ADA1,ADA1,ADA1)'
+    "ADA5" = '=_CreateIndex(EC3,"Henry Hub natural gas - Inside FERC monthly index",DE1,AP1,BY1)'
+    "ADA6" = '=_CreateIndex(EC3,"Henry Hub natural gas - Inside FERC monthly index",DE1,AP1,BY1,ADA2,ADA2,ADA2)'
     # A quote on two markets, issue 294, over the pair's own cells, the markets in WJ17:WJ18:
     # a pair's quote template in ADB1 from the ten fields in ADC1:ADL2, the second index's
     # method the fourth; an outright one in ADB2 from the same cells less that one; a curve of

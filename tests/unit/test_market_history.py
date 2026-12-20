@@ -4,6 +4,13 @@ is."""
 
 import numpy as np
 import pytest
+from gas_daily_fixtures import (
+    ICE_HOLIDAYS,
+    codes_from,
+    ice_months,
+    last_flow_days,
+    last_known_flow_day,
+)
 from holiday_fixtures import closed_on, index_on
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -436,14 +443,11 @@ def test_making_a_history_changes_neither_input_and_a_second_history_shares_the_
 # --- a Gas Daily calendar and its prints -------------------------------------------------
 
 
-# The Gas Daily schedule page's three months, as one index.
+# The Gas Daily schedule page's three months and December, with ICE's own last trade dates and
+# on ICE's holidays, as one index.
 GAS_DAILY_INDEX = an_index(
-    gas_daily_schedule(
-        ("U26", "V26", "X26"),
-        dates("2026-09-01", "2026-10-01", "2026-11-01"),
-        dates("2026-09-30", "2026-10-31", "2026-11-30"),
-    ),
-    None,
+    ice_months("U26", "V26", "X26", "Z26"),
+    closed_on(ICE_HOLIDAYS),
     "Henry Hub Gas Daily",
 )
 
@@ -479,10 +483,10 @@ def test_gas_daily_prints_beyond_the_calendar_are_allowed_and_unused() -> None:
     assert made.fixed_rows.tolist() == list(range(25))
     assert priced(made)["2026-09-01"] == pytest.approx(2.80 + 12 / 100)
     later = market_history(
-        a_gas_daily_calendar("2027-01-15"), prints_on("2026-08-20", "2026-12-15")
+        a_gas_daily_calendar("2027-02-15"), prints_on("2026-08-20", "2027-01-15")
     )
-    assert later.fixed_rows.tolist() == list(range(91))
-    assert priced(later)["2026-11-30"] == pytest.approx(2.80 + 102 / 100)
+    assert later.fixed_rows.tolist() == list(range(122))
+    assert priced(later)["2026-12-31"] == pytest.approx(2.80 + 133 / 100)
 
 
 def test_the_fraction_of_the_valuation_day_admits_the_flow_day_itself() -> None:
@@ -494,8 +498,16 @@ def test_the_fraction_of_the_valuation_day_admits_the_flow_day_itself() -> None:
 
 
 def test_a_gas_daily_calendar_entirely_to_come_is_a_history_without_a_price() -> None:
-    made = market_history(a_gas_daily_calendar("2026-08-15"), prints_on("2026-08-01", "2026-08-15"))
+    made = market_history(a_gas_daily_calendar("2026-08-14"), prints_on("2026-08-01", "2026-08-14"))
     assert made.fixed_rows.size == 0 and made.fixing_prices.size == 0
+
+
+NO_PRICE_YET = "expected flow days whose price a publishing day before the valuation date set"
+UNVERIFIED = (
+    "a month's last pricing date may set a price earlier, which cannot be checked for a "
+    "month the schedule does not hold"
+)
+EVERY_FIXED_DAY = "expected a fixing for every fixed day in calendar"
 
 
 @pytest.mark.parametrize(
@@ -505,49 +517,50 @@ def test_a_gas_daily_calendar_entirely_to_come_is_a_history_without_a_price() ->
             "2026-09-25",
             "2026-09-01",
             "2026-09-26",
-            "fixings flow_date 2026-09-26 is after valuation date 2026-09-25, "
-            "expected flow days on or before the valuation date",
+            f"fixings flow_date 2026-09-26 has no price yet on valuation date 2026-09-25, "
+            f"{NO_PRICE_YET}",
         ),
         (
             "2026-09-25",
             "2026-09-01",
             "2026-12-15",
-            "fixings flow_date 2026-09-26 is after valuation date 2026-09-25, "
-            "expected flow days on or before the valuation date",
+            f"fixings flow_date 2026-09-26 has no price yet on valuation date 2026-09-25, "
+            f"{NO_PRICE_YET}",
         ),
         (
-            "2026-08-15",
+            "2026-08-14",
             "2026-08-01",
             "2026-08-20",
-            "fixings flow_date 2026-08-16 is after valuation date 2026-08-15, "
-            "expected flow days on or before the valuation date",
+            "fixings flow_date 2026-08-15 is outside the schedule, before its first month "
+            "'U26', and the publishing day before it, 2026-08-14, is not before valuation date "
+            f"2026-08-14, expected 'Q26' in the schedule; {UNVERIFIED}",
         ),
         (
             "2026-09-25",
             "2026-09-02",
             "2026-09-25",
-            "fixings has no fixing for 2026-09-01, "
-            "expected a fixing for every fixed day in calendar",
+            f"fixings has no fixing for 2026-09-01, a flow day priced on 2026-08-31, "
+            f"{EVERY_FIXED_DAY}",
         ),
         (
             "2026-09-25",
             "2026-09-01",
             "2026-09-24",
-            "fixings has no fixing for 2026-09-25, "
-            "expected a fixing for every fixed day in calendar",
+            f"fixings has no fixing for 2026-09-25, a flow day priced on 2026-09-24, "
+            f"{EVERY_FIXED_DAY}",
         ),
         (
             "2026-09-25",
             "2026-08-01",
             "2026-08-31",
-            "fixings has no fixing for 2026-09-01, "
-            "expected a fixing for every fixed day in calendar",
+            f"fixings has no fixing for 2026-09-01, a flow day priced on 2026-08-31, "
+            f"{EVERY_FIXED_DAY}",
         ),
     ],
     ids=[
-        "a print for the day after the valuation day",
-        "prints running past the valuation day, the earliest named",
-        "prints past the valuation day, outside the calendar",
+        "a print for a day whose price is set on the valuation day",
+        "prints running past the days priced, the earliest named",
+        "prints past the days priced, before the calendar: the month to hold is named",
         "the first fixed day without a print",
         "the valuation day without a print",
         "prints entirely before the calendar",
@@ -559,6 +572,109 @@ def test_a_gas_daily_history_that_cannot_be_made_says_why(
     with pytest.raises(ValueError) as failure:
         market_history(a_gas_daily_calendar(as_of), prints_on(first, last))
     assert str(failure.value) == message
+
+
+# Issue 211's table, a morning before that day's prices: a history takes a print for every
+# flow day whose price is set, the days after the valuation day that a Friday, the day before a
+# holiday or a month's last pricing date priced among them, and for no day after. A print
+# short names the day and the day its price was set; a print long names the day with no price.
+@pytest.mark.parametrize(
+    ("as_of", "last_known", "priced_on"),
+    [
+        ("2026-10-09", "2026-10-09", "2026-10-08"),
+        ("2026-10-10", "2026-10-13", "2026-10-09"),
+        ("2026-10-12", "2026-10-13", "2026-10-09"),
+        ("2026-10-13", "2026-10-13", "2026-10-09"),
+        ("2026-10-29", "2026-10-29", "2026-10-28"),
+        ("2026-10-30", "2026-10-31", "2026-10-29"),
+        ("2026-10-31", "2026-11-02", "2026-10-30"),
+        ("2026-11-02", "2026-11-02", "2026-10-30"),
+        ("2026-11-26", "2026-11-30", "2026-11-25"),
+        ("2026-12-12", "2026-12-14", "2026-12-11"),
+        ("2026-12-14", "2026-12-14", "2026-12-11"),
+    ],
+    ids=[
+        "a Friday: through the day itself",
+        "the Saturday before Columbus Day: the four days Friday priced",
+        "Columbus Day: the same four",
+        "the Tuesday after: nothing new",
+        "October's last pricing date: through the day itself",
+        "the morning after: the 31st too, priced on the Thursday",
+        "Saturday 31 October: the first two days of November, priced on the Friday",
+        "Monday 2 November: the same",
+        "Thanksgiving: the five days to the month's end, priced on the Wednesday",
+        "a Saturday in December: through the Monday",
+        "that Monday: the same, its own flow fixed",
+    ],
+)
+def test_a_history_takes_every_flow_day_whose_price_is_set_and_no_day_after(
+    as_of: str, last_known: str, priced_on: str
+) -> None:
+    made = a_gas_daily_calendar(as_of, 0.0)
+    whole = market_history(made, prints_on("2026-09-01", last_known))
+    assert whole.fixed_rows.size == made.first_unfixed
+    assert made.dates[int(whole.fixed_rows[-1])] == day(last_known)
+    one_day = np.timedelta64(1, "D")
+    with pytest.raises(ValueError) as failure:
+        market_history(made, prints_on("2026-09-01", str(day(last_known) - one_day)))
+    assert str(failure.value) == (
+        f"fixings has no fixing for {last_known}, a flow day priced on {priced_on}, "
+        f"{EVERY_FIXED_DAY}"
+    )
+    with pytest.raises(ValueError) as failure:
+        market_history(made, prints_on("2026-09-01", str(day(last_known) + one_day)))
+    assert str(failure.value) == (
+        f"fixings flow_date {day(last_known) + one_day} has no price yet on valuation date "
+        f"{as_of}, {NO_PRICE_YET}"
+    )
+
+
+# A flow day past the calendar's last has no month of the schedule, and so no last pricing
+# date: it is read by the publishing day before it alone. Valued on Saturday 9 January 2027,
+# after the calendar: Friday priced the weekend and Monday, and Tuesday is refused in the
+# words of a day outside the schedule, the month that would hold it named.
+def test_a_print_past_the_calendar_is_held_to_the_publishing_day_before_it() -> None:
+    made = a_gas_daily_calendar("2027-01-09")
+    assert made.is_fixed.all()
+    whole = market_history(made, prints_on("2026-09-01", "2027-01-11"))
+    assert whole.fixed_rows.size == 122
+    with pytest.raises(ValueError) as failure:
+        market_history(made, prints_on("2026-09-01", "2027-01-12"))
+    assert str(failure.value) == (
+        "fixings flow_date 2027-01-12 is outside the schedule, after its last month 'Z26', "
+        "and the publishing day before it, 2027-01-11, is not before valuation date "
+        f"2027-01-09, expected 'F27' in the schedule; {UNVERIFIED}"
+    )
+
+
+# The review of pull request 337, a schedule rolled forward. On Friday 30 October 2026
+# Thursday has priced the 31st, which a schedule still holding V26 knows by October's last
+# pricing date, and takes. A schedule rolled on to X26 alone holds no date for October, so
+# the 31st is read by the publishing day before it, that same Friday, and refused: not as a
+# day with no price, which it has, but as one the schedule cannot vouch for, with the month
+# to keep. The series through the 30th, priced on an ordinary Thursday, is taken and
+# unused; and from Saturday the 31st has an ordinary publishing day before it.
+def test_a_month_dropped_from_the_schedule_cannot_vouch_for_its_last_days() -> None:
+    publication = closed_on(ICE_HOLIDAYS)
+    friday = valuation_date(day("2026-10-30"), 0.0)
+    kept = an_index(ice_months("V26", "X26"), publication, "Henry Hub Gas Daily")
+    rolled = an_index(ice_months("X26"), publication, "Henry Hub Gas Daily")
+    with_october = market_history(
+        calendar(friday, kept), prints_on("2026-10-01", "2026-10-31", kept)
+    )
+    assert with_october.fixed_rows.size == 31
+    with pytest.raises(ValueError) as failure:
+        market_history(calendar(friday, rolled), prints_on("2026-10-01", "2026-10-31", rolled))
+    assert str(failure.value) == (
+        "fixings flow_date 2026-10-31 is outside the schedule, before its first month 'X26', "
+        "and the publishing day before it, 2026-10-30, is not before valuation date "
+        f"2026-10-30, expected 'V26' in the schedule; {UNVERIFIED}"
+    )
+    through_the_30th = prints_on("2026-10-01", "2026-10-30", rolled)
+    assert market_history(calendar(friday, rolled), through_the_30th).fixed_rows.size == 0
+    saturday = valuation_date(day("2026-10-31"), 0.0)
+    through_monday = prints_on("2026-10-01", "2026-11-02", rolled)
+    assert market_history(calendar(saturday, rolled), through_monday).fixed_rows.size == 2
 
 
 # --- a published calendar and its prints' prices -------------------------------------------
@@ -747,8 +863,8 @@ def test_a_late_fixing_is_named_by_the_earliest_date_whichever_row_it_was_given_
     with pytest.raises(ValueError) as failure:
         market_history(GAS_DAILY, late_prints)
     assert str(failure.value) == (
-        "fixings flow_date 2026-09-26 is after valuation date 2026-09-25, "
-        "expected flow days on or before the valuation date"
+        f"fixings flow_date 2026-09-26 has no price yet on valuation date 2026-09-25, "
+        f"{NO_PRICE_YET}"
     )
 
 
@@ -845,22 +961,36 @@ def test_every_fixed_flow_day_takes_its_own_print_and_no_other_day_takes_one(
     data: st.DataObject,
 ) -> None:
     count = data.draw(st.integers(1, 8))
-    lengths = np.array(
-        data.draw(st.lists(st.integers(1, 40), min_size=count, max_size=count)), dtype=np.int64
-    )
-    start = np.datetime64("2000-01-01", "D") + np.timedelta64(
-        data.draw(st.integers(0, 20_000)), "D"
+    codes = codes_from(
+        data.draw(st.sampled_from("FGHJKMNQUVXZ")) + f"{data.draw(st.integers(0, 98)):02d}", count
     )
     one_day = np.timedelta64(1, "D")
-    lasts = start + np.cumsum(lengths).astype("timedelta64[D]") - one_day
-    firsts = lasts - lengths.astype("timedelta64[D]") + one_day
-    schedule = gas_daily_schedule(tuple(f"c{i}" for i in range(count)), firsts, lasts)
-    as_of = start + np.timedelta64(data.draw(st.integers(-10, int(lengths.sum()) + 10)), "D")
-    made = calendar(valuation_date(as_of, 0.5), an_index(schedule, None))
-    before = data.draw(st.integers(0, 10))
-    days = np.arange(
-        firsts[0] - np.timedelta64(before, "D"), as_of + one_day, dtype="datetime64[D]"
+    lasts = last_flow_days(codes)
+    first = lasts[0].astype("datetime64[M]").astype("datetime64[D]")
+    span = int((lasts[-1] - first).astype(np.int64))
+    # A few holidays anywhere in the span, and each month's last price set on the publishing
+    # day before its last day or up to three publishing days earlier.
+    closed = first + np.array(
+        data.draw(st.lists(st.integers(0, span), max_size=8)), dtype="timedelta64[D]"
     )
+    early = np.array(
+        data.draw(st.lists(st.integers(0, 3), min_size=count, max_size=count)), dtype=np.int64
+    )
+    last_pricing = np.busday_offset(
+        np.busday_offset(lasts - one_day, 0, roll="backward", holidays=closed),
+        -early,
+        roll="backward",
+        holidays=closed,
+    )
+    schedule = gas_daily_schedule(codes, last_pricing)
+    as_of = first + np.timedelta64(data.draw(st.integers(-10, span + 10)), "D")
+    made = calendar(valuation_date(as_of, 0.5), an_index(schedule, closed_on(closed)))
+    before = data.draw(st.integers(0, 10))
+    known = last_known_flow_day(made)
+    # From up to ten days before the calendar, or from the last known day when the valuation
+    # date is before the calendar and that day is earlier still: a series of one day at least.
+    start = min(first - np.timedelta64(before, "D"), known)
+    days = np.arange(start, known + one_day, dtype="datetime64[D]")
     prices = 1.0 + np.arange(days.size, dtype=np.float64)
     prints = gas_daily_fixings(days[::-1], prices[::-1], made.index)  # newest first, as given
     history = market_history(made, prints)
@@ -870,6 +1000,15 @@ def test_every_fixed_flow_day_takes_its_own_print_and_no_other_day_takes_one(
         history.fixing_prices[:, 0], prints.prices[np.isin(days, made.dates[required])]
     )
     assert history.calendar is made
+    # One print fewer leaves the last known day without one, and one more is a day with no
+    # price: the series a history takes is exactly the days whose price is set.
+    if made.first_unfixed and known == made.dates[made.first_unfixed - 1]:
+        with pytest.raises(ValueError, match="fixings has no fixing for"):
+            market_history(made, gas_daily_fixings(days[-2::-1], prices[-2::-1], made.index))
+    longer = np.arange(days[0], known + 2 * one_day, dtype="datetime64[D]")
+    # A day of the calendar has no price yet; a day outside it cannot be vouched for.
+    with pytest.raises(ValueError, match=r"has no price yet on|is outside the schedule"):
+        market_history(made, gas_daily_fixings(longer[::-1], np.ones(longer.size), made.index))
 
 
 @settings(deadline=None)

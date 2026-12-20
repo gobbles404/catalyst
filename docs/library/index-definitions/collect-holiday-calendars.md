@@ -72,7 +72,7 @@ Each reader binds its key once, when its object is made, and nothing later looks
 |---|---|---|
 | A batch of trades | `payment_holiday_key`, each financially settled row's | [_CreateTrades](../trades/create-trades.md), once per distinct key |
 | A quote template | `payment_holiday_key`, its one | [_CreateQuoteTemplate](../quoting/quote-template.md) |
-| A futures index | `holiday_key` | [_CreateIndex](index.md) |
+| A futures or a Gas Daily index | `holiday_key` | [_CreateIndex](index.md) |
 | A date shift | `holiday_key` | [util_ShiftDate](../utilities/shift-date.md), on each call |
 
 Each of the four takes the collection as its last argument. A reader that holds a key must be given it. A collection given where no key selects from it, a physically settled batch or a published index, is read for nothing.

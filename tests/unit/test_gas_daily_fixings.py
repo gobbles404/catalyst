@@ -4,6 +4,7 @@ kept."""
 
 import numpy as np
 import pytest
+from gas_daily_fixtures import EVERY_WEEKDAY, flow_months
 from holiday_fixtures import closed_on, index_on
 from hypothesis import given
 from hypothesis import strategies as st
@@ -12,7 +13,7 @@ from numpy.typing import NDArray
 from catalyst.globals.unit_conversions import UNITS
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.futures_schedule import futures_schedule
-from catalyst.index_definitions.gas_daily_schedule import gas_daily_schedule
+from catalyst.index_definitions.holiday_calendar import HolidayCalendar
 from catalyst.index_definitions.index import Index
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.published_schedule import published_schedule
@@ -35,11 +36,17 @@ SPECIFICATIONS = contract_specifications(
 )
 
 
-def an_index(schedule: object, name: str = "Henry Hub Gas Daily") -> Index:
+def an_index(
+    schedule: object,
+    name: str = "Henry Hub Gas Daily",
+    holidays: HolidayCalendar | None = EVERY_WEEKDAY,
+) -> Index:
     """The index of that schedule with one set of conventions and specifications throughout,
-    since nothing here reads either, and no holiday calendar, as a published or a Gas Daily index
-    has none."""
-    return index_on(name, f"{name} index", schedule, CONVENTIONS, SPECIFICATIONS, None, None, UNITS)
+    since nothing here reads either, on a publication calendar of no holidays, which a Gas
+    Daily index names and the fixings read nothing of; none for a published index."""
+    return index_on(
+        name, f"{name} index", schedule, CONVENTIONS, SPECIFICATIONS, holidays, None, UNITS
+    )
 
 
 # The page's sample as the desk keeps it, the newest flow day in the first row: Henry Hub Gas
@@ -47,7 +54,7 @@ def an_index(schedule: object, name: str = "Henry Hub Gas Daily") -> Index:
 # the four rows carrying one number, over the index of the one month of September.
 DAYS = dates("2026-09-09", "2026-09-08", "2026-09-07", "2026-09-06", "2026-09-05", "2026-09-04")
 PRICES = prices(2.900, 2.875, 2.875, 2.875, 2.875, 2.930)
-INDEX = an_index(gas_daily_schedule(("U26",), dates("2026-09-01"), dates("2026-09-30")))
+INDEX = an_index(flow_months("U26"))
 FUTURES_INDEX = index_on(
     "WTI NYMEX",
     "West Texas Intermediate crude oil - NYMEX",
@@ -58,7 +65,7 @@ FUTURES_INDEX = index_on(
     None,
     UNITS,
 )
-MONTHLY_INDEX = an_index(published_schedule(("F26",), dates("2026-01-05")), "Waha IFERC")
+MONTHLY_INDEX = an_index(published_schedule(("F26",), dates("2026-01-05")), "Waha IFERC", None)
 
 
 # --- what is kept -------------------------------------------------------------

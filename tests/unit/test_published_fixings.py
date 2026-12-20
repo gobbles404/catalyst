@@ -3,6 +3,7 @@ schedule, and the series kept oldest first."""
 
 import numpy as np
 import pytest
+from gas_daily_fixtures import EVERY_WEEKDAY, flow_months
 from holiday_fixtures import index_on
 from hypothesis import given
 from hypothesis import strategies as st
@@ -10,7 +11,6 @@ from numpy.typing import NDArray
 
 from catalyst.globals.unit_conversions import UNITS
 from catalyst.index_definitions.contract_specifications import contract_specifications
-from catalyst.index_definitions.gas_daily_schedule import gas_daily_schedule
 from catalyst.index_definitions.index import Index
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.published_schedule import published_schedule
@@ -86,9 +86,15 @@ def test_no_rows_are_fixings_of_no_print() -> None:
 
 
 def test_an_index_of_another_kind_is_refused_first() -> None:
-    daily = an_index(
-        gas_daily_schedule(("U26",), dates("2026-09-01"), dates("2026-09-30")),
+    daily = index_on(
         "Henry Hub Gas Daily",
+        "Henry Hub Gas Daily index",
+        flow_months("U26"),
+        CONVENTIONS,
+        SPECIFICATIONS,
+        EVERY_WEEKDAY,
+        None,
+        UNITS,
     )
     with pytest.raises(ValueError) as failure:
         published_fixings(DATED, PRICES[:2], daily)

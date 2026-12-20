@@ -6,13 +6,21 @@ docs/library/market/market-history.md is the page."""
 
 from dataclasses import dataclass
 from functools import singledispatch
+from typing import cast
 
 import numpy as np
 from numpy.typing import NDArray
 
-from catalyst.calendar.calendar import Calendar
+from catalyst.calendar.calendar import (
+    Calendar,
+    flow_days_known,
+    pricing_days,
+    publishing_day_before,
+)
+from catalyst.index_definitions.contract_codes import code_of_month, month_label
+from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.index import Index
-from catalyst.index_definitions.kind import named
+from catalyst.index_definitions.kind import Kind, named, with_holiday_calendar
 from catalyst.market_data.futures_fixings import FuturesFixings
 from catalyst.market_data.gas_daily_fixings import GasDailyFixings
 from catalyst.market_data.published_fixings import PublishedFixings
@@ -105,7 +113,8 @@ def market_history(calendar: Calendar, fixings: object) -> MarketHistory:
 
     The calendar decides the periods and the fixings supply the prices on them. Every fixing is
     on the fixed side, as the calendar decides it for its market: a futures settle before the
-    valuation date's day, a Gas Daily print for a flow day on or before it, a published print
+    valuation date's day, a Gas Daily print for a flow day whose price was set before it, a
+    published print
     dated before it, inside the calendar or out, whatever fraction of the day has elapsed.
     Every fixed and priced period has its fixing, the first and the last as much as the periods
     between, since a period without one is a row the desk did not paste, never a price to carry
@@ -181,24 +190,37 @@ def futures_history(fixings: FuturesFixings, calendar: Calendar) -> MarketHistor
 
 @_bind.register
 def gas_daily_history(fixings: GasDailyFixings, calendar: Calendar) -> MarketHistory:
-    """Two rules, every flow day being priced: no print for a flow day after the valuation
-    date's day, since a print precedes its day and no later one exists yet, and a print on every
-    fixed day."""
+    """Two rules, every flow day being priced: no price for a flow day whose price is not yet
+    set, and a price on every fixed day, the days after the valuation day that an earlier
+    publishing day priced among them, a weekend's or a holiday's.
+
+    The fixings' flow days increase and the price of a later day is never set before an
+    earlier one's, so the last row decides the first rule in one look, and the rows are
+    searched only to name the first at fault. A flow day of the calendar is read by the
+    calendar's own flag; one outside it, which a series may run to on either side, allowed
+    and unused, has no month of the schedule and so no last pricing date, and is read by the
+    publishing day before it alone, flow_days_known. That reading is the careful one: a month
+    the schedule has dropped may have priced its last days early, on its last pricing date,
+    and nothing here can say so, so such a day is refused in words of its own, _unverified,
+    which name the month to keep in the schedule, and never as a day with no price."""
     _over_the_calendars_index(calendar, fixings.index)
-    as_of = calendar.valuation_date.as_of
     flow_dates = fixings.dates
-    late = flow_dates > as_of
-    if late.any():
-        k = int(late.argmax())  # kept oldest first, so the first late day is the earliest
-        raise ValueError(
-            f"fixings flow_date {flow_dates[k]} is after valuation date {as_of}, "
-            "expected flow days on or before the valuation date"
-        )
     dates = calendar.dates
     offset = (flow_dates - dates[0]).astype(np.intp)
     inside = (offset >= 0) & (offset < dates.size)
     rows = offset[inside]
-    _every_fixed_day(calendar, rows)
+    known = flow_days_known(calendar, flow_dates[-1:], offset[-1:])
+    if not known.all():
+        unknown = ~flow_days_known(calendar, flow_dates, offset)
+        k = int(unknown.argmax())  # kept oldest first, so the first unknown day is the earliest
+        if not inside[k]:
+            raise _unverified(calendar, flow_dates[k : k + 1])
+        raise ValueError(
+            f"fixings flow_date {flow_dates[k]} has no price yet on valuation date "
+            f"{calendar.valuation_date.as_of}, expected flow days whose price a publishing day "
+            "before the valuation date set"
+        )
+    _every_fixed_flow_day(calendar, rows)
     return _frozen(calendar, rows, fixings.prices[inside][:, None])
 
 
@@ -248,6 +270,60 @@ def _every_fixed_day(calendar: Calendar, rows: NDArray[np.intp]) -> None:
         k = int(missing.argmax())  # dates[k] is the first fixed day without a fixing
         raise ValueError(
             f"fixings has no fixing for {calendar.dates[k]}, "
+            "expected a fixing for every fixed day in calendar"
+        )
+
+
+def _unverified(calendar: Calendar, day: NDArray[np.datetime64]) -> ValueError:
+    """The refusal of a print for a flow day outside the schedule's months, the one day given,
+    which the publishing day before it has not priced by the valuation date. The day's own
+    month is not in the schedule, so its last pricing date is not known here, and that date
+    may have priced the day earlier: on Friday 30 October 2026 a schedule that starts at X26
+    cannot say that Thursday priced the 31st, which a schedule keeping V26 can. So the print
+    is refused, as before, and the words say what is and is not known: the day is outside the
+    schedule, on which side, the publishing day before it and the valuation day, and the
+    month the schedule would hold to settle it, by its code where two digits of a year can
+    name it."""
+    codes = calendar.index.schedule.codes
+    publication = with_holiday_calendar(calendar.index.holiday_calendar, Kind.GAS_DAILY)
+    previous = publishing_day_before(publication, day)[0]
+    edge = (
+        f"before its first month {codes[0]!r}"
+        if day[0] < calendar.dates[0]
+        else f"after its last month {codes[-1]!r}"
+    )
+    count = int(day[0].astype("datetime64[M]").astype(np.int64))  # months since January 1970
+    wanted = (
+        repr(code_of_month(day[0]))
+        if 2000 <= 1970 + count // 12 <= 2099
+        else f"the contract of {month_label(count)}"
+    )
+    return ValueError(
+        f"fixings flow_date {day[0]} is outside the schedule, {edge}, and the publishing day "
+        f"before it, {previous}, is not before valuation date {calendar.valuation_date.as_of}, "
+        f"expected {wanted} in the schedule; a month's last pricing date may set a price "
+        "earlier, which cannot be checked for a month the schedule does not hold"
+    )
+
+
+def _every_fixed_flow_day(calendar: Calendar, rows: NDArray[np.intp]) -> None:
+    """Every fixed flow day of a Gas Daily calendar is among the rows, every flow day being
+    priced, else the first without a print is named with the day its price was set: a fixed
+    day may be after the valuation day, a weekend's or a holiday's that an earlier publishing
+    day priced, or a month's last days that its last pricing date did, and the day alone
+    would not say why a print is wanted for it."""
+    covered = np.zeros(calendar.dates.size, dtype=bool)
+    covered[rows] = True
+    missing = calendar.is_fixed & ~covered
+    if missing.any():
+        k = int(missing.argmax())  # dates[k] is the first fixed flow day without a print
+        schedule = cast(GasDailySchedule, calendar.index.schedule)  # what the kind said
+        publication = with_holiday_calendar(calendar.index.holiday_calendar, Kind.GAS_DAILY)
+        priced = pricing_days(
+            schedule, publication, calendar.dates[k : k + 1], calendar.contract[k : k + 1]
+        )[0]
+        raise ValueError(
+            f"fixings has no fixing for {calendar.dates[k]}, a flow day priced on {priced}, "
             "expected a fixing for every fixed day in calendar"
         )
 

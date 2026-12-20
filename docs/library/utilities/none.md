@@ -18,7 +18,7 @@ A formula can leave an argument out, and a cell cannot: a blank cell fails, on p
 | Name | Schedule | Holiday_Key | Reporting_Lot | Holidays | the cell shows |
 |---|---|---|---|---|---|
 | Henry Hub NYMEX | a futures schedule's handle | `NYMEX` | `NYMEX NG` | the collection's handle | `30512:index:Henry Hub NYMEX:31` |
-| Henry Hub Gas Daily | a Gas Daily schedule's handle | `=$H$1` | `=$H$1` | `=$H$1` | `30512:index:Henry Hub Gas Daily:32` |
+| Henry Hub IFERC | a published schedule's handle | `=$H$1` | `=$H$1` | `=$H$1` | `30512:index:Henry Hub IFERC:32` |
 | Henry Hub NYMEX | a futures schedule's handle | `=$H$1` | `NYMEX NG` | `=$H$1` | `#ERROR _CreateIndex: ValueError: holiday_key is missing, expected a holiday calendar's key with a futures schedule` |
 
 The second row makes the index that `=_CreateIndex(name, display_name, schedule, conventions, specifications)` makes, the three arguments left out. A row with no holidays says so twice, once for the key and once for the collection. The third row shows that the word changes no rule of the library: a futures index needs its key, and nothing in its place is refused in the words an argument left out is.

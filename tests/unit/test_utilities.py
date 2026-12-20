@@ -144,22 +144,22 @@ def test_a_schedule_spills_its_columns_with_the_options_last() -> None:
     ]
 
 
-# Serials for the first and last days of September, October and November 2026, three contract
-# months of Gas Daily.
-def test_a_gas_daily_schedule_spills_its_three_columns_under_two_heading_rows() -> None:
+# Serials for 29 September, 29 October and 25 November 2026, the day the last price is set
+# for each of three contract months of Gas Daily: the spill shows the creator's two columns
+# first, as they went in, then each month's first and last flow day, read off its code.
+def test_a_gas_daily_schedule_spills_its_two_columns_and_each_months_days() -> None:
     codes = Cells.from_rows([["U26"], ["V26"], ["X26"]])
-    first = Cells.from_rows([[46266.0], [46296.0], [46327.0]])
-    last = Cells.from_rows([[46295.0], [46326.0], [46356.0]])
-    kinds, slots, joined = read(bridge.call("_CreateGasDailySchedule", [codes, first, last]))
+    last_pricing = Cells.from_rows([[46294.0], [46324.0], [46351.0]])
+    kinds, slots, joined = read(bridge.call("_CreateGasDailySchedule", [codes, last_pricing]))
     assert rows((kinds, slots, joined)) == [
-        ["contract_code", "first_date", "last_date"],
-        ["str", "datetime64[D]", "datetime64[D]"],
-        ["U26", 46266.0, 46295.0],
-        ["V26", 46296.0, 46326.0],
-        ["X26", 46327.0, 46356.0],
+        ["contract_code", "last_pricing_date", "first_date", "last_date"],
+        ["str", "datetime64[D]", "datetime64[D]", "datetime64[D]"],
+        ["U26", 46294.0, 46266.0, 46295.0],
+        ["V26", 46324.0, 46296.0, 46326.0],
+        ["X26", 46351.0, 46327.0, 46356.0],
     ]
-    assert kinds.shape == (5, 3)
-    assert kinds[2:].tolist() == [[TEXT_CODE, NUMBER_CODE, NUMBER_CODE]] * 3
+    assert kinds.shape == (5, 4)
+    assert kinds[2:].tolist() == [[TEXT_CODE, NUMBER_CODE, NUMBER_CODE, NUMBER_CODE]] * 3
 
 
 # Serials for 31 August, the four Mondays of September and 5 October 2026: six prints of three
@@ -318,17 +318,24 @@ def test_a_market_history_spills_the_calendar_and_a_fixing_price_by_kind() -> No
     assert kinds[2].tolist() == [NUMBER_CODE, TEXT_CODE, BOOLEAN_CODE, BOOLEAN_CODE, TEXT_CODE]
 
 
+def a_september_gas_daily_index() -> str:
+    """The Gas Daily index of one month, September 2026, its last price set on the 29th,
+    on a publication calendar closed on Labor Day, the 7th."""
+    month = bridge.call(
+        "_CreateGasDailySchedule",
+        [Cells.from_rows([["U26"]]), Cells.from_rows([[46294.0]])],
+    )
+    holidays = bridge.call("_CreateHolidayCalendar", [a_name(), Cells.from_rows([[46272.0]])])
+    return an_index(month, holidays)
+
+
 # A Gas Daily calendar of one month, September 2026, valued on the 2nd with a print on the 2nd
 # and the 1st, given newest first, and a published calendar of two months of one print each,
 # valued on 15 October with October's price: the same five columns in the calendar's order, the
 # oldest period first, a number on each fixed period and the word unfixed on the rest, no period
 # being closed.
 def test_the_other_two_histories_spill_the_same_five_columns() -> None:
-    month = bridge.call(
-        "_CreateGasDailySchedule",
-        [Cells.from_rows([["U26"]]), Cells.from_rows([[46266.0]]), Cells.from_rows([[46295.0]])],
-    )
-    gas = an_index(month, MISSING)
+    gas = a_september_gas_daily_index()
     gas_daily = bridge.call(
         "_CreateCalendar", [bridge.call("_CreateValuationDate", [46267.0, 0.5]), gas]
     )
@@ -379,11 +386,7 @@ def test_the_other_two_histories_spill_the_same_five_columns() -> None:
 def test_gas_daily_fixings_spill_flow_days_as_serials_and_prices_exactly() -> None:
     flow_days = Cells.from_rows([[46272.0], [46271.0], [46270.0], [46269.0]])
     prices = Cells.from_rows([[2.875], [2.875], [2.875], [2.930]])
-    month = bridge.call(
-        "_CreateGasDailySchedule",
-        [Cells.from_rows([["U26"]]), Cells.from_rows([[46266.0]]), Cells.from_rows([[46295.0]])],
-    )
-    made = bridge.call("_CreateGasDailyFixings", [flow_days, prices, an_index(month, MISSING)])
+    made = bridge.call("_CreateGasDailyFixings", [flow_days, prices, a_september_gas_daily_index()])
     kinds, slots, joined = read(made)
     assert rows((kinds, slots, joined)) == [
         ["flow_date", "price"],
@@ -431,11 +434,7 @@ def test_published_fixings_spill_dates_and_prices_exactly() -> None:
 # published market over two months of one print each, valued on 15 October with October's
 # price and November's quote: the price on the published row and the quote on the other.
 def test_the_other_two_markets_spill_the_same_five_columns() -> None:
-    month = bridge.call(
-        "_CreateGasDailySchedule",
-        [Cells.from_rows([["U26"]]), Cells.from_rows([[46266.0]]), Cells.from_rows([[46295.0]])],
-    )
-    gas = an_index(month, MISSING)
+    gas = a_september_gas_daily_index()
     gas_daily = bridge.call(
         "_CreateCalendar", [bridge.call("_CreateValuationDate", [46267.0, 0.5]), gas]
     )
@@ -646,17 +645,14 @@ def a_futures_calendar(serial: float) -> str:
 
 # The prompt code, through the seam, on each kind: the contract prompt on the valuation day on
 # a futures calendar, the expiring contract on its expiry day and the next from the day after,
-# the first contract before the calendar begins; the month of the day after the valuation day
-# on a Gas Daily calendar; the first month not yet published on a published one of one print a
+# the first contract before the calendar begins; the month of the first flow day whose price
+# is not yet set on a Gas Daily calendar; the first month not yet published on a published one
+# of one print a
 # month, the month itself on its publication day. Text in the cell, the schedule's own spelling.
 def test_the_prompt_code_reads_the_first_contract_quoted_on_each_kind() -> None:
     for serial, code in ((46168.0, "n26"), (46195.0, "n26"), (46196.0, "q26"), (46150.0, "n26")):
         assert bridge.call("util_ReadPrompt", [a_futures_calendar(serial)]) == code
-    month = bridge.call(
-        "_CreateGasDailySchedule",
-        [Cells.from_rows([["U26"]]), Cells.from_rows([[46266.0]]), Cells.from_rows([[46295.0]])],
-    )
-    gas = an_index(month, MISSING)
+    gas = a_september_gas_daily_index()
     september = bridge.call(
         "_CreateCalendar", [bridge.call("_CreateValuationDate", [46267.0, 0.5]), gas]
     )
@@ -683,13 +679,9 @@ def test_a_calendar_with_no_unfixed_period_has_no_prompt_code_through_the_seam()
         "expected at least one to quote"
     )
     assert bridge.call("util_ReadPrompt", [a_futures_calendar(46225.0)]) == message
-    month = bridge.call(
-        "_CreateGasDailySchedule",
-        [Cells.from_rows([["U26"]]), Cells.from_rows([[46266.0]]), Cells.from_rows([[46295.0]])],
-    )
     ended = bridge.call(
         "_CreateCalendar",
-        [bridge.call("_CreateValuationDate", [46295.0, 0.5]), an_index(month, MISSING)],
+        [bridge.call("_CreateValuationDate", [46295.0, 0.5]), a_september_gas_daily_index()],
     )
     assert bridge.call("util_ReadPrompt", [ended]) == message
     published = bridge.call(
