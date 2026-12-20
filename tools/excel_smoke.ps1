@@ -3575,6 +3575,39 @@ $formulas = [ordered]@{
     '=TEXTJOIN(",",TRUE,TEXT(ROUND(DROP(CHOOSEROWS(_ReportRisk(AKC61,"nominal_delta","month"),4),,1),6),"0.00"))' = "124.00,0.00,124.00"
     '=TEXTJOIN(",",TRUE,TEXT(ROUND(DROP(CHOOSEROWS(_ReportRisk(AKC61,"nominal_delta","day"),4),,1),6),"0.00"))' = "124.00,-124.00"
     '=_EvaluateTrades(_PrepareTrades(AKC60,VSTACK(AHC12,AKC9)),VSTACK(AKC17,_CreateMarket(AKC9,_CreatePriceVector("W_WAH",-0.7))),AHC16)' = "#ERROR _EvaluateTrades: ValueError: index 'W_WAH' is quoted off two price vectors, the one the market of index 'W_GDD' is made from and the one of the market given for it, expected one price vector for one index in a valuation"
+    # Power blocks, issue 350. The NERC holidays of 2027 and 2028 make the calendar the blocks'
+    # peak days are read against; ALC3 to ALC5 are ERCOT's North blocks, 7x16, 7x8 and peak,
+    # ALC6 PJM's off-peak and ALC7 CAISO's peak. A block shows a handle named for its operator
+    # and block and reads back the rules it resolved to. The hours are ICE's for one megawatt:
+    # February 2027 at 448, 224 and 320, March's night with the hour the clock takes, 247,
+    # November's with the hour it gives back, 241, a strip its months together, and April's
+    # peak at 416 where Saturday is a peak day. A period past the listed holidays is refused
+    # where they are read and counted where they are not.
+    '=MID(ALC3,FIND(":",ALC3)+1,23)' = "power_block:ERCOT 7x16:"
+    '=TEXTJOIN(",",TRUE,util_ReadHandle(ALC5))' = "operator,block,local_time,daytime,peak_days,hours,holiday_key,str,str,str,str,str,str,str,ERCOT,peak,Central prevailing time,06:00-22:00,Mon-Fri except holidays,daytime on peak days,NERC"
+    '=TEXTJOIN(",",TRUE,DROP(util_ReadHandle(ALC6),2))' = "PJM,offpeak,Eastern prevailing time,07:00-23:00,Mon-Fri except holidays,every hour outside peak,NERC"
+    '=util_HourCount("G27",ALC3)' = "448"
+    "=util_HourCount(ALA15,ALC3)" = "496"
+    '=util_HourCount("g27-h27",ALC3)' = "944"
+    '=util_HourCount("G27",ALC4)' = "224"
+    '=util_HourCount("H27",ALC4)' = "247"
+    '=util_HourCount("X27",ALC4)' = "241"
+    '=util_HourCount("G28",ALC4)' = "232"
+    '=util_HourCount("G27",ALC5)' = "320"
+    '=util_HourCount("X27",ALC5)' = "336"
+    '=util_HourCount("H27",ALC3)+util_HourCount("H27",ALC4)' = "743"
+    '=util_HourCount("H27",ALC6)' = "375"
+    '=util_HourCount("J27",ALC7)' = "416"
+    '=util_HourCount("CAL29",ALC3)' = "5840"
+    '=util_HourCount("CAL29",ALC5)' = "#ERROR util_HourCount: ValueError: period is 'CAL29', which ends on 2029-12-31, after 2028-12-31, expected a period within the years holiday calendar 'NERC' lists a day in, 2027 to 2028; a holiday not listed would count as a peak day"
+    '=util_HourCount("N28",_CreatePowerBlock("ERCOT","peak","GAPPED",_CollectHolidayCalendars(_CreateHolidayCalendar("GAPPED",VSTACK(ALA1,DATE(2029,1,1))))))' = "#ERROR util_HourCount: ValueError: period is 'N28', which covers 2028, a year with no listed holiday, expected a period within the years holiday calendar 'GAPPED' lists a day in, 2027 and 2029; a holiday not listed would count as a peak day"
+    '=util_HourCount("BALG27",ALC3)' = "#ERROR util_HourCount: ValueError: period is 'BALG27', expected a contract or strip with two-digit years, such as F26, 1Q27, 1H27, CAL28, W29, S28 or F26-Z28"
+    '=util_HourCount("G27")' = "#ERROR util_HourCount: power_block is missing, expected power block handle"
+    '=util_HourCount("G27",448)' = "#ERROR util_HourCount: power_block is number 448.0, expected power block handle"
+    '=_CreatePowerBlock("MISO","peak","NERC",ALC2)' = "#ERROR _CreatePowerBlock: ValueError: operator is 'MISO', expected one of ERCOT, PJM or CAISO"
+    '=_CreatePowerBlock("CAISO","2x16","NERC",ALC2)' = "#ERROR _CreatePowerBlock: ValueError: block is '2x16', expected one of atc, 7x16, 7x8, peak, offpeak or 1x16 for CAISO"
+    '=_CreatePowerBlock("ERCOT","peak","NYFED",ALC2)' = "#ERROR _CreatePowerBlock: ValueError: holiday_key is 'NYFED', expected names of the collection's calendars, 'NERC'; it holds no 'NYFED'"
+    '=_CreatePowerBlock("ERCOT","peak","NERC")' = "#ERROR _CreatePowerBlock: holiday_calendars is missing, expected holiday calendars handle"
 }
 
 # What the cells hold before the formulas run, typed the way a person would type them.
@@ -5729,6 +5762,18 @@ $cells = [ordered]@{
     "AKH5" = "3003"; "AKI5" = "1-Dec-2026"; "AKJ5" = "F27"; "AKK5" = "10000"; "AKL5" = "0.25"
     "AKC60" = "=_CreateTrades(AHC17,VSTACK(AHC6,AKC7),AHN9:AHR9,AKH5:AKL5,AHC4)"
     "AKC61" = "=_EvaluateTrades(_PrepareTrades(AKC60,VSTACK(AHC12,AKC9)),VSTACK(AKC17,AKC10),AHC16)"
+    # Power blocks, issue 350: the NERC holidays of 2027 and 2028 down ALA, their calendar and
+    # its collection, and five blocks made from them; a month's label in ALA15.
+    "ALA1" = "1-Jan-2027"; "ALA2" = "31-May-2027"; "ALA3" = "5-Jul-2027"; "ALA4" = "6-Sep-2027"; "ALA5" = "25-Nov-2027"; "ALA6" = "25-Dec-2027"
+    "ALA7" = "1-Jan-2028"; "ALA8" = "29-May-2028"; "ALA9" = "4-Jul-2028"; "ALA10" = "4-Sep-2028"; "ALA11" = "23-Nov-2028"; "ALA12" = "25-Dec-2028"
+    "ALA15" = "H27"
+    "ALC1" = '=_CreateHolidayCalendar("NERC",ALA1:ALA12)'
+    "ALC2" = "=_CollectHolidayCalendars(ALC1)"
+    "ALC3" = '=_CreatePowerBlock("ERCOT","7x16","NERC",ALC2)'
+    "ALC4" = '=_CreatePowerBlock("ERCOT","7x8","NERC",ALC2)'
+    "ALC5" = '=_CreatePowerBlock("ERCOT","peak","NERC",ALC2)'
+    "ALC6" = '=_CreatePowerBlock("PJM","offpeak","NERC",ALC2)'
+    "ALC7" = '=_CreatePowerBlock("CAISO","peak","NERC",ALC2)'
 }
 # The one receivable's paid state, bilateral-excel-integration.md: synthetic fixings generated on the
 # UNIT index's own calendar, a settle of 3 on every business day from 1 January 2027 to 3 January
