@@ -2145,6 +2145,7 @@ def sheet() -> dict[str, Any]:
         seam_key(holidays),
         "NYMEX NG",
         seam_calendars(),
+        bridge.MISSING,
     )
     template = ENTRY["_CreateTradeTemplate"](
         "fixed_float", row(*NG_TEMPLATE), row(*NG_TEMPLATE.values())

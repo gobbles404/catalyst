@@ -32,7 +32,12 @@ from catalyst.index_definitions.futures_schedule import FuturesSchedule
 from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
 from catalyst.index_definitions.index import Index
-from catalyst.index_definitions.index_conventions import CURRENCY, a_unit_of, listed
+from catalyst.index_definitions.index_conventions import (
+    CURRENCY,
+    ELECTRICITY,
+    a_unit_of,
+    listed,
+)
 from catalyst.index_definitions.kind import Kind, with_holiday_calendar
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.instrumentation.work_counts import WorkCounter
@@ -41,7 +46,6 @@ from catalyst.trades.observations import Observations, last_days
 from catalyst.trades.reserves import Reserves, reserves
 from catalyst.trades.schedule_methods import METHODS, requires_booked_reference
 from catalyst.trades.terms import (
-    ELECTRICITY,
     LegTerms,
     PriceUnit,
     ResolvedTrades,

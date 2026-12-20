@@ -53,7 +53,7 @@ from catalyst.globals.valuation_date import valuation_date
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.futures_schedule import futures_schedule
 from catalyst.index_definitions.index import Index
-from catalyst.index_definitions.index_conventions import index_conventions
+from catalyst.index_definitions.index_conventions import ELECTRICITY, index_conventions
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FLOAT_FLOAT
 from catalyst.market.market_history import MarketHistory, market_history
@@ -63,7 +63,7 @@ from catalyst.trades.evaluation import trade_results
 from catalyst.trades.preparation import prepared_trades
 from catalyst.trades.resolution import Trades, trades
 from catalyst.trades.results import TradeResults
-from catalyst.trades.terms import ELECTRICITY, PriceUnit, spread_unit
+from catalyst.trades.terms import PriceUnit, spread_unit
 
 # --- the indexes ----------------------------------------------------------------------------------
 # Futures indexes over X26 to J27, F27 expiring 29 December 2026 and G27 27 January 2027 unless
@@ -769,6 +769,7 @@ def sheet() -> dict[str, Any]:
             seam_key(holidays),
             "LOT",
             seam_calendars(),
+            bridge.MISSING,
         )
         history = SEAM["_CreateMarketHistory"](
             SEAM["_CreateCalendar"](date, made),

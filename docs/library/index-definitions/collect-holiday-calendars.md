@@ -73,9 +73,10 @@ Each reader binds its key once, when its object is made, and nothing later looks
 | A batch of trades | `payment_holiday_key`, each financially settled row's | [_CreateTrades](../trades/create-trades.md), once per distinct key |
 | A quote template | `payment_holiday_key`, its one | [_CreateQuoteTemplate](../quoting/quote-template.md) |
 | A futures or a Gas Daily index | `holiday_key` | [_CreateIndex](index.md) |
+| A power block | `holiday_key`, the holidays its peak days are read against | [_CreatePowerBlock](power-block.md) |
 | A date shift | `holiday_key` | [util_ShiftDate](../utilities/shift-date.md), on each call |
 
-Each of the four takes the collection as its last argument. A reader that holds a key must be given it. A collection given where no key selects from it, a physically settled batch or a published index, is read for nothing.
+Each of the five takes the collection as its last argument but `_CreateIndex`, where it is the eighth and a power block's handle follows it. A reader that holds a key must be given it. A collection given where no key selects from it, a physically settled batch or a published index, is read for nothing.
 
 The step is one for every reader, `keyed_calendar` in `src/catalyst/index_definitions/holiday_calendars.py`, with `calendar_of` in front of it for the readers that hold at most one key. The key's own form is read first, by `calendar_key`, which a [trade template](../trades/trade-template.md) also reads its key by. Then each name is looked up exactly, case and all, with nothing trimmed or guessed, no fallback and no choice made for a collection of one. A key of several names is united once for each distinct set of names in a batch, so `NYFED+LON` on two thousand rows, or beside `LON+NYFED`, is one calendar.
 
@@ -87,7 +88,7 @@ The union, `combine_holiday_calendars` in `src/catalyst/index_definitions/holida
 | No name has whitespace around it | `holiday_key is 'NYFED + LON', expected a calendar's name, or several joined by '+', each with no whitespace around it` |
 | Each name once, since a name twice says nothing | `holiday_key is 'NYFED+NYFED', expected a calendar's name, or several joined by '+', each once; 'NYFED' is given twice` |
 | Every name is a calendar of the collection | `payment_holiday_key row 2 is 'PAY_A+PAY_C', expected names of the collection's calendars, 'PAY_A' and 'PAY_B'; it holds no 'PAY_C'` |
-| A key has a collection to select from | `holiday_calendars is missing, expected a _CollectHolidayCalendars collection, which a financially settled batch selects a calendar from`; from the other three readers, `which payment_holiday_key selects a calendar from` or `which holiday_key selects a calendar from` |
+| A key has a collection to select from | `holiday_calendars is missing, expected a _CollectHolidayCalendars collection, which a financially settled batch selects a calendar from`; from a quote template, an index and a date shift, `which payment_holiday_key selects a calendar from` or `which holiday_key selects a calendar from`; a power block always holds a key, so the seam requires its collection, `holiday_calendars is missing, expected holiday calendars handle` |
 
 A key the ticket supplies is named with its row, the first row holding that text; any other key is named by its argument or field alone. A calendar's handle typed where a key goes is text, so it is read as a name the collection lacks.
 
@@ -97,7 +98,7 @@ For a payment, the calendar is what a payment rule's business days are counted o
 
 `calendars_collected`, one per calendar given. A refusal counts nothing. `tests/performance/test_holiday_calendar_budgets.py` pins the calls, which grow with the handles alone and run no numpy, and the peak, which follows the calendars and nothing of their days.
 
-Binding counts `holiday_keys_bound`, one per distinct key text a batch binds, however many rows hold it, and one for a quote template, an index or a date shift that holds a key. A key of several names adds the union's own counts, `calendars_combined`, `holidays_read` and `holidays_kept`, once per distinct set of names in a batch and on every call of a date shift.
+Binding counts `holiday_keys_bound`, one per distinct key text a batch binds, however many rows hold it, and one for a quote template, an index, a power block or a date shift that holds a key. A key of several names adds the union's own counts, `calendars_combined`, `holidays_read` and `holidays_kept`, once per distinct set of names in a batch and on every call of a date shift.
 
 ## Not here
 

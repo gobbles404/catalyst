@@ -245,10 +245,16 @@ def _CreateIndex(
         "The collection holiday_key selects from: the cell showing _CollectHolidayCalendars's "
         "result, such as B3. Leave it out where there is no holiday_key.",
     ] = None,
+    power_block: Annotated[
+        Handle[PowerBlock] | None,
+        "For a monthly power index, the power-block handle its price is for: the cell showing "
+        "_CreatePowerBlock's result, such as B6, with a published schedule of one print per "
+        "contract month. Leave it out for every other index.",
+    ] = None,
 ) -> Handle[Index]:
     """Creates the index behind one reference price from its name, a description, schedule,
-    conventions, specifications, a futures or a Gas Daily index's holiday key and its
-    reporting lot, and shows its handle, the text other formulas take as the index."""
+    conventions, specifications, a futures or Gas Daily holiday key, a reporting lot and a
+    power block, and shows its handle, the text other formulas take as the index."""
     return index(
         name,
         display_name,
@@ -259,6 +265,7 @@ def _CreateIndex(
         reporting_lot,
         UNITS,
         holiday_calendars,
+        power_block,
         WorkCounter(),
     )
 

@@ -71,6 +71,7 @@ def sheet() -> dict[str, Any]:
         key_in(holidays),
         "lot",
         PATH["_CollectHolidayCalendars"](holidays),
+        bridge.MISSING,
     )
     fields = [
         "quantity_unit",

@@ -106,6 +106,7 @@ def waha() -> dict[str, Any]:
         seam_key(publication),
         "GD",
         seam_calendars(),
+        NONE,
     )
     sofr = ENTRY["_CreateDiscountCurve"](
         "SOFR",
@@ -568,6 +569,7 @@ def late_waha() -> dict[str, Any]:
         seam_key(publication),
         "GD",
         seam_calendars(),
+        NONE,
     )
     pays = seam_key(ENTRY["_CreateHolidayCalendar"](a_name(), column([serial("2030-01-01")])))
     return {"index": str(index), "pays": pays}
@@ -731,6 +733,7 @@ def test_on_a_monday_morning_the_weekends_flow_days_have_fixed_and_a_futures_day
         ),
         NONE,
         "LOT",
+        NONE,
         NONE,
     )
     by_month = a_quote_template(waha, "month", unit="LOT")

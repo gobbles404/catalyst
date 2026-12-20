@@ -4,6 +4,7 @@ library's unit tables. docs/library/index-definitions/index-conventions.md is th
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from typing import Final
 
 from catalyst.globals.unit_conversions import UnitConversions
 
@@ -11,6 +12,13 @@ from catalyst.globals.unit_conversions import UnitConversions
 # settled in, and it is not a category a quantity measures. Another currency is another category
 # there, when one arrives.
 CURRENCY = "USD"
+# The units of electricity among the unit tables' ENERGY units, since float-float-units.md; the
+# rest are heat. A megawatt hour is 3.412 MMBTU as energy, and a spread of power against fuel is
+# struck at a heat rate, a ratio between the legs the tables do not carry, so a float_float's
+# price units are all of one side. Read against the unit an index's price is quoted per: by the
+# trades for a pair and for a price's unit, and since issue 351 by the index, which takes a
+# power block only where it is quoted per one of these.
+ELECTRICITY: Final = frozenset({"MWH", "KWH"})
 
 
 @dataclass(frozen=True, slots=True)

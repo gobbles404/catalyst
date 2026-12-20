@@ -120,6 +120,7 @@ def test_the_monthly_sample_carries_no_holiday_calendar_and_the_gas_daily_one_it
         None,
         UNITS,
         CALENDARS,
+        None,
         WorkCounter(),
     )
     assert monthly.kind is Kind.PUBLISHED
@@ -134,6 +135,7 @@ def test_the_monthly_sample_carries_no_holiday_calendar_and_the_gas_daily_one_it
         None,
         UNITS,
         CALENDARS,
+        None,
         WorkCounter(),
     )
     assert daily.kind is Kind.GAS_DAILY
@@ -155,6 +157,7 @@ def test_a_published_index_reads_its_kind_off_the_schedule_and_takes_no_holiday_
         None,
         UNITS,
         CALENDARS,
+        None,
         WorkCounter(),
     )
     assert weekly.kind is Kind.PUBLISHED
@@ -171,6 +174,7 @@ def test_a_published_index_reads_its_kind_off_the_schedule_and_takes_no_holiday_
             None,
             UNITS,
             CALENDARS,
+            None,
             counter,
         )
     assert str(failure.value) == "holiday_key is 'NYMEX', expected none with a published schedule"
@@ -201,6 +205,7 @@ def test_an_object_that_is_not_a_schedule_is_refused_naming_what_it_is() -> None
                 None,
                 UNITS,
                 CALENDARS,
+                None,
                 WorkCounter(),
             )
         assert str(failure.value) == (
@@ -222,6 +227,7 @@ def test_a_futures_and_a_gas_daily_index_need_a_holiday_key_and_a_published_one_
             None,
             UNITS,
             CALENDARS,
+            None,
             WorkCounter(),
         )
     assert str(failure.value) == (
@@ -238,6 +244,7 @@ def test_a_futures_and_a_gas_daily_index_need_a_holiday_key_and_a_published_one_
             None,
             UNITS,
             CALENDARS,
+            None,
             WorkCounter(),
         )
     assert str(failure.value) == "holiday_key is 'NYMEX', expected none with a published schedule"
@@ -252,6 +259,7 @@ def test_a_futures_and_a_gas_daily_index_need_a_holiday_key_and_a_published_one_
             None,
             UNITS,
             CALENDARS,
+            None,
             WorkCounter(),
         )
     assert str(failure.value) == (
@@ -278,6 +286,7 @@ def keyed(
         None,
         UNITS,
         calendars,
+        None,
         counter or WorkCounter(),
     )
 
@@ -461,6 +470,7 @@ def test_the_schedule_is_checked_before_the_holiday_key() -> None:
             None,
             UNITS,
             CALENDARS,
+            None,
             WorkCounter(),
         )
     assert str(failure.value).startswith("schedule is a holiday calendar")
@@ -504,6 +514,7 @@ def test_specifications_need_not_answer_to_the_schedules_codes_or_count() -> Non
             None,
             UNITS,
             CALENDARS,
+            None,
             WorkCounter(),
         ).specifications
         is three
@@ -529,6 +540,7 @@ def test_lot_units_of_the_indexs_measure_pass_and_another_measures_are_refused()
         None,
         UNITS,
         CALENDARS,
+        None,
         WorkCounter(),
     )
     assert made.specifications is barrels_and_gallons
@@ -543,6 +555,7 @@ def test_lot_units_of_the_indexs_measure_pass_and_another_measures_are_refused()
             None,
             UNITS,
             CALENDARS,
+            None,
             WorkCounter(),
         )
     assert str(failure.value) == (
@@ -567,6 +580,7 @@ def test_lot_units_of_the_indexs_measure_pass_and_another_measures_are_refused()
             None,
             UNITS,
             CALENDARS,
+            None,
             WorkCounter(),
         )
     assert str(failure.value) == (
@@ -583,6 +597,7 @@ def test_lot_units_of_the_indexs_measure_pass_and_another_measures_are_refused()
             None,
             UNITS,
             CALENDARS,
+            None,
             WorkCounter(),
         )
     assert str(failure.value) == (
@@ -600,6 +615,7 @@ def test_lot_units_of_the_indexs_measure_pass_and_another_measures_are_refused()
             None,
             UNITS,
             CALENDARS,
+            None,
             WorkCounter(),
         )
 
@@ -618,6 +634,7 @@ def test_the_index_keeps_its_objects_themselves_and_refuses_writes() -> None:
         "conventions",
         "specifications",
         "reporting_lot",
+        "power_block",
     )
     field = "name"
     with pytest.raises(dataclasses.FrozenInstanceError):
@@ -674,6 +691,7 @@ def test_any_kind_of_schedule_and_any_name_make_an_index_of_that_kind(
         None,
         UNITS,
         CALENDARS,
+        None,
         WorkCounter(),
     )
     assert made.name == name and made.kind is kind
@@ -691,6 +709,7 @@ def test_any_kind_of_schedule_and_any_name_make_an_index_of_that_kind(
             None,
             UNITS,
             CALENDARS,
+            None,
             WorkCounter(),
         )
 
@@ -725,6 +744,7 @@ def ete(
         reporting_lot,
         UNITS,
         CALENDARS,
+        None,
         WorkCounter(),
     )
 
@@ -784,6 +804,7 @@ def test_a_reporting_lot_whose_quantity_outruns_the_largest_number_is_refused() 
             "LOT",
             UNITS,
             CALENDARS,
+            None,
             WorkCounter(),
         )
     assert str(failure.value) == (
@@ -803,6 +824,7 @@ def test_a_reporting_lot_whose_quantity_outruns_the_largest_number_is_refused() 
             "LOT",
             UNITS,
             CALENDARS,
+            None,
             WorkCounter(),
         )
     assert str(failure.value).startswith("specifications row 1 lot_unit is 'MMBTU'")
@@ -826,6 +848,7 @@ def test_the_display_name_is_kept_as_typed_and_may_repeat_the_name() -> None:
             None,
             UNITS,
             CALENDARS,
+            None,
             WorkCounter(),
         )
         assert made.display_name == text and made.name == "Henry Hub NYMEX"

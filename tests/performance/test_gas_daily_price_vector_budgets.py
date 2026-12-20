@@ -268,6 +268,7 @@ def index_on_the_sheet(index: Index) -> object:
         key,
         "LOT",
         calendars,
+        MISSING,
     )
 
 

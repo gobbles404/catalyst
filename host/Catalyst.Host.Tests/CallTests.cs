@@ -28,7 +28,7 @@ namespace Catalyst.Host.Tests
         {
             var conventions = Seam.Call("_CreateIndexConventions", "DOLLAR", "MMBTU", "DOLLAR", "ENERGY", "MMBTU");
             var specifications = Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), new object[,] { { "NYMEX NG", 10000.0, "MMBTU", 3.0, 2.0 } });
-            var handle = (string)Seam.Call("_CreateIndex", name, name + " index", schedule, conventions, specifications, Key(holidays), "NYMEX NG", Calendars());
+            var handle = (string)Seam.Call("_CreateIndex", name, name + " index", schedule, conventions, specifications, Key(holidays), "NYMEX NG", Calendars(), ExcelMissing.Value);
             Assert.StartsWith(Pid + ":index:" + name + ":", handle);
             return handle;
         }
@@ -472,9 +472,9 @@ namespace Catalyst.Host.Tests
             yield return new object[] { "_CreateContractSpecifications", new object[] { Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), new object[,] { { "NYMEX NG", 0.0, "MMBTU", 3.0, 2.0 } } }, "#ERROR _CreateContractSpecifications: ValueError: lot_size row 1 is 0.0, expected 1 or more" };
             yield return new object[] { "_CreateContractSpecifications", new object[] { Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), new object[,] { { "NYMEX NG", 10000.0, "MMBTU", -0.5, 2.0 } } }, "#ERROR _CreateContractSpecifications: ValueError: brokerage_rate_per_lot row 1 is -0.5, expected 0 or more" };
             // The index: two texts and four handles. A blank where the name should be, a number and text naming no live object where the schedule should be, and the specifications left out fail in the seam's words; the library's rules, which need live handles, are in the fact below.
-            yield return new object[] { "_CreateIndex", new object[] { ExcelEmpty.Value, "Henry Hub natural gas - NYMEX", ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value }, "#ERROR _CreateIndex: name is blank, expected text" };
-            yield return new object[] { "_CreateIndex", new object[] { "Henry Hub NYMEX", "Henry Hub natural gas - NYMEX", 46161.0, ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value }, "#ERROR _CreateIndex: schedule is number 46161.0, expected a handle" };
-            yield return new object[] { "_CreateIndex", new object[] { "Henry Hub NYMEX", "Henry Hub natural gas - NYMEX", "x", ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value }, "#ERROR _CreateIndex: schedule is text 'x' naming no live object, expected a handle" };
+            yield return new object[] { "_CreateIndex", new object[] { ExcelEmpty.Value, "Henry Hub natural gas - NYMEX", ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value }, "#ERROR _CreateIndex: name is blank, expected text" };
+            yield return new object[] { "_CreateIndex", new object[] { "Henry Hub NYMEX", "Henry Hub natural gas - NYMEX", 46161.0, ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value }, "#ERROR _CreateIndex: schedule is number 46161.0, expected a handle" };
+            yield return new object[] { "_CreateIndex", new object[] { "Henry Hub NYMEX", "Henry Hub natural gas - NYMEX", "x", ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value }, "#ERROR _CreateIndex: schedule is text 'x' naming no live object, expected a handle" };
             // The futures fixings: a column of days, a column of settles and the index by handle. The index left out, a number in its place and text naming no live object fail in the seam's words, as do a blank among the settles and a row where a column is expected; the library's rules, which need a live index, are in the fact below.
             yield return new object[] { "_CreateFuturesFixings", new object[] { Column(46146.0, 46143.0), Column(106.42, 101.94), ExcelMissing.Value }, "#ERROR _CreateFuturesFixings: index is missing, expected index handle" };
             yield return new object[] { "_CreateFuturesFixings", new object[] { Column(46146.0, 46143.0), Column(106.42, 101.94), 101.94 }, "#ERROR _CreateFuturesFixings: index is number 101.94, expected index handle" };
@@ -1242,7 +1242,7 @@ namespace Catalyst.Host.Tests
             var schedule = Seam.Call("_CreateFuturesSchedule", Column("F27", "G27", "H27"), Column(46385.0, 46414.0, 46442.0), ExcelMissing.Value);
             var conventions = Seam.Call("_CreateIndexConventions", "DOLLAR", unit, "DOLLAR", "VOLUME", unit);
             var specifications = Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), new object[,] { { "LOT", lot, unit, 0.0, 0.0 }, { "BBL", 1.0, "BBL", 0.0, 0.0 } });
-            var handle = (string)Seam.Call("_CreateIndex", name, name + " index", schedule, conventions, specifications, Key(holidays), "LOT", Calendars());
+            var handle = (string)Seam.Call("_CreateIndex", name, name + " index", schedule, conventions, specifications, Key(holidays), "LOT", Calendars(), ExcelMissing.Value);
             Assert.StartsWith(Pid + ":index:" + name + ":", handle);
             return handle;
         }
@@ -1550,7 +1550,7 @@ namespace Catalyst.Host.Tests
             var holidays = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), 46381.0);
             var conventions = (string)Seam.Call("_CreateIndexConventions", "DOLLAR", "MMBTU", "DOLLAR", "ENERGY", "MMBTU");
             var specifications = (string)Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), new object[,] { { "LOT", 10000.0, "MMBTU", 10.0, 4.0 }, { "MMBTU", 1.0, "MMBTU", 0.0, 0.0 } });
-            var index = (string)Seam.Call("_CreateIndex", "GAS", "Gas with a contract to close", schedule, conventions, specifications, Key(holidays), "LOT", Calendars());
+            var index = (string)Seam.Call("_CreateIndex", "GAS", "Gas with a contract to close", schedule, conventions, specifications, Key(holidays), "LOT", Calendars(), ExcelMissing.Value);
             var fields = Row("quantity_unit", "quantity_per", "settlement_frequency", "nearby", "schedule_method", "route", "settlement_method", "broker");
             var values = Row("LOT", "month", "monthly", 1.0, "lastday", "cleared", "physical", "ION");
             var housed = (string)Template("_CreateTradeTemplate", "fixed_float", Row("quantity_unit", "quantity_per", "settlement_frequency", "nearby", "schedule_method", "route", "settlement_method", "broker", "clearing_house"), Row("LOT", "month", "monthly", 1.0, "lastday", "cleared", "physical", "ION", "CME Clearing"));
@@ -1797,7 +1797,7 @@ namespace Catalyst.Host.Tests
             var holidays = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), Column(46167.0, 46192.0, 46206.0));
             var conventions = Seam.Call("_CreateIndexConventions", "DOLLAR", "BBL", "DOLLAR", "VOLUME", "BBL");
             var specifications = Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), new object[,] { { "BBL", 1.0, "BBL", 0.0, 0.0 } });
-            var index = (string)Seam.Call("_CreateIndex", "CL", "CL index", schedule, conventions, specifications, Key(holidays), "BBL", Calendars());
+            var index = (string)Seam.Call("_CreateIndex", "CL", "CL index", schedule, conventions, specifications, Key(holidays), "BBL", Calendars(), ExcelMissing.Value);
             var fields = Row("quantity_unit", "quantity_per", "settlement_frequency", "nearby", "schedule_method", "route", "settlement_method", "clearing_house", "payment_day", "payment_holiday_key");
             var template = (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("BBL", "period", "onetime", 1.0, "asian", "cleared", "financial", "CME Clearing", 46202.0, holidays));
             var headers = Row("trade_id", "trade_date", "start_date", "end_date", "quantity", "fixed_price");
@@ -1855,7 +1855,7 @@ namespace Catalyst.Host.Tests
             var holidays = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), Column(46167.0, 46192.0, 46206.0));
             var conventions = Seam.Call("_CreateIndexConventions", "DOLLAR", "BBL", "DOLLAR", "VOLUME", "BBL");
             var specifications = Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), new object[,] { { "BBL", 1.0, "BBL", 0.0, 0.0 } });
-            var index = (string)Seam.Call("_CreateIndex", "CL", "CL index", schedule, conventions, specifications, Key(holidays), "BBL", Calendars());
+            var index = (string)Seam.Call("_CreateIndex", "CL", "CL index", schedule, conventions, specifications, Key(holidays), "BBL", Calendars(), ExcelMissing.Value);
             var calendar = (string)Seam.Call("_CreateCalendar", (string)Seam.Call("_CreateValuationDate", 46135.0, 0.5), index);
             var fixings = (string)Seam.Call("_CreateFuturesFixings", Column(46134.0), Column(69.0), index);
             var history = (string)Seam.Call("_CreateMarketHistory", calendar, fixings);
@@ -2096,10 +2096,10 @@ namespace Catalyst.Host.Tests
             Assert.Equal(46310.0, trade[2, 13]);
             var conventions = Seam.Call("_CreateIndexConventions", "DOLLAR", "MMBTU", "DOLLAR", "ENERGY", "MMBTU");
             var specifications = Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), new object[,] { { "NYMEX NG", 10000.0, "MMBTU", 3.0, 2.0 } });
-            var keyed = (string)Seam.Call("_CreateIndex", "KEYED", "An index on a key of two names", schedule, conventions, specifications, "UNION_B+UNION_A", ExcelMissing.Value, both);
+            var keyed = (string)Seam.Call("_CreateIndex", "KEYED", "An index on a key of two names", schedule, conventions, specifications, "UNION_B+UNION_A", ExcelMissing.Value, both, ExcelMissing.Value);
             Assert.StartsWith(Pid + ":index:KEYED:", keyed);
             Assert.Equal(true, ((object[,])Seam.Call("util_ReadHandle", keyed))[2, 5]);
-            Assert.Equal("#ERROR _CreateIndex: ValueError: holiday_key is missing, expected a holiday calendar's key with a futures schedule", Seam.Call("_CreateIndex", "KEYED", "An index with no key", schedule, conventions, specifications, ExcelMissing.Value, ExcelMissing.Value, both));
+            Assert.Equal("#ERROR _CreateIndex: ValueError: holiday_key is missing, expected a holiday calendar's key with a futures schedule", Seam.Call("_CreateIndex", "KEYED", "An index with no key", schedule, conventions, specifications, ExcelMissing.Value, ExcelMissing.Value, both, ExcelMissing.Value));
             Assert.Equal("#ERROR util_ShiftDate: ValueError: holiday_key is 'UNION_A+UNION_C', expected names of the collection's calendars, 'UNION_A' and 'UNION_B'; it holds no 'UNION_C'", Seam.Call("util_ShiftDate", 46304.0, "+1bd", "UNION_A+UNION_C", both));
             Assert.Equal("#ERROR util_ShiftDate: ValueError: holiday_key is 'UNION_A + UNION_B', expected a calendar's name, or several joined by '+', each with no whitespace around it", Seam.Call("util_ShiftDate", 46304.0, "+1bd", "UNION_A + UNION_B", both));
             Assert.Equal("#ERROR util_ShiftDate: ValueError: holiday_calendars is missing, expected a _CollectHolidayCalendars collection, which holiday_key selects a calendar from", Seam.Call("util_ShiftDate", 46304.0, "+1bd", "UNION_A", ExcelMissing.Value));
@@ -2575,7 +2575,7 @@ namespace Catalyst.Host.Tests
             var weekends = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), 47484.0);
             var conventions = Seam.Call("_CreateIndexConventions", "DOLLAR", "MMBTU", "DOLLAR", "ENERGY", "MMBTU");
             var specifications = Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), new object[,] { { "MMBTU", 1.0, "MMBTU", 0.0, 0.0 } });
-            var index = (string)Seam.Call("_CreateIndex", "SYN", "Synthetic gas index for the payment-day example", schedule, conventions, specifications, Key(weekends), "MMBTU", Calendars());
+            var index = (string)Seam.Call("_CreateIndex", "SYN", "Synthetic gas index for the payment-day example", schedule, conventions, specifications, Key(weekends), "MMBTU", Calendars(), ExcelMissing.Value);
             var fields = Row("quantity_unit", "quantity_per", "settlement_frequency", "nearby", "schedule_method", "route", "settlement_method", "counterparty", "discount_curve_key", "payment_holiday_key");
             var template = (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("MMBTU", "month", "monthly", 1.0, "lastday", "bilateral", "financial", "ACME Trading", "SOFR", weekends));
             var headers = Row("trade_id", "trade_date", "contract_code", "quantity", "fixed_price", "payment_day");
@@ -2674,7 +2674,7 @@ namespace Catalyst.Host.Tests
             var holidays = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), 46360.0);
             var conventions = (string)Seam.Call("_CreateIndexConventions", "DOLLAR", "MMBTU", "DOLLAR", "ENERGY", "MMBTU");
             var specifications = (string)Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), Row("UNIT", 1.0, "MMBTU", 0.0, 0.0));
-            var index = (string)Seam.Call("_CreateIndex", "SYN", "Synthetic gas index for the last3day example", schedule, conventions, specifications, Key(holidays), "UNIT", Calendars());
+            var index = (string)Seam.Call("_CreateIndex", "SYN", "Synthetic gas index for the last3day example", schedule, conventions, specifications, Key(holidays), "UNIT", Calendars(), ExcelMissing.Value);
             var weekdays = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), 46023.0);
             var fields = Row("quantity_unit", "quantity_per", "settlement_frequency", "nearby", "schedule_method", "route", "settlement_method", "clearing_house", "payment_day", "payment_holiday_key");
             var template = (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("UNIT", "month", "monthly", 1.0, "last3day", "cleared", "financial", "Prototype Clearing", "+2bd", weekdays));
@@ -2728,7 +2728,7 @@ namespace Catalyst.Host.Tests
             var holidays = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), Column(46381.0, 46388.0));
             var conventions = (string)Seam.Call("_CreateIndexConventions", "DOLLAR", "GAL", "DOLLAR", "VOLUME", "GAL");
             var specifications = (string)Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), Row("GAL", 1.0, "GAL", 0.0, 0.0));
-            var index = (string)Seam.Call("_CreateIndex", "ETHANE", "Ethane - synthetic volume index", schedule, conventions, specifications, Key(holidays), "GAL", Calendars());
+            var index = (string)Seam.Call("_CreateIndex", "ETHANE", "Ethane - synthetic volume index", schedule, conventions, specifications, Key(holidays), "GAL", Calendars(), ExcelMissing.Value);
             var payments = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), 46388.0);
             var fields = Row("quantity_unit", "quantity_per", "settlement_frequency", "nearby", "schedule_method", "route", "settlement_method", "clearing_house", "payment_day", "payment_holiday_key");
             var template = (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("GAL", "month", "monthly", 1.0, "asian", "cleared", "financial", "Prototype Clearing", "+2bd", payments));
@@ -2819,7 +2819,7 @@ namespace Catalyst.Host.Tests
             var holidays = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), Column(46381.0, 46388.0));
             var conventions = (string)Seam.Call("_CreateIndexConventions", "DOLLAR", "GAL", "DOLLAR", "VOLUME", "GAL");
             var specifications = (string)Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), Row("GAL", 1.0, "GAL", 0.0, 0.0));
-            var index = (string)Seam.Call("_CreateIndex", "ETHANE", "Ethane - synthetic volume index", schedule, conventions, specifications, Key(holidays), "GAL", Calendars());
+            var index = (string)Seam.Call("_CreateIndex", "ETHANE", "Ethane - synthetic volume index", schedule, conventions, specifications, Key(holidays), "GAL", Calendars(), ExcelMissing.Value);
             var payments = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), 46388.0);
             var fields = Row("quantity_unit", "quantity_per", "settlement_frequency", "nearby", "schedule_method", "route", "settlement_method", "clearing_house", "payment_day", "payment_holiday_key");
             var template = (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("GAL", "month", "monthly", 1.0, "asian", "cleared", "financial", "Prototype Clearing", "+2bd", payments));
@@ -2872,7 +2872,7 @@ namespace Catalyst.Host.Tests
             var holidays = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), 46023.0);
             var conventions = (string)Seam.Call("_CreateIndexConventions", "DOLLAR", "MMBTU", "DOLLAR", "ENERGY", "MMBTU");
             var specifications = (string)Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), Row("UNIT", 1.0, "MMBTU", 0.0, 0.0));
-            var index = (string)Seam.Call("_CreateIndex", "PAYS", "Synthetic gas index for the payment-groups example", schedule, conventions, specifications, Key(holidays), "UNIT", Calendars());
+            var index = (string)Seam.Call("_CreateIndex", "PAYS", "Synthetic gas index for the payment-groups example", schedule, conventions, specifications, Key(holidays), "UNIT", Calendars(), ExcelMissing.Value);
             var fields = Row("quantity_unit", "quantity_per", "settlement_frequency", "nearby", "schedule_method", "route", "settlement_method", "clearing_house", "payment_holiday_key");
             var template = (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("UNIT", "month", "monthly", 1.0, "last3day", "cleared", "financial", "Prototype Clearing", holidays));
             var headers = Row("trade_id", "trade_date", "contract_code", "quantity", "fixed_price", "payment_day");
@@ -2961,7 +2961,7 @@ namespace Catalyst.Host.Tests
             var holidays = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), 46381.0);
             var conventions = (string)Seam.Call("_CreateIndexConventions", "DOLLAR", "GAL", "DOLLAR", "VOLUME", "GAL");
             var specifications = (string)Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), new object[,] { { "GAL", 1.0, "GAL", 0.0, 0.0 }, { "BBL", 1.0, "BBL", 0.0, 0.0 } });
-            var index = (string)Seam.Call("_CreateIndex", "MIXED", "Synthetic volume index for the mixed-fields example", schedule, conventions, specifications, Key(holidays), "GAL", Calendars());
+            var index = (string)Seam.Call("_CreateIndex", "MIXED", "Synthetic volume index for the mixed-fields example", schedule, conventions, specifications, Key(holidays), "GAL", Calendars(), ExcelMissing.Value);
             var payments = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), 46388.0);
             var fields = Row("route", "settlement_method", "trade_date", "fixed_price", "payment_day", "payment_holiday_key", "settlement_frequency", "nearby");
             var template = (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("cleared", "financial", 46356.0, 10.0, "+1bd", payments, "monthly", 1.0));
@@ -3014,7 +3014,7 @@ namespace Catalyst.Host.Tests
             Assert.Equal("#ERROR _CreateTrades: ValueError: schedule_method is supplied by the template and by the ticket, expected by one of them", Trades(index, headers, rows, withMethod));
             Assert.Equal("#ERROR _CreateTrades: ValueError: quantity_unit row 2 is 'ICE', expected one of the index's specifications: 'GAL', 'BBL'", Trades(index, headers, new object[,] { { 1.0, "Z26", 1.0, "BBL", "month", "lastday", "Clearer A" }, { 5.0, "Z26", 1.0, "ICE", "month", "lastday", "Clearer A" } }, template));
             // A batch on an index made without a reporting lot is refused when it is made, never when its risk is read.
-            var lotless = (string)Seam.Call("_CreateIndex", "MIXED", "Synthetic volume index for the mixed-fields example", schedule, conventions, specifications, Key(holidays), ExcelMissing.Value, Calendars());
+            var lotless = (string)Seam.Call("_CreateIndex", "MIXED", "Synthetic volume index for the mixed-fields example", schedule, conventions, specifications, Key(holidays), ExcelMissing.Value, Calendars(), ExcelMissing.Value);
             Assert.Equal("#ERROR _CreateTrades: ValueError: index 'MIXED' has no reporting_lot, expected one of its specifications named when the index was made; a batch's delta is reported in lots of it", Trades(lotless, headers, rows, template));
         }
 
@@ -3173,10 +3173,10 @@ namespace Catalyst.Host.Tests
             var holidays = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), 46167.0);
             var conventions = (string)Seam.Call("_CreateIndexConventions", "DOLLAR", "MMBTU", "DOLLAR", "ENERGY", "MMBTU");
             var specifications = (string)Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), new object[,] { { "NYMEX NG", 10000.0, "MMBTU", 3.0, 2.0 }, { "ICE NG", 2500.0, "MMBTU", 0.75, 0.5 } });
-            var handle = (string)Seam.Call("_CreateIndex", "Henry Hub NYMEX", "Henry Hub natural gas - NYMEX", schedule, conventions, specifications, Key(holidays), ExcelMissing.Value, Calendars());
+            var handle = (string)Seam.Call("_CreateIndex", "Henry Hub NYMEX", "Henry Hub natural gas - NYMEX", schedule, conventions, specifications, Key(holidays), ExcelMissing.Value, Calendars(), ExcelMissing.Value);
             Assert.StartsWith(Pid + ":index:Henry Hub NYMEX:", handle);
             // The reporting lot, named: read back with its size, unit and two conversions after the six; a name the specifications lack refused naming them.
-            var lotted = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateIndex", "Henry Hub NYMEX", "Henry Hub natural gas - NYMEX", schedule, conventions, specifications, Key(holidays), "NYMEX NG", Calendars()));
+            var lotted = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateIndex", "Henry Hub NYMEX", "Henry Hub natural gas - NYMEX", schedule, conventions, specifications, Key(holidays), "NYMEX NG", Calendars(), ExcelMissing.Value));
             Assert.Equal(11, lotted.GetLength(1));
             Assert.Equal("reporting_lot", lotted[0, 6]);
             Assert.Equal("NYMEX NG", lotted[2, 6]);
@@ -3184,10 +3184,10 @@ namespace Catalyst.Host.Tests
             Assert.Equal("MMBTU", lotted[2, 8]);
             Assert.Equal(10000.0, lotted[2, 9]);
             Assert.Equal(10000.0, lotted[2, 10]);
-            Assert.Equal("#ERROR _CreateIndex: ValueError: reporting_lot is 'LOT', expected one of the specifications: 'NYMEX NG', 'ICE NG'", Seam.Call("_CreateIndex", "Henry Hub NYMEX", "Henry Hub natural gas - NYMEX", schedule, conventions, specifications, Key(holidays), "LOT", Calendars()));
+            Assert.Equal("#ERROR _CreateIndex: ValueError: reporting_lot is 'LOT', expected one of the specifications: 'NYMEX NG', 'ICE NG'", Seam.Call("_CreateIndex", "Henry Hub NYMEX", "Henry Hub natural gas - NYMEX", schedule, conventions, specifications, Key(holidays), "LOT", Calendars(), ExcelMissing.Value));
             // The lot units are units of the conventions' quantity type: the same MMBTU lots under volume conventions are refused, naming the row and the units that would have done.
             var volume = (string)Seam.Call("_CreateIndexConventions", "DOLLAR", "BBL", "DOLLAR", "VOLUME", "BBL");
-            Assert.Equal("#ERROR _CreateIndex: ValueError: specifications row 1 lot_unit is 'MMBTU', expected a VOLUME unit, GAL, BBL, L or M3", Seam.Call("_CreateIndex", "WTI NYMEX", "West Texas Intermediate crude oil - NYMEX", schedule, volume, specifications, Key(holidays), ExcelMissing.Value, Calendars()));
+            Assert.Equal("#ERROR _CreateIndex: ValueError: specifications row 1 lot_unit is 'MMBTU', expected a VOLUME unit, GAL, BBL, L or M3", Seam.Call("_CreateIndex", "WTI NYMEX", "West Texas Intermediate crude oil - NYMEX", schedule, volume, specifications, Key(holidays), ExcelMissing.Value, Calendars(), ExcelMissing.Value));
             var spill = (object[,])Seam.Call("util_ReadHandle", handle);
             Assert.Equal(3, spill.GetLength(0));
             Assert.Equal(7, spill.GetLength(1));
@@ -3204,28 +3204,28 @@ namespace Catalyst.Host.Tests
             Assert.Equal(2.0, spill[2, 4]);
             Assert.Equal(true, spill[2, 5]);
             var monthlySchedule = (string)Seam.Call("_CreatePublishedSchedule", Column("V26", "X26", "Z26"), Column(46296.0, 46328.0, 46357.0));
-            var monthly = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateIndex", "Henry Hub IFERC", "Henry Hub natural gas - Inside FERC monthly index", monthlySchedule, conventions, specifications, Key(ExcelMissing.Value), ExcelMissing.Value, Calendars()));
+            var monthly = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateIndex", "Henry Hub IFERC", "Henry Hub natural gas - Inside FERC monthly index", monthlySchedule, conventions, specifications, Key(ExcelMissing.Value), ExcelMissing.Value, Calendars(), ExcelMissing.Value));
             Assert.Equal("Henry Hub natural gas - Inside FERC monthly index", monthly[2, 1]);
             Assert.Equal("published", monthly[2, 2]);
             Assert.Equal(false, monthly[2, 5]);
-            Assert.Equal("#ERROR _CreateIndex: ValueError: holiday_key is missing, expected a holiday calendar's key with a futures schedule", Seam.Call("_CreateIndex", "Henry Hub NYMEX", "Henry Hub natural gas - NYMEX", schedule, conventions, specifications, Key(ExcelMissing.Value), ExcelMissing.Value, Calendars()));
+            Assert.Equal("#ERROR _CreateIndex: ValueError: holiday_key is missing, expected a holiday calendar's key with a futures schedule", Seam.Call("_CreateIndex", "Henry Hub NYMEX", "Henry Hub natural gas - NYMEX", schedule, conventions, specifications, Key(ExcelMissing.Value), ExcelMissing.Value, Calendars(), ExcelMissing.Value));
             var gasDaily = (string)Seam.Call("_CreateGasDailySchedule", Column("U26", "V26", "X26"), Column(46294.0, 46324.0, 46351.0));
-            Assert.Equal("#ERROR _CreateIndex: ValueError: holiday_key is missing, expected a holiday calendar's key with a Gas Daily schedule", Seam.Call("_CreateIndex", "Henry Hub Gas Daily", "Henry Hub natural gas - Platts Gas Daily", gasDaily, conventions, specifications, Key(ExcelMissing.Value), ExcelMissing.Value, Calendars()));
+            Assert.Equal("#ERROR _CreateIndex: ValueError: holiday_key is missing, expected a holiday calendar's key with a Gas Daily schedule", Seam.Call("_CreateIndex", "Henry Hub Gas Daily", "Henry Hub natural gas - Platts Gas Daily", gasDaily, conventions, specifications, Key(ExcelMissing.Value), ExcelMissing.Value, Calendars(), ExcelMissing.Value));
             var onASaturday = (string)Seam.Call("_CreateGasDailySchedule", "V26", 46319.0);
-            Assert.Equal("#ERROR _CreateIndex: ValueError: schedule's last_pricing_date row 1 is 2026-10-24, a weekend or a holiday of calendar '" + Key(holidays) + "', expected a day Gas Daily publishes", Seam.Call("_CreateIndex", "Henry Hub Gas Daily", "Henry Hub natural gas - Platts Gas Daily", onASaturday, conventions, specifications, Key(holidays), ExcelMissing.Value, Calendars()));
-            var onItsCalendar = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateIndex", "Henry Hub Gas Daily", "Henry Hub natural gas - Platts Gas Daily", gasDaily, conventions, specifications, Key(holidays), ExcelMissing.Value, Calendars()));
+            Assert.Equal("#ERROR _CreateIndex: ValueError: schedule's last_pricing_date row 1 is 2026-10-24, a weekend or a holiday of calendar '" + Key(holidays) + "', expected a day Gas Daily publishes", Seam.Call("_CreateIndex", "Henry Hub Gas Daily", "Henry Hub natural gas - Platts Gas Daily", onASaturday, conventions, specifications, Key(holidays), ExcelMissing.Value, Calendars(), ExcelMissing.Value));
+            var onItsCalendar = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateIndex", "Henry Hub Gas Daily", "Henry Hub natural gas - Platts Gas Daily", gasDaily, conventions, specifications, Key(holidays), ExcelMissing.Value, Calendars(), ExcelMissing.Value));
             Assert.Equal("Gas Daily", onItsCalendar[2, 2]);
             Assert.Equal(true, onItsCalendar[2, 5]);
-            Assert.Equal("#ERROR _CreateIndex: ValueError: schedule is a holiday calendar, expected a futures, Gas Daily or published schedule", Seam.Call("_CreateIndex", "Henry Hub NYMEX", "Henry Hub natural gas - NYMEX", holidays, conventions, specifications, Key(ExcelMissing.Value), ExcelMissing.Value, Calendars()));
+            Assert.Equal("#ERROR _CreateIndex: ValueError: schedule is a holiday calendar, expected a futures, Gas Daily or published schedule", Seam.Call("_CreateIndex", "Henry Hub NYMEX", "Henry Hub natural gas - NYMEX", holidays, conventions, specifications, Key(ExcelMissing.Value), ExcelMissing.Value, Calendars(), ExcelMissing.Value));
             // A published index: its kind read off the schedule, its contracts the three months
             // of its six prints, no holiday calendar, and a key given refused.
             var published = (string)Seam.Call("_CreatePublishedSchedule", Column("Q26", "U26", "U26", "U26", "U26", "V26"), Column(46265.0, 46272.0, 46279.0, 46286.0, 46293.0, 46300.0));
-            var weekly = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateIndex", "DOE Diesel", "U.S. national retail diesel - EIA weekly", published, conventions, specifications, Key(ExcelMissing.Value), ExcelMissing.Value, Calendars()));
+            var weekly = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateIndex", "DOE Diesel", "U.S. national retail diesel - EIA weekly", published, conventions, specifications, Key(ExcelMissing.Value), ExcelMissing.Value, Calendars(), ExcelMissing.Value));
             Assert.Equal("published", weekly[2, 2]);
             Assert.Equal(3.0, weekly[2, 3]);
             Assert.Equal(false, weekly[2, 5]);
-            Assert.Equal("#ERROR _CreateIndex: ValueError: holiday_key is '" + Key(holidays) + "', expected none with a published schedule", Seam.Call("_CreateIndex", "DOE Diesel", "U.S. national retail diesel - EIA weekly", published, conventions, specifications, Key(holidays), ExcelMissing.Value, Calendars()));
-            Assert.Equal("#ERROR _CreateIndex: index_conventions is holiday calendar handle '" + holidays + "', expected index conventions handle", Seam.Call("_CreateIndex", "Henry Hub NYMEX", "Henry Hub natural gas - NYMEX", schedule, holidays, specifications, Key(holidays), ExcelMissing.Value, Calendars()));
+            Assert.Equal("#ERROR _CreateIndex: ValueError: holiday_key is '" + Key(holidays) + "', expected none with a published schedule", Seam.Call("_CreateIndex", "DOE Diesel", "U.S. national retail diesel - EIA weekly", published, conventions, specifications, Key(holidays), ExcelMissing.Value, Calendars(), ExcelMissing.Value));
+            Assert.Equal("#ERROR _CreateIndex: index_conventions is holiday calendar handle '" + holidays + "', expected index conventions handle", Seam.Call("_CreateIndex", "Henry Hub NYMEX", "Henry Hub natural gas - NYMEX", schedule, holidays, specifications, Key(holidays), ExcelMissing.Value, Calendars(), ExcelMissing.Value));
         }
 
         // The word for nothing, issue 295: one _CreateIndex call, every argument in its place, serves
@@ -3243,12 +3243,12 @@ namespace Catalyst.Host.Tests
             var conventions = (string)Seam.Call("_CreateIndexConventions", "DOLLAR", "MMBTU", "DOLLAR", "ENERGY", "MMBTU");
             var specifications = (string)Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), new object[,] { { "NYMEX NG", 10000.0, "MMBTU", 3.0, 2.0 }, { "ICE NG", 2500.0, "MMBTU", 0.75, 0.5 } });
             var monthly = (string)Seam.Call("_CreatePublishedSchedule", Column("V26", "X26", "Z26"), Column(46296.0, 46328.0, 46357.0));
-            var futures = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateIndex", "Henry Hub NYMEX", "Henry Hub natural gas - NYMEX", schedule, conventions, specifications, Key(holidays), "NYMEX NG", Calendars()));
+            var futures = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateIndex", "Henry Hub NYMEX", "Henry Hub natural gas - NYMEX", schedule, conventions, specifications, Key(holidays), "NYMEX NG", Calendars(), ExcelMissing.Value));
             Assert.Equal("futures", futures[2, 2]);
             Assert.Equal(true, futures[2, 5]);
             Assert.Equal("NYMEX NG", futures[2, 6]);
-            var daily = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateIndex", "Henry Hub IFERC", "Henry Hub natural gas - Inside FERC monthly index", monthly, conventions, specifications, none, none, none));
-            var leftOut = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateIndex", "Henry Hub IFERC", "Henry Hub natural gas - Inside FERC monthly index", monthly, conventions, specifications, ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value));
+            var daily = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateIndex", "Henry Hub IFERC", "Henry Hub natural gas - Inside FERC monthly index", monthly, conventions, specifications, none, none, none, ExcelMissing.Value));
+            var leftOut = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateIndex", "Henry Hub IFERC", "Henry Hub natural gas - Inside FERC monthly index", monthly, conventions, specifications, ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value));
             Assert.Equal(7, daily.GetLength(1));
             Assert.Equal("published", daily[2, 2]);
             Assert.Equal(false, daily[2, 5]);
@@ -3258,9 +3258,9 @@ namespace Catalyst.Host.Tests
             {
                 Assert.Equal(leftOut[2, column], daily[2, column]);
             }
-            Assert.Equal("#ERROR _CreateIndex: ValueError: holiday_key is missing, expected a holiday calendar's key with a futures schedule", Seam.Call("_CreateIndex", "Henry Hub NYMEX", "Henry Hub natural gas - NYMEX", schedule, conventions, specifications, none, none, none));
-            Assert.Equal("#ERROR _CreateIndex: name is #NONE, expected text", Seam.Call("_CreateIndex", none, "Henry Hub natural gas - NYMEX", schedule, conventions, specifications, Key(holidays), none, Calendars()));
-            Assert.Equal("#ERROR _CreateIndex: schedule is #NONE, expected a handle", Seam.Call("_CreateIndex", "Henry Hub NYMEX", "Henry Hub natural gas - NYMEX", none, conventions, specifications, Key(holidays), none, Calendars()));
+            Assert.Equal("#ERROR _CreateIndex: ValueError: holiday_key is missing, expected a holiday calendar's key with a futures schedule", Seam.Call("_CreateIndex", "Henry Hub NYMEX", "Henry Hub natural gas - NYMEX", schedule, conventions, specifications, none, none, none, ExcelMissing.Value));
+            Assert.Equal("#ERROR _CreateIndex: name is #NONE, expected text", Seam.Call("_CreateIndex", none, "Henry Hub natural gas - NYMEX", schedule, conventions, specifications, Key(holidays), none, Calendars(), ExcelMissing.Value));
+            Assert.Equal("#ERROR _CreateIndex: schedule is #NONE, expected a handle", Seam.Call("_CreateIndex", "Henry Hub NYMEX", "Henry Hub natural gas - NYMEX", none, conventions, specifications, Key(holidays), none, Calendars(), ExcelMissing.Value));
         }
 
         // Futures fixings: a column of days, newest first, a column of settles and the index, holding
@@ -3409,7 +3409,7 @@ namespace Catalyst.Host.Tests
             var holidays = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), 46388.0);
             var conventions = Seam.Call("_CreateIndexConventions", "DOLLAR", "LB", "DOLLAR", "MASS", "LB");
             var specifications = Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), new object[,] { { "lots", 55116.0, "LB", 0.0, 0.0 }, { "lb", 1.0, "LB", 0.0, 0.0 }, { "mt", 1.0, "MT", 0.0, 0.0 } });
-            var index = (string)Seam.Call("_CreateIndex", "AUP", "A sample aluminium premium, dollars a pound", schedule, conventions, specifications, Key(holidays), "lots", Calendars());
+            var index = (string)Seam.Call("_CreateIndex", "AUP", "A sample aluminium premium, dollars a pound", schedule, conventions, specifications, Key(holidays), "lots", Calendars(), ExcelMissing.Value);
             Assert.StartsWith(Pid + ":index:AUP:", index);
             var calendar = (string)Seam.Call("_CreateCalendar", (string)Seam.Call("_CreateValuationDate", 46391.0, 0.5), index);
             var history = (string)Seam.Call("_CreateMarketHistory", calendar, (string)Seam.Call("_CreateFuturesFixings", Column(46387.0, 46386.0), Column(0.93, 0.92), index));
@@ -4172,7 +4172,7 @@ namespace Catalyst.Host.Tests
             var schedule = (string)Seam.Call("_CreatePublishedSchedule", Column("Q26", "U26", "U26", "U26", "U26", "V26"), Column(46265.0, 46272.0, 46279.0, 46286.0, 46293.0, 46300.0));
             var conventions = (string)Seam.Call("_CreateIndexConventions", "DOLLAR", "GAL", "DOLLAR", "VOLUME", "GAL");
             var specifications = (string)Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), new object[,] { { "gal", 1.0, "GAL", 0.0, 0.0 } });
-            var index = (string)Seam.Call("_CreateIndex", "DOE Diesel", "U.S. national retail diesel - EIA weekly", schedule, conventions, specifications, ExcelMissing.Value, "gal", ExcelMissing.Value);
+            var index = (string)Seam.Call("_CreateIndex", "DOE Diesel", "U.S. national retail diesel - EIA weekly", schedule, conventions, specifications, ExcelMissing.Value, "gal", ExcelMissing.Value, ExcelMissing.Value);
             var payments = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), 46381.0);
             var fields = Row("quantity_unit", "quantity_per", "schedule_method", "route", "settlement_method", "clearing_house", "payment_day", "payment_holiday_key", "settlement_frequency", "nearby");
             var template = (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("gal", "month", "asian", "cleared", "financial", "TEST_CLEARER", "+5bd", payments, "monthly", 1.0));
@@ -4349,7 +4349,7 @@ namespace Catalyst.Host.Tests
             var holidays = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), Column(46381.0, 46388.0));
             var conventions = (string)Seam.Call("_CreateIndexConventions", "DOLLAR", "BBL", "DOLLAR", "VOLUME", "BBL");
             var specifications = (string)Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), new object[,] { { "BBL", 1.0, "BBL", 0.0, 0.0 }, { "LOT", 1000.0, "BBL", 0.0, 0.0 } });
-            var index = (string)Seam.Call("_CreateIndex", "WTI", "West Texas Intermediate crude oil - NYMEX", schedule, conventions, specifications, Key(holidays), "LOT", Calendars());
+            var index = (string)Seam.Call("_CreateIndex", "WTI", "West Texas Intermediate crude oil - NYMEX", schedule, conventions, specifications, Key(holidays), "LOT", Calendars(), ExcelMissing.Value);
             var fields = Row("quantity_unit", "quantity_per", "settlement_frequency", "nearby", "schedule_method", "route", "settlement_method", "clearing_house", "payment_day", "payment_holiday_key");
             var template = (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("BBL", "month", "monthly", 1.0, "asian", "cleared", "financial", "Prototype Clearing", "+2bd", holidays));
             var headers = Row("trade_id", "trade_date", "start_date", "end_date", "quantity", "fixed_price");
@@ -4424,7 +4424,7 @@ namespace Catalyst.Host.Tests
             var holidays = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), Column(46381.0, 46388.0));
             var conventions = (string)Seam.Call("_CreateIndexConventions", "DOLLAR", "BBL", "DOLLAR", "VOLUME", "BBL");
             var specifications = (string)Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), new object[,] { { "BBL", 1.0, "BBL", 0.0, 0.0 }, { "LOT", 1000.0, "BBL", 0.0, 0.0 } });
-            var index = (string)Seam.Call("_CreateIndex", "MONTHLY", "Month-aligned WTI-like index", schedule, conventions, specifications, Key(holidays), "LOT", Calendars());
+            var index = (string)Seam.Call("_CreateIndex", "MONTHLY", "Month-aligned WTI-like index", schedule, conventions, specifications, Key(holidays), "LOT", Calendars(), ExcelMissing.Value);
             var fields = Row("quantity_unit", "quantity_per", "settlement_frequency", "nearby", "route", "settlement_method", "clearing_house", "payment_day", "payment_holiday_key");
             var template = (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("LOT", "month", "monthly", 1.0, "cleared", "financial", "Prototype Clearing", "+1bd", holidays));
             var headers = Row("trade_id", "trade_date", "contract_code", "quantity", "fixed_price", "schedule_method");
@@ -4515,7 +4515,7 @@ namespace Catalyst.Host.Tests
             var pays = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), Column(46388.0));
             var conventions = (string)Seam.Call("_CreateIndexConventions", "DOLLAR", "MMBTU", "DOLLAR", "ENERGY", "MMBTU");
             var specifications = (string)Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), new object[,] { { "LOT", 2500.0, "MMBTU", 0.0, 0.0 }, { "MMBTU", 1.0, "MMBTU", 0.0, 0.0 } });
-            var index = (string)Seam.Call("_CreateIndex", "WAHA", "Waha basis - ICE", schedule, conventions, specifications, Key(ExcelMissing.Value), "LOT", Calendars());
+            var index = (string)Seam.Call("_CreateIndex", "WAHA", "Waha basis - ICE", schedule, conventions, specifications, Key(ExcelMissing.Value), "LOT", Calendars(), ExcelMissing.Value);
             Assert.StartsWith(Pid + ":index:WAHA:", index);
             var fields = Row("quantity_unit", "quantity_per", "settlement_frequency", "nearby", "schedule_method", "route", "settlement_method", "clearing_house", "payment_day", "payment_holiday_key");
             var template = (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("LOT", "month", "monthly", 1.0, "lastday", "cleared", "financial", "ICE Clear Europe", "+2bd", pays));
@@ -4596,7 +4596,7 @@ namespace Catalyst.Host.Tests
             var conventions = (string)Seam.Call("_CreateIndexConventions", "DOLLAR", "GAL", "DOLLAR", "VOLUME", "GAL");
             var headings = Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot");
             var specifications = (string)Seam.Call("_CreateContractSpecifications", headings, new object[,] { { "LOT", 1000.0, "BBL", 10.0, 4.0 }, { "BBL", 1.0, "BBL", 0.01, 0.004 }, { "GAL", 1.0, "GAL", 0.0, 0.0 } });
-            var index = (string)Seam.Call("_CreateIndex", "RESERVES", "Ethane with the reserve ticket rates", schedule, conventions, specifications, Key(holidays), "LOT", Calendars());
+            var index = (string)Seam.Call("_CreateIndex", "RESERVES", "Ethane with the reserve ticket rates", schedule, conventions, specifications, Key(holidays), "LOT", Calendars(), ExcelMissing.Value);
             var pays = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), Column(46388.0));
             // Since #188, reserve-fee-applicability.md, the template names ION as broker: brokerage charges the rows
             // naming a broker and clearing the cleared route, so the 50 below stands and the readback gains a column.
@@ -4662,7 +4662,7 @@ namespace Catalyst.Host.Tests
             Assert.Equal(50.0, (double)again[2, 0], 9);
             Assert.Equal(20.0, (double)again[2, 1], 9);
             var dear = (string)Seam.Call("_CreateContractSpecifications", headings, new object[,] { { "LOT", 1000.0, "BBL", 1e308, 0.0 } });
-            var huge = (string)Seam.Call("_CreateIndex", "HUGE", "A rate a cell holds that two lots outrun", schedule, conventions, dear, Key(holidays), "LOT", Calendars());
+            var huge = (string)Seam.Call("_CreateIndex", "HUGE", "A rate a cell holds that two lots outrun", schedule, conventions, dear, Key(holidays), "LOT", Calendars(), ExcelMissing.Value);
             Assert.Equal("#ERROR _CreateTrades: ValueError: brokerage reserve of trade 101 at row 1 is inf, expected a finite amount of DOLLAR; 2.0 of 'LOT' at 1e+308 a lot", Trades(huge, headers, new object[,] { { 101.0, 46346.0, "Z26", 2.0, "LOT", 0.25 } }, template));
             Assert.Equal("#ERROR _CreateTrades: ValueError: the batch has inf of brokerage reserve in all, expected a finite amount of DOLLAR; the components' reserves, each finite, sum past the largest number", Trades(huge, headers, new object[,] { { 101.0, 46346.0, "Z26", 1.0, "LOT", 0.25 }, { 102.0, 46346.0, "Z26", 1.0, "LOT", 0.25 } }, template));
             // Since #175, booking-fields-and-marketing-reserve.md: a marketing column books 15, 20, 25 and 5
@@ -4892,7 +4892,7 @@ namespace Catalyst.Host.Tests
             var holidays = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), 47484.0);
             var conventions = (string)Seam.Call("_CreateIndexConventions", "DOLLAR", "BBL", "DOLLAR", "VOLUME", "BBL");
             var specifications = (string)Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), new object[,] { { "BBL", 1.0, "BBL", 0.0, 0.0 }, { "LOT", 1000.0, "BBL", 0.0, 0.0 } });
-            var index = (string)Seam.Call("_CreateIndex", "BBL_ASIAN", "Synthetic barrel index for the codes-and-dates example", schedule, conventions, specifications, Key(holidays), "LOT", Calendars());
+            var index = (string)Seam.Call("_CreateIndex", "BBL_ASIAN", "Synthetic barrel index for the codes-and-dates example", schedule, conventions, specifications, Key(holidays), "LOT", Calendars(), ExcelMissing.Value);
             var fields = Row("quantity_unit", "schedule_method", "route", "settlement_method", "clearing_house", "payment_day", "payment_holiday_key", "settlement_frequency", "nearby");
             var template = (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("BBL", "asian", "cleared", "financial", "Prototype Clearing", "+1bd", holidays, "monthly", 1.0));
             var headers = Row("trade_id", "trade_date", "contract_code", "start_date", "end_date", "quantity", "quantity_per", "fixed_price");
@@ -5013,7 +5013,7 @@ namespace Catalyst.Host.Tests
             var holidays = Seam.Call("_CreateHolidayCalendar", Fresh(), Column(46352.0, 46381.0));
             var conventions = Seam.Call("_CreateIndexConventions", "DOLLAR", "MMBTU", "DOLLAR", "ENERGY", "MMBTU");
             var specifications = Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), new object[,] { { "NYMEX NG", 10000.0, "MMBTU", 0.0, 0.0 } });
-            var ng = (string)Seam.Call("_CreateIndex", "Henry Hub NYMEX", "Henry Hub NYMEX index", schedule, conventions, specifications, Key(holidays), "NYMEX NG", Calendars());
+            var ng = (string)Seam.Call("_CreateIndex", "Henry Hub NYMEX", "Henry Hub NYMEX index", schedule, conventions, specifications, Key(holidays), "NYMEX NG", Calendars(), ExcelMissing.Value);
             var fields = Row("quantity_unit", "quantity_per", "settlement_frequency", "nearby", "schedule_method", "route", "settlement_method", "clearing_house");
             var template = (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("NYMEX NG", "month", "monthly", 1.0, "lastday", "cleared", "physical", "CME Clearing"));
             var headers = Row("trade_id", "trade_date", "contract_code", "quantity", "fixed_price");
@@ -5237,6 +5237,78 @@ namespace Catalyst.Host.Tests
             Assert.Equal("#ERROR util_HourCount: power_block is holiday calendars handle '" + holidays + "', expected power block handle", Seam.Call("util_HourCount", "G27", holidays));
             Assert.Equal("#ERROR util_HourCount: power_block is missing, expected power block handle", Seam.Call("util_HourCount", "G27", ExcelMissing.Value));
             Assert.Equal("#ERROR _CreatePowerBlock: holiday_calendars is missing, expected holiday calendars handle", Seam.Call("_CreatePowerBlock", "ERCOT", "peak", "NERC", ExcelMissing.Value));
+        }
+
+        // Issue 351: a power block on an index, the ninth argument of _CreateIndex. Three
+        // ERCOT North indexes share one schedule of two delivery months, one conventions and
+        // one specification, and differ by their blocks; each reads back its operator and
+        // block in two columns after its lot's. Left out, the argument makes the index every
+        // earlier formula made. A block stands on a published schedule of one print a month
+        // and no other, and the argument takes a power block's handle and nothing else.
+        [Fact]
+        public void a_power_index_carries_its_block_and_reads_it_back()
+        {
+            var nerc = (string)Seam.Call("_CreateHolidayCalendar", "NERC", Column(46388.0, 46538.0, 46573.0, 46636.0, 46716.0, 46746.0));
+            var holidays = (string)Seam.Call("_CollectHolidayCalendars", Column(nerc));
+            var schedule = (string)Seam.Call("_CreatePublishedSchedule", Column("G27", "H27"), Column(46451.0, 46484.0));
+            var conventions = (string)Seam.Call("_CreateIndexConventions", "DOLLAR", "MWH", "DOLLAR", "ENERGY", "MWH");
+            var specifications = (string)Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), new object[,] { { "MWH", 1.0, "MWH", 0.0, 0.0 } });
+            var heads = new[] { "name", "display_name", "kind", "contracts", "specifications", "has_holiday_calendar", "reporting_lot", "lot_size", "lot_unit", "lot_quote_quantity", "lot_coefficient", "power_operator", "power_block" };
+            var types = new[] { "str", "str", "str", "int64", "int64", "bool", "str", "float64", "str", "float64", "float64", "str", "str" };
+            var hours = new[] { new[] { 448.0, 496.0 }, new[] { 224.0, 247.0 }, new[] { 320.0, 368.0 } };
+            var codes = new[] { "EDI", "ECI", "ERN" };
+            var blocks = new[] { "7x16", "7x8", "peak" };
+            for (var i = 0; i < 3; i++)
+            {
+                var block = (string)Seam.Call("_CreatePowerBlock", "ERCOT", blocks[i], "NERC", holidays);
+                var index = (string)Seam.Call("_CreateIndex", codes[i], "ERCOT North RT " + blocks[i], schedule, conventions, specifications, ExcelMissing.Value, "MWH", ExcelMissing.Value, block);
+                Assert.StartsWith(Pid + ":index:" + codes[i] + ":", index);
+                var spill = (object[,])Seam.Call("util_ReadHandle", index);
+                Assert.Equal(3, spill.GetLength(0));
+                Assert.Equal(13, spill.GetLength(1));
+                var row = new object[] { codes[i], "ERCOT North RT " + blocks[i], "published", 2.0, 1.0, false, "MWH", 1.0, "MWH", 1.0, 1.0, "ERCOT", blocks[i] };
+                for (var column = 0; column < 13; column++)
+                {
+                    Assert.Equal(heads[column], spill[0, column]);
+                    Assert.Equal(types[column], spill[1, column]);
+                    Assert.Equal(row[column], spill[2, column]);
+                }
+                Assert.Equal(hours[i][0], Seam.Call("util_HourCount", "G27", block));
+                Assert.Equal(hours[i][1], Seam.Call("util_HourCount", "H27", block));
+            }
+            var edi = (string)Seam.Call("_CreatePowerBlock", "ERCOT", "7x16", "NERC", holidays);
+            // Left out, and with util_None's word in its place: the index of eleven columns.
+            var plain = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateIndex", "EDI", "ERCOT North RT 7x16", schedule, conventions, specifications, ExcelMissing.Value, "MWH", ExcelMissing.Value, ExcelMissing.Value));
+            Assert.Equal(11, plain.GetLength(1));
+            Assert.Equal("lot_coefficient", plain[0, 10]);
+            var worded = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateIndex", "EDI", "ERCOT North RT 7x16", schedule, conventions, specifications, ExcelMissing.Value, "MWH", ExcelMissing.Value, Seam.Call("util_None")));
+            Assert.Equal(11, worded.GetLength(1));
+            // With no reporting lot the two columns follow the word unset.
+            var lotless = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateIndex", "EDI", "ERCOT North RT 7x16", schedule, conventions, specifications, ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value, edi));
+            Assert.Equal(9, lotless.GetLength(1));
+            Assert.Equal("unset", lotless[2, 6]);
+            Assert.Equal("power_operator", lotless[0, 7]);
+            Assert.Equal("ERCOT", lotless[2, 7]);
+            Assert.Equal("power_block", lotless[0, 8]);
+            Assert.Equal("7x16", lotless[2, 8]);
+            // The schedules a block does not stand on.
+            var weekly = (string)Seam.Call("_CreatePublishedSchedule", Column("G27", "G27", "H27"), Column(46426.0, 46433.0, 46447.0));
+            Assert.Equal("#ERROR _CreateIndex: ValueError: power_block is given with a published schedule of 2 prints for 'G27', expected a published schedule with one print per contract month, a delivery month of power having one price", Seam.Call("_CreateIndex", "EDI", "ERCOT North RT 7x16", weekly, conventions, specifications, ExcelMissing.Value, "MWH", ExcelMissing.Value, edi));
+            var futures = (string)Seam.Call("_CreateFuturesSchedule", Column("G27", "H27"), Column(46414.0, 46442.0), ExcelMissing.Value);
+            Assert.Equal("#ERROR _CreateIndex: ValueError: power_block is given with a futures schedule, expected a published schedule with one print per contract month, a delivery month of power having one price", Seam.Call("_CreateIndex", "EDI", "ERCOT North RT 7x16", futures, conventions, specifications, "NERC", "MWH", holidays, edi));
+            // Two codes of one delivery month, G27 and g27, which a published schedule keeps
+            // as two: refused with a block, a schedule like any other without one.
+            var mixed = (string)Seam.Call("_CreatePublishedSchedule", Column("F27", "G27", "g27", "H27"), Column(46423.0, 46451.0, 46484.0, 46514.0));
+            Assert.Equal("#ERROR _CreateIndex: ValueError: index schedule rows 2 and 3 are 'G27' and 'g27', both 2027-02, expected one contract per month", Seam.Call("_CreateIndex", "EDI", "ERCOT North RT 7x16", mixed, conventions, specifications, ExcelMissing.Value, "MWH", ExcelMissing.Value, edi));
+            Assert.StartsWith(Pid + ":index:EDI:", (string)Seam.Call("_CreateIndex", "EDI", "ERCOT North RT 7x16", mixed, conventions, specifications, ExcelMissing.Value, "MWH", ExcelMissing.Value, ExcelMissing.Value));
+            // An index quoted per a unit of heat: refused with a block, made without one.
+            var heat = (string)Seam.Call("_CreateIndexConventions", "DOLLAR", "MMBTU", "DOLLAR", "ENERGY", "MMBTU");
+            Assert.Equal("#ERROR _CreateIndex: ValueError: power_block is given with an index quoted per MMBTU, expected an index quoted per a unit of electricity, MWH or KWH", Seam.Call("_CreateIndex", "GAS", "A monthly gas index", schedule, heat, specifications, ExcelMissing.Value, "MWH", ExcelMissing.Value, edi));
+            Assert.StartsWith(Pid + ":index:GAS:", (string)Seam.Call("_CreateIndex", "GAS", "A monthly gas index", schedule, heat, specifications, ExcelMissing.Value, "MWH", ExcelMissing.Value, ExcelMissing.Value));
+            // The handle rules: a blank, another kind's handle and a block that failed.
+            Assert.Equal("#ERROR _CreateIndex: power_block is blank, expected power block handle", Seam.Call("_CreateIndex", "EDI", "ERCOT North RT 7x16", schedule, conventions, specifications, ExcelMissing.Value, "MWH", ExcelMissing.Value, ExcelEmpty.Value));
+            Assert.Equal("#ERROR _CreateIndex: power_block is published schedule handle '" + schedule + "', expected power block handle", Seam.Call("_CreateIndex", "EDI", "ERCOT North RT 7x16", schedule, conventions, specifications, ExcelMissing.Value, "MWH", ExcelMissing.Value, schedule));
+            Assert.Equal("#ERROR _CreateIndex: power_block is the creator's failure, expected power block handle: #ERROR _CreatePowerBlock: ValueError: operator is 'MISO', expected one of ERCOT, PJM or CAISO", Seam.Call("_CreateIndex", "EDI", "ERCOT North RT 7x16", schedule, conventions, specifications, ExcelMissing.Value, "MWH", ExcelMissing.Value, Seam.Call("_CreatePowerBlock", "MISO", "peak", "NERC", holidays)));
         }
     }
 }

@@ -79,6 +79,7 @@ def an_index(schedule: object, holidays: object = MISSING) -> str:
             seam_key(holidays),
             MISSING,
             seam_calendars(),
+            MISSING,
         ],
     )
     assert isinstance(text, str) and text.startswith(f"{PID}:index:"), text
