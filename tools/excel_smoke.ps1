@@ -3630,6 +3630,8 @@ $formulas = [ordered]@{
     '=LEFT(_CreateIndex("EDI","ERCOT North RT 7x16",ALC10,ALC11,ALC12,,"MWH",,ALC10),63)' = "#ERROR _CreateIndex: power_block is published schedule handle '"
     '=_CreateIndex("EDI","ERCOT North RT 7x16",_CreatePublishedSchedule(VSTACK("G27","G27","H27"),VSTACK(DATE(2027,2,8),DATE(2027,2,15),DATE(2027,3,1))),ALC11,ALC12,,"MWH",,ALC3)' = "#ERROR _CreateIndex: ValueError: power_block is given with a published schedule of 2 prints for 'G27', expected a published schedule with one print per contract month, a delivery month of power having one price"
     '=_CreateIndex("EDI","ERCOT North RT 7x16",_CreateFuturesSchedule(ALA17:ALA18,VSTACK(DATE(2027,1,27),DATE(2027,2,24))),ALC11,ALC12,"NERC","MWH",ALC2,ALC3)' = "#ERROR _CreateIndex: ValueError: power_block is given with a futures schedule, expected a published schedule with one print per contract month, a delivery month of power having one price"
+    # An index quoted per a unit of heat takes no block.
+    '=_CreateIndex("GAS","A monthly gas index",ALC10,_CreateIndexConventions("DOLLAR","MMBTU","DOLLAR","ENERGY","MMBTU"),ALC12,,"MWH",,ALC3)' = "#ERROR _CreateIndex: ValueError: power_block is given with an index quoted per MMBTU, expected an index quoted per a unit of electricity, MWH or KWH"
     # Two codes of one delivery month, G27 and g27, are two months to a published schedule
     # and one to the block's hours: refused with a block.
     '=_CreateIndex("EDI","ERCOT North RT 7x16",_CreatePublishedSchedule(VSTACK("F27","G27","g27","H27"),VSTACK(DATE(2027,2,5),DATE(2027,3,5),DATE(2027,4,7),DATE(2027,5,7))),ALC11,ALC12,,"MWH",,ALC3)' = "#ERROR _CreateIndex: ValueError: index schedule rows 2 and 3 are 'G27' and 'g27', both 2027-02, expected one contract per month"

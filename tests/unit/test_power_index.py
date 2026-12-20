@@ -264,24 +264,98 @@ def test_the_block_takes_its_place_among_the_index_rules() -> None:
         )
 
 
-# No unit and no name is read to say an index is power, as decided on the issue, so a block
-# on a monthly index quoted per MMBTU is made, the desk's to keep right.
-def test_no_unit_and_no_name_is_read_to_say_the_index_is_power() -> None:
+# A block stands on an index quoted per a unit of electricity, MWH or KWH, the units the
+# trades already tell from heat: a block's hours make megawatt hours, which the tables would
+# restate as MMBTU at 3.412 on an index quoted per MMBTU. The unit the price is quoted per is
+# all that is read: no name, and not the unit the quantities are stated in.
+def test_a_block_is_refused_on_an_index_not_quoted_per_a_unit_of_electricity() -> None:
     block = a_block("ERCOT", "7x16")
-    made = index(
-        "Henry Hub IFERC",
-        "Henry Hub natural gas - Inside FERC monthly index",
-        MONTHLY,
-        GAS_CONVENTIONS,
-        GAS_SPECIFICATIONS,
-        None,
-        None,
-        UNITS,
-        None,
-        block,
-        WorkCounter(),
+    with pytest.raises(ValueError) as failure:
+        index(
+            "Henry Hub IFERC",
+            "Henry Hub natural gas - Inside FERC monthly index",
+            MONTHLY,
+            GAS_CONVENTIONS,
+            GAS_SPECIFICATIONS,
+            None,
+            None,
+            UNITS,
+            None,
+            block,
+            WorkCounter(),
+        )
+    assert str(failure.value) == (
+        "power_block is given with an index quoted per MMBTU, expected an index quoted per a "
+        "unit of electricity, MWH or KWH"
     )
-    assert made.power_block is block
+    # An index of another measure is refused by its unit the same way.
+    barrels = index_conventions("DOLLAR", "BBL", "DOLLAR", "VOLUME", "BBL", UNITS)
+    lots = contract_specifications(
+        ("BBL",), np.array([1.0]), ("BBL",), np.array([0.0]), np.array([0.0]), UNITS
+    )
+    with pytest.raises(ValueError, match=r"^power_block is given with an index quoted per BBL, "):
+        index(
+            "WTI", "WTI index", MONTHS, barrels, lots, None, None, UNITS, None, block, WorkCounter()
+        )
+    # Quoted per KWH, or per MWH with its quantities stated in MMBTU: the price's unit decides.
+    for quoted, stated in (("KWH", "KWH"), ("MWH", "MMBTU")):
+        conventions = index_conventions("DOLLAR", quoted, "DOLLAR", "ENERGY", stated, UNITS)
+        made = index(
+            "EDI",
+            "EDI index",
+            MONTHS,
+            conventions,
+            SPECIFICATIONS,
+            None,
+            "MWH",
+            UNITS,
+            None,
+            block,
+            WorkCounter(),
+        )
+        assert made.power_block is block
+    # And no block, no rule: the gas index is the index it was.
+    assert an_index(schedule=MONTHLY, holidays=None).power_block is None
+
+
+# The unit's rule stands between the schedule's two: after one print a month, so a weekly
+# schedule is named first, and before the codes are read, so a refusal has counted nothing.
+def test_the_units_rule_stands_between_the_schedules_two() -> None:
+    block = a_block("ERCOT", "7x16")
+    mixed = published_schedule(
+        ("F27", "G27", "g27", "H27"),
+        dates("2027-02-05", "2027-03-05", "2027-04-07", "2027-05-07"),
+    )
+    counter = WorkCounter()
+    with pytest.raises(ValueError, match=r"^power_block is given with an index quoted per MMBTU, "):
+        index(
+            "X",
+            "X index",
+            mixed,
+            GAS_CONVENTIONS,
+            GAS_SPECIFICATIONS,
+            None,
+            None,
+            UNITS,
+            None,
+            block,
+            counter,
+        )
+    assert counter.freeze().as_dict() == {}
+    with pytest.raises(ValueError, match=r"^power_block is given with a published schedule of 4 "):
+        index(
+            "X",
+            "X index",
+            PUBLISHED,
+            GAS_CONVENTIONS,
+            GAS_SPECIFICATIONS,
+            None,
+            None,
+            UNITS,
+            None,
+            block,
+            WorkCounter(),
+        )
 
 
 # --- the worksheet function ----------------------------------------------------------------------
@@ -482,6 +556,16 @@ def test_the_sheet_is_told_which_schedule_a_block_stands_on(sheet: dict[str, obj
     plain = str(ENTRY["_CreateIndex"](*given, MISSING, "MWH", MISSING, MISSING))
     assert plain.startswith(f"{PID}:index:EDI:")
     assert spilled(ENTRY["util_ReadHandle"](plain))[2][3] == 4.0  # four contracts, as typed
+    # An index quoted per a unit of heat: refused with a block, made without one.
+    heat = ENTRY["_CreateIndexConventions"]("DOLLAR", "MMBTU", "DOLLAR", "ENERGY", "MMBTU")
+    gas = ["GAS", "A monthly gas index", sheet["schedule"], heat, sheet["specifications"]]
+    assert ENTRY["_CreateIndex"](*gas, MISSING, "MWH", MISSING, sheet["7x16"]) == (
+        "#ERROR _CreateIndex: ValueError: power_block is given with an index quoted per MMBTU, "
+        "expected an index quoted per a unit of electricity, MWH or KWH"
+    )
+    assert str(ENTRY["_CreateIndex"](*gas, MISSING, "MWH", MISSING, MISSING)).startswith(
+        f"{PID}:index:GAS:"
+    )
     futures = ENTRY["_CreateFuturesSchedule"](
         rows(["G27"], ["H27"]), column([serial("2027-01-27"), serial("2027-02-24")]), MISSING
     )

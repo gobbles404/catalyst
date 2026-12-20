@@ -20,7 +20,14 @@ from catalyst.index_definitions.futures_schedule import FuturesSchedule
 from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
 from catalyst.index_definitions.holiday_calendars import HolidayCalendars, calendar_of
-from catalyst.index_definitions.index_conventions import CURRENCY, IndexConventions, a_unit_of
+from catalyst.index_definitions.index_conventions import (
+    CURRENCY,
+    ELECTRICITY,
+    IndexConventions,
+    a_unit_of,
+    listed,
+    measures_of,
+)
 from catalyst.index_definitions.kind import (
     Kind,
     described,
@@ -125,9 +132,10 @@ def index(
     meet, the first that is not refused by its row; a published index leaves the key out, and
     one given is refused before it is looked up. Then the power block, since issue 351,
     where one is given: it stands on a published schedule with one print per contract month
-    and no other, each code naming a delivery month of its own, _the_power_block's rule, and
-    is kept by reference; left out, the index has none, as every index had. Then each lot
-    unit of the specifications is a unit of the conventions'
+    and no other, on an index quoted per a unit of electricity, each code naming a delivery
+    month of its own, _the_power_block's rule, and is kept by reference; left out, the index
+    has none, as every index had. Then each lot unit of the specifications is a unit of the
+    conventions'
     quantity type, read from the tables passed in: a barrel row and a gallon row both stand
     under a volume index, and an MMBTU row does not, the one fact that lives across two of the
     definitions and so is checked where they meet. Then the reporting lot, when one is named: the
@@ -152,7 +160,7 @@ def index(
     """
     kind = _of(schedule)
     calendar = _the_calendar(kind, schedule, holiday_key, holiday_calendars, counter)
-    block = _the_power_block(kind, schedule, power_block, counter)
+    block = _the_power_block(kind, schedule, conventions, power_block, units, counter)
     measure = units.categories[conventions.quantity_type].sizes
     for row, unit in enumerate(specifications.lot_units, start=1):
         if unit not in measure:
@@ -254,7 +262,12 @@ def _the_calendar(
 
 
 def _the_power_block(
-    kind: Kind, schedule: object, power_block: PowerBlock | None, counter: WorkCounter
+    kind: Kind,
+    schedule: object,
+    conventions: IndexConventions,
+    power_block: PowerBlock | None,
+    units: UnitConversions,
+    counter: WorkCounter,
 ) -> PowerBlock | None:
     """The power block an index carries, since issue 351: none where none is given, whatever
     the kind. One given stands on a published schedule with one print per contract month: a
@@ -262,13 +275,17 @@ def _the_power_block(
     after the month has delivered, and the block says which hours those are and how many. A
     futures schedule and a Gas Daily schedule price by the day and are refused by their
     kind; a published schedule with two prints in a month is refused by the first such
-    month. Then each code is read for the delivery month it names, by the reader a booking
+    month. Then the index's price is quoted per a unit of electricity, ELECTRICITY, the
+    fact the trades already read to tell power from fuel: a block's hours make megawatt
+    hours, and on an index quoted per MMBTU the tables would restate them as heat at
+    3.412, the conversion a price of power against fuel is never made by. The unit is
+    all that is read, no name; gas quoted per MWH passes, the desk's to keep right. Then
+    each code is read for the delivery month it names, by the reader a booking
     reads a schedule's codes with, schedule_months: a published schedule keeps its codes as
     typed, case and all, so G27 and g27 are two months to it and one delivery month to the
     block's hours, and a price for March would land on a second February; two codes of one
     month are refused by their rows, and so is a code that names no month, since a
-    month's hours are counted from its code. No unit and no name is read to say the index
-    is of electricity. Work: `schedule_codes_read`, one per code."""
+    month's hours are counted from its code. Work: `schedule_codes_read`, one per code."""
     if power_block is None:
         return None
     wanted = (
@@ -280,16 +297,28 @@ def _the_power_block(
             raise ValueError(f"power_block is given with {described(kind, 'schedule')}, {wanted}")
         case Kind.PUBLISHED:
             published = cast(PublishedSchedule, schedule)
-            listed = len(published.codes)
-            if published.contract.size != listed:
-                prints = np.bincount(published.contract, minlength=listed)
+            months = len(published.codes)
+            if published.contract.size != months:
+                prints = np.bincount(published.contract, minlength=months)
                 m = int((prints > 1).argmax())  # the first month with more than one print
                 raise ValueError(
                     f"power_block is given with a published schedule of {int(prints[m])} "
                     f"prints for {published.codes[m]!r}, {wanted}"
                 )
+            per = conventions.quote_quantity_unit
+            if per not in ELECTRICITY:
+                electric = [
+                    unit
+                    for measure in measures_of(units)
+                    for unit in units.categories[measure].sizes
+                    if unit in ELECTRICITY
+                ]
+                raise ValueError(
+                    f"power_block is given with an index quoted per {per}, expected an "
+                    f"index quoted per a unit of electricity, {listed(electric)}"
+                )
             schedule_months(published.codes)  # each a delivery month, each month once
-            counter.hit(SCHEDULE_CODES_READ, listed)
+            counter.hit(SCHEDULE_CODES_READ, months)
             return power_block
         case _:
             assert_never(kind)

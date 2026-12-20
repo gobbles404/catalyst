@@ -5301,6 +5301,10 @@ namespace Catalyst.Host.Tests
             var mixed = (string)Seam.Call("_CreatePublishedSchedule", Column("F27", "G27", "g27", "H27"), Column(46423.0, 46451.0, 46484.0, 46514.0));
             Assert.Equal("#ERROR _CreateIndex: ValueError: index schedule rows 2 and 3 are 'G27' and 'g27', both 2027-02, expected one contract per month", Seam.Call("_CreateIndex", "EDI", "ERCOT North RT 7x16", mixed, conventions, specifications, ExcelMissing.Value, "MWH", ExcelMissing.Value, edi));
             Assert.StartsWith(Pid + ":index:EDI:", (string)Seam.Call("_CreateIndex", "EDI", "ERCOT North RT 7x16", mixed, conventions, specifications, ExcelMissing.Value, "MWH", ExcelMissing.Value, ExcelMissing.Value));
+            // An index quoted per a unit of heat: refused with a block, made without one.
+            var heat = (string)Seam.Call("_CreateIndexConventions", "DOLLAR", "MMBTU", "DOLLAR", "ENERGY", "MMBTU");
+            Assert.Equal("#ERROR _CreateIndex: ValueError: power_block is given with an index quoted per MMBTU, expected an index quoted per a unit of electricity, MWH or KWH", Seam.Call("_CreateIndex", "GAS", "A monthly gas index", schedule, heat, specifications, ExcelMissing.Value, "MWH", ExcelMissing.Value, edi));
+            Assert.StartsWith(Pid + ":index:GAS:", (string)Seam.Call("_CreateIndex", "GAS", "A monthly gas index", schedule, heat, specifications, ExcelMissing.Value, "MWH", ExcelMissing.Value, ExcelMissing.Value));
             // The handle rules: a blank, another kind's handle and a block that failed.
             Assert.Equal("#ERROR _CreateIndex: power_block is blank, expected power block handle", Seam.Call("_CreateIndex", "EDI", "ERCOT North RT 7x16", schedule, conventions, specifications, ExcelMissing.Value, "MWH", ExcelMissing.Value, ExcelEmpty.Value));
             Assert.Equal("#ERROR _CreateIndex: power_block is published schedule handle '" + schedule + "', expected power block handle", Seam.Call("_CreateIndex", "EDI", "ERCOT North RT 7x16", schedule, conventions, specifications, ExcelMissing.Value, "MWH", ExcelMissing.Value, schedule));
