@@ -201,6 +201,60 @@ def test_the_count_of_days_explains_itself() -> None:
     ]
 
 
+def test_the_count_of_hours_explains_itself() -> None:
+    description, arguments, hidden = SPECS["util_HourCount"]
+    assert not hidden
+    assert description == (
+        "Gives the number of delivery hours of a power block in a contract or strip, its first "
+        "day and its last both counted, in local time with both clock changes: 448 for G27 and "
+        "944 for G27-H27 on a 7x16 block, the megawatt hours one megawatt delivers."
+    )
+    assert arguments == [
+        (
+            "period",
+            "One contract or strip label, such as F26, 1Q27, 1H27, CAL28, W29, S28 or F26-Z28, "
+            "typed or in a cell such as A2.",
+        ),
+        (
+            "power_block",
+            "The power-block handle: the cell showing _CreatePowerBlock's result, such as B4, or "
+            "a name for it.",
+        ),
+    ]
+
+
+def test_the_power_block_creator_explains_itself() -> None:
+    description, arguments, hidden = SPECS["_CreatePowerBlock"]
+    assert not hidden
+    assert description == (
+        "Creates a power block, the delivery hours of a day an electricity product covers by "
+        "its operator's standard hours, with the holidays its peak days are read against, and "
+        "shows its handle, the text util_HourCount takes as the block."
+    )
+    assert arguments == [
+        (
+            "operator",
+            "The market operator whose standard hours the block follows, exactly ERCOT, PJM or "
+            "CAISO.",
+        ),
+        (
+            "block",
+            "The block's name, exactly atc, 7x16, 7x8, peak or offpeak, or the daytime outside "
+            "peak days: 2x16 for ERCOT and PJM, 1x16 for CAISO.",
+        ),
+        (
+            "holiday_key",
+            "The holiday calendar by key, one calendar's name, such as NERC, or several joined "
+            "by +: the days that are no peak day whatever the weekday.",
+        ),
+        (
+            "holiday_calendars",
+            "The collection holiday_key selects from: the cell showing "
+            "_CollectHolidayCalendars's result, such as B3, or a name for it.",
+        ),
+    ]
+
+
 def test_the_date_shift_explains_itself() -> None:
     description, arguments, hidden = SPECS["util_ShiftDate"]
     assert not hidden

@@ -1,0 +1,349 @@
+"""A power block: which delivery hours of a day an electricity product covers, as the market's
+operator and the block's name say it, peak or 7x16 or around the clock, with the holiday
+calendar its peak days are read against; and the count of those hours over a contract month
+or a strip. The block is a rule and holds no date: one block serves every month and every
+hub of its convention, and a period comes from whoever asks. The hours are counted in local
+prevailing time, a day at a time and never an hour at a time: a day has its daytime window
+and the hours outside it, 24 in all but on the two days a year the clock changes, 23 in
+spring and 25 in autumn, the changed hour falling in the night.
+
+The operators' standard hours are held here, by name, where every other convention of an
+index comes from cells: they are few, they are the exchange's own, and the readback shows
+them. docs/library/index-definitions/power-block.md is the page."""
+
+from dataclasses import dataclass
+from enum import Enum
+from typing import Final, assert_never
+
+import numpy as np
+from numpy.typing import NDArray
+
+from catalyst.index_definitions.holiday_calendar import HolidayCalendar
+from catalyst.index_definitions.holiday_calendars import (
+    KEYS_BOUND,
+    HolidayCalendars,
+    keyed_calendar,
+)
+from catalyst.index_definitions.periods import period_months
+from catalyst.instrumentation.work_counts import WorkCounter
+
+HOUR_RANGES_COUNTED: Final = "hour_ranges_counted"  # ranges of days counted, a period one
+DELIVERY_DAYS_COUNTED: Final = "delivery_days_counted"  # the days in them, none of them walked
+HOURS_IN_A_DAY: Final = 24
+# The clocks of the three operators change on the second Sunday of March and the first Sunday
+# of November, the United States' rule since 2007; a period before it is not counted.
+CLOCK_RULE_FROM: Final = np.datetime64("2007-01-01", "D")
+SUNDAY: Final = "Sun"
+
+
+class Operator(Enum):
+    """The market operator whose standard hours a block follows."""
+
+    ERCOT = "ERCOT"
+    PJM = "PJM"
+    CAISO = "CAISO"
+
+
+class Block(Enum):
+    """The hours of a day a product covers. atc: every hour. 7x16: the daytime window, every
+    day. 7x8: the hours outside it, every day. peak: the daytime window on peak days.
+    offpeak: every hour that is not peak. 2x16, and 1x16 where Saturday is a peak day: the
+    daytime window on the days that are not peak days."""
+
+    ATC = "atc"
+    SEVEN_BY_SIXTEEN = "7x16"
+    SEVEN_BY_EIGHT = "7x8"
+    PEAK = "peak"
+    OFFPEAK = "offpeak"
+    TWO_BY_SIXTEEN = "2x16"
+    ONE_BY_SIXTEEN = "1x16"
+
+
+@dataclass(frozen=True, slots=True)
+class Convention:
+    """One operator's standard hours: the words for its local time; its daytime window, from
+    the hour it starts, inclusive, to the hour it ends, exclusive; the weekdays that are peak
+    days before holidays, as numpy's mask from Monday and as words; and the name its daytime
+    block outside the peak days goes by."""
+
+    local_time: str
+    daytime_start: int
+    daytime_end: int
+    peak_weekmask: str
+    peak_days: str
+    weekend: Block
+
+
+def convention(operator: Operator) -> Convention:
+    """An operator's standard hours, as its exchange contracts state them: ERCOT and PJM peak
+    on Monday to Friday, CAISO on Monday to Saturday; ERCOT and CAISO from 06:00 to 22:00 and
+    PJM from 07:00 to 23:00, each in its own prevailing time."""
+    match operator:
+        case Operator.ERCOT:
+            return Convention(
+                "Central prevailing time", 6, 22, "1111100", "Mon-Fri", Block.TWO_BY_SIXTEEN
+            )
+        case Operator.PJM:
+            return Convention(
+                "Eastern prevailing time", 7, 23, "1111100", "Mon-Fri", Block.TWO_BY_SIXTEEN
+            )
+        case Operator.CAISO:
+            return Convention(
+                "Pacific prevailing time", 6, 22, "1111110", "Mon-Sat", Block.ONE_BY_SIXTEEN
+            )
+        case _:
+            assert_never(operator)
+
+
+@dataclass(frozen=True, slots=True)
+class PowerBlock:
+    """One operator's block bound to its holiday calendar: name, the two words a handle shows,
+    ERCOT 7x16; the operator, the block and the operator's convention; the key the holiday
+    calendar was selected by and the calendar itself, by reference; peak_calendar, the peak
+    days as numpy counts them, the convention's weekdays less the calendar's holidays, made
+    once; and holidays_from and holidays_until, the first day of the first year the calendar
+    lists a day in and the first day of the year after the last, the years a count that
+    reads holidays can be trusted for. Nothing here is a date of a contract: the period is
+    the caller's."""
+
+    name: str
+    operator: Operator
+    block: Block
+    convention: Convention
+    holiday_key: str
+    holiday_calendar: HolidayCalendar
+    peak_calendar: np.busdaycalendar
+    holidays_from: np.datetime64
+    holidays_until: np.datetime64
+
+
+def power_block(
+    operator: str,
+    block: str,
+    holiday_key: str,
+    holiday_calendars: HolidayCalendars,
+    counter: WorkCounter,
+) -> PowerBlock:
+    """The one way to make a PowerBlock: the rules, checked once, in this order, the first
+    failure being the message.
+
+    The operator is one of the three by its exact name. The block is one of that operator's
+    by its exact name, 2x16 where Saturday is no peak day and 1x16 where it is, so a label
+    never stands for another region's hours. The key selects its calendar from the
+    collection by the step every reader of a key shares, in that step's words. And the
+    calendar lists a day: its first and last listed years bound the periods a count that
+    reads holidays will take, and a calendar of no day bounds none.
+
+    The peak days are made here once, the convention's weekdays less the listed holidays, a
+    holiday on a day that is no peak day changing nothing. Work: one key bound, reported to
+    the counter; the listed days are read once, by numpy, to make the peak days.
+    """
+    by_name = {member.value: member for member in Operator}
+    if operator not in by_name:
+        raise ValueError(f"operator is {operator!r}, expected one of {_listed(tuple(by_name))}")
+    run_by = by_name[operator]
+    standard = convention(run_by)
+    offered = _blocks_of(standard)
+    blocks = {member.value: member for member in offered}
+    if block not in blocks:
+        raise ValueError(
+            f"block is {block!r}, expected one of {_listed(tuple(blocks))} for {operator}"
+        )
+    calendar = keyed_calendar(holiday_calendars, {}, counter, "holiday_key", holiday_key)
+    counter.hit(KEYS_BOUND, 1)
+    listed = calendar.holiday
+    if listed.size == 0:
+        raise ValueError(
+            f"holiday_key is {holiday_key!r}, whose calendar lists no day, expected the "
+            "holidays a block's peak days are read against"
+        )
+    years = np.array([listed.min(), listed.max()]).astype("datetime64[Y]")
+    return PowerBlock(
+        f"{operator} {block}",
+        run_by,
+        blocks[block],
+        standard,
+        holiday_key,
+        calendar,
+        np.busdaycalendar(weekmask=standard.peak_weekmask, holidays=listed),
+        years[0].astype("datetime64[D]"),
+        (years[1] + np.timedelta64(1, "Y")).astype("datetime64[D]"),
+    )
+
+
+def _blocks_of(standard: Convention) -> tuple[Block, ...]:
+    """The blocks an operator has, in the order a message lists them: the five every operator
+    shares and its own name for the daytime outside peak days."""
+    return (
+        Block.ATC,
+        Block.SEVEN_BY_SIXTEEN,
+        Block.SEVEN_BY_EIGHT,
+        Block.PEAK,
+        Block.OFFPEAK,
+        standard.weekend,
+    )
+
+
+def _listed(words: tuple[str, ...]) -> str:
+    """Words as a message lists them: a, b or c."""
+    return f"{', '.join(words[:-1])} or {words[-1]}"
+
+
+def reads_holidays(block: Block) -> bool:
+    """Whether a block's hours depend on which days are peak days, and so on the holidays."""
+    match block:
+        case Block.PEAK | Block.OFFPEAK | Block.TWO_BY_SIXTEEN | Block.ONE_BY_SIXTEEN:
+            return True
+        case Block.ATC | Block.SEVEN_BY_SIXTEEN | Block.SEVEN_BY_EIGHT:
+            return False
+        case _:
+            assert_never(block)
+
+
+def reads_clock_changes(block: Block) -> bool:
+    """Whether a block holds the night hour the clock takes in spring and gives in autumn."""
+    match block:
+        case Block.ATC | Block.SEVEN_BY_EIGHT | Block.OFFPEAK:
+            return True
+        case Block.SEVEN_BY_SIXTEEN | Block.PEAK | Block.TWO_BY_SIXTEEN | Block.ONE_BY_SIXTEEN:
+            return False
+        case _:
+            assert_never(block)
+
+
+def block_words(block: PowerBlock) -> tuple[str, str, str]:
+    """What a readback says of a block's hours: the operator's daytime window, 06:00-22:00;
+    its peak days, Mon-Fri except holidays; and which of them this block counts."""
+    standard = block.convention
+    daytime = f"{standard.daytime_start:02d}:00-{standard.daytime_end:02d}:00"
+    peak_days = f"{standard.peak_days} except holidays"
+    match block.block:
+        case Block.ATC:
+            hours = "every hour"
+        case Block.SEVEN_BY_SIXTEEN:
+            hours = "daytime, every day"
+        case Block.SEVEN_BY_EIGHT:
+            hours = "outside daytime, every day"
+        case Block.PEAK:
+            hours = "daytime on peak days"
+        case Block.OFFPEAK:
+            hours = "every hour outside peak"
+        case Block.TWO_BY_SIXTEEN | Block.ONE_BY_SIXTEEN:
+            hours = "daytime on days that are not peak days"
+        case _:
+            assert_never(block.block)
+    return daytime, peak_days, hours
+
+
+def hours_between(
+    block: PowerBlock,
+    first: NDArray[np.datetime64],
+    after: NDArray[np.datetime64],
+    counter: WorkCounter,
+) -> NDArray[np.int64]:
+    """The block's hours in each range of days, from its first day through the day before
+    `after`: the one calculation, whoever asks, a period for the utility and a delivery
+    month for a booking. Arrays in and an array out, nothing walked a day at a time.
+
+    With D the days of a range, P those of them that are peak days, W the daytime window's
+    hours, and S and A the spring and autumn clock-change days in it: 7x16 is W x D; peak is
+    W x P; the daytime outside peak days W x (D - P); around the clock 24 x D - S + A; 7x8
+    that less W x D; and offpeak that less W x P. So peak and offpeak, and 7x16 and 7x8,
+    each make around the clock on any day and over any days. The peak days are numpy's
+    count against the calendar the block made once; the clock-change days are found for the
+    years the ranges span and counted in each by two searches.
+
+    The caller holds the ranges to the block's bounds first: from 2007 where the block reads
+    clock changes, and within the years its holidays are listed for where it reads those.
+    Work: the ranges and the days in them, reported to the counter.
+    """
+    days = (after - first).astype(np.int64)
+    counter.hit(HOUR_RANGES_COUNTED, int(days.size))
+    counter.hit(DELIVERY_DAYS_COUNTED, int(days.sum()))
+    standard = block.convention
+    daytime = standard.daytime_end - standard.daytime_start
+    match block.block:
+        case Block.SEVEN_BY_SIXTEEN:
+            return daytime * days
+        case Block.PEAK:
+            return daytime * _peak_days(block, first, after)
+        case Block.TWO_BY_SIXTEEN | Block.ONE_BY_SIXTEEN:
+            return daytime * (days - _peak_days(block, first, after))
+        case Block.ATC:
+            return HOURS_IN_A_DAY * days + _clock_shift(first, after)
+        case Block.SEVEN_BY_EIGHT:
+            return (HOURS_IN_A_DAY - daytime) * days + _clock_shift(first, after)
+        case Block.OFFPEAK:
+            around = HOURS_IN_A_DAY * days + _clock_shift(first, after)
+            return around - daytime * _peak_days(block, first, after)
+        case _:
+            assert_never(block.block)
+
+
+def _peak_days(
+    block: PowerBlock, first: NDArray[np.datetime64], after: NDArray[np.datetime64]
+) -> NDArray[np.int64]:
+    """The peak days in each range: the convention's weekdays that are no listed holiday."""
+    return np.busday_count(first, after, busdaycal=block.peak_calendar).astype(np.int64)
+
+
+def _clock_shift(first: NDArray[np.datetime64], after: NDArray[np.datetime64]) -> NDArray[np.int64]:
+    """The hours the clock changes add to each range: one for each first Sunday of November
+    in it, a day of 25 hours, less one for each second Sunday of March, a day of 23. The two
+    days of every year the ranges span are made once, a year a row, and counted in each
+    range by a search at either end."""
+    if first.size == 0:
+        return np.zeros(0, dtype=np.int64)
+    span = np.array([first.min(), after.max()]).astype("datetime64[Y]").astype(np.int64)
+    years: NDArray[np.int64] = np.arange(int(span[0]), int(span[1]) + 1, dtype=np.int64)
+    january: NDArray[np.datetime64] = years.astype("datetime64[Y]").astype("datetime64[M]")
+    march: NDArray[np.datetime64] = (january + np.timedelta64(2, "M")).astype("datetime64[D]")
+    november: NDArray[np.datetime64] = (january + np.timedelta64(10, "M")).astype("datetime64[D]")
+    spring = np.busday_offset(march, 1, roll="forward", weekmask=SUNDAY)
+    autumn = np.busday_offset(november, 0, roll="forward", weekmask=SUNDAY)
+    lost = np.searchsorted(spring, after) - np.searchsorted(spring, first)
+    gained = np.searchsorted(autumn, after) - np.searchsorted(autumn, first)
+    return (gained - lost).astype(np.int64)
+
+
+def hour_count(period: str, block: PowerBlock, counter: WorkCounter) -> int:
+    """The block's delivery hours in a whole contract month or strip, its first day and its
+    last both counted. The label is read as a day count reads it, by period_months, whole and
+    with its refusals, so a BAL prefix is no label here. Then the block's two bounds, the
+    first failure being the message: a block that holds the night's changed hour takes a
+    period from 2007 on, the clock-change rule it counts by; and a block whose hours depend
+    on the peak days takes a period within the years its holiday calendar lists a day in,
+    since a holiday nobody listed would count as a peak day and say nothing. A block that
+    reads neither takes any period a label names."""
+    first_month, after_month = period_months(period)
+    first = first_month.astype("datetime64[D]")
+    after = after_month.astype("datetime64[D]")
+    last = after - np.timedelta64(1, "D")
+    if reads_clock_changes(block.block) and first < CLOCK_RULE_FROM:
+        raise ValueError(
+            f"period is {period!r}, which starts on {first}, before {CLOCK_RULE_FROM}, "
+            "expected a period from 2007 on, the clock-change rule this block's hours are "
+            "counted by"
+        )
+    if reads_holidays(block.block):
+        calendar = block.holiday_calendar.name
+        years = (
+            f"{block.holidays_from.astype('datetime64[Y]')} to "
+            f"{(block.holidays_until - np.timedelta64(1, 'D')).astype('datetime64[Y]')}"
+        )
+        within = (
+            f"expected a period within the years holiday calendar {calendar!r} lists a day "
+            f"in, {years}; a holiday not listed would count as a peak day"
+        )
+        if first < block.holidays_from:
+            raise ValueError(
+                f"period is {period!r}, which starts on {first}, before "
+                f"{block.holidays_from}, {within}"
+            )
+        if after > block.holidays_until:
+            raise ValueError(
+                f"period is {period!r}, which ends on {last}, after "
+                f"{block.holidays_until - np.timedelta64(1, 'D')}, {within}"
+            )
+    hours = hours_between(block, np.array([first]), np.array([after]), counter)
+    return int(hours[0])

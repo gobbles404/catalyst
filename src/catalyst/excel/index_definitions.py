@@ -33,6 +33,7 @@ from catalyst.index_definitions.holiday_calendars import (
 )
 from catalyst.index_definitions.index import Index, index
 from catalyst.index_definitions.index_conventions import IndexConventions, index_conventions
+from catalyst.index_definitions.power_block import PowerBlock, power_block
 from catalyst.index_definitions.published_schedule import PublishedSchedule, published_schedule
 from catalyst.instrumentation.work_counts import WorkCounter
 
@@ -46,6 +47,7 @@ __all__ = [
     "_CreateHolidayCalendar",
     "_CreateIndex",
     "_CreateIndexConventions",
+    "_CreatePowerBlock",
     "_CreatePublishedSchedule",
 ]
 
@@ -100,6 +102,34 @@ def _CollectHolidayCalendars(
     are and nothing of their days combined, and shows its handle, the text other formulas take
     as the collection a holiday key selects from."""
     return collect_holiday_calendars(calendar_handles, WorkCounter())
+
+
+@excel_function
+def _CreatePowerBlock(
+    operator: Annotated[
+        str,
+        "The market operator whose standard hours the block follows, exactly ERCOT, PJM or CAISO.",
+    ],
+    block: Annotated[
+        str,
+        "The block's name, exactly atc, 7x16, 7x8, peak or offpeak, or the daytime outside "
+        "peak days: 2x16 for ERCOT and PJM, 1x16 for CAISO.",
+    ],
+    holiday_key: Annotated[
+        str,
+        "The holiday calendar by key, one calendar's name, such as NERC, or several joined by "
+        "+: the days that are no peak day whatever the weekday.",
+    ],
+    holiday_calendars: Annotated[
+        Handle[HolidayCalendars],
+        "The collection holiday_key selects from: the cell showing _CollectHolidayCalendars's "
+        "result, such as B3, or a name for it.",
+    ],
+) -> Handle[PowerBlock]:
+    """Creates a power block, the delivery hours of a day an electricity product covers by its
+    operator's standard hours, with the holidays its peak days are read against, and shows its
+    handle, the text util_HourCount takes as the block."""
+    return power_block(operator, block, holiday_key, holiday_calendars, WorkCounter())
 
 
 @excel_function
