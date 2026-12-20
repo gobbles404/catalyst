@@ -584,6 +584,60 @@ namespace Catalyst.Host.Tests
             Assert.Equal("#ERROR util_InterpolateContracts: ValueError: the index's schedule has no contract for 2027-05, K27, expected every month from 2027-04 to 2027-06, the anchors' range", Seam.Call("util_InterpolateContracts", gapped, Column("J27", "M27"), Column(70.0, 76.0)));
         }
 
+        // The same on a published index of one print a month, issue #341: H27, J27, K27 and M27
+        // published 1 April, 3 May, 1 June and 1 July 2027, quoted 20.00 for J27 and 20.59 for M27,
+        // spill the three months under publication_date, their prints' dates as serials and K27 29
+        // of 59 days along, 20.29; with K27's print a day later, 30 of 59, 20.30, the anchors as
+        // they were. A month of two prints and a month missing between the anchors are refused in
+        // the library's words. On 15 April the calendar's prompt is J27, and the spill's prices
+        // from it are the price vector of a market on the same index, March at its fixing.
+        [Fact]
+        public void contract_prices_are_interpolated_on_a_published_index_of_one_print_a_month()
+        {
+            var index = Index((string)Seam.Call("_CreatePublishedSchedule", Column("H27", "J27", "K27", "M27"), Column(46478.0, 46510.0, 46539.0, 46569.0)), ExcelMissing.Value, "AUP");
+            var spill = (object[,])Seam.Call("util_InterpolateContracts", index, Column("J27", "M27"), Column(20.00, 20.59));
+            Assert.Equal(5, spill.GetLength(0));
+            Assert.Equal(3, spill.GetLength(1));
+            Assert.Equal("contract_code", spill[0, 0]);
+            Assert.Equal("publication_date", spill[0, 1]);
+            Assert.Equal("price", spill[0, 2]);
+            Assert.Equal("str", spill[1, 0]);
+            Assert.Equal("datetime64[D]", spill[1, 1]);
+            Assert.Equal("float64", spill[1, 2]);
+            Assert.Equal("J27", spill[2, 0]);
+            Assert.Equal("K27", spill[3, 0]);
+            Assert.Equal("M27", spill[4, 0]);
+            Assert.Equal(46510.0, spill[2, 1]);
+            Assert.Equal(46539.0, spill[3, 1]);
+            Assert.Equal(46569.0, spill[4, 1]);
+            Assert.Equal(20.00, spill[2, 2]);
+            Assert.Equal(20.29, (double)spill[3, 2], 12);
+            Assert.Equal(20.59, spill[4, 2]);
+            var moved = Index((string)Seam.Call("_CreatePublishedSchedule", Column("H27", "J27", "K27", "M27"), Column(46478.0, 46510.0, 46540.0, 46569.0)), ExcelMissing.Value, "AUP2");
+            var later = (object[,])Seam.Call("util_InterpolateContracts", moved, Column("J27", "M27"), Column(20.00, 20.59));
+            Assert.Equal(46540.0, later[3, 1]);
+            Assert.Equal(20.00, later[2, 2]);
+            Assert.Equal(20.30, (double)later[3, 2], 12);
+            Assert.Equal(20.59, later[4, 2]);
+            var twice = Index((string)Seam.Call("_CreatePublishedSchedule", Column("H27", "J27", "K27", "K27", "M27"), Column(46478.0, 46510.0, 46539.0, 46553.0, 46569.0)), ExcelMissing.Value, "TWICE");
+            Assert.Equal("#ERROR util_InterpolateContracts: ValueError: the index's published schedule has 2 prints for 'K27', expected one print per contract month, whose publication date weights the month", Seam.Call("util_InterpolateContracts", twice, Column("J27", "M27"), Column(20.00, 20.59)));
+            var gapped = Index((string)Seam.Call("_CreatePublishedSchedule", Column("J27", "M27"), Column(46510.0, 46569.0)), ExcelMissing.Value, "GAP2");
+            Assert.Equal("#ERROR util_InterpolateContracts: ValueError: the index's schedule has no contract for 2027-05, K27, expected every month from 2027-04 to 2027-06, the anchors' range", Seam.Call("util_InterpolateContracts", gapped, Column("J27", "M27"), Column(20.00, 20.59)));
+            var calendar = (string)Seam.Call("_CreateCalendar", (string)Seam.Call("_CreateValuationDate", 46492.0, 0.5), index);
+            var history = (string)Seam.Call("_CreateMarketHistory", calendar, (string)Seam.Call("_CreatePublishedFixings", Column(46478.0), Column(19.50), index));
+            var market = (string)Seam.Call("_CreateMarket", history, (string)Seam.Call("_CreatePriceVector", "AUP", Column(spill[2, 2], spill[3, 2], spill[4, 2])));
+            Assert.StartsWith(Pid + ":market:AUP:", market);
+            var shown = (object[,])Seam.Call("util_ReadHandle", market);
+            Assert.Equal(6, shown.GetLength(0));
+            Assert.Equal("price", shown[0, 4]);
+            Assert.Equal("H27", shown[2, 1]);
+            Assert.Equal("J27", shown[3, 1]);
+            Assert.Equal(19.50, shown[2, 4]);
+            Assert.Equal(20.00, shown[3, 4]);
+            Assert.Equal(20.29, (double)shown[4, 4], 12);
+            Assert.Equal(20.59, shown[5, 4]);
+        }
+
         // A discount curve bumped by basis points, bump-discount-curve.md: the three-day curve a
         // basis point up is a new curve of the same days, its first factor 1 and the others moved by
         // exp(-0.0001 tau), tau the days from the start over 365; a bump of nothing moves nothing;

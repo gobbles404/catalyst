@@ -1,14 +1,15 @@
 """Contract prices interpolated between a few anchors on an index's monthly schedule: every
-month from the first anchor's through the last's, inclusive, each with the index's futures
-expiry, and a price on the straight line between the adjacent anchors' prices weighted by the
-calendar days between their expiries, the library's one rule for interpolation,
-docs/library/conventions.md under What holds everywhere, with the expiries as the coordinates.
-Static: the index's definition and the anchors alone, no market, history, valuation date or
-prompt, and no price-unit conversion, the prices being in the index's quote convention as
-supplied. docs/library/utilities/interpolate-contracts.md is the page."""
+month from the first anchor's through the last's, inclusive, each with the date the index's
+schedule gives it, a futures index's futures expiry or a published index's one publication
+date, and a price on the straight line between the adjacent anchors' prices weighted by the
+calendar days between those dates, the library's one rule for interpolation,
+docs/library/conventions.md under What holds everywhere, with the schedule's dates as the
+coordinates. Static: the index's definition and the anchors alone, no market, history,
+valuation date or prompt, and no price-unit conversion, the prices being in the index's quote
+convention as supplied. docs/library/utilities/interpolate-contracts.md is the page."""
 
 from dataclasses import dataclass
-from typing import Final, cast
+from typing import Final, assert_never
 
 import numpy as np
 from numpy.typing import NDArray
@@ -20,8 +21,10 @@ from catalyst.index_definitions.contract_codes import (
     schedule_months,
 )
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
+from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.index import Index
-from catalyst.index_definitions.kind import Kind, described
+from catalyst.index_definitions.kind import described
+from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.instrumentation.work_counts import WorkCounter
 
 ANCHORS_READ = "anchors_read"  # anchor labels read and paired with their prices, one per row
@@ -34,14 +37,27 @@ ONE_DAY: Final = np.timedelta64(1, "D")
 @dataclass(frozen=True, slots=True)
 class InterpolatedContracts:
     """The months from the first anchor's through the last's, one row each in contract-month
-    order: codes, as the index's schedule spells them; expiries, the schedule's futures expiry of
-    each, increasing; and prices, an anchor's own exactly and the straight line between the
-    adjacent anchors elsewhere, weighted by the calendar days between the expiries. The two
-    arrays are frozen; nothing of the index is copied or changed."""
+    order: codes, as the index's schedule spells them; dates, the schedule's date of each,
+    increasing, under dated_by, the name of the schedule's column they are, future_expiry on a
+    futures index and publication_date on a published one; and prices, an anchor's own exactly
+    and the straight line between the adjacent anchors elsewhere, weighted by the calendar days
+    between the dates. The two arrays are frozen; nothing of the index is copied or changed."""
 
     codes: tuple[str, ...]
-    expiries: NDArray[np.datetime64]
+    dated_by: str
+    dates: NDArray[np.datetime64]
     prices: NDArray[np.float64]
+
+
+@dataclass(frozen=True, slots=True)
+class _Dated:
+    """The dates an index's schedule weights its months by, one per row of its codes: the
+    column, its name on the schedule, and the words a refusal names one date and several by."""
+
+    column: str
+    one: str
+    many: str
+    dates: NDArray[np.datetime64]
 
 
 def interpolate_contracts(
@@ -53,32 +69,29 @@ def interpolate_contracts(
     """The one way to make InterpolatedContracts: the rules, checked once, in this order, the
     first failure being the message; then one interpolation.
 
-    The index is a futures index, whose schedule has a futures expiry per contract; a published or a
-    Gas Daily index is refused by kind rather than given a publication or a flow date. The prices
-    are one per anchor and the anchors at least two; each label is a contract code, F26 or f26,
-    or the month as CME's feeds spell it, 202601, read whole, no other label; each price is
-    finite; the months are distinct, a repeat named by both rows, and increasing by row, never
+    The index is a futures index, whose schedule has a futures expiry per contract, or a
+    published index whose every month has one print, dated the day it is published; a published
+    month of several prints and a Gas Daily index are refused, _the_dates. The prices are one
+    per anchor and the anchors at least two; each label is a contract code, F26 or f26, or the
+    month as CME's feeds spell it, 202601, read whole, no other label; each price is finite;
+    the months are distinct, a repeat named by both rows, and increasing by row, never
     reordered. The schedule's months are read once, every row, by the reader the trades'
     resolution uses, which refuses a code that is no month and two rows of one month in its own
     words; every month from the first anchor's through the last's is on the schedule, the first
-    missing refused by its month and code; the selected expiries are dates increasing in month
+    missing refused by its month and code; the selected dates are dates increasing in month
     order, the first pair that is not named with its contracts. Then the prices: numpy's interp
-    over day offsets from the first anchor's expiry, the anchors' offsets and prices the line
+    over day offsets from the first anchor's date, the anchors' offsets and prices the line
     and the generated months the points, which the range keeps inside the anchors, so no
     endpoint is repeated and nothing is extrapolated; an anchor keeps its price exactly; each
     price is finite or the first that is not is refused by its contract with the anchors on
     either side. Nothing is rounded.
 
     Work: one anchor per row, one schedule row per code, one month per month generated and one
-    interpolation, reported to the counter; nothing per day between the expiries, no market,
-    history or valuation date read, nothing published.
+    interpolation, reported to the counter, the same on either kind of index; nothing per day
+    between the dates and nothing per print, no market, history or valuation date read, nothing
+    published.
     """
-    if index.kind is not Kind.FUTURES:
-        raise ValueError(
-            f"index is {described(index.kind, 'index')}, expected a futures index, whose schedule "
-            "has a futures expiry per contract"
-        )
-    schedule = cast(FuturesSchedule, index.schedule)  # what the kind said
+    dated = _the_dates(index)
     anchors = len(anchor_contracts)
     given = int(anchor_prices.size)
     if given != anchors:
@@ -93,7 +106,7 @@ def interpolate_contracts(
         )
     months = _anchor_months(anchor_contracts, anchor_prices)
     counter.hit(ANCHORS_READ, anchors)
-    codes = schedule.codes
+    codes = index.schedule.codes
     month_of_row = schedule_months(codes)
     counter.hit(SCHEDULE_ROWS_READ, len(codes))
     first, last = int(months[0]), int(months[-1])
@@ -112,23 +125,23 @@ def interpolate_contracts(
         )
     rows = by_row[place]
     selected = tuple([codes[int(r)] for r in rows])
-    expiries = schedule.future_expiry[rows]
-    unset = np.isnat(expiries)
+    dates = dated.dates[rows]
+    unset = np.isnat(dates)
     if unset.any():
         k = int(unset.argmax())
         raise ValueError(
-            f"the index's schedule row {int(rows[k]) + 1}, {selected[k]!r}, has no futures expiry "
-            "date, expected a date to weight the months by"
+            f"the index's schedule row {int(rows[k]) + 1}, {selected[k]!r}, has no {dated.one}, "
+            "expected a date to weight the months by"
         )
-    not_after = np.flatnonzero(expiries[1:] <= expiries[:-1])
+    not_after = np.flatnonzero(dates[1:] <= dates[:-1])
     if not_after.size:
         k = int(not_after[0])
         raise ValueError(
-            f"the futures expiry of {selected[k + 1]!r}, {expiries[k + 1]}, is not after that of "
-            f"{selected[k]!r}, {expiries[k]}, expected the expiries of the months from "
+            f"the {dated.one} of {selected[k + 1]!r}, {dates[k + 1]}, is not after that of "
+            f"{selected[k]!r}, {dates[k]}, expected the {dated.many} of the months from "
             f"{month_label(first)} to {month_label(last)} increasing"
         )
-    offsets = np.asarray((expiries - expiries[0]) / ONE_DAY, dtype=np.float64)  # days, exact
+    offsets = np.asarray((dates - dates[0]) / ONE_DAY, dtype=np.float64)  # days, exact
     at = months - first  # each anchor's place among the generated months
     with np.errstate(over="ignore", invalid="ignore"):  # the rule below is the judge
         prices = np.interp(offsets, offsets[at], anchor_prices)
@@ -143,9 +156,49 @@ def interpolate_contracts(
             f"line from row {left + 1}'s {float(anchor_prices[left])!r} to row {right + 1}'s "
             f"{float(anchor_prices[right])!r} outruns the largest number"
         )
-    expiries.setflags(write=False)
+    dates.setflags(write=False)
     prices.setflags(write=False)
-    return InterpolatedContracts(selected, expiries, prices)
+    return InterpolatedContracts(selected, dated.column, dates, prices)
+
+
+def _the_dates(index: Index) -> _Dated:
+    """The dates the index's schedule weights its months by, by the kind of schedule. A futures
+    schedule has a futures expiry per contract. A published schedule has a publication date per
+    print, and its codes are its months, each once, however many prints a month has; so where
+    every month has one print the dates are one per code and the print's is the month's, the
+    code saying which month it is of and never the date, and where any month of the schedule has
+    more, inside the anchors or out, the first such month is refused with the number of its
+    prints, there being no one date to weight it by. A Gas Daily schedule dates flow days and
+    has no date for a month: refused by kind. One length compared; the prints are counted only
+    to name the month refused."""
+    schedule = index.schedule
+    match schedule:
+        case FuturesSchedule():
+            return _Dated("future_expiry", "futures expiry", "expiries", schedule.future_expiry)
+        case PublishedSchedule():
+            months = len(schedule.codes)
+            if schedule.contract.size != months:
+                prints = np.bincount(schedule.contract, minlength=months)
+                m = int((prints > 1).argmax())
+                raise ValueError(
+                    f"the index's published schedule has {int(prints[m])} prints for "
+                    f"{schedule.codes[m]!r}, expected one print per contract month, whose "
+                    "publication date weights the month"
+                )
+            return _Dated(
+                "publication_date",
+                "publication date",
+                "publication dates",
+                schedule.publication_date,
+            )
+        case GasDailySchedule():
+            raise ValueError(
+                f"index is {described(index.kind, 'index')}, expected a futures index, whose "
+                "schedule has a futures expiry per contract, or a published index with one print "
+                "per contract month"
+            )
+        case _:
+            assert_never(schedule)
 
 
 def _anchor_months(

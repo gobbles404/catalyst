@@ -1382,6 +1382,32 @@ def test_an_interpolation_costs_its_months_and_publishes_nothing(contracts: int)
     assert bridge.live_handles() == live
 
 
+# The same on a published index of one print a month, issue #341, each month's print on the
+# first of the month after: the dates are a column as long as the codes, as a futures index's
+# expiries are, and nothing is paid per print. Measured 6,584 bytes for three months and 12,849
+# for a hundred and twenty on 2026-12-14, the futures index's own figures that day, under its
+# ceiling.
+@pytest.mark.parametrize("contracts", [3, 120])
+def test_an_interpolation_on_a_published_index_costs_its_months_and_publishes_nothing(
+    contracts: int,
+) -> None:
+    first = np.datetime64("2027-01", "M")
+    months = np.arange(first, first + np.timedelta64(contracts, "M"), dtype="datetime64[M]")
+    codes = [[code_of_month(m.astype("datetime64[D]"))] for m in months]
+    days = (months + np.timedelta64(1, "M")).astype("datetime64[D]").astype(np.int64)
+    serials = [[float(day + 25569)] for day in days.tolist()]
+    index = an_index(
+        ENTRY["_CreatePublishedSchedule"](Cells.from_rows(codes), Cells.from_rows(serials))
+    )
+    anchors = Cells.from_rows([codes[0], codes[-1]])
+    prices = Cells.from_rows([[60.0], [72.0]])
+    live = bridge.live_handles()
+    assert least_peak(lambda: ENTRY["util_InterpolateContracts"](index, anchors, prices)) <= (
+        88 * contracts + 8 * SLACK
+    )
+    assert bridge.live_handles() == live
+
+
 # A bump pays the library's own peak, test_bump_budgets.py, about 59 bytes a day of the curve
 # beyond two slacks, and nothing more for the seam: measured 2,311 bytes at three days and
 # 216,395 at 3,631 on 2026-10-17. The new curve keeps its two columns, 16 bytes a day, and
