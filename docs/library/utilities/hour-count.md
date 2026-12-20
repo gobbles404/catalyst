@@ -34,7 +34,7 @@ Quoted from the declaration in `src/catalyst/excel/utilities.py`.
 
 ## The library checks
 
-In this order, the first failure being the message. The first two are the label's, in the words [util_DayCount](day-count.md#the-library-checks) uses; the last two are the block's bounds.
+In this order, the first failure being the message. The first two are the label's, in the words [util_DayCount](day-count.md#the-library-checks) uses; the rest are the block's bounds.
 
 | Rule | Message |
 |---|---|
@@ -42,8 +42,9 @@ In this order, the first failure being the message. The first two are the label'
 | a range's right end starts and ends no earlier than its left | `period is 'H27-G27', expected range endpoints in chronological order` |
 | a block that holds the night starts in 2007 or later | `period is 'Z06', which starts on 2006-12-01, before 2007-01-01, expected a period from 2007 on, the clock-change rule this block's hours are counted by` |
 | a block that reads holidays stays within the years its calendar lists a day in | `period is 'CAL29', which ends on 2029-12-31, after 2028-12-31, expected a period within the years holiday calendar 'NERC' lists a day in, 2027 to 2028; a holiday not listed would count as a peak day` |
+| and crosses no year between them with no listed day | `period is 'N28', which covers 2028, a year with no listed holiday, expected a period within the years holiday calendar 'NERC' lists a day in, 2027 and 2029; a holiday not listed would count as a peak day` |
 
-**Why the last rule.** A holiday calendar is a list of days with no end date. Counting the peak hours of 2029 over holidays listed through 2028 would treat every 2029 holiday as a peak day and say nothing. So the blocks whose hours depend on the peak days, `peak`, `offpeak`, `2x16` and `1x16`, take a period only within the calendar years of the calendar's first and last listed days. The rule looks at years, not at each holiday: a year with one holiday listed counts as listed, so the list is the desk's to keep whole.
+**Why the last rule.** A holiday calendar is a list of days with no end date. Counting the peak hours of 2029 over holidays listed through 2028 would treat every 2029 holiday as a peak day and say nothing. So the blocks whose hours depend on the peak days, `peak`, `offpeak`, `2x16` and `1x16`, take a period only where every calendar year it touches has a listed day. A year before the first listed, a year after the last and a year with none between two that have some are each refused, the earliest such year deciding the words. With 2027 and 2029 listed and 2028 left out, counting 2028 would give 4,160 peak hours where the whole list gives 4,080, 800 MWh too many on ten megawatts. The rule looks at years, not at each holiday: a year with one holiday listed counts as listed, so each year is the desk's to keep whole. A key of two names covers the years either calendar lists a day in.
 
 **Which block reads what.** `atc`, `7x16` and `7x8` read no holiday and take any period the other rules allow. `7x16`, `peak`, `2x16` and `1x16` hold no night hour, read no clock change and take a period before 2007.
 

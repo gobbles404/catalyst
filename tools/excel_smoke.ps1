@@ -3600,6 +3600,7 @@ $formulas = [ordered]@{
     '=util_HourCount("J27",ALC7)' = "416"
     '=util_HourCount("CAL29",ALC3)' = "5840"
     '=util_HourCount("CAL29",ALC5)' = "#ERROR util_HourCount: ValueError: period is 'CAL29', which ends on 2029-12-31, after 2028-12-31, expected a period within the years holiday calendar 'NERC' lists a day in, 2027 to 2028; a holiday not listed would count as a peak day"
+    '=util_HourCount("N28",_CreatePowerBlock("ERCOT","peak","GAPPED",_CollectHolidayCalendars(_CreateHolidayCalendar("GAPPED",VSTACK(ALA1,DATE(2029,1,1))))))' = "#ERROR util_HourCount: ValueError: period is 'N28', which covers 2028, a year with no listed holiday, expected a period within the years holiday calendar 'GAPPED' lists a day in, 2027 and 2029; a holiday not listed would count as a peak day"
     '=util_HourCount("BALG27",ALC3)' = "#ERROR util_HourCount: ValueError: period is 'BALG27', expected a contract or strip with two-digit years, such as F26, 1Q27, 1H27, CAL28, W29, S28 or F26-Z28"
     '=util_HourCount("G27")' = "#ERROR util_HourCount: power_block is missing, expected power block handle"
     '=util_HourCount("G27",448)' = "#ERROR util_HourCount: power_block is number 448.0, expected power block handle"

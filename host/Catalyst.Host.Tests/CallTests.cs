@@ -5224,7 +5224,12 @@ namespace Catalyst.Host.Tests
             Assert.Equal(336.0, Seam.Call("util_HourCount", "X27", ern));
             Assert.Equal(944.0, Seam.Call("util_HourCount", "g27-h27", edi));
             Assert.Equal(5856.0, Seam.Call("util_HourCount", "CAL28", edi));
-            Assert.Equal("#ERROR util_HourCount: ValueError: period is 'CAL28', which ends on 2028-12-31, after 2027-12-31, expected a period within the years holiday calendar 'NERC' lists a day in, 2027 to 2027; a holiday not listed would count as a peak day", Seam.Call("util_HourCount", "CAL28", ern));
+            Assert.Equal("#ERROR util_HourCount: ValueError: period is 'CAL28', which ends on 2028-12-31, after 2027-12-31, expected a period within the years holiday calendar 'NERC' lists a day in, 2027; a holiday not listed would count as a peak day", Seam.Call("util_HourCount", "CAL28", ern));
+            // A year with no listed holiday between two that have some is refused where
+            // holidays are read, and counted where they are not.
+            var gapped = (string)Seam.Call("_CollectHolidayCalendars", Column((string)Seam.Call("_CreateHolidayCalendar", "GAPPED", Column(46388.0, 47119.0))));
+            Assert.Equal("#ERROR util_HourCount: ValueError: period is 'N28', which covers 2028, a year with no listed holiday, expected a period within the years holiday calendar 'GAPPED' lists a day in, 2027 and 2029; a holiday not listed would count as a peak day", Seam.Call("util_HourCount", "N28", Seam.Call("_CreatePowerBlock", "ERCOT", "peak", "GAPPED", gapped)));
+            Assert.Equal(5856.0, Seam.Call("util_HourCount", "CAL28", Seam.Call("_CreatePowerBlock", "ERCOT", "7x16", "GAPPED", gapped)));
             Assert.Equal("#ERROR util_HourCount: ValueError: period is 'BALG27', expected a contract or strip with two-digit years, such as F26, 1Q27, 1H27, CAL28, W29, S28 or F26-Z28", Seam.Call("util_HourCount", "BALG27", edi));
             Assert.Equal("#ERROR _CreatePowerBlock: ValueError: operator is 'MISO', expected one of ERCOT, PJM or CAISO", Seam.Call("_CreatePowerBlock", "MISO", "peak", "NERC", holidays));
             Assert.Equal("#ERROR _CreatePowerBlock: ValueError: block is '1x16', expected one of atc, 7x16, 7x8, peak, offpeak or 2x16 for ERCOT", Seam.Call("_CreatePowerBlock", "ERCOT", "1x16", "NERC", holidays));

@@ -31,6 +31,7 @@ from catalyst.index_definitions.power_block import (
     hour_count,
     hours_between,
     power_block,
+    uncounted,
 )
 from catalyst.instrumentation.work_counts import WorkCounter
 
@@ -62,6 +63,9 @@ NERC_DAYS = (
     "2028-11-23",
     "2028-12-25",
 )
+# The same six holidays of 2029, and the list with 2028 left out altogether.
+NERC_2029 = ("2029-01-01", "2029-05-28", "2029-07-04", "2029-09-03", "2029-11-22", "2029-12-25")
+SKIPPING_2028 = (*NERC_DAYS[:6], *NERC_2029)
 OPERATORS = ("ERCOT", "PJM", "CAISO")
 SHARED = ("atc", "7x16", "7x8", "peak", "offpeak")
 WEEKEND = {"ERCOT": "2x16", "PJM": "2x16", "CAISO": "1x16"}
@@ -213,6 +217,14 @@ def test_a_holiday_changes_the_hours_names_and_keeps_the_day() -> None:
     # Christmas 2027 is a Saturday: a holiday at CAISO, where Saturday would peak.
     assert on("2027-12-25", "CAISO", "peak") == 0
     assert on("2027-12-18", "CAISO", "peak") == 16
+    # So a weekend day listed is the reader's to weigh: left off the list, that Saturday is
+    # a peak day at CAISO, 432 hours for the month and not 416; where Monday to Friday
+    # peaks, the list with it and the list without count alike.
+    unlisted = holding(holiday_calendar("NERC", days(*[d for d in NERC_DAYS if d != "2027-12-25"])))
+    assert counted("Z27", "CAISO", "peak") == 416
+    assert hour_count("Z27", a_block("CAISO", "peak", unlisted), WorkCounter()) == 432
+    assert hour_count("Z27", a_block("ERCOT", "peak", unlisted), WorkCounter()) == 368
+    assert counted("Z27", "ERCOT", "peak") == 368
 
 
 # The clock goes forward on Sunday 14 March 2027, a day of 23 hours, and back on Sunday 7
@@ -324,7 +336,8 @@ def test_a_block_holds_rules_and_no_date() -> None:
     assert (block.name, block.operator, block.block) == ("ERCOT peak", Operator.ERCOT, Block.PEAK)
     assert block.holiday_calendar is NERC and block.holiday_key == "NERC"
     assert (block.convention.daytime_start, block.convention.daytime_end) == (6, 22)
-    assert (str(block.holidays_from), str(block.holidays_until)) == ("2027-01-01", "2029-01-01")
+    assert block.holiday_years.tolist() == [2027, 2028]
+    assert not block.holiday_years.flags.writeable
     assert [hour_count(month, block, WorkCounter()) for month in ("G27", "H27", "G28")] == [
         320,
         368,
@@ -456,6 +469,140 @@ def test_a_period_past_the_listed_holidays_is_refused_where_holidays_are_read(
     assert counted("CAL29", operator, "7x16") == 365 * 16
     assert counted("Z26", operator, "7x8") == 31 * 8
     assert counted("CAL29", operator, "atc") == 365 * 24
+
+
+# A year with no listed holiday between two that have some: 2027 and 2029 listed and 2028
+# left out. Counting 2028 against that list takes its five weekday holidays for peak days:
+# 336 for July where the whole list gives 320, 4,160 for the year where it gives 4,080, and
+# 4,880 for December to January where it gives 4,800, 800 MWh too many on ten megawatts. A
+# month of the missing year, the year and a strip across it are each refused by that year,
+# on every block that reads holidays; the listed years either side count as they did, and
+# the blocks that read no holiday take the missing year as any other.
+@pytest.mark.parametrize(
+    ("period", "hours"), [("N28", 320), ("CAL28", 4_080), ("Z27-F29", 4_800), ("Z28-F29", 672)]
+)
+def test_a_year_with_no_listed_holiday_inside_the_span_is_refused(period: str, hours: int) -> None:
+    whole = a_block(
+        "ERCOT", "peak", holding(holiday_calendar("NERC", days(*NERC_DAYS, *NERC_2029)))
+    )
+    gapped = holding(holiday_calendar("NERC", days(*SKIPPING_2028)))
+    assert whole.holiday_years.tolist() == [2027, 2028, 2029]
+    assert a_block("ERCOT", "peak", gapped).holiday_years.tolist() == [2027, 2029]
+    assert hour_count(period, whole, WorkCounter()) == hours
+    words = (
+        f"period is {period!r}, which covers 2028, a year with no listed holiday, expected a "
+        "period within the years holiday calendar 'NERC' lists a day in, 2027 and 2029; a "
+        "holiday not listed would count as a peak day"
+    )
+    for operator in OPERATORS:
+        for block in ("peak", "offpeak", WEEKEND[operator]):
+            with pytest.raises(ValueError, match=f"^{re.escape(words)}$"):
+                hour_count(period, a_block(operator, block, gapped), WorkCounter())
+
+
+def test_the_years_either_side_of_a_missing_one_count_as_they_did() -> None:
+    gapped = holding(holiday_calendar("NERC", days(*SKIPPING_2028)))
+    peak = a_block("ERCOT", "peak", gapped)
+    assert [hour_count(period, peak, WorkCounter()) for period in ("Z27", "F29", "CAL27")] == [
+        368,
+        352,
+        sum(ICE["ERCOT", "peak"][0]),
+    ]
+    # The blocks that read no holiday take the missing year as any other.
+    for block, hours in (("atc", 366 * 24), ("7x16", 366 * 16), ("7x8", 366 * 8)):
+        assert hour_count("CAL28", a_block("ERCOT", block, gapped), WorkCounter()) == hours
+    within = (
+        "expected a period within the years holiday calendar 'NERC' lists a day in, 2027 and "
+        "2029; a holiday not listed would count as a peak day"
+    )
+    # The earliest year without a listed day decides the words: before the first listed
+    # year, then a year between, then after the last.
+    for period, why in (
+        ("Z26-F29", "starts on 2026-12-01, before 2027-01-01"),
+        ("Z27-CAL30", "covers 2028, a year with no listed holiday"),
+        ("CAL30", "ends on 2030-12-31, after 2029-12-31"),
+    ):
+        with pytest.raises(
+            ValueError, match=f"^{re.escape(f'period is {period!r}, which {why}, {within}')}$"
+        ):
+            hour_count(period, peak, WorkCounter())
+
+
+# The listed years are said run by run: one year alone, a run by its two ends.
+def test_the_listed_years_are_named_run_by_run() -> None:
+    def refusal(listed: tuple[str, ...], period: str) -> str:
+        block = a_block("ERCOT", "peak", holding(holiday_calendar("NERC", days(*listed))))
+        with pytest.raises(ValueError) as caught:
+            hour_count(period, block, WorkCounter())
+        return str(caught.value).split("lists a day in, ")[1].split(";")[0]
+
+    assert refusal(NERC_DAYS[:6], "G28") == "2027"
+    assert refusal(NERC_DAYS, "G29") == "2027 to 2028"
+    assert refusal(SKIPPING_2028, "G28") == "2027 and 2029"
+    scattered = ("2027-01-01", "2028-01-01", "2030-01-01", "2032-01-01", "2033-01-01")
+    assert refusal(scattered, "G29") == "2027 to 2028, 2030 and 2032 to 2033"
+
+
+# A key of two names is one calendar, closed on either's days, and covers the years either
+# lists a day in: the list that skips 2028 beside one that holds it counts all three years,
+# and beside one that skips it too is refused under the two names.
+def test_a_combined_calendar_covers_the_years_either_lists() -> None:
+    held = holding(
+        holiday_calendar("NERC", days(*SKIPPING_2028)),
+        holiday_calendar("Y2028", days(*NERC_DAYS[6:])),
+        holiday_calendar("DESK", days("2027-02-15", "2029-02-19")),
+    )
+    both = power_block("ERCOT", "peak", "NERC+Y2028", held, WorkCounter())
+    assert both.holiday_years.tolist() == [2027, 2028, 2029]
+    assert [hour_count(period, both, WorkCounter()) for period in ("N28", "CAL28", "Z27-F29")] == [
+        320,
+        4_080,
+        4_800,
+    ]
+    neither = power_block("ERCOT", "peak", "NERC+DESK", held, WorkCounter())
+    assert neither.holiday_calendar.name == "DESK+NERC"
+    assert neither.holiday_years.tolist() == [2027, 2029]
+    assert hour_count("G27", neither, WorkCounter()) == 320 - 16  # the desk's own holiday
+    for period in ("N28", "Z27-F29"):
+        with pytest.raises(
+            ValueError,
+            match=re.escape(
+                f"period is {period!r}, which covers 2028, a year with no listed holiday, "
+                "expected a period within the years holiday calendar 'DESK+NERC' lists a day "
+                "in, 2027 and 2029; a holiday not listed would count as a peak day"
+            ),
+        ):
+            hour_count(period, neither, WorkCounter())
+
+
+# The validation is the block's, for whoever asks: many ranges at once, the first it will
+# not count named by its place with the reason in words any subject can lead, and nothing
+# where it counts them all. The clock rule is looked at over every range before the
+# holidays are.
+def test_the_validation_takes_many_ranges_and_names_the_first_refused() -> None:
+    gapped = holding(holiday_calendar("NERC", days(*SKIPPING_2028)))
+    first = days("2027-02-01", "2029-02-01", "2028-07-01", "2028-01-01", "2006-12-01")
+    after = days("2027-03-01", "2029-03-01", "2028-08-01", "2029-01-01", "2007-01-01")
+    peak = a_block("ERCOT", "peak", gapped)
+    refused_range = uncounted(peak, first[:4], after[:4])
+    assert refused_range is not None and refused_range.at == 2
+    assert refused_range.why == (
+        "covers 2028, a year with no listed holiday, expected a period within the years "
+        "holiday calendar 'NERC' lists a day in, 2027 and 2029; a holiday not listed would "
+        "count as a peak day"
+    )
+    assert uncounted(peak, first[:2], after[:2]) is None
+    assert uncounted(a_block("ERCOT", "7x16", gapped), first, after) is None
+    assert uncounted(peak, days(), days()) is None
+    night = uncounted(a_block("ERCOT", "offpeak", gapped), first, after)
+    assert night is not None and night.at == 4
+    assert night.why == (
+        "starts on 2006-12-01, before 2007-01-01, expected a period from 2007 on, the "
+        "clock-change rule this block's hours are counted by"
+    )
+    # A range a block counts is what hours_between is then asked for.
+    counted_ranges = hours_between(peak, first[:2], after[:2], WorkCounter())
+    assert counted_ranges.tolist() == [320, 320]
 
 
 # The clocks have changed by this rule since 2007: a block that holds the night's hour takes

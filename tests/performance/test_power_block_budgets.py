@@ -1,8 +1,9 @@
 """What a power block and a count of its hours cost, issue #350. Making a block binds one key
-and looks at the listed holidays once, to make its peak days. A count is the same calls and
-the same numpy for a month and for the ninety-three years the clock rule covers: the days are
-never walked, the peak days are numpy's count against the calendar the block made, and the
-clock-change days are two a year of the years spanned. Through the seam, each argument read
+and reads the listed holidays for its peak days and for the years they stand in. A count asks
+the block's one validation first, then is the same calls and the same numpy for a month and
+for the ninety-three years the clock rule covers: the days are never walked, the peak days
+are numpy's count against the calendar the block made, and the clock-change days are two a
+year of the years spanned. Through the seam, each argument read
 once, one publication for the creator, none for the count, and a readback of one row."""
 
 from collections.abc import Callable
@@ -53,9 +54,9 @@ def a_block(block: str, years: int) -> PowerBlock:
 
 
 # One key bound by the step every reader of a key shares, the operator's convention and its
-# blocks read once, and the listed days looked at for their first and last years; numpy
-# makes the peak days from them in one call, unseen here. The same at twelve holidays and at
-# five hundred and fifty-eight.
+# blocks read once, and the listed days read for the years they stand in, each year once;
+# numpy makes the peak days from them in one call, unseen here. The same at twelve holidays
+# and at five hundred and fifty-eight.
 @pytest.mark.parametrize(("years", "period", "days"), SPANS, ids=IDS)
 def test_a_block_is_one_key_bound_and_one_look_at_the_listed_days(
     call_profile: CallProfile, numpy_calls: CallProfile, years: int, period: str, days: int
@@ -76,19 +77,21 @@ def test_a_block_is_one_key_bound_and_one_look_at_the_listed_days(
         "WorkCounter.hit": 1,
     }
     assert numpy_calls(make) == {
-        "ndarray.min": 1,
-        "ndarray.max": 1,
-        "ufunc.reduce": 2,
-        "numpy.array": 1,  # the first and the last listed day, for their years
-        "ndarray.astype": 1,
-        "generic.astype": 2,
+        "ndarray.astype": 2,  # the listed days as years, then as whole numbers
+        "numpy._unique_hash": 1,  # each listed year once, increasing
+        "numpy.asanyarray": 2,
+        "ndarray.flatten": 1,
+        "ndarray.sort": 1,
+        "ndarray.setflags": 1,
     }
     counter = WorkCounter()
     power_block("ERCOT", "peak", "NERC", calendars, counter)
     assert counter.freeze().as_dict() == {KEYS_BOUND: 1}
-    # Measured 2026-12-20: 1,970 bytes at twelve holidays and 6,338 at 558, the peak days'
-    # own copy of the listed days at eight bytes each over three slacks of small objects.
-    assert least_peak(make) <= 3 * SLACK + 8 * 6 * years
+    # Measured 2026-12-20: 3,744 bytes at twelve holidays and 13,240 at 558, some eighteen
+    # bytes a listed day while their years are found, sorted and kept once each, and the
+    # peak days' own copy of the days; 1,970 and 6,338 before the review, when only the
+    # first and the last year were kept.
+    assert least_peak(make) <= 4 * SLACK + 18 * 6 * years
 
 
 # A count on each kind of block: the label read once, the block's two bounds looked at, the
@@ -127,6 +130,7 @@ def test_a_count_walks_no_day(
         "period_months": 1,
         "_period_months": 1,
         "_label_months": 1 if years == 2 else 2,
+        "uncounted": 1,  # the block's bounds, the one validation
         "reads_clock_changes": 1,
         "reads_holidays": 1,
         "hours_between": 1,
@@ -142,11 +146,18 @@ def test_a_count_walks_no_day(
         "ufunc.reduce": 1,
     }
     if "_peak_days" in reads:
-        numpy["generic.astype"] += 2  # the calendar's two years, for the message's bounds
-        numpy["ndarray.astype"] += 1
+        # The range's first and last years, each searched for among the listed years, and
+        # one look for a range short of them; then numpy's count as whole numbers.
+        numpy = {
+            **numpy,
+            "ndarray.astype": numpy["ndarray.astype"] + 5,
+            "ndarray.searchsorted": 2,
+            "ndarray.any": 1,
+            "ufunc.reduce": numpy["ufunc.reduce"] + 1,
+        }
     if "_clock_shift" in reads:
-        # The years spanned, their Marches and Novembers, and each range's two searches of
-        # the spring days and of the autumn days.
+        # One look for a range before the rule; then the years spanned, their Marches and
+        # Novembers, and each range's two searches of the spring days and of the autumn days.
         numpy = {
             **numpy,
             "numpy.array": 3,
@@ -154,15 +165,16 @@ def test_a_count_walks_no_day(
             "ndarray.max": 1,
             "numpy.arange": 1,
             "ndarray.astype": numpy["ndarray.astype"] + 7,
-            "ndarray.searchsorted": 4,
-            "ufunc.reduce": 3,
+            "ndarray.searchsorted": numpy.get("ndarray.searchsorted", 0) + 4,
+            "ndarray.any": numpy.get("ndarray.any", 0) + 1,
+            "ufunc.reduce": numpy["ufunc.reduce"] + 3,
         }
     assert numpy_calls(count) == numpy
     counter = WorkCounter()
     hour_count(period, made, counter)
     assert counter.freeze().as_dict() == {HOUR_RANGES_COUNTED: 1, DELIVERY_DAYS_COUNTED: days}
-    # Measured 2026-12-20: 1,542 bytes for 7x16 and 2,681 for peak at either span; 3,823 for
-    # atc and 4,099 for offpeak over one year, 8,366 and 8,548 over ninety-three, some fifty
+    # Measured 2026-12-20: 1,446 bytes for 7x16 and 2,470 for peak at either span; 3,774 for
+    # atc and 3,894 for offpeak over one year, 8,270 and 8,343 over ninety-three, some fifty
     # bytes a year for the two clock-change days and the searches' own arrays.
     ceiling = (5 * SLACK + 50 * years) if "_clock_shift" in reads else 3 * SLACK
     assert least_peak(count) <= ceiling
@@ -208,18 +220,19 @@ def test_the_creator_reads_four_arguments_and_publishes_once(
         "_publish": 1,
     }
     assert numpy_calls(create) == {
-        "ndarray.min": 1,
-        "ndarray.max": 1,
-        "ufunc.reduce": 2,
-        "numpy.array": 1,
-        "ndarray.astype": 1,
-        "generic.astype": 2,
+        "ndarray.astype": 2,
+        "numpy._unique_hash": 1,
+        "numpy.asanyarray": 2,
+        "ndarray.flatten": 1,
+        "ndarray.sort": 1,
+        "ndarray.setflags": 1,
     }
     live = bridge.live_handles()
     create()
     assert bridge.live_handles() == (live[0] + 1, live[1])  # a block holds no price
-    # Measured 2026-12-20: 1,893 bytes.
-    assert least_peak(create) <= 3 * SLACK
+    # Measured 2026-12-20: 3,616 bytes at three holidays, the library's own peak; 1,893
+    # before the review.
+    assert least_peak(create) <= 4 * SLACK + 18 * 3
 
 
 # The count: the label and the block's handle read once, the library's work as above, a
@@ -248,6 +261,7 @@ def test_the_count_is_a_label_and_a_handle_in_and_a_whole_number_out(
         "period_months": 1,
         "_period_months": 1,
         "_label_months": labels,
+        "uncounted": 1,
         "reads_clock_changes": 1,
         "reads_holidays": 1,
         "hours_between": 1,
@@ -263,14 +277,15 @@ def test_the_count_is_a_label_and_a_handle_in_and_a_whole_number_out(
         "numpy.arange": 1,
         "ndarray.min": 1,
         "ndarray.max": 1,
-        "ndarray.astype": 9,
-        "generic.astype": 4,
-        "ndarray.searchsorted": 4,
+        "ndarray.astype": 13,
+        "generic.astype": 2,
+        "ndarray.searchsorted": 6,
         "ndarray.sum": 1,
-        "ufunc.reduce": 3,
+        "ndarray.any": 2,
+        "ufunc.reduce": 5,
     }
     assert bridge.live_handles() == live
-    # Measured 2026-12-20: 4,099 bytes for the month and 4,179 for the year.
+    # Measured 2026-12-20: 3,847 bytes for the month and 3,927 for the year.
     assert least_peak(count) <= 5 * SLACK + 50
 
 

@@ -33,6 +33,8 @@ HOURS_IN_A_DAY: Final = 24
 # The clocks of the three operators change on the second Sunday of March and the first Sunday
 # of November, the United States' rule since 2007; a period before it is not counted.
 CLOCK_RULE_FROM: Final = np.datetime64("2007-01-01", "D")
+ONE_DAY: Final = np.timedelta64(1, "D")
+EPOCH_YEAR: Final = 1970  # the year numpy counts its years from
 SUNDAY: Final = "Sun"
 
 
@@ -101,10 +103,10 @@ class PowerBlock:
     ERCOT 7x16; the operator, the block and the operator's convention; the key the holiday
     calendar was selected by and the calendar itself, by reference; peak_calendar, the peak
     days as numpy counts them, the convention's weekdays less the calendar's holidays, made
-    once; and holidays_from and holidays_until, the first day of the first year the calendar
-    lists a day in and the first day of the year after the last, the years a count that
-    reads holidays can be trusted for. Nothing here is a date of a contract: the period is
-    the caller's."""
+    once; and holiday_years, the calendar years the calendar lists a day in, each once and
+    increasing, read-only: the years a count that reads holidays can be trusted for, a year
+    with none between two that have some being no such year. Nothing here is a date of a
+    contract: the period is the caller's."""
 
     name: str
     operator: Operator
@@ -113,8 +115,7 @@ class PowerBlock:
     holiday_key: str
     holiday_calendar: HolidayCalendar
     peak_calendar: np.busdaycalendar
-    holidays_from: np.datetime64
-    holidays_until: np.datetime64
+    holiday_years: NDArray[np.int64]
 
 
 def power_block(
@@ -131,12 +132,13 @@ def power_block(
     by its exact name, 2x16 where Saturday is no peak day and 1x16 where it is, so a label
     never stands for another region's hours. The key selects its calendar from the
     collection by the step every reader of a key shares, in that step's words. And the
-    calendar lists a day: its first and last listed years bound the periods a count that
-    reads holidays will take, and a calendar of no day bounds none.
+    calendar lists a day: the years it lists a day in are the periods a count that reads
+    holidays will take, and a calendar of no day has none.
 
     The peak days are made here once, the convention's weekdays less the listed holidays, a
-    holiday on a day that is no peak day changing nothing. Work: one key bound, reported to
-    the counter; the listed days are read once, by numpy, to make the peak days.
+    holiday on a day that is no peak day changing nothing; and the listed years, each once.
+    Work: one key bound, reported to the counter; the listed days are read twice, by numpy,
+    for the peak days and for their years.
     """
     by_name = {member.value: member for member in Operator}
     if operator not in by_name:
@@ -157,7 +159,8 @@ def power_block(
             f"holiday_key is {holiday_key!r}, whose calendar lists no day, expected the "
             "holidays a block's peak days are read against"
         )
-    years = np.array([listed.min(), listed.max()]).astype("datetime64[Y]")
+    years = np.unique(listed.astype("datetime64[Y]").astype(np.int64)) + EPOCH_YEAR
+    years.setflags(write=False)
     return PowerBlock(
         f"{operator} {block}",
         run_by,
@@ -166,8 +169,7 @@ def power_block(
         holiday_key,
         calendar,
         np.busdaycalendar(weekmask=standard.peak_weekmask, holidays=listed),
-        years[0].astype("datetime64[D]"),
-        (years[1] + np.timedelta64(1, "Y")).astype("datetime64[D]"),
+        years,
     )
 
 
@@ -253,9 +255,9 @@ def hours_between(
     count against the calendar the block made once; the clock-change days are found for the
     years the ranges span and counted in each by two searches.
 
-    The caller holds the ranges to the block's bounds first: from 2007 where the block reads
-    clock changes, and within the years its holidays are listed for where it reads those.
-    Work: the ranges and the days in them, reported to the counter.
+    The caller holds the ranges to the block's bounds first, by `uncounted`: from 2007 where
+    the block reads clock changes, and within the years its holidays are listed for where it
+    reads those. Work: the ranges and the days in them, reported to the counter.
     """
     days = (after - first).astype(np.int64)
     counter.hit(HOUR_RANGES_COUNTED, int(days.size))
@@ -306,44 +308,106 @@ def _clock_shift(first: NDArray[np.datetime64], after: NDArray[np.datetime64]) -
     return (gained - lost).astype(np.int64)
 
 
+@dataclass(frozen=True, slots=True)
+class Uncounted:
+    """Why a block will not count one of the ranges it was asked for: at, that range's place
+    among those given; and why, words that follow the asker's own subject and the word
+    which, `period is 'N28', which` for the utility, so that each asker names what it was
+    asked in its own words and the reason is written once."""
+
+    at: int
+    why: str
+
+
+def uncounted(
+    block: PowerBlock, first: NDArray[np.datetime64], after: NDArray[np.datetime64]
+) -> Uncounted | None:
+    """The first range the block will not count, and why, or None where it counts them all:
+    the block's two bounds, the one validation, whoever asks, a period for the utility and a
+    delivery month for a booking. Arrays in, nothing walked a day or a year at a time.
+
+    A block that holds the night's changed hour takes a range from 2007 on, the clock-change
+    rule it counts by. A block whose hours depend on the peak days takes a range every
+    calendar year of which its holiday calendar lists a day in: a holiday nobody listed
+    would count as a peak day and say nothing, and a whole year of them is 80 hours a
+    megawatt. So a year before the first listed, a year after the last and a year with none
+    between two that have some are each refused, the earliest such year of the range
+    deciding the words. The rule sees years and not each holiday: a year with one day
+    listed counts as listed, and keeping a year whole is the desk's. A block that reads
+    neither takes any range.
+
+    The clock rule is looked at over every range before the holidays are; each reports the
+    first range it refuses, in the order given.
+    """
+    if first.size == 0:
+        return None
+    if reads_clock_changes(block.block):
+        early = first < CLOCK_RULE_FROM
+        if early.any():
+            k = int(early.argmax())
+            return Uncounted(
+                k,
+                f"starts on {first[k]}, before {CLOCK_RULE_FROM}, expected a period from "
+                "2007 on, the clock-change rule this block's hours are counted by",
+            )
+    if reads_holidays(block.block):
+        listed = block.holiday_years
+        begins = first.astype("datetime64[Y]").astype(np.int64) + EPOCH_YEAR
+        ends = (after - ONE_DAY).astype("datetime64[Y]").astype(np.int64) + EPOCH_YEAR
+        # The listed years within each range, by a search at either end, against the years
+        # the range covers: fewer, and a year of it has no listed day.
+        held = np.searchsorted(listed, ends, side="right") - np.searchsorted(listed, begins)
+        short = held != ends - begins + 1
+        if short.any():
+            k = int(short.argmax())
+            return Uncounted(
+                k, _unlisted(block, first[k], after[k] - ONE_DAY, int(begins[k]), int(ends[k]))
+            )
+    return None
+
+
+def _unlisted(
+    block: PowerBlock, first: np.datetime64, last: np.datetime64, begins: int, ends: int
+) -> str:
+    """Why a range crosses a year the block's holiday calendar lists no day in, the earliest
+    such year deciding: the range starts before the first listed year, it covers a year with
+    none between listed ones, or it ends after the last."""
+    listed = block.holiday_years
+    within = (
+        f"expected a period within the years holiday calendar {block.holiday_calendar.name!r} "
+        f"lists a day in, {_years(listed)}; a holiday not listed would count as a peak day"
+    )
+    if begins < listed[0]:
+        return f"starts on {first}, before {int(listed[0])}-01-01, {within}"
+    covered = np.arange(begins, min(ends, int(listed[-1])) + 1, dtype=np.int64)
+    missing = covered[~np.isin(covered, listed)]
+    if missing.size:
+        return f"covers {int(missing[0])}, a year with no listed holiday, {within}"
+    return f"ends on {last}, after {int(listed[-1])}-12-31, {within}"
+
+
+def _years(listed: NDArray[np.int64]) -> str:
+    """The listed years as a message says them, each run of years by its two ends: 2027 to
+    2028; 2027 and 2029; 2027 to 2028, 2030 and 2032 to 2035."""
+    breaks = np.flatnonzero(np.diff(listed) != 1)
+    starts = listed[np.concatenate((np.zeros(1, dtype=np.intp), breaks + 1))].tolist()
+    stops = listed[np.concatenate((breaks, np.array([listed.size - 1])))].tolist()
+    runs = [
+        str(start) if start == stop else f"{start} to {stop}"
+        for start, stop in zip(starts, stops, strict=True)
+    ]
+    return runs[0] if len(runs) == 1 else f"{', '.join(runs[:-1])} and {runs[-1]}"
+
+
 def hour_count(period: str, block: PowerBlock, counter: WorkCounter) -> int:
     """The block's delivery hours in a whole contract month or strip, its first day and its
     last both counted. The label is read as a day count reads it, by period_months, whole and
-    with its refusals, so a BAL prefix is no label here. Then the block's two bounds, the
-    first failure being the message: a block that holds the night's changed hour takes a
-    period from 2007 on, the clock-change rule it counts by; and a block whose hours depend
-    on the peak days takes a period within the years its holiday calendar lists a day in,
-    since a holiday nobody listed would count as a peak day and say nothing. A block that
-    reads neither takes any period a label names."""
+    with its refusals, so a BAL prefix is no label here. Then the block's bounds, by
+    `uncounted`, refused in the period's name; then the one calculation."""
     first_month, after_month = period_months(period)
-    first = first_month.astype("datetime64[D]")
-    after = after_month.astype("datetime64[D]")
-    last = after - np.timedelta64(1, "D")
-    if reads_clock_changes(block.block) and first < CLOCK_RULE_FROM:
-        raise ValueError(
-            f"period is {period!r}, which starts on {first}, before {CLOCK_RULE_FROM}, "
-            "expected a period from 2007 on, the clock-change rule this block's hours are "
-            "counted by"
-        )
-    if reads_holidays(block.block):
-        calendar = block.holiday_calendar.name
-        years = (
-            f"{block.holidays_from.astype('datetime64[Y]')} to "
-            f"{(block.holidays_until - np.timedelta64(1, 'D')).astype('datetime64[Y]')}"
-        )
-        within = (
-            f"expected a period within the years holiday calendar {calendar!r} lists a day "
-            f"in, {years}; a holiday not listed would count as a peak day"
-        )
-        if first < block.holidays_from:
-            raise ValueError(
-                f"period is {period!r}, which starts on {first}, before "
-                f"{block.holidays_from}, {within}"
-            )
-        if after > block.holidays_until:
-            raise ValueError(
-                f"period is {period!r}, which ends on {last}, after "
-                f"{block.holidays_until - np.timedelta64(1, 'D')}, {within}"
-            )
-    hours = hours_between(block, np.array([first]), np.array([after]), counter)
-    return int(hours[0])
+    first = np.array([first_month.astype("datetime64[D]")])
+    after = np.array([after_month.astype("datetime64[D]")])
+    refusal = uncounted(block, first, after)
+    if refusal is not None:
+        raise ValueError(f"period is {period!r}, which {refusal.why}")
+    return int(hours_between(block, first, after, counter)[0])

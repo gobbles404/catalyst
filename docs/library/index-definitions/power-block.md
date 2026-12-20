@@ -84,7 +84,7 @@ By `power_block`, the one way to make a `PowerBlock`, in this order, the first f
 | the key selects calendars the collection holds | `holiday_key is 'NYFED', expected names of the collection's calendars, 'NERC'; it holds no 'NYFED'` |
 | the calendar lists a day | `holiday_key is 'NERC', whose calendar lists no day, expected the holidays a block's peak days are read against` |
 
-The calendar's first and last listed years are kept with the block. They bound the periods a count that reads holidays will take, as [util_HourCount](../utilities/hour-count.md#the-library-checks) says.
+The calendar years the calendar lists a day in are kept with the block, each once. A count that reads holidays takes a period only where every year it touches is one of them, as [util_HourCount](../utilities/hour-count.md#the-library-checks) says.
 
 ## Where the rules live
 
