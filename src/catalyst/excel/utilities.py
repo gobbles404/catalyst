@@ -50,6 +50,7 @@ from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FLOAT_FLOAT, FieldType, Instrument
 from catalyst.instruments.fields import DatesOrTexts
+from catalyst.market.gas_daily_price_vector import GasDailyPriceVector
 from catalyst.market.market import Market
 from catalyst.market.market_history import MarketHistory
 from catalyst.market_data.futures_fixings import FuturesFixings
@@ -339,6 +340,20 @@ def published_fixings_table(obj: PublishedFixings) -> MixedArray:
 @shown.register
 def price_vector_table(obj: PriceVector) -> MixedArray:
     return MixedArray.table([("price",), ("float64",)], obj.prices)
+
+
+@shown.register
+def gas_daily_price_vector_table(obj: GasDailyPriceVector) -> MixedArray:
+    # One row per month the vector prices, from the first with a flow day still to set: the
+    # month's code as the Gas Daily schedule spells it and its price. The sources, their
+    # contracts and their weights are not shown; each source's own handle spills its market.
+    prices = obj.price_vector.prices
+    codes = obj.market_history.calendar.index.schedule.codes
+    return MixedArray.table(
+        [("contract_code", "price"), ("str", "float64")],
+        codes[obj.first_contract : obj.first_contract + prices.size],
+        prices,
+    )
 
 
 @shown.register

@@ -1677,7 +1677,7 @@ $formulas = [ordered]@{
     "=COLUMNS(util_ReadHandle(CW1))"   = "5"
     "=_CreateMarket(CT7,CV1)" = "#ERROR _CreateMarket: ValueError: price_vector has 4 prices, expected at most 1, one per contract from 'n26' through 'n26'"
     "=_CreateMarket(CT7,CW8)" = "#ERROR _CreateMarket: ValueError: price_vector names index 'Brent', expected market_history's index 'Henry Hub NYMEX'"
-    "=_CreateMarket(CT7)" = "#ERROR _CreateMarket: price_vector is missing, expected price vector handle"
+    "=_CreateMarket(CT7)" = "#ERROR _CreateMarket: price_vector is missing, expected price vector or gas daily price vector handle"
     # The market over the other two histories, and a futures history valued before its calendar:
     # the Gas Daily market in EA2 read back, the valuation day's print, the balance-of-month quote
     # the day after, October's quote on its first day and November's on the last; the monthly
@@ -3501,6 +3501,46 @@ $formulas = [ordered]@{
     '=TEXTJOIN(",",TRUE,TEXT(DROP(CHOOSECOLS(util_ReadHandle(AJC7),5),2),"0.000000"))' = "19.500000,20.000000,20.290000,20.590000"
     "=util_ReadPrompt(AJC23)" = "K27"
     '=TEXTJOIN(",",TRUE,TEXT(DROP(CHOOSECOLS(util_ReadHandle(AJC25),5),2),"0.000000"))' = "19.500000,20.050000,20.290000,20.590000"
+    # A Gas Daily price vector from three markets, issue 344, on the index swap's Gas Daily
+    # history in AHC12, 14 December 2026 with 14 flow days of December fixed at 2.00: W_NG in
+    # AKC2, December's future expired at 3.269 and January's quoted 3.50; the basis W_WAH in
+    # AKC7, December's printed at -1.319 and January's quoted -1.20; the index future W_WAI in
+    # AKC12, its prints dated at Gas Daily's last pricing dates, December's quoted 0.3547 and
+    # January's 0.20. December's whole month is 2.3047, so the 17 days to come average
+    # 2.555629, and January is 2.50; the vector's readback is the code and the price, and the
+    # market made of it quotes the balance and the whole month, as a vector of the same
+    # numbers typed in does. On 30 December, AKC21, one flow day is left, so the balance moves
+    # 31 times as far as the index future: 11.4457, and 11.4488 with the index future at
+    # 0.3548; January takes the future's expiry settle, the futures' prompt being February. On
+    # the 31st, AKC30, the vector starts at January. Then what is refused: an index future
+    # dated at its last trade, AKC43, the basis in its place, a Gas Daily market for a source,
+    # a source valued on another day, a futures history for the Gas Daily one, an argument
+    # left out, a number where a market should be, and another history's market.
+    '=MID(AKC16,FIND(":",AKC16)+1,29)' = "gas_daily_price_vector:W_GDD:"
+    '=ROWS(util_ReadHandle(AKC16))&"x"&COLUMNS(util_ReadHandle(AKC16))' = "4x2"
+    '=TEXTJOIN(",",TRUE,CHOOSEROWS(util_ReadHandle(AKC16),1))' = "contract_code,price"
+    '=TEXTJOIN(",",TRUE,CHOOSEROWS(util_ReadHandle(AKC16),2))' = "str,float64"
+    '=TEXTJOIN(",",TRUE,DROP(CHOOSECOLS(util_ReadHandle(AKC16),1),2))' = "Z26,F27"
+    '=TEXTJOIN(",",TRUE,TEXT(DROP(CHOOSECOLS(util_ReadHandle(AKC16),2),2),"0.000000"))' = "2.555629,2.500000"
+    '=MID(AKC17,FIND(":",AKC17)+1,13)' = "market:W_GDD:"
+    '=TEXT(_Quote(AGC21,AKC17,"BALZ26","flat"),"0.000000")' = "2.555629"
+    '=TEXT(_Quote(AGC21,AKC17,"Z26","flat"),"0.000000")' = "2.304700"
+    '=TEXT(_Quote(AGC21,AKC17,"F27","flat"),"0.000000")' = "2.500000"
+    '=TEXT(_Quote(AGC21,AKC17,"Z26","flat")-_Quote(AGC21,_CreateMarket(AHC12,_CreatePriceVector("W_GDD",DROP(CHOOSECOLS(util_ReadHandle(AKC16),2),2))),"Z26","flat"),"0.000000")' = "0.000000"
+    '=util_ReadPrompt(AKC22)&","&util_ReadPrompt(AKC25)&","&util_ReadPrompt(_CreateCalendar(AKC21,AKC7))&","&util_ReadPrompt(_CreateCalendar(AKC21,AKC12))' = "Z26,G27,F27,Z26"
+    '=TEXTJOIN(",",TRUE,TEXT(DROP(CHOOSECOLS(util_ReadHandle(AKC28),2),2),"0.0000"))' = "11.4457,2.5000"
+    '=TEXTJOIN(",",TRUE,TEXT(DROP(CHOOSECOLS(util_ReadHandle(AKC29),2),2),"0.0000"))' = "11.4488,2.5000"
+    '=TEXTJOIN(",",TRUE,DROP(CHOOSECOLS(util_ReadHandle(AKC36),1),2))' = "F27"
+    '=TEXT(INDEX(util_ReadHandle(AKC36),3,2),"0.000000")' = "2.500000"
+    "=_CreateGasDailyPriceVector(AHC12,AKC6,AKC10,AKC43)" = "#ERROR _CreateGasDailyPriceVector: ValueError: index_future_market's 'Z26' is scheduled to fix on 2026-11-30, before 2026-12-30, the last pricing date of the Gas Daily index's 'Z26', expected a day on or after it, so that the index future is unfixed while flow days remain to set"
+    "=_CreateGasDailyPriceVector(AHC12,AKC6,AKC15,AKC10)" = "#ERROR _CreateGasDailyPriceVector: ValueError: index_future_market's 'Z26' is scheduled to fix on 2026-12-01, before 2026-12-30, the last pricing date of the Gas Daily index's 'Z26', expected a day on or after it, so that the index future is unfixed while flow days remain to set"
+    "=_CreateGasDailyPriceVector(AHC12,AKC6,AKC15,AKC15)" = "#ERROR _CreateGasDailyPriceVector: ValueError: basis_market and index_future_market are both over index 'W_WAI', expected three different indexes, each source's price being added once"
+    "=_CreateGasDailyPriceVector(AHC12,AHC14,AKC10,AKC15)" = "#ERROR _CreateGasDailyPriceVector: ValueError: ng_market's index 'W_GDD' is a Gas Daily index, expected a futures index or a published index with one print per contract month"
+    "=_CreateGasDailyPriceVector(AHC12,AKC6,AKC10,AKC27)" = "#ERROR _CreateGasDailyPriceVector: ValueError: index_future_market is valued on 2026-12-30, expected 2026-12-14, gdd_history's valuation day"
+    "=_CreateGasDailyPriceVector(AKC5,AKC6,AKC10,AKC15)" = "#ERROR _CreateGasDailyPriceVector: ValueError: gdd_history's index 'W_NG' is a futures index, expected a Gas Daily index"
+    "=_CreateGasDailyPriceVector(AHC12,AKC6,AKC10)" = "#ERROR _CreateGasDailyPriceVector: index_future_market is missing, expected market handle"
+    "=_CreateGasDailyPriceVector(AHC12,AKC6,0.2,AKC15)" = "#ERROR _CreateGasDailyPriceVector: basis_market is number 0.2, expected market handle"
+    "=_CreateMarket(AKC24,AKC16)" = "#ERROR _CreateMarket: ValueError: price_vector was made over another market history of index 'W_GDD', expected the one given; a history made again, a corrected fixing among them, wants its vector made again"
 }
 
 # What the cells hold before the formulas run, typed the way a person would type them.
@@ -5580,6 +5620,61 @@ $cells = [ordered]@{
     "AJC23" = "=_CreateCalendar(AJC22,AJC3)"
     "AJC24" = "=_CreateMarketHistory(AJC23,_CreatePublishedFixings(VSTACK(AJB2,AJB1),VSTACK(20.05,19.5),AJC3))"
     "AJC25" = '=_CreateMarket(AJC24,_CreatePriceVector("AUP_M",DROP(CHOOSECOLS(util_InterpolateContracts(AJC3,AJA6:AJA7,AJB6:AJB7),3),3)))'
+    # A Gas Daily price vector from three markets, issue 344. The futures: October's contract
+    # to bound the calendar, then December, January and February, in AKA1:AKB4, the index
+    # W_NG in AKC2 on the swap's conventions, lots and calendars; its fixings are generated
+    # below, and its history and market on the swap's morning, AHC8, are AKC5 and AKC6. The
+    # basis W_WAH in AKC7 on the swap's published schedule, a print on each month's first
+    # business day, its market in AKC10. The index future's prints in AKA6:AKB8, dated at Gas
+    # Daily's last pricing dates, the index W_WAI in AKC12 and its market in AKC15. The vector
+    # in AKC16 on the swap's Gas Daily history and its market in AKC17. The same on 30
+    # December, AKC20 to AKC29, the index future a tick higher in AKC29, with another history
+    # of the swap's own morning in AKC24; and on the 31st, AKC30 to AKC36, December's index
+    # future fixed at a stand-in of 0.35. And an index future dated at its last trade,
+    # AKA10:AKB12, its market in AKC43.
+    "AKA1" = "X26"; "AKB1" = "28-Oct-2026"
+    "AKA2" = "Z26"; "AKB2" = "25-Nov-2026"
+    "AKA3" = "F27"; "AKB3" = "29-Dec-2026"
+    "AKA4" = "G27"; "AKB4" = "27-Jan-2027"
+    "AKA6" = "X26"; "AKB6" = "25-Nov-2026"
+    "AKA7" = "Z26"; "AKB7" = "30-Dec-2026"
+    "AKA8" = "F27"; "AKB8" = "28-Jan-2027"
+    "AKA10" = "X26"; "AKB10" = "30-Oct-2026"
+    "AKA11" = "Z26"; "AKB11" = "30-Nov-2026"
+    "AKA12" = "F27"; "AKB12" = "31-Dec-2026"
+    "AKC1" = "=_CreateFuturesSchedule(AKA1:AKA4,AKB1:AKB4)"
+    "AKC2" = '=_CreateIndex("W_NG","Natural gas futures",AKC1,AGC5,AHC5,"GDD211","LOT",AHC4)'
+    "AKC3" = "=_CreateCalendar(AHC8,AKC2)"
+    "AKC6" = '=_CreateMarket(AKC5,_CreatePriceVector("W_NG",VSTACK(3.5,3.4)))'
+    "AKC7" = '=_CreateIndex("W_WAH","Waha basis",AHC2,AGC5,AHC5,,"LOT")'
+    "AKC8" = "=_CreateCalendar(AHC8,AKC7)"
+    "AKC9" = "=_CreateMarketHistory(AKC8,_CreatePublishedFixings(AHB4,-1.319,AKC7))"
+    "AKC10" = '=_CreateMarket(AKC9,_CreatePriceVector("W_WAH",-1.2))'
+    "AKC11" = "=_CreatePublishedSchedule(AKA6:AKA8,AKB6:AKB8)"
+    "AKC12" = '=_CreateIndex("W_WAI","Waha index future",AKC11,AGC5,AHC5,,"LOT")'
+    "AKC13" = "=_CreateCalendar(AHC8,AKC12)"
+    "AKC14" = "=_CreateMarketHistory(AKC13,_CreatePublishedFixings(AKB6,0.1,AKC12))"
+    "AKC15" = '=_CreateMarket(AKC14,_CreatePriceVector("W_WAI",VSTACK(0.3547,0.2)))'
+    "AKC16" = "=_CreateGasDailyPriceVector(AHC12,AKC6,AKC10,AKC15)"
+    "AKC17" = "=_CreateMarket(AHC12,AKC16)"
+    "AKC21" = "=_CreateValuationDate(DATE(2026,12,30),0.5)"
+    "AKC22" = "=_CreateCalendar(AKC21,AHC6)"
+    "AKC23" = "=_CreateMarketHistory(AKC22,_CreateGasDailyFixings(SEQUENCE(30,1,DATE(2026,12,30),-1),SEQUENCE(30,1,2,0),AHC6))"
+    "AKC24" = "=_CreateMarketHistory(_CreateCalendar(_CreateValuationDate(DATE(2026,12,14),0.25),AHC6),AHC11)"
+    "AKC25" = "=_CreateCalendar(AKC21,AKC2)"
+    "AKC26" = '=_CreateMarket(_CreateMarketHistory(_CreateCalendar(AKC21,AKC7),_CreatePublishedFixings(AHB4,-1.319,AKC7)),_CreatePriceVector("W_WAH",-1.2))'
+    "AKC27" = '=_CreateMarket(_CreateMarketHistory(_CreateCalendar(AKC21,AKC12),_CreatePublishedFixings(AKB6,0.1,AKC12)),_CreatePriceVector("W_WAI",VSTACK(0.3547,0.2)))'
+    "AKC28" = "=_CreateGasDailyPriceVector(AKC23,AKC20,AKC26,AKC27)"
+    "AKC29" = '=_CreateGasDailyPriceVector(AKC23,AKC20,AKC26,_CreateMarket(_CreateMarketHistory(_CreateCalendar(AKC21,AKC12),_CreatePublishedFixings(AKB6,0.1,AKC12)),_CreatePriceVector("W_WAI",VSTACK(0.3548,0.2))))'
+    "AKC30" = "=_CreateValuationDate(DATE(2026,12,31),0.5)"
+    "AKC31" = "=_CreateMarketHistory(_CreateCalendar(AKC30,AHC6),_CreateGasDailyFixings(SEQUENCE(31,1,DATE(2026,12,31),-1),SEQUENCE(31,1,2,0),AHC6))"
+    "AKC33" = '=_CreateMarket(_CreateMarketHistory(_CreateCalendar(AKC30,AKC7),_CreatePublishedFixings(AHB4,-1.319,AKC7)),_CreatePriceVector("W_WAH",-1.2))'
+    "AKC34" = '=_CreateMarket(_CreateMarketHistory(_CreateCalendar(AKC30,AKC12),_CreatePublishedFixings(VSTACK(AKB7,AKB6),VSTACK(0.35,0.1),AKC12)),_CreatePriceVector("W_WAI",0.2))'
+    "AKC36" = "=_CreateGasDailyPriceVector(AKC31,AKC32,AKC33,AKC34)"
+    "AKC40" = "=_CreatePublishedSchedule(AKA10:AKA12,AKB10:AKB12)"
+    "AKC41" = '=_CreateIndex("W_WAI_LT","Waha index future, dated at its last trade",AKC40,AGC5,AHC5,,"LOT")'
+    "AKC42" = "=_CreateMarketHistory(_CreateCalendar(AHC8,AKC41),_CreatePublishedFixings(VSTACK(AKB11,AKB10),VSTACK(0.3547,0.1),AKC41))"
+    "AKC43" = '=_CreateMarket(AKC42,_CreatePriceVector("W_WAI_LT",0.2))'
 }
 # The one receivable's paid state, bilateral-excel-integration.md: synthetic fixings generated on the
 # UNIT index's own calendar, a settle of 3 on every business day from 1 January 2027 to 3 January
@@ -5647,6 +5742,32 @@ while ($flowDay -ge [datetime]"2026-09-01") {
 }
 $flowRows = $flowRow - 1
 $cells["AGC10"] = "=_CreateGasDailyFixings(AGJ1:AGJ$flowRows,AGK1:AGK$flowRows,AGC7)"
+# The W_NG futures' fixings, issue 344: a settle of 3 on every business day from 29 October to
+# 30 December 2026, newest first down AKE and AKF, December's expiry settle of 3.269 on 25
+# November and January's of 3.5 on 29 December. Each valuation day takes the days before it:
+# the 14th from its Friday the 11th down, in AKC4; the 30th from the 29th, in AKC20's history;
+# and the 31st the whole column, in AKC32's.
+$ngDay = [datetime]"2026-12-30"
+$ngRow = 1
+$ngFrom = @{}
+while ($ngDay -ge [datetime]"2026-10-29") {
+    if ($ngDay.DayOfWeek -ne "Saturday" -and $ngDay.DayOfWeek -ne "Sunday") {
+        $cells["AKE$ngRow"] = $ngDay.ToString("dd-MMM-yyyy", [Globalization.CultureInfo]::InvariantCulture)
+        $cells["AKF$ngRow"] = $(if ($ngDay -eq [datetime]"2026-11-25") { "3.269" } elseif ($ngDay -eq [datetime]"2026-12-29") { "3.5" } else { "3" })
+        foreach ($asOf in "2026-12-14", "2026-12-30") {
+            if (-not $ngFrom.ContainsKey($asOf) -and $ngDay -lt [datetime]$asOf) { $ngFrom[$asOf] = $ngRow }
+        }
+        $ngRow++
+    }
+    $ngDay = $ngDay.AddDays(-1)
+}
+$ngRows = $ngRow - 1
+$ng14 = $ngFrom["2026-12-14"]
+$ng30 = $ngFrom["2026-12-30"]
+$cells["AKC4"] = "=_CreateFuturesFixings(AKE${ng14}:AKE$ngRows,AKF${ng14}:AKF$ngRows,AKC2)"
+$cells["AKC5"] = "=_CreateMarketHistory(AKC3,AKC4)"
+$cells["AKC20"] = "=_CreateMarket(_CreateMarketHistory(AKC25,_CreateFuturesFixings(AKE${ng30}:AKE$ngRows,AKF${ng30}:AKF$ngRows,AKC2)),_CreatePriceVector(""W_NG"",3.4))"
+$cells["AKC32"] = "=_CreateMarket(_CreateMarketHistory(_CreateCalendar(AKC30,AKC2),_CreateFuturesFixings(AKE1:AKE$ngRows,AKF1:AKF$ngRows,AKC2)),_CreatePriceVector(""W_NG"",3.4))"
 
 # --- the two builds ----------------------------------------------------------
 # The add-in is built once and loaded twice, each time in a hidden Excel of our own and each

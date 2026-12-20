@@ -586,9 +586,43 @@ def test_the_market_creator_explains_itself() -> None:
         ),
         (
             "price_vector",
-            "The price-vector handle from _CreatePriceVector, such as B12, named for this "
-            "index, with one quote per contract in schedule order, starting at the first period "
-            "not yet fixed and stopping at or before the last contract.",
+            "The price-vector handle from _CreatePriceVector or _CreateGasDailyPriceVector, such "
+            "as B12, named for this index: one quote per contract in schedule order, from the "
+            "first period not yet fixed, stopping at or before the last contract.",
+        ),
+    ]
+
+
+def test_the_gas_daily_price_vector_creator_explains_itself() -> None:
+    description, arguments, hidden = SPECS["_CreateGasDailyPriceVector"]
+    assert not hidden
+    assert description == (
+        "Creates a Gas Daily index's price vector from three markets, each month the sum of "
+        "their prices and the month in delivery its balance, and shows its handle, which "
+        "_CreateMarket takes with the same history."
+    )
+    assert arguments == [
+        (
+            "gdd_history",
+            "The Gas Daily index's market-history handle: the cell showing "
+            "_CreateMarketHistory's result, such as B10, or a name for it.",
+        ),
+        (
+            "ng_market",
+            "The market handle of the futures each month's price starts from, natural gas "
+            "futures at Waha: the cell showing _CreateMarket's result, such as B14, or a name "
+            "for it.",
+        ),
+        (
+            "basis_market",
+            "The market handle of the monthly basis differential, one price a delivery month: "
+            "the cell showing _CreateMarket's result, such as B15, or a name for it.",
+        ),
+        (
+            "index_future_market",
+            "The market handle of the index future's differential, such as B16, one price a "
+            "delivery month, each fixing on or after Gas Daily's last pricing date for its "
+            "month.",
         ),
     ]
 

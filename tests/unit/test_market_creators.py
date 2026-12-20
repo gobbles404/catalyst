@@ -597,25 +597,29 @@ THE_HISTORY, THE_VECTOR = object(), object()
         ),
         (
             [THE_HISTORY, MISSING],
-            "#ERROR _CreateMarket: price_vector is missing, expected price vector handle",
+            "#ERROR _CreateMarket: price_vector is missing, expected price vector or gas daily "
+            "price vector handle",
         ),
         (
             [THE_HISTORY, None],
-            "#ERROR _CreateMarket: price_vector is blank, expected price vector handle",
+            "#ERROR _CreateMarket: price_vector is blank, expected price vector or gas daily "
+            "price vector handle",
         ),
         (
             [THE_HISTORY, 72.10],
-            "#ERROR _CreateMarket: price_vector is number 72.1, expected price vector handle",
+            "#ERROR _CreateMarket: price_vector is number 72.1, expected price vector or gas "
+            "daily price vector handle",
         ),
         (
             [THE_HISTORY, "price_vector:9999999"],
             "#ERROR _CreateMarket: price_vector is text 'price_vector:9999999' naming no "
-            "live object, expected price vector handle",
+            "live object, expected price vector or gas daily price vector handle",
         ),
         (
             [THE_HISTORY, "#ERROR _CreatePriceVector: prices is blank, expected column of numbers"],
             "#ERROR _CreateMarket: price_vector is the creator's failure, expected price vector "
-            "handle: #ERROR _CreatePriceVector: prices is blank, expected column of numbers",
+            "or gas daily price vector handle: #ERROR _CreatePriceVector: prices is blank, "
+            "expected column of numbers",
         ),
     ],
     ids=[
@@ -671,7 +675,7 @@ def test_a_handle_of_another_kind_in_either_market_slot_is_refused_by_name() -> 
     )
     assert bridge.call("_CreateMarket", [history, history]) == (
         f"#ERROR _CreateMarket: price_vector is market history handle {history!r}, "
-        "expected price vector handle"
+        "expected price vector or gas daily price vector handle"
     )
     assert bridge.call("_CreateMarket", [made, vector]) == (
         f"#ERROR _CreateMarket: market_history is market handle {made!r}, "

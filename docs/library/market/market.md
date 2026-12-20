@@ -9,7 +9,7 @@ The market of one index: its history, the calendar bound to the price fixed on e
 ```python
 def _CreateMarket(
     market_history: Handle[MarketHistory],
-    price_vector: Handle[PriceVector],
+    price_vector: Handle[PriceVector] | Handle[GasDailyPriceVector],
 ) -> Handle[Market]: ...
 ```
 
@@ -56,6 +56,10 @@ The two markets roll on different days, so line the forwards and the spreads up 
 
 The index's forwards alone, with no spread added, say the fair index spread of a month still wholly to fix is zero. They say nothing more: a swap already booked at another spread price still has a mark, and a month partly fixed has the fair spread its fixed days and its balance give, 0.35 for December on the 14th above whatever January's is. The library adds nothing and reads no formula: a month the vector holds no price for is refused where a price is asked of it, never guessed, and what hedges what is not read off the sheet's arithmetic.
 
+### A vector made from three markets
+
+The vector may also be a Gas Daily index's own kind, made by [`_CreateGasDailyPriceVector`](gas-daily-price-vector.md) from three markets and the Gas Daily history: `=_CreateMarket(GDDHistory, GDDPrices)`, the formula unchanged. Its first price is already the balance of the first month with a flow day still to set, and its order is the schedule's, so none of the lining up above is the sheet's. Such a vector makes a market with the history it was made over and no other, [as its page says](gas-daily-price-vector.md#the-market-takes-the-vector-with-its-own-history), and the three rules below, which it meets by how it is made, are not run on it. A cell that is neither kind of vector fails in the seam's words, `price_vector is market history handle '30512:market_history:WTI NYMEX:19', expected price vector or gas daily price vector handle`.
+
 ### When the first contract rolls
 
 The vector carries prices and no contract code, so the market reads its first price as the first required contract's, whatever the desk meant by it. When that contract's last period fixes and the next contract becomes the first required, the sheet must move the vector on by dropping the old first price. A vector left as it was is still taken, and each price is read against the contract after the one it was quoted for:
@@ -75,7 +79,7 @@ Quoted from the declaration in `src/catalyst/excel/market.py`, which `tests/unit
 |---|---|
 | Function | Creates the market of one index from its history and the quotes of the periods still to come, and shows its handle, the text other formulas take as the market. |
 | `market_history` | The market-history handle: the cell showing _CreateMarketHistory's result, such as B10, or a name for it. |
-| `price_vector` | The price-vector handle from _CreatePriceVector, such as B12, named for this index, with one quote per contract in schedule order, starting at the first period not yet fixed and stopping at or before the last contract. |
+| `price_vector` | The price-vector handle from _CreatePriceVector or _CreateGasDailyPriceVector, such as B12, named for this index: one quote per contract in schedule order, from the first period not yet fixed, stopping at or before the last contract. |
 
 ## The library checks
 
