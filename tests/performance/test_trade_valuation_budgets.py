@@ -538,6 +538,10 @@ def test_a_collection_resolves_each_handle_once_and_runs_the_collector_alone(
         "_AggregateResults": 1,
         "aggregate_results": 1,
         "_grouped_by_index": 1,
+        "_legs_of": 2 * n,  # since issue 345, as test_aggregate_budgets.py says: a source's legs
+        "_joined": n,  # each leg to its index's group
+        "_period_share": n,  # each occurrence's months and years
+        "_joined_cross": n,  # each cross contribution to its pair's group
         "_contributions_of": 1,  # since slice 2: the contributions counted and the words made
         "_cross_contributions": 2 * n,
         "_curve_words": 1,  # one wording for the rate and the cross groups
@@ -657,13 +661,17 @@ def test_a_collection_report_resolves_one_handle_and_copies_through_saved_places
 # unions and the record, and 19,092 on 2026-10-17 since #197 with the cross group, its four
 # unions and places beside the index group's, within nineteen slacks; its report of all three by
 # day 6,263 bytes, the same rectangle a result's report lays out, 48 dated rows in four columns,
-# and all four since #197 within eight slacks.
+# and all four since #197 within eight slacks. Measured 2026-12-17, issue 345: the collection
+# 19,353 bytes before and 19,697 after, 344 more, the groups gathered as small records with
+# two lists each before they are summed, an occurrence's months and years read into a tuple;
+# and 19,961 after its review, 264 more, the places of the groups each view shows, kept in the
+# order that view met them; within twenty slacks.
 def test_a_collection_allocates_by_the_saved_entries_and_its_report_by_the_rectangle(
     sheet: dict[str, Any], bilateral: dict[str, Any]
 ) -> None:
     handles = n_results(sheet, bilateral, 2_500, 24)
     cells = Cells.from_rows([[handle] for handle in handles])
-    assert least_peak(lambda: PATH["_AggregateResults"](cells)) <= 19 * SLACK
+    assert least_peak(lambda: PATH["_AggregateResults"](cells)) <= 20 * SLACK
     collection = str(PATH["_AggregateResults"](cells))
     assert least_peak(lambda: PATH["_ReportRisk"](collection, "all", "day")) <= 8 * SLACK
 
