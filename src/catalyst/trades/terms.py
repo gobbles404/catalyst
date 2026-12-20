@@ -25,6 +25,7 @@ from numpy.typing import NDArray
 from catalyst.globals.unit_conversions import UnitConversions
 from catalyst.index_definitions.contract_codes import schedule_months
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
+from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
 from catalyst.index_definitions.index import Index, ReportingLot
 from catalyst.index_definitions.index_conventions import (
@@ -33,7 +34,7 @@ from catalyst.index_definitions.index_conventions import (
     a_unit_of,
     listed,
 )
-from catalyst.index_definitions.kind import Kind, described
+from catalyst.index_definitions.kind import Kind
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.instruments.definitions import FLOAT_FLOAT, Instrument
 from catalyst.instruments.fields import DatesOrTexts
@@ -41,11 +42,12 @@ from catalyst.trades.schedule_methods import (
     METHODS,
     ScheduleMethod,
     permits_physical_settlement,
+    supported_on_gas_daily,
     supported_on_published,
 )
 
 # The schedule of an index a fixed_float is booked on, as trade_schedule_of types it.
-type TradeSchedule = FuturesSchedule | PublishedSchedule
+type TradeSchedule = FuturesSchedule | PublishedSchedule | GasDailySchedule
 
 
 class Route(Enum):
@@ -354,11 +356,15 @@ def resolved_trades(
     index's own into the batch's one leg, since two-index-fixed-float.md, and the trade's own
     into the record.
 
-    The index is a futures or a published index, since a fixed_float's contract is a row of a
+    The index is a futures, a published or, since issue 211, a Gas Daily index: a
+    fixed_float's contract is a row of a
     futures schedule, its final price the settlement on that row's expiry day, or a month of a
     published schedule, its final price the average of the month's prints or, where the month
-    has one print, that print, a traded basis on a monthly index such as Inside FERC's; a Gas
-    Daily index is refused by name. A published index takes a financial settlement and the
+    has one print, that print, a traded basis on a monthly index such as Inside FERC's, or a
+    month of a Gas Daily schedule, its final price the average of the midpoints of the flow
+    days it covers. A Gas Daily index takes a financial settlement, the asian method and a
+    nearby of 1, and stands alone, never one of a pair. A published index takes a financial
+    settlement and the
     asian or the lastday method, the first row of another method named, and with two indexes
     lastday alone. The index was made with a reporting
     lot, since the batch's delta is a count of that lot and a batch without one could not report
@@ -741,7 +747,7 @@ def _the_leg(
     months the resolution's reading handed over or read here once, owned by the leg; and
     whether a positive quantity pays its price, a float_float's second leg alone."""
     months = (
-        schedule_months(schedule)
+        schedule_months(schedule.codes)
         if schedule_month is None
         else np.array(schedule_month, dtype=np.int64)
     )
@@ -806,10 +812,26 @@ def _the_second_leg(
     )
 
 
+def gas_daily_alone(first: Index, second: Index) -> None:
+    """A Gas Daily index is priced on one index, issue 211: a pair with one on either side is
+    refused by its place and its name before any other rule is read, the kernel's rule,
+    which the resolution of a batch and a quote's or a request's the_pair each apply as
+    soon as they hold two indexes: a template's fields are then never refused for a pair
+    that is not built whatever they say. The pair of a Gas Daily average less a monthly
+    index is a float_float's, built apart."""
+    for place, index in ((1, first), (2, second)):
+        if index.kind is Kind.GAS_DAILY:
+            raise ValueError(
+                f"index {place} {index.name!r} is a Gas Daily index, expected a futures or a "
+                "published index with two indexes; a pair on a Gas Daily index is not built"
+            )
+
+
 def pair_rules(first: Index, second: Index, settlement: Settlement, subtracted: bool) -> None:
     """The rules over a pair of indexes, the kernel's one copy, since two-index-fixed-float.md a
     batch's on two indexes and since issue 294 a quote's on two markets, in this order, the
-    first failure being the message: another index than the first, by identity and by name; on
+    first failure being the message: another
+    index than the first, by identity and by name; on
     a fixed_float the first's quote currency, quote quantity and settlement currency units, its
     two prices adding in one unit, and on a float_float, `subtracted`, since
     float-float-units.md the spread's pair rules, spread_pair, each leg quoting in its own; and
@@ -847,10 +869,10 @@ def pair_rules(first: Index, second: Index, settlement: Settlement, subtracted: 
 
 def trade_schedule_of(index: Index) -> TradeSchedule:
     """The schedule of an index a fixed_float is booked on, typed as the kind rule found it: a
-    futures schedule, whose rows' expiry days settle the contracts, or a published
+    futures schedule, whose rows' expiry days settle the contracts, a published
     schedule, whose prints a month averages, the one print of a monthly index such as
-    Inside FERC's among them; a Gas Daily index is refused, in the
-    resolution of a batch and in the kernel alike. The steps that read a day off the schedule
+    Inside FERC's among them, or, since issue 211, a Gas Daily schedule, whose months'
+    flow days a period averages. The steps that read a day off the schedule
     dispatch on which it is."""
     match index.kind:
         case Kind.FUTURES:
@@ -858,10 +880,7 @@ def trade_schedule_of(index: Index) -> TradeSchedule:
         case Kind.PUBLISHED:
             return cast(PublishedSchedule, index.schedule)
         case Kind.GAS_DAILY:
-            raise ValueError(
-                f"index is {described(index.kind, 'index')}, expected a futures or a published "
-                "index for a fixed_float"
-            )
+            return cast(GasDailySchedule, index.schedule)
         case _:
             assert_never(index.kind)
 
@@ -922,7 +941,9 @@ def frequency_rules(
     a refused onetime row is refused in these words and never in an observation's, and since
     dated-quotes.md by a quote and a request for quote over their template's one set of terms.
     A onetime period, one average over every pricing day of the row's window, is priced on a
-    futures index alone, a published index settling month by month; under a financial
+    futures index and, since issue 211, on a Gas Daily one, every flow day of the window an
+    equal share whatever months it crosses, a published index settling month by month; under
+    a financial
     settlement, since it is cash settled on its average; under the asian method, the
     expiry-based methods taking their contract's month; and in a quantity of period, the
     window's total, or calday, never month, which says nothing of a window. `second` is the
@@ -1038,7 +1059,8 @@ def nearby_rules(
 ) -> None:
     """Each occurrence's nearby with the terms it stands under, since nearby-selection.md, the
     kernel's rule. A nearby above 1, a contract after the day's prompt, is priced on a futures
-    index alone, a published print counting toward its own month with no contract to roll; on one
+    index alone, a published print counting toward its own month and a Gas Daily flow day
+    priced by its own, neither with a contract to roll; on one
     index, a later nearby on a pair not being built; under a financial settlement, a physical
     position delivering its own contract; and under the asian method, the expiry-based methods
     taking their own contract's days. Everywhere else the nearby is 1. The first occurrence
@@ -1051,6 +1073,11 @@ def nearby_rules(
         raise ValueError(
             f"nearby of {named(k)} is {int(nearby[k])}, expected 1 on a published index; a "
             "print counts toward its own month, and there is no contract to roll"
+        )
+    if kind is Kind.GAS_DAILY:
+        raise ValueError(
+            f"nearby of {named(k)} is {int(nearby[k])}, expected 1 on a Gas Daily index; a "
+            "flow day is priced by its own month, and there is no contract to roll"
         )
     if paired:
         raise ValueError(
@@ -1159,6 +1186,34 @@ def _the_published_method(
         )
 
 
+def _the_gas_daily_method(
+    schedule_method: NDArray[np.intp],
+    settlement: Settlement,
+    trade_ids: NDArray[np.int64] | None,
+    field: str,
+) -> None:
+    """Each occurrence's method with the batch's settlement on a Gas Daily index, issue 211:
+    the settlement is financial, a swap on the daily midpoint delivering no gas, and every
+    row's method is asian, the average of the prices of the flow days its period covers,
+    every calendar day an equal share. The other three methods take an expiry or count back
+    from one, and no flow day is an expiry. The first row of another method is refused by
+    its method and its row."""
+    if settlement is Settlement.PHYSICAL:
+        raise ValueError(
+            "settlement_method is 'physical', expected 'financial' on a Gas Daily index; a "
+            "swap on the daily midpoint is cash settled on the average of its flow days"
+        )
+    averaged = supported_on_gas_daily(schedule_method)
+    if not averaged.all():
+        i = int((~averaged).argmax())
+        raise ValueError(
+            f"{field} of {named_trade(trade_ids, i)} is "
+            f"{METHODS[int(schedule_method[i])].value!r}, expected 'asian' on a Gas Daily "
+            "index; a Gas Daily period is the average of its flow days' prices, and no flow "
+            "day is an expiry"
+        )
+
+
 def _the_method(
     schedule_method: NDArray[np.intp],
     settlement: Settlement,
@@ -1168,7 +1223,8 @@ def _the_method(
     paired: bool = False,
 ) -> None:
     """Each occurrence's method with the batch's settlement and the index's kind. On a
-    published index the published kind's own rule, _the_published_method. On a futures
+    published index the published kind's own rule, _the_published_method, and on a Gas
+    Daily index that kind's, _the_gas_daily_method. On a futures
     index: a penultimate future is cash settled
     against the settle on the business day before its contract's expiry, a last3day future
     against the average of its last three pricing days and an asian future against the average
@@ -1177,6 +1233,9 @@ def _the_method(
     physical batch is lastday rows alone."""
     if kind is Kind.PUBLISHED:
         _the_published_method(schedule_method, settlement, trade_ids, field, paired)
+        return
+    if kind is Kind.GAS_DAILY:
+        _the_gas_daily_method(schedule_method, settlement, trade_ids, field)
         return
     match settlement:
         case Settlement.FINANCIAL:

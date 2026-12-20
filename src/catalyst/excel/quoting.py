@@ -248,8 +248,8 @@ def _QuoteRisk(
     valuation_date: Annotated[
         Handle[ValuationDate],
         "One valuation-date handle for the entire request, including requests with two indexes: "
-        "the cell showing _CreateValuationDate's result, such as B6; pricing days before the "
-        "valuation date have fixed, and the valuation date itself stays live.",
+        "the cell showing _CreateValuationDate's result, such as B6; pricing days before it have "
+        "fixed and it stays live; a Gas Daily flow day fixes when its price is set.",
     ],
 ) -> MixedArray:
     """Quotes the lots a saved request holds on each pricing contract, plain and discounted,

@@ -1340,6 +1340,7 @@ MONTHLY_RESOLUTION = {
         **WHOLE_MONTHS,
         "supported_on_published": 2,
         "_the_published_method": 1,
+        "_the_print_observations": 1,
         "_the_prints": 1,
     }.items()
     if name

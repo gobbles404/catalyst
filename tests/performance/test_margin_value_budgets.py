@@ -26,7 +26,7 @@ def test_the_value_reads_the_curve_as_a_flat_quote_does_and_no_market() -> None:
     # The year on the curve starting in June, the request's own since issue 321 and selected
     # by no reader of it: seven factors for the seven payments ahead, as the flat quote of the
     # same request reads, and twelve quantities summed; none of the quote's 118 fixings, seven
-    # live prices or four reductions. A month whose payment has passed reads no factor. A
+    # live prices or six reductions. A month whose payment has passed reads no factor. A
     # cleared request holds no curve.
     saved = made()
     assert counted(lambda c: margin_value(saved, RATE, c)) == {

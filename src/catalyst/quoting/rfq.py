@@ -202,7 +202,7 @@ def rfq(
     n = ticket.rows
     onetime = terms.frequency is SettlementFrequency.ONETIME
     schedules: tuple[LegSchedule, ...] = tuple(
-        [(schedule_months(schedule), words, schedule) for _, schedule, words, _, _ in sides]
+        [(schedule_months(schedule.codes), words, schedule) for _, schedule, words, _, _ in sides]
     )
     for _, schedule, _, _, _ in sides:
         counter.hit(SCHEDULE_CODES_READ, len(schedule.codes))

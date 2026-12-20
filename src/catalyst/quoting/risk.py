@@ -17,7 +17,9 @@ quantities, the unit they are in and what one of it is in each index's quote qua
 booking's conversion, its payment days and a bilateral request's curve. Which observations
 have fixed is the valuation date's to say, one for the request whatever its indexes, since
 issue 326, and nothing else: a pricing day before its day has fixed, by the calendar's own
-rule, fixed_days, read on the request's own days with no calendar made. No fixing and no
+rule, fixed_days, read on the request's own days with no calendar made, and since issue
+211 a Gas Daily flow day whose price was set before it, fixed_flow_days, the calendar's
+own function, read off the saved index's schedule and publication calendar. No fixing and no
 quote is read, so a price moving changes nothing here and a corrected fixing changes the
 quote and leaves these lots as they were. The observations, their weights and the contract
 pricing each are each leg's, made when the request was; the bound a futures schedule's first
@@ -40,15 +42,19 @@ docs/library/quoting/quote-risk.md is the page."""
 
 import math
 from dataclasses import dataclass
-from typing import Final
+from typing import Final, assert_never
 
 import numpy as np
 from numpy.typing import NDArray
 
-from catalyst.calendar.calendar import fixed_days
+from catalyst.calendar.calendar import fixed_days, fixed_flow_days
 from catalyst.globals.payments import curve_starts_on
 from catalyst.globals.valuation_date import ValuationDate
+from catalyst.index_definitions.futures_schedule import FuturesSchedule
+from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.index import ReportingLot
+from catalyst.index_definitions.kind import Kind, with_holiday_calendar
+from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.quoting.request import Leg, not_expired, the_factors
 from catalyst.quoting.rfq import Rfq
@@ -180,8 +186,9 @@ def _the_magnitude(
     first, and each of the leg's observations is a day such a calendar holds, a day before
     it begins refused by its component, on_the_calendar; a physical request's contracts not
     yet expired; each component's lots finite, and their sum. Which observations have fixed is
-    the calendar's rule on the leg's own days, fixed_days, a day before the valuation day,
-    the same day on either leg of a pair. The quantity times the size over the lot, each
+    the calendar's rule on the leg's own days for its kind of index, _the_fixed, a futures
+    day or a print before the valuation day, the same day on either leg of a pair, and a
+    Gas Daily flow day whose price was set before it. The quantity times the size over the lot, each
     number split into its fraction, a half to one, and its exponent: the fractions multiply
     to an ordinary number and the exponents add, so a size of 1e307 over a lot of a
     forty-second is no ratio past the largest number on its way to a small quantity's lots.
@@ -199,7 +206,7 @@ def _the_magnitude(
         return saved.component(int(observations.component[j]))
 
     on_the_calendar(leg.schedule, observations.date, named, where)
-    is_fixed = fixed_days(observations.date, valuation_date)
+    is_fixed = _the_fixed(leg, valuation_date)
     if saved.payment_date is None:
         not_expired(observations, is_fixed, valuation_date.as_of, saved.component)
     contracts, place = np.unique(leg.references, return_inverse=True)
@@ -226,6 +233,28 @@ def _the_magnitude(
         )
     live = np.where(is_fixed, 0.0, lots[observations.component] * observations.weight)
     return _Magnitude(place, contracts, live, lots, whole)
+
+
+def _the_fixed(leg: Leg, valuation_date: ValuationDate) -> NDArray[np.bool_]:
+    """Which of a leg's observations have fixed on the valuation date, by the calendar's own
+    rule for the leg's kind of index, read on the leg's own days with no calendar made. A
+    futures day or a published print dated before the valuation day has fixed, fixed_days.
+    A Gas Daily flow day has fixed when its price was set before it, issue 211,
+    fixed_flow_days, the one function the calendar flags its flow days by: the publishing
+    day before the flow day or its month's last pricing date, read off the saved index's
+    publication calendar and its schedule, each observation's month the reference the
+    request already holds. So a request's lots and a booking's roll off on the same
+    mornings, a weekend's and a month's last days among them, and no price, fixing,
+    history or calendar is read."""
+    days = leg.observations.date
+    match leg.schedule:
+        case FuturesSchedule() | PublishedSchedule():
+            return fixed_days(days, valuation_date)
+        case GasDailySchedule() as schedule:
+            publication = with_holiday_calendar(leg.index.holiday_calendar, Kind.GAS_DAILY)
+            return fixed_flow_days(schedule, publication, days, leg.references, valuation_date)
+        case _:
+            assert_never(leg.schedule)
 
 
 def _by_contract(

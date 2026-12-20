@@ -3376,6 +3376,61 @@ $formulas = [ordered]@{
     '=_CreateRFQ(ADB1,WJ5:WK6,ADC9:ADD9,ADC10:ADD11,ADB4)' = "#ERROR _CreateRFQ: indexes is 2x2 array, expected one cell, one row or one column of index handles"
     '=_CreateRFQ(ADB1,C2,ADC9:ADD9,ADC10:ADD11,ADB4)' = "#ERROR _CreateRFQ: indexes is blank, expected index handles in a cell, a row or a column"
     '=_QuoteRFQ(ADB5,C2,"flat")' = "#ERROR _QuoteRFQ: markets is blank, expected market handles in a cell, a row or a column"
+    # A swing on a Gas Daily index, issue 211: Waha's September to November in AGC1 with ICE's
+    # last pricing dates, publishing on the calendar GDD211, closed on Columbus Day, in lots of
+    # one MMBTU with a reporting lot GD of 10,000, the index in AGC7; valued on the morning of
+    # Wednesday 14 October 2026, AGC8, 44 flow days fixed down AGJ and AGK, October's balance at
+    # 3.10 and November at 3.20, the market in AGC13. 10,000 MMBTU a calendar day from the 12th
+    # to the 16th against 3.00, AGC15: three days fixed and two to fix, $1,000, two lots, paid 6
+    # November under +0em+5bd. With October whole and the window of 28 October to 3 November,
+    # AGC18: $27,000, 23 lots on October and 3 on November. The quotes under the template in
+    # AGC21: October whole, its balance, which starts on the first flow day still to fix, and
+    # the same days by their dates, the first of them read off the calendar's readback; the
+    # saved requests in AGC22 and AGC23 and their lots on the valuation date alone, and on the
+    # morning of the 30th, AGC24, when October has wholly fixed and keeps its row at zero. Then
+    # what the kind refuses: an expiry's method, a balance of a month that has ended, and a pair.
+    '=MID(AGC7,FIND(":",AGC7)+1,15)' = "index:WAHA_GDD:"
+    "=util_ReadPrompt(AGC9)" = "V26"
+    '=MID(AGC11,FIND(":",AGC11)+1,24)' = "market_history:WAHA_GDD:"
+    '=MID(AGC15,FIND(":",AGC15)+1,16)' = "trades:WAHA_GDD:"
+    '=TEXT(INDEX(_ReportValues(AGC17),3,1),"0.000000")' = "1000.000000"
+    '=TEXT(INDEX(_ReportRisk(AGC17,"nominal_delta","year"),4,2),"0.000000")' = "2.000000"
+    '=TEXTJOIN(",",TRUE,TEXT(DROP(INDEX(_ReportRisk(AGC17,"nominal_delta","day"),0,2),4),"0.0"))' = "0.0,0.0,0.0,1.0,1.0"
+    '=TEXT(INDEX(util_ReadHandle(AGC15),3,MATCH("payment_date",INDEX(util_ReadHandle(AGC15),1,0),0)),"d-mmm-yyyy")' = "6-Nov-2026"
+    '=TEXT(INDEX(_ReportValues(AGC20),3,1),"0.000000")' = "27000.000000"
+    '=TEXTJOIN(",",TRUE,TEXT(DROP(INDEX(_ReportRisk(AGC20,"nominal_delta","month"),0,2),3),"0.000000"))' = "26.000000,23.000000,3.000000"
+    '=TEXT(_Quote(AGC21,AGC13,"V26","flat"),"0.000000000")' = "3.051612903"
+    '=TEXT(_Quote(AGC21,AGC13,"BALV26","flat"),"0.000000")' = "3.100000"
+    '=TEXT(_Quote(AGC21,AGC13,"BALV26/X26","flat"),"0.000000")' = "-0.100000"
+    '=TEXT(_QuoteByDates(AGC21,AGC13,DATE(2026,10,12),DATE(2026,10,16),"flat"),"0.000000")' = "3.020000"
+    '=TEXT(_QuoteByDates(AGC21,AGC13,DATE(2026,10,28),DATE(2026,11,3),"flat"),"0.000000000")' = "3.142857143"
+    '=TEXT(XLOOKUP(FALSE,INDEX(util_ReadHandle(AGC9),,4),INDEX(util_ReadHandle(AGC9),,1)),"d-mmm-yyyy")' = "15-Oct-2026"
+    '=TEXT(util_EndDate("V26"),"d-mmm-yyyy")' = "31-Oct-2026"
+    '=TEXT(_QuoteByDates(AGC21,AGC13,XLOOKUP(FALSE,INDEX(util_ReadHandle(AGC9),,4),INDEX(util_ReadHandle(AGC9),,1)),util_EndDate("V26"),"flat"),"0.000000")' = "3.100000"
+    '=MID(AGC22,FIND(":",AGC22)+1,13)' = "rfq:WAHA_GDD:"
+    '=TEXT(_QuoteRFQ(AGC22,AGC13,"flat"),"0.000000")' = "3.020000"
+    '=ROWS(_QuoteRisk(AGC22,AGC8))&"x"&COLUMNS(_QuoteRisk(AGC22,AGC8))' = "6x3"
+    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(AGC22,AGC8),1,0))' = "WAHA_GDD,GD,10000 MMBTU"
+    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(AGC22,AGC8),0,1))' = "WAHA_GDD,contract,str,Request,Live,V26"
+    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(AGC22,AGC8),0,2),3))' = "5,2,2"
+    '=TEXTJOIN(",",TRUE,INDEX(_QuoteRisk(AGC23,AGC8),0,1))' = "WAHA_GDD,contract,str,Request,Live,V26,X26"
+    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(AGC23,AGC8),0,2),3))' = "12,9,6,3"
+    '=TEXTJOIN(",",TRUE,DROP(INDEX(_QuoteRisk(AGC23,AGC24),0,2),3))' = "12,3,0,3"
+    '=AND(ISNUMBER(DROP(_QuoteRisk(AGC23,AGC24),3,1)))' = "TRUE"
+    '=_CreateTrades(AGC25,AGC7,AGN16:AGR16,AGN17:AGR17,AGC4)' = "#ERROR _CreateTrades: ValueError: schedule_method of trade 1004 at row 1 is 'lastday', expected 'asian' on a Gas Daily index; a Gas Daily period is the average of its flow days' prices, and no flow day is an expiry"
+    '=_Quote(AGC21,AGC13,"BALU26","flat")' = "#ERROR _Quote: ValueError: valuation_date is 2026-10-14, after 'BALU26' ended on 2026-09-30, expected a valuation day on or before the period's last day"
+    '=_CreateTrades(AGC14,HSTACK(AGC7,UX5),AGN16:AGR16,AGN17:AGR17,AGC4)' = "#ERROR _CreateTrades: ValueError: index 1 'WAHA_GDD' is a Gas Daily index, expected a futures or a published index with two indexes; a pair on a Gas Daily index is not built"
+    # From the review of pull request 338. The first day to book a balance from is the later
+    # of the balance's own first day and the first flow day still to fix: 15 October for the
+    # month in progress and 1 November for the month ahead, whose balance by its dates is its
+    # balance by its label. And a window typed to end on the sheet's last day, under the
+    # onetime template in AGC26, is refused by its two dates, no day of it laid out.
+    '=TEXT(MAX(util_StartDate("BALV26",AGC8),XLOOKUP(FALSE,INDEX(util_ReadHandle(AGC9),,4),INDEX(util_ReadHandle(AGC9),,1))),"d-mmm-yyyy")' = "15-Oct-2026"
+    '=TEXT(MAX(util_StartDate("BALX26",AGC8),XLOOKUP(FALSE,INDEX(util_ReadHandle(AGC9),,4),INDEX(util_ReadHandle(AGC9),,1))),"d-mmm-yyyy")' = "1-Nov-2026"
+    '=TEXT(util_EndDate("BALX26",AGC8),"d-mmm-yyyy")' = "30-Nov-2026"
+    '=TEXT(_Quote(AGC21,AGC13,"BALX26","flat"),"0.000000")' = "3.200000"
+    '=TEXT(_QuoteByDates(AGC21,AGC13,MAX(util_StartDate("BALX26",AGC8),XLOOKUP(FALSE,INDEX(util_ReadHandle(AGC9),,4),INDEX(util_ReadHandle(AGC9),,1))),util_EndDate("BALX26",AGC8),"flat"),"0.000000")' = "3.200000"
+    '=_CreateRFQ(AGC26,AGC7,AGN12:AGP12,AGN15:AGP15)' = "#ERROR _CreateRFQ: ValueError: the window of row 1 is covered from 2026-10-28 to 9999-12-31, expected flow days of the index's schedule, 2026-09-01 to 2026-11-30, the months U26 to X26; nothing prices a day outside them"
 }
 
 # What the cells hold before the formulas run, typed the way a person would type them.
@@ -5312,6 +5367,61 @@ $cells = [ordered]@{
     "XV52" = '=_CreateQuoteTemplate("fixed_float",XQ47:XX47,XQ49:XX49,ZU1)'
     "XQ50" = "cleared"; "XR50" = "financial"; "XS50" = "lastday"; "XT50" = "month"; "XU50" = "monthly"; "XV50" = "+2bd"; "XW50" = "XV2"; "XX50" = "2"
     "XV53" = '=_CreateQuoteTemplate("fixed_float",XQ47:XX47,XQ50:XX50,ZU1)'
+    # The Gas Daily swing's cells, issue 211: the schedule's months and last pricing dates in
+    # AGA and AGB, the two specifications from AGD1, the handles down AGC, the market's two
+    # quotes in AGL, the trade template's fields and its two rows of values from AGN1, asian
+    # and lastday, the dated ticket from AGN4, the quote template from AGN9, the request's rows
+    # from AGN12 and the ticket by code from AGN16.
+    "AGA1" = "U26"; "AGB1" = "29-Sep-2026"
+    "AGA2" = "V26"; "AGB2" = "29-Oct-2026"
+    "AGA3" = "X26"; "AGB3" = "25-Nov-2026"
+    "AGD1" = "name"; "AGE1" = "lot_size"; "AGF1" = "lot_unit"; "AGG1" = "brokerage_rate_per_lot"; "AGH1" = "clearing_rate_per_lot"
+    "AGD2" = "MMBTU"; "AGE2" = "1"; "AGF2" = "MMBTU"; "AGG2" = "0"; "AGH2" = "0"
+    "AGD3" = "GD"; "AGE3" = "10000"; "AGF3" = "MMBTU"; "AGG3" = "0"; "AGH3" = "0"
+    "AGC1" = "=_CreateGasDailySchedule(AGA1:AGA3,AGB1:AGB3)"
+    "AGC2" = '=_CreateHolidayCalendar("GDD211",DATE(2026,10,12))'
+    "AGC3" = '=_CreateHolidayCalendar("PAY211",DATE(2030,1,1))'
+    "AGC4" = "=_CollectHolidayCalendars(AGC2:AGC3)"
+    "AGC5" = '=_CreateIndexConventions("DOLLAR","MMBTU","DOLLAR","ENERGY","MMBTU")'
+    "AGC6" = "=_CreateContractSpecifications(AGD1:AGH1,AGD2:AGH3)"
+    "AGC7" = '=_CreateIndex("WAHA_GDD","Waha Gas Daily",AGC1,AGC5,AGC6,"GDD211","GD",AGC4)'
+    "AGC8" = "=_CreateValuationDate(DATE(2026,10,14),0.5)"
+    "AGC9" = "=_CreateCalendar(AGC8,AGC7)"
+    "AGC11" = "=_CreateMarketHistory(AGC9,AGC10)"
+    "AGL1" = "3.1"; "AGL2" = "3.2"
+    "AGC12" = '=_CreatePriceVector("WAHA_GDD",AGL1:AGL2)'
+    "AGC13" = "=_CreateMarket(AGC11,AGC12)"
+    "AGN1" = "quantity_unit"; "AGO1" = "quantity_per"; "AGP1" = "settlement_frequency"; "AGQ1" = "nearby"; "AGR1" = "schedule_method"; "AGS1" = "route"; "AGT1" = "settlement_method"; "AGU1" = "clearing_house"; "AGV1" = "payment_day"; "AGW1" = "payment_holiday_key"
+    "AGN2" = "MMBTU"; "AGO2" = "calday"; "AGP2" = "monthly"; "AGQ2" = "1"; "AGR2" = "asian"; "AGS2" = "cleared"; "AGT2" = "financial"; "AGU2" = "TEST_CLEARER"; "AGV2" = "+0em+5bd"; "AGW2" = "PAY211"
+    "AGN3" = "MMBTU"; "AGO3" = "calday"; "AGP3" = "monthly"; "AGQ3" = "1"; "AGR3" = "lastday"; "AGS3" = "cleared"; "AGT3" = "financial"; "AGU3" = "TEST_CLEARER"; "AGV3" = "+0em+5bd"; "AGW3" = "PAY211"
+    "AGC14" = '=_CreateTradeTemplate("fixed_float",AGN1:AGW1,AGN2:AGW2)'
+    "AGC25" = '=_CreateTradeTemplate("fixed_float",AGN1:AGW1,AGN3:AGW3)'
+    "AGN4" = "trade_id"; "AGO4" = "trade_date"; "AGP4" = "start_date"; "AGQ4" = "end_date"; "AGR4" = "quantity"; "AGS4" = "fixed_price"
+    "AGN5" = "1001"; "AGO5" = "1-Oct-2026"; "AGP5" = "12-Oct-2026"; "AGQ5" = "16-Oct-2026"; "AGR5" = "10000"; "AGS5" = "3"
+    "AGN6" = "1002"; "AGO6" = "1-Oct-2026"; "AGP6" = "1-Oct-2026"; "AGQ6" = "31-Oct-2026"; "AGR6" = "10000"; "AGS6" = "3"
+    "AGN7" = "1003"; "AGO7" = "1-Oct-2026"; "AGP7" = "28-Oct-2026"; "AGQ7" = "3-Nov-2026"; "AGR7" = "10000"; "AGS7" = "3"
+    "AGC15" = "=_CreateTrades(AGC14,AGC7,AGN4:AGS4,AGN5:AGS5,AGC4)"
+    "AGC16" = "=_PrepareTrades(AGC15,AGC11)"
+    "AGC17" = "=_EvaluateTrades(AGC16,AGC13)"
+    "AGC18" = "=_CreateTrades(AGC14,AGC7,AGN4:AGS4,AGN5:AGS7,AGC4)"
+    "AGC19" = "=_PrepareTrades(AGC18,AGC11)"
+    "AGC20" = "=_EvaluateTrades(AGC19,AGC13)"
+    "AGN9" = "route"; "AGO9" = "settlement_method"; "AGP9" = "schedule_method"; "AGQ9" = "quantity_per"; "AGR9" = "payment_day"; "AGS9" = "payment_holiday_key"; "AGT9" = "settlement_frequency"; "AGU9" = "nearby"; "AGV9" = "quantity_unit"
+    "AGN10" = "cleared"; "AGO10" = "financial"; "AGP10" = "asian"; "AGQ10" = "calday"; "AGR10" = "+0em+5bd"; "AGS10" = "PAY211"; "AGT10" = "monthly"; "AGU10" = "1"; "AGV10" = "MMBTU"
+    "AGC21" = '=_CreateQuoteTemplate("fixed_float",AGN9:AGV9,AGN10:AGV10,AGC4)'
+    "AGN12" = "start_date"; "AGO12" = "end_date"; "AGP12" = "quantity"
+    "AGN13" = "12-Oct-2026"; "AGO13" = "16-Oct-2026"; "AGP13" = "10000"
+    "AGN14" = "28-Oct-2026"; "AGO14" = "3-Nov-2026"; "AGP14" = "10000"
+    "AGC22" = "=_CreateRFQ(AGC21,AGC7,AGN12:AGP12,AGN13:AGP13)"
+    "AGC23" = "=_CreateRFQ(AGC21,AGC7,AGN12:AGP12,AGN13:AGP14)"
+    "AGC24" = "=_CreateValuationDate(DATE(2026,10,30),0.5)"
+    "AGN16" = "trade_id"; "AGO16" = "trade_date"; "AGP16" = "contract_code"; "AGQ16" = "quantity"; "AGR16" = "fixed_price"
+    "AGN17" = "1004"; "AGO17" = "1-Oct-2026"; "AGP17" = "V26"; "AGQ17" = "10000"; "AGR17" = "3"
+    # The review of pull request 338: the quote template's terms under onetime in row 11, its
+    # template in AGC26, and a window typed to end on the sheet's last day in row 15.
+    "AGN11" = "cleared"; "AGO11" = "financial"; "AGP11" = "asian"; "AGQ11" = "calday"; "AGR11" = "+0em+5bd"; "AGS11" = "PAY211"; "AGT11" = "onetime"; "AGU11" = "1"; "AGV11" = "MMBTU"
+    "AGC26" = '=_CreateQuoteTemplate("fixed_float",AGN9:AGV9,AGN11:AGV11,AGC4)'
+    "AGN15" = "28-Oct-2026"; "AGO15" = "31-Dec-9999"; "AGP15" = "10000"
 }
 # The one receivable's paid state, bilateral-excel-integration.md: synthetic fixings generated on the
 # UNIT index's own calendar, a settle of 3 on every business day from 1 January 2027 to 3 January
@@ -5365,6 +5475,20 @@ $cells["XV10"] = "=_CreateFuturesFixings(XX1:XX$rollRows,XY1:XY$rollRows,XV5)"
 # The premium index's fixings, issue #273: the ROLL index's days and its prompt settles, the
 # two sharing a schedule and a valuation day; no observation of the premium's ticket has fixed.
 $cells["ABB5"] = "=_CreateFuturesFixings(XX1:XX$rollRows,XY1:XY$rollRows,ABB3)"
+# The Gas Daily swing's fixings, issue 211: a midpoint for every flow day from 1 September to 14
+# October 2026, a weekend's and the holiday's among them, newest first down AGJ and AGK: 3.00
+# but 3.15 on the 9th, 2.925 on the four days that Friday priced and 3.05 on the 14th; and the
+# fixings creator in AGC10 over them.
+$flowDay = [datetime]"2026-10-14"
+$flowRow = 1
+while ($flowDay -ge [datetime]"2026-09-01") {
+    $cells["AGJ$flowRow"] = $flowDay.ToString("dd-MMM-yyyy", [Globalization.CultureInfo]::InvariantCulture)
+    $cells["AGK$flowRow"] = $(if ($flowDay -eq [datetime]"2026-10-14") { "3.05" } elseif ($flowDay -ge [datetime]"2026-10-10") { "2.925" } elseif ($flowDay -eq [datetime]"2026-10-09") { "3.15" } else { "3" })
+    $flowRow++
+    $flowDay = $flowDay.AddDays(-1)
+}
+$flowRows = $flowRow - 1
+$cells["AGC10"] = "=_CreateGasDailyFixings(AGJ1:AGJ$flowRows,AGK1:AGK$flowRows,AGC7)"
 
 # --- the two builds ----------------------------------------------------------
 # The add-in is built once and loaded twice, each time in a hidden Excel of our own and each

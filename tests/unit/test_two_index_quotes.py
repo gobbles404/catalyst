@@ -205,11 +205,11 @@ def test_a_month_whose_two_legs_sum_past_the_largest_number_still_prices() -> No
     )
     # A price that is itself past the largest number is still no number: January alone.
     assert price(pair, "F27", cleared, None) == math.inf
-    # That way is two reductions more, a leg's weighed sum each, and is counted: nine
-    # where a pair makes seven.
+    # That way is two reductions more, a leg's weighed sum each, and is counted: thirteen
+    # where a pair makes eleven.
     counter = WorkCounter()
     price(pair, "F27-G27", cleared, None, counter=counter)
-    assert counter.freeze().as_dict()["price_reductions"] == 9
+    assert counter.freeze().as_dict()["price_reductions"] == 13
 
 
 def test_two_large_legs_that_nearly_cancel_leave_their_small_sum_exact() -> None:
@@ -634,12 +634,13 @@ def test_a_pair_reads_each_legs_schedule_and_prices_and_makes_one_payment_a_mont
         "months_resolved": 2 + 2,
         "observations_made": 2 + 2,
         "live_prices_read": 2 + 2,
-        "price_reductions": 7,
+        "price_reductions": 11,
     }
-    # The reductions are counted as made: a leg's months' prices once per leg, and the
-    # largest weight's exponent, the weights and the price once, four on one index; a
-    # pair's prices are settled beside its largest leg, each leg's largest price one more.
-    assert one["price_reductions"] == 4
+    # The reductions are counted as made: a leg's months' prices with the lowest and the
+    # highest price of each month's days, three per leg, and the largest weight's exponent,
+    # the weights and the price once, six on one index; a pair's prices are settled beside
+    # its largest leg, each leg's largest price one more.
+    assert one["price_reductions"] == 6
     # What the legs share is made once: the rule read, the two payment days, their two
     # factors and the curve.
     for shared, count in (

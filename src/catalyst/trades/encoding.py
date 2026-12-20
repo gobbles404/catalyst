@@ -29,6 +29,7 @@ from numpy.typing import NDArray
 from catalyst.calendar.calendar import contract_on, open_days
 from catalyst.globals.unit_conversions import UnitConversions
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
+from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
 from catalyst.index_definitions.index import Index
 from catalyst.index_definitions.index_conventions import CURRENCY, a_unit_of, listed
@@ -1234,6 +1235,15 @@ def observation_references(
                     "index's prints; a published index prices on its prints alone"
                 )
             return published.contract[rows]
+        case GasDailySchedule() as flowing:
+            # The month each flow day flows in, one search of the months' last days, issue
+            # 211: a monthly component's days are its own month's, and a onetime window's
+            # each their own, so pricing and risk follow each day's month whatever the
+            # window crosses. Every day is a flow day of the schedule, held when the
+            # observations were made, before a day was laid out. No calendar is read:
+            # the publication calendar says when a price is known, never which month
+            # prices a day, and the nearby is 1, the terms' rule.
+            return np.searchsorted(flowing.last_date, observations.date, side="left")
         case FuturesSchedule():
             pass
         case _:

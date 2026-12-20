@@ -86,7 +86,7 @@ def numbers(*values: float) -> NDArray[np.float64]:
 
 def months_of(ix: Index) -> NDArray[np.int64]:
     """The schedule's months as the resolution reads them once, for the observations builder."""
-    return schedule_months(cast(FuturesSchedule, ix.schedule))
+    return schedule_months(ix.schedule.codes)
 
 
 def bounds_of(
@@ -333,7 +333,7 @@ GAS_DAILY = index_on(
     NG.conventions,
     NG.specifications,
     EVERY_WEEKDAY,
-    None,
+    None if NG.reporting_lot is None else NG.reporting_lot.name,
     UNITS,
 )
 
@@ -355,7 +355,18 @@ PUBLISHED = index_on(
     [
         (
             {"ix": GAS_DAILY},
-            "index is a Gas Daily index, expected a futures or a published index for a fixed_float",
+            "settlement_method is 'physical', expected 'financial' on a Gas Daily index; a swap "
+            "on the daily midpoint is cash settled on the average of its flow days",
+        ),
+        (
+            {
+                "ix": GAS_DAILY,
+                "settlement": Settlement.FINANCIAL,
+                "schedule_method": rows(3, 0, 2, 3, 1),
+            },
+            "schedule_method of trade 1002 at row 2 is 'lastday', expected 'asian' on a Gas "
+            "Daily index; a Gas Daily period is the average of its flow days' prices, and no "
+            "flow day is an expiry",
         ),
         (
             {"ix": PUBLISHED},
@@ -5445,7 +5456,7 @@ WAHA = index_on(
     UNITS,
 )
 WAHA_PAYS = closed_on(dates("2027-01-01"))
-WAHA_MONTHS = schedule_months(WAHA_SCHEDULE)
+WAHA_MONTHS = schedule_months(WAHA_SCHEDULE.codes)
 # Each month's payment day at +2bd from its publication day on that calendar, the ticket's table:
 # 4 November, 3 December and, New Year's Day closed, 6 January.
 WAHA_PAYMENT = ("2026-11-04", "2026-12-03", "2027-01-06")

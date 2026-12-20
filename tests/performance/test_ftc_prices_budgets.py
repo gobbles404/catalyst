@@ -1,7 +1,7 @@
 """What a request's fit-to-curve prices cost, ftc-monthly-prices.md: the saved request's own
 prices read as its quote reads them and nothing of the period, the observations or the payments
 made again; no curve bound and no factor read; one pass of rounding over the components and
-five reductions whatever the request; the peak within the quote's own. The request is the
+seven reductions whatever the request; the peak within the quote's own. The request is the
 request budgets' year of 2027 on the quote budgets' CAL index valued in June."""
 
 from collections.abc import Callable
@@ -25,13 +25,13 @@ AGREED = 40.0
 
 def test_the_prices_read_what_the_quote_reads_and_no_curve() -> None:
     # The year in June, as its quote reads it: 118 fixings and seven live contracts once each;
-    # five reductions and twelve prices rounded; no curve selected and no factor read, on the
+    # seven reductions and twelve prices rounded; no curve selected and no factor read, on the
     # bilateral request as on the cleared one. A month the same but for its counts.
     saved = made()
     assert counted(lambda c: ftc_prices((MARKET,), saved, AGREED, 2, c)) == {
         "fixings_read": 118,
         "live_prices_read": 7,
-        "price_reductions": 5,
+        "price_reductions": 7,
         "prices_rounded": 12,
     }
     assert counted(lambda c: ftc_prices((MARKET,), made(12, CLEARED), AGREED, 2, c)) == counted(
@@ -41,7 +41,7 @@ def test_the_prices_read_what_the_quote_reads_and_no_curve() -> None:
     assert quote == {
         "fixings_read": 118,
         "live_prices_read": 7,
-        "price_reductions": 4,
+        "price_reductions": 6,
     }
 
 
@@ -55,6 +55,7 @@ LEDGER = {
     "component_prices": 1,
     "calendar_rows": 1,
     "_the_prices": 1,
+    "averaged": 1,  # a month of one price is that price
     "MarketHistory.fixed_prices": 1,
     "Market.live_prices": 1,
     "shares": 1,

@@ -1253,7 +1253,8 @@ def test_the_lots_by_contract_explain_themselves() -> None:
             "valuation_date",
             "One valuation-date handle for the entire request, including requests with two "
             "indexes: the cell showing _CreateValuationDate's result, such as B6; pricing days "
-            "before the valuation date have fixed, and the valuation date itself stays live.",
+            "before it have fixed and it stays live; a Gas Daily flow day fixes when its price "
+            "is set.",
         ),
     ]
 

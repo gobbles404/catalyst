@@ -85,14 +85,15 @@ def ftc_prices(
     as 42 less 41 and as 40 less 39, agreed at 0.025 a gallon, both round to 0.03; then the
     average of the fixed prices by the same shares and
     its difference from the agreed price, each read to the fifteen significant digits a cell
-    shows before the one is taken from the other: a component's own price is a sum of weighted
-    observations and carries the sixteenth digit's dust, so that prices which tie to the cent
+    shows before the one is taken from the other: the average is a sum of shares of prices and
+    carries the sixteenth digit's dust, as a component's own price does where its days read
+    more than one price, so that prices which tie to the cent
     would otherwise differ by 4e-16, and a check that says so is no check. No curve is taken
     and no factor read. Work: the fixings and the live prices read, as a quote's; the
-    reductions as made, each leg's components' prices once per leg, and the largest weight's
-    exponent, the weights, the quote and the average once, five on one index; on a pair
-    each leg's largest price too, own_prices's, eight; and the prices rounded, one per
-    component."""
+    reductions as made, each leg's components' prices with the lowest and the highest of
+    each component's days, three per leg, and the largest weight's exponent, the weights,
+    the quote and the average once, seven on one index; on a pair each leg's largest price
+    too, own_prices's, twelve; and the prices rounded, one per component."""
     if not 0 <= decimals <= MOST_DECIMALS:
         raise ValueError(
             f"decimals is {decimals}, expected a whole number from 0 to {MOST_DECIMALS}, the "
@@ -119,7 +120,7 @@ def ftc_prices(
     fixed = rounded(shifted, decimals, grid)
     counter.hit(PRICES_ROUNDED, fixed.size)
     average, agreed = as_shown(np.array([float((share * fixed).sum()), price])).tolist()
-    counter.hit(PRICE_REDUCTIONS, 4 + len(prices))
+    counter.hit(PRICE_REDUCTIONS, 4 + 3 * len(prices))
     period, naming = saved.period, saved.legs[0]
     words = period_words(
         naming.schedule.codes, naming.contract, period.window, period.first, period.last

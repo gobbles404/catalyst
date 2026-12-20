@@ -477,7 +477,7 @@ def test_any_codes_are_their_own_quotes_added_left_to_right(
 def test_the_terms_and_the_curve_are_read_once_and_the_rest_once_a_code() -> None:
     # A condor of four years, bilateral: the template's nine fields and the curve once; each
     # year's schedule codes, months, observations, live prices, payment days and factors, and
-    # a quote's four reductions, once a code.
+    # a quote's six reductions, once a code.
     counter = WorkCounter()
     spread_of(BY_YEAR_PRICES, "CAL27/CAL28/CAL29/CAL30", bilateral(), LONG, counter=counter)
     summed: dict[str, int] = {}
@@ -487,7 +487,7 @@ def test_the_terms_and_the_curve_are_read_once_and_the_rest_once_a_code() -> Non
         for name, count in one.freeze().as_dict().items():
             summed[name] = summed.get(name, 0) + count
     assert (summed["template_fields_read"], summed["curves_selected"]) == (4 * 9, 4)
-    assert (summed["months_resolved"], summed["price_reductions"]) == (48, 16)
+    assert (summed["months_resolved"], summed["price_reductions"]) == (48, 24)
     assert counter.freeze().as_dict() == {
         **summed,
         "template_fields_read": 9,

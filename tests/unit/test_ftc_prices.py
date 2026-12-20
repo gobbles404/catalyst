@@ -32,8 +32,9 @@ from catalyst.excel import bridge
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market import Market
 from catalyst.quoting.ftc_prices import FtcPrices, as_shown, ftc_prices, rounded
-from catalyst.quoting.request import settled
+from catalyst.quoting.request import averaged, settled, shares
 from catalyst.quoting.rfq import Rfq
+from catalyst.trades.observations import Observations, observations
 
 ENTRY = {
     name: bridge.entry(name)
@@ -130,8 +131,8 @@ def test_at_the_requests_own_quote_the_fixed_prices_are_the_curves_and_the_diffe
 ):
     # The agreed price the cell of `_QuoteRFQ(rfq, markets, "ftc")` itself: nothing is
     # moved, the fixed prices are the curve's own at the decimals it is quoted to, and the
-    # difference is zero exactly, not the sixteenth digit's dust, though a month's own price is
-    # a sum of twenty weighted observations and carries it.
+    # difference is zero exactly, not the sixteenth digit's dust, though the average is a sum
+    # of shares of prices and carries it.
     for quantities in (EQUAL, (3_100_000.0, 280_000.0, 310_000.0), (1.0, 2.0, 3.0)):
         saved = the_months(quantities)
         quote = by_request(EXAMPLE, saved, "ftc")
@@ -221,7 +222,7 @@ def test_a_pairs_price_a_hair_under_a_half_step_rounds_as_the_half_step() -> Non
 def test_a_number_is_read_to_the_fifteen_digits_a_cell_shows() -> None:
     # The reading the rounding and the check share: the nearest number of fifteen significant
     # digits, a typed number itself, a sum's dust gone, the sign kept and a large number left.
-    dusty = 4.299999999999999  # February's own price above: twenty weighted settles of 4.30
+    dusty = 4.299999999999999  # a hair under 4.30, as a sum of shares of it comes
     assert dusty != 4.3
     assert as_shown(np.array([dusty, 3.95, -dusty, 0.0, 1e15, 3.9333333333333336])).tolist() == [
         4.3,
@@ -300,6 +301,84 @@ def test_the_average_is_within_half_a_step_of_the_agreed_price(
     assert abs(got.difference) <= step / 2 + 1e-12
 
 
+# --- a month of one price, the review of pull request 338 -----------------------------------------
+
+
+def averaged_days(days: list[int]) -> Observations:
+    """One component per count, of that many days at an equal share each, as asian makes them
+    on any index: a futures month's business days or a Gas Daily month's flow days."""
+    count = np.array(days)
+    component = np.repeat(np.arange(count.size, dtype=np.intp), count)
+    date = np.datetime64("2027-01-01") + np.arange(component.size).astype("timedelta64[D]")
+    return observations(component, date, np.repeat(1.0 / count, count), count.size)
+
+
+@given(
+    price=st.floats(allow_nan=False, allow_infinity=False),
+    days=st.lists(st.integers(min_value=1, max_value=366), min_size=1, max_size=6),
+)
+def test_a_component_whose_days_all_read_one_price_has_that_price(
+    price: float, days: list[int]
+) -> None:
+    # Whatever the price and however many days share it: the price as read, to the last bit,
+    # and zero never minus zero. The sum of its shares is a hair off for most counts.
+    seen = averaged_days(days)
+    own = averaged(seen, np.full(seen.component.size, price), len(days))
+    assert own.tolist() == [price] * len(days)
+    assert not np.signbit(own[own == 0.0]).any()
+
+
+@given(
+    days=st.lists(st.integers(min_value=2, max_value=62), min_size=1, max_size=4),
+    data=st.data(),
+)
+def test_a_component_of_two_prices_or_more_is_the_sum_of_its_shares(
+    days: list[int], data: st.DataObject
+) -> None:
+    # Nothing but a run of one price is altered: any other component is the sum it always was,
+    # each observation's share of its price added in order.
+    seen = averaged_days(days)
+    cents = data.draw(
+        st.lists(
+            st.integers(min_value=-500_000, max_value=500_000),
+            min_size=seen.component.size,
+            max_size=seen.component.size,
+        )
+    )
+    prices = np.array(cents) / 100.0
+    own = averaged(seen, prices, len(days))
+    for k in range(len(days)):
+        run = prices[seen.component == k]
+        share = 1.0 / days[k]
+        summed = float(np.bincount(np.zeros(run.size, dtype=np.intp), weights=share * run)[0])
+        assert own[k] == (run[0] if (run == run[0]).all() else summed)
+
+
+# Two months of one price are booked at one fixed price whatever days each averages, the agreed
+# price a half step above it: Gas Daily's 30 and 31 flow days at 4.67, the review's case, which
+# were 4.671 and 4.670, and a futures month's 21 and 23 or 20 and 23 pricing days, which the
+# same sums left a tick apart at these prices.
+@pytest.mark.parametrize(
+    ("price", "days", "decimals", "fixed"),
+    [
+        (4.67, [30, 31], 3, 4.671),
+        (90.34, [21, 23], 2, 90.35),
+        (8.991, [20, 23], 3, 8.992),
+        (8.226, [28, 31], 3, 8.227),
+    ],
+)
+def test_two_months_of_one_price_are_fixed_at_one_price_whatever_their_days(
+    price: float, days: list[int], decimals: int, fixed: float
+) -> None:
+    seen = averaged_days(days)
+    curve = averaged(seen, np.full(seen.component.size, price), 2)
+    assert curve.tolist() == [price, price]
+    share = shares(np.array([30_000.0, 10_000.0]), np.ones(2))
+    agreed = float(Decimal(str(price)) + Decimal(5).scaleb(-decimals - 1))
+    moved = curve + (agreed - float((share * curve).sum()))
+    assert rounded(moved, decimals, 0.0).tolist() == [fixed, fixed]
+
+
 # --- prices at zero and below, windows and calendar days ------------------------------------------
 
 
@@ -349,7 +428,7 @@ def test_no_curve_is_taken_and_no_factor_read() -> None:
     assert counter.freeze().as_dict() == {
         "fixings_read": 0,
         "live_prices_read": 3,
-        "price_reductions": 5,
+        "price_reductions": 7,
         "prices_rounded": 3,
     }
 

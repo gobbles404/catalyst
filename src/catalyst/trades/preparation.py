@@ -17,6 +17,7 @@ from numpy.typing import NDArray
 from catalyst.calendar.calendar import Calendar, begins_on, within_a_sheet
 from catalyst.globals.payments import compensated, time_fractions
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
+from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.index_conventions import IndexConventions
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.instrumentation.work_counts import WorkCounter
@@ -192,6 +193,11 @@ def calendar_rows(
             # The row whose publication date is the day given: a published calendar's rows are
             # its schedule's prints, and every day given is a print's date by the encoding's rule.
             return np.searchsorted(calendar.dates, days).astype(np.intp)
+        case GasDailySchedule():
+            # The day's offset from the calendar's first, one subtraction: a Gas Daily
+            # calendar is every flow day of its schedule's months, and every day given is
+            # one of them by the encoding's rule, so no day is before it or past it.
+            return (days - calendar.dates[0]).astype(np.intp)
         case _:
             assert_never(schedule)
 
@@ -223,6 +229,10 @@ def on_the_calendar(
                 s = int(early.argmax())
                 raise _before_the_calendar(named(s) + where, days[s], begins, schedule)
         case PublishedSchedule():
+            return
+        case GasDailySchedule():
+            # Every day given is a flow day of the schedule's months by the encoding's
+            # rule, and a calendar over them is those days: nothing is left to check.
             return
         case _:
             assert_never(schedule)

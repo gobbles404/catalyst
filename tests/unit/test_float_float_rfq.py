@@ -557,22 +557,22 @@ def test_a_spreads_request_is_a_pairs_work_and_two_template_fields_more() -> Non
     added = made(lambda c: a_pairs_request(indexes=(NTO, PAN), counter=c))
     parted = made(lambda c: request(counter=c))
     assert parted == {**added, "template_fields_read": added["template_fields_read"] + 2}
-    # A quote of the saved request reads prices and factors alone, seven reductions; its
-    # fit-to-curve prices eight and a rounding a row.
+    # A quote of the saved request reads prices and factors alone, eleven reductions; its
+    # fit-to-curve prices twelve and a rounding a row.
     counter = WorkCounter()
     price(gas(), request(), counter=counter)
     assert counter.freeze().as_dict() == {  # no curve selected: the request holds its own
         "fixings_read": 0,
         "live_prices_read": 2 + 2,
         "payment_factors_read": 2,
-        "price_reductions": 7,
+        "price_reductions": 11,
     }
     counter = WorkCounter()
     ftc_prices(gas(), request(), 0.245, 2, counter)
     assert counter.freeze().as_dict() == {
         "fixings_read": 0,
         "live_prices_read": 2 + 2,
-        "price_reductions": 8,
+        "price_reductions": 12,
         "prices_rounded": 2,
     }
 
