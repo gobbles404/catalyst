@@ -1,8 +1,9 @@
-"""What a power block on an index costs, issue #351. The builder asks one question more, which
-schedule the block stands on, and answers it from two lengths: no key is bound, since the
-block bound its own, no numpy call is made and no print is looked at, the same for two
-delivery months and for ten years of them. Through the seam the ninth argument is one handle
-more, read once, and the readback two columns more on the index's one row."""
+"""What a power block on an index costs, issue #351. The builder asks which schedule the block
+stands on: two lengths say whether each month has one print, and then each code is read
+once for the delivery month it names, the reader every booking reads a schedule's codes
+with, so the work grows with the months and with nothing else. No key is bound, since the
+block bound its own, and no print is looked at. Through the seam the ninth argument is one
+handle more, read once, and the readback two columns more on the index's one row."""
 
 from collections.abc import Callable
 
@@ -15,8 +16,9 @@ from test_seam_allocation import ENTRY, SLACK, least_peak
 from catalyst.excel import bridge
 from catalyst.excel.bridge import MISSING, Cells
 from catalyst.globals.unit_conversions import UNITS
+from catalyst.index_definitions.contract_codes import MONTH_LETTERS
 from catalyst.index_definitions.contract_specifications import contract_specifications
-from catalyst.index_definitions.index import index
+from catalyst.index_definitions.index import SCHEDULE_CODES_READ, index
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.published_schedule import PublishedSchedule, published_schedule
 from catalyst.instrumentation.work_counts import WorkCounter
@@ -26,13 +28,18 @@ MONTHS = [2, 120]
 IDS = ["two months", "ten years"]
 
 
+def codes(months: int) -> tuple[str, ...]:
+    """That many contract codes from January 2027: F27, G27 and on."""
+    return tuple(f"{MONTH_LETTERS[i % 12]}{27 + i // 12}" for i in range(months))
+
+
 def one_print_a_month(months: int) -> PublishedSchedule:
     """That many delivery months from January 2027, each fixed by one print on the fifth of
     the month after."""
     after = np.arange(months, dtype=np.int64) + (2027 - 1970) * 12 + 1
     firsts: NDArray[np.datetime64] = after.astype("datetime64[M]").astype("datetime64[D]")
     prints: NDArray[np.datetime64] = firsts + np.timedelta64(4, "D")
-    return published_schedule(tuple(f"m{i}" for i in range(months)), prints)
+    return published_schedule(codes(months), prints)
 
 
 # --- the library ---------------------------------------------------------------------------------
@@ -40,7 +47,7 @@ def one_print_a_month(months: int) -> PublishedSchedule:
 
 # The kind read off the schedule, the holiday rule of a published index, the block's rule,
 # the lot units and the reporting lot's two conversions: the calls an index with a lot makes
-# and one more, _the_power_block, whatever the schedule's length.
+# and, for the block, its rule, one reading of the codes and one look at each code.
 @pytest.mark.parametrize("months", MONTHS, ids=IDS)
 def test_a_block_on_an_index_is_one_question_and_no_look_at_the_prints(
     call_profile: CallProfile, numpy_calls: CallProfile, months: int
@@ -69,21 +76,31 @@ def test_a_block_on_an_index_is_one_question_and_no_look_at_the_prints(
         )
 
     make()
-    assert counter.freeze().as_dict() == {}
+    assert counter.freeze().as_dict() == {SCHEDULE_CODES_READ: months}
     assert call_profile(make) == {
         "index": 1,
         "published_index": 1,
         "_the_calendar": 1,
         "without_holiday_key": 1,
-        "_the_power_block": 1,  # the one call a block adds
+        "_the_power_block": 1,  # the block's rule,
+        "schedule_months": 1,  # its one reading of the codes,
+        "month_and_year": months,  # one look at each code,
+        "WorkCounter.hit": 1,  # and the count of them
         "UnitConversions.category": 2,
         "_the_reporting_lot": 1,
         "UnitConversions.factor": 2,
     }
-    assert numpy_calls(make) == {}
-    # Measured 2026-12-20: 452 bytes at two months and at ten years, with the block and
-    # without it, the small record alone.
-    assert least_peak(make) <= 2 * SLACK
+    assert numpy_calls(make) == {
+        "numpy.empty": 1,  # the months, one per code
+        "ndarray.argsort": 1,  # put in order, to find two codes of one month
+        "numpy.asanyarray": 1,
+        "ndarray.ravel": 1,
+        "ndarray.nonzero": 1,
+    }
+    # Measured 2026-12-20: 5,752 bytes at two months and 7,640 at ten years, the reading of
+    # the codes, sixteen bytes a month over numpy's own; 452 for the same index with no
+    # block, the small record alone.
+    assert least_peak(make) <= 7 * SLACK + 16 * months
 
 
 # --- through the seam ----------------------------------------------------------------------------
@@ -93,7 +110,7 @@ def parts_on_the_sheet(months: int) -> tuple[object, object, object, object]:
     """A schedule of one print a month, the conventions and the one specification of power,
     and an ERCOT block on the sheet's holidays."""
     schedule = ENTRY["_CreatePublishedSchedule"](
-        Cells.from_rows([[f"m{i}"] for i in range(months)]),
+        Cells.from_rows([[code] for code in codes(months)]),
         Cells.from_rows([[46451.0 + 31 * i] for i in range(months)]),
     )
     conventions = ENTRY["_CreateIndexConventions"]("DOLLAR", "MWH", "DOLLAR", "ENERGY", "MWH")
@@ -143,17 +160,27 @@ def test_the_creator_reads_one_handle_more_and_publishes_once(
         "_the_calendar": 1,
         "without_holiday_key": 1,
         "_the_power_block": 1,
+        "schedule_months": 1,
+        "month_and_year": months,
+        "WorkCounter.hit": 1,
         "UnitConversions.category": 2,
         "_the_reporting_lot": 1,
         "UnitConversions.factor": 2,
         "_publish": 1,
     }
-    assert numpy_calls(create) == {}
+    assert numpy_calls(create) == {
+        "numpy.empty": 1,  # the months, one per code
+        "ndarray.argsort": 1,  # put in order, to find two codes of one month
+        "numpy.asanyarray": 1,
+        "ndarray.ravel": 1,
+        "ndarray.nonzero": 1,
+    }
     live = bridge.live_handles()
     create()
     assert bridge.live_handles() == (live[0] + 1, live[1])  # an index holds no price
-    # Measured 2026-12-20: 452 to 524 bytes, with the block and without it.
-    assert least_peak(create) <= 2 * SLACK
+    # Measured 2026-12-20: 5,872 bytes at two months and 7,760 at ten years, the library's
+    # own peak; 452 for the same index with no block.
+    assert least_peak(create) <= 7 * SLACK + 16 * months
 
 
 # The readback: the index's one row, two columns the longer for its block.

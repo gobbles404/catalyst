@@ -25,7 +25,7 @@ from catalyst.excel import bridge
 from catalyst.excel.bridge import MISSING
 from catalyst.globals.unit_conversions import UNITS
 from catalyst.index_definitions.contract_specifications import contract_specifications
-from catalyst.index_definitions.index import Index, index
+from catalyst.index_definitions.index import SCHEDULE_CODES_READ, Index, index
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.kind import Kind
 from catalyst.index_definitions.power_block import PowerBlock, hour_count
@@ -110,9 +110,9 @@ def test_an_index_made_without_a_block_has_none() -> None:
     assert a_power_index("EDI", None).power_block is None
 
 
-# The block is counted for nothing when the index is made: no key is bound, since the block
-# bound its own, and nothing of the schedule is looked at but how many prints it has.
-def test_making_a_power_index_binds_no_key_and_counts_no_work() -> None:
+# Making a power index binds no key, since the block bound its own, and reads each code of
+# its schedule once, for the delivery month it names; an index with no block reads none.
+def test_making_a_power_index_binds_no_key_and_reads_each_code_once() -> None:
     counter = WorkCounter()
     index(
         "EDI",
@@ -127,7 +127,22 @@ def test_making_a_power_index_binds_no_key_and_counts_no_work() -> None:
         a_block("ERCOT", "7x16"),
         counter,
     )
-    assert counter.freeze().as_dict() == {}
+    assert counter.freeze().as_dict() == {SCHEDULE_CODES_READ: 2}
+    plain = WorkCounter()
+    index(
+        "EDI",
+        "EDI index",
+        MONTHS,
+        CONVENTIONS,
+        SPECIFICATIONS,
+        None,
+        "MWH",
+        UNITS,
+        None,
+        None,
+        plain,
+    )
+    assert plain.freeze().as_dict() == {}
 
 
 @pytest.mark.parametrize(
@@ -175,6 +190,42 @@ def test_the_first_month_of_two_prints_is_the_one_named() -> None:
     )
 
 
+# A published schedule keeps its codes as typed, case and all, so G27 and g27 are two
+# months to it. To the block's hours they are one delivery month, and a price meant for
+# March would land on a second February. With a block each code is read for the month it
+# names and each month stands once; with none the schedule is taken as it always was.
+def test_two_codes_of_one_delivery_month_are_refused_on_a_power_index() -> None:
+    mixed = published_schedule(
+        ("F27", "G27", "g27", "H27"),
+        dates("2027-02-05", "2027-03-05", "2027-04-07", "2027-05-07"),
+    )
+    assert mixed.codes == ("F27", "G27", "g27", "H27")  # four months, as the schedule reads
+    with pytest.raises(ValueError) as failure:
+        a_power_index("EDI", a_block("ERCOT", "7x16"), mixed)
+    assert str(failure.value) == (
+        "index schedule rows 2 and 3 are 'G27' and 'g27', both 2027-02, expected one contract "
+        "per month"
+    )
+    made = a_power_index("EDI", None, mixed)
+    assert made.schedule is mixed and made.power_block is None
+    # The case of a code is the desk's: a schedule typed in small letters stands, each code
+    # a month of its own.
+    small = published_schedule(("g27", "h27"), dates("2027-03-05", "2027-04-07"))
+    block = a_block("ERCOT", "7x16")
+    assert a_power_index("EDI", block, small).power_block is block
+
+
+def test_a_code_that_names_no_delivery_month_is_refused_on_a_power_index() -> None:
+    worded = published_schedule(("FEB27", "H27"), dates("2027-03-05", "2027-04-07"))
+    with pytest.raises(ValueError) as failure:
+        a_power_index("EDI", a_block("ERCOT", "7x16"), worded)
+    assert str(failure.value) == (
+        "index schedule row 1 is 'FEB27', expected a contract code, a month letter and a "
+        "two-digit year such as F26"
+    )
+    assert a_power_index("EDI", None, worded).schedule is worded
+
+
 def test_the_block_takes_its_place_among_the_index_rules() -> None:
     block = a_block("ERCOT", "7x16")
     # The holiday key's rule comes first, as it did.
@@ -213,9 +264,8 @@ def test_the_block_takes_its_place_among_the_index_rules() -> None:
         )
 
 
-# Nothing in the library says an index is of electricity: MWH is one energy unit among the
-# tables', convertible with MMBTU. So no unit and no name is read for it, and a block on a
-# monthly index quoted per MMBTU is made, the desk's to keep right.
+# No unit and no name is read to say an index is power, as decided on the issue, so a block
+# on a monthly index quoted per MMBTU is made, the desk's to keep right.
 def test_no_unit_and_no_name_is_read_to_say_the_index_is_power() -> None:
     block = a_block("ERCOT", "7x16")
     made = index(
@@ -418,6 +468,20 @@ def test_the_sheet_is_told_which_schedule_a_block_stands_on(sheet: dict[str, obj
         "#ERROR _CreateIndex: ValueError: power_block is given with a published schedule of "
         f"2 prints for 'G27', {ONE_PRICE}"
     )
+    # Two codes of one delivery month: refused with a block, a schedule like any other
+    # without one.
+    mixed = ENTRY["_CreatePublishedSchedule"](
+        rows(["F27"], ["G27"], ["g27"], ["H27"]),
+        column([serial(day) for day in ("2027-02-05", "2027-03-05", "2027-04-07", "2027-05-07")]),
+    )
+    given = ["EDI", "ERCOT North RT 7x16", mixed, sheet["conventions"], sheet["specifications"]]
+    assert ENTRY["_CreateIndex"](*given, MISSING, "MWH", MISSING, sheet["7x16"]) == (
+        "#ERROR _CreateIndex: ValueError: index schedule rows 2 and 3 are 'G27' and 'g27', "
+        "both 2027-02, expected one contract per month"
+    )
+    plain = str(ENTRY["_CreateIndex"](*given, MISSING, "MWH", MISSING, MISSING))
+    assert plain.startswith(f"{PID}:index:EDI:")
+    assert spilled(ENTRY["util_ReadHandle"](plain))[2][3] == 4.0  # four contracts, as typed
     futures = ENTRY["_CreateFuturesSchedule"](
         rows(["G27"], ["H27"]), column([serial("2027-01-27"), serial("2027-02-24")]), MISSING
     )
