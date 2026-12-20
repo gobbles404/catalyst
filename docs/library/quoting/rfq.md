@@ -233,6 +233,8 @@ The issue's example, NTO less PAN in dollars an MMBTU, valued 15 December 2026, 
 
 A row of two dates under a `onetime` template is one window, one spread of two averages, the number [_QuoteByDates](quote-by-dates.md#a-spread) gives the same dates.
 
+A Gas Daily index and a published one are an index swap, [issue #330](https://github.com/gobbles404/catalyst/issues/330), the month's average Gas Daily midpoint less the month's one published price, [quote.md](quote.md#an-index-swap): each row a month or a strip of whole months under `monthly`, the quantity unit one amount on both indexes, and the price the same with the two markets in either order. Its lots, where each index fixes by its own rule, are [_QuoteRisk](quote-risk.md#an-index-swap)'s.
+
 The request's handle joins the two names by a minus sign, `30512:rfq:RB-WTI:46`, as a booked spread's does, and its readback shows the unit the answer is in, [reading it back](#reading-it-back). [_QuoteFTCPrices](quote-ftc-prices.md) gives one spread price a row, under the word `spread_price`. [util_MarginValue](../utilities/margin-value.md) is as on any request: it charges each row's quantity once and reads no market.
 
 The rules are the quote's, [quote.md](quote.md#a-spread), the booked spread's own: two distinct indexes of one quantity type, the bilateral route, a financial settlement, a nearby of 1, and a published index under `lastday` alone over whole months.

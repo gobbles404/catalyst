@@ -83,7 +83,7 @@ from catalyst.trades.terms import (
     SettlementFrequency,
     TradeSchedule,
     frequency_rules,
-    gas_daily_alone,
+    gas_daily_pair,
     month_bounds,
     nearby_rules,
     pair_rules,
@@ -423,8 +423,9 @@ def the_second_method(terms: Terms, indexes: int, what: str) -> None:
 
 def the_pair(indexes: tuple[Index, ...], terms: Terms, what: str) -> bool:
     """Whether a quote or a request is on a pair of indexes, the rules in this order, the first
-    failure being the message: with two, neither a Gas Daily index, issue 211,
-    gas_daily_alone, the batch's own rule and first as a batch's is; one index or two, and
+    failure being the message: with two, a Gas Daily index among them stands beside a
+    published index under a float_float's template and nowhere else, issues 211 and 330,
+    gas_daily_pair, the batch's own rule and first as a batch's is; one index or two, and
     the template's second method with two and
     none with one, the_second_method, `what` naming the argument that held them, a quote's
     markets or a request's indexes; then with two the pair's rules, the batch's own,
@@ -435,7 +436,7 @@ def the_pair(indexes: tuple[Index, ...], terms: Terms, what: str) -> bool:
     unit, heat against heat or electricity against electricity, each index otherwise
     quoting in its own unit."""
     if len(indexes) == 2:
-        gas_daily_alone(indexes[0], indexes[1])
+        gas_daily_pair(indexes[0], indexes[1], terms.spread)
     if terms.spread:
         if len(indexes) != 2:
             raise ValueError(
@@ -575,7 +576,9 @@ def _the_gas_daily_terms(settlement: Settlement, method: ScheduleMethod, field: 
     """The terms a Gas Daily index takes, the batch's rules in a quote's words, issue 211: a
     financial settlement, a swap on the daily midpoint delivering no gas, and the asian
     method, a period being the average of its flow days' prices, every calendar day an
-    equal share; `field` names the method's own field."""
+    equal share; `field` names the method's own field, second_schedule_method where the
+    Gas Daily index is a spread's second, issue 330. The rule is the same on one index
+    and in a pair."""
     if settlement is Settlement.PHYSICAL:
         raise ValueError(
             "settlement_method is 'physical', expected 'financial' on a Gas Daily index; a "
@@ -648,8 +651,9 @@ _METHOD_FIELDS: Final = ("schedule_method", "second_schedule_method")
 
 def the_sides(indexes: tuple[Index, ...], terms: Terms) -> tuple[Side, ...]:
     """Each index's side of a quote or a request, in leg order, one index or two, the count
-    held before by the_second_method: the index; its schedule as its kind gives it, a futures
-    or a published index's; the words a refusal names that schedule by, the index's schedule
+    held before by the_second_method: the index; its schedule as its kind gives it, a futures,
+    a published or a Gas Daily index's; the words a refusal names that schedule by, the
+    index's schedule
     on one index and the schedule by its index's name with two; the leg's method, the
     template's own and for a second index its second, held against the index's kind by
     the_method; and the field that method came from."""

@@ -34,7 +34,7 @@ from catalyst.index_definitions.index_conventions import (
     a_unit_of,
     listed,
 )
-from catalyst.index_definitions.kind import Kind
+from catalyst.index_definitions.kind import Kind, described
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.instruments.definitions import FLOAT_FLOAT, Instrument
 from catalyst.instruments.fields import DatesOrTexts
@@ -363,7 +363,8 @@ def resolved_trades(
     has one print, that print, a traded basis on a monthly index such as Inside FERC's, or a
     month of a Gas Daily schedule, its final price the average of the midpoints of the flow
     days it covers. A Gas Daily index takes a financial settlement, the asian method and a
-    nearby of 1, and stands alone, never one of a pair. A published index takes a financial
+    nearby of 1, and stands beside another index in one pair alone, a float_float's with a
+    published index, issue 330, gas_daily_pair. A published index takes a financial
     settlement and the
     asian or the lastday method, the first row of another method named, and with two indexes
     lastday alone. The index was made with a reporting
@@ -418,9 +419,11 @@ def resolved_trades(
     quotes in the first's quote currency and quote quantity units and settles in the first's
     currency, since the two entered prices add into one, and no conversion between differently
     quoted legs is invented; the settlement is financial, a two-index physical delivery being
-    outside this version; then the leg's own rules, the index a futures or a published one
+    outside this version; then the leg's own rules, the index a futures or a published one,
+    or on a float_float beside a published index a Gas Daily one, issue 330, gas_daily_pair,
     made with a reporting lot, its specification rows and methods per occurrence, its methods
-    under its own kind, lastday alone on a published index, and its contract rows per component,
+    under its own kind, lastday alone on a published index and asian alone on a Gas Daily
+    one, and its contract rows per component,
     named second_schedule_method and second_contract in a refusal, the fields they came from.
     The trade's facts are checked once, whatever the legs, the one fixed price among them
     since two-index-one-price.md: the outright price of the deal, the price of the sum of the
@@ -812,18 +815,36 @@ def _the_second_leg(
     )
 
 
-def gas_daily_alone(first: Index, second: Index) -> None:
-    """A Gas Daily index is priced on one index, issue 211: a pair with one on either side is
-    refused by its place and its name before any other rule is read, the kernel's rule,
-    which the resolution of a batch and a quote's or a request's the_pair each apply as
-    soon as they hold two indexes: a template's fields are then never refused for a pair
-    that is not built whatever they say. The pair of a Gas Daily average less a monthly
-    index is a float_float's, built apart."""
-    for place, index in ((1, first), (2, second)):
-        if index.kind is Kind.GAS_DAILY:
+def gas_daily_pair(first: Index, second: Index, spread: bool) -> None:
+    """A Gas Daily index beside another index, the kernel's rule, which the resolution of a
+    batch and a quote's or a request's the_pair each apply as soon as they hold two indexes,
+    before any other rule is read: a template's fields are then never refused for a pair
+    that is not built whatever they say. A pair that holds no Gas Daily index is nothing
+    here.
+
+    On a fixed_float, whose two prices add, no pair holds a Gas Daily index, issue 211: one
+    on either side is refused by its place and its name. On a float_float, `spread`, a Gas
+    Daily index stands beside a published index and no other, issue 330, either of them
+    first: the month's average of the daily midpoints less the month's published price, an
+    index swap, or that price less the average. A futures index or a second Gas Daily index
+    beside it is refused by its own place, name and kind. The indexes are told by their
+    kinds alone, never by a hub's name. That the published index is a monthly one of one
+    print is not read here: the pair's methods hold a published leg to lastday, and the
+    observations hold a month under lastday to one print."""
+    for place, index, other in ((1, first, second), (2, second, first)):
+        if index.kind is not Kind.GAS_DAILY:
+            continue
+        if not spread:
             raise ValueError(
                 f"index {place} {index.name!r} is a Gas Daily index, expected a futures or a "
-                "published index with two indexes; a pair on a Gas Daily index is not built"
+                "published index with two indexes on a fixed_float; a Gas Daily index is paired "
+                "on a float_float alone, its average against a monthly published index"
+            )
+        if other.kind is not Kind.PUBLISHED:
+            raise ValueError(
+                f"index {3 - place} {other.name!r} is {described(other.kind, 'index')}, expected "
+                f"a published index beside the Gas Daily index {place} {index.name!r}; a Gas "
+                "Daily average is spread against a month's one published price alone"
             )
 
 

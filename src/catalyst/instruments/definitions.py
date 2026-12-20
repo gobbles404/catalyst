@@ -461,7 +461,9 @@ FLOAT_FLOAT = Instrument(
             "asian, lastday, penultimate, last3day",
             "The first index's method, a library rule selected by the trade; all four are built "
             "on a futures index, asian averaging the month's pricing days; lastday alone on a "
-            "published index, a month's one print",
+            "published index, a month's one print; asian alone on a Gas Daily index, the "
+            "average of the month's flow days, which a spread sets beside a published "
+            "index and no other",
             quote_allowed=True,
             quote_required=True,
         ),
@@ -585,7 +587,8 @@ FLOAT_FLOAT = Instrument(
             FieldType.CODE,
             "asian, lastday, penultimate, last3day",
             "The second index's method, the same choices as schedule_method under the second "
-            "index's kind, lastday alone on a published index",
+            "index's kind, lastday alone on a published index and asian alone on a Gas Daily "
+            "one",
             quote_allowed=True,
             quote_required=True,
         ),
