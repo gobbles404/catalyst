@@ -24,7 +24,7 @@ rfq.py. docs/library/quoting/quote.md owns the calculation, docs/library/quoting
 the dated quote and docs/library/quoting/rfq.md the request."""
 
 import math
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
 from typing import Final, assert_never, cast
@@ -42,7 +42,7 @@ from catalyst.index_definitions.futures_schedule import FuturesSchedule
 from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
 from catalyst.index_definitions.index import Index
-from catalyst.index_definitions.index_conventions import CURRENCY
+from catalyst.index_definitions.index_conventions import CURRENCY, POWER
 from catalyst.index_definitions.kind import Kind, named
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.index_definitions.sheet_days import SHEET_FIRST_DAY, SHEET_LAST_DAY
@@ -294,6 +294,8 @@ def the_terms(
         else None
     )
     quantity_per = quantity_per_of("quantity_per", _text(values, "quantity_per"))
+    if quantity_per is QuantityPer.HOUR:
+        raise unquoted_megawatts("quantity_per is 'hour'", "month, calday or period")
     frequency = settlement_frequency_of(
         "settlement_frequency", _text(values, "settlement_frequency")
     )
@@ -351,6 +353,36 @@ def by_the_month(terms: Terms, who: str) -> None:
             f"settlement_frequency is 'onetime', expected 'monthly'; {who} prices by the month, "
             "and _QuoteByDates prices a onetime period across two dates"
         )
+
+
+def unquoted_megawatts(found: str, expected: str) -> ValueError:
+    """The one refusal of a megawatt level in a quote or a request for quote, since issue
+    353: a quantity per hour, or a quantity unit that is a specification in MW, is booked
+    and valued, and pricing it as a quote, each month weighted by its block's hours, is
+    not built. `found` is what the template holds and `expected` what it takes today."""
+    return ValueError(
+        f"{found}, expected {expected} in a quote template; a megawatt level is booked by "
+        "_CreateTrades, and quoting one is not built"
+    )
+
+
+def no_megawatts(terms: Terms, indexes: Sequence[Index]) -> None:
+    """A quote template's quantity unit names no specification in MW on an index it is priced
+    on, since issue 353. A quote reads no quantity unit and a request reads it by name, so
+    the name is looked for among each index's specifications and nothing is asked of one
+    that is not there, as before; one that is a row in MW is refused, since a month's
+    megawatt hours are its hours' and a quote would weight every month alike. The basis
+    hour is refused where the template is read, the_terms."""
+    name = terms.quantity_unit
+    if name is None:
+        return
+    for index in indexes:
+        names, lot_units = index.specifications.names, index.specifications.lot_units
+        if name in names and lot_units[names.index(name)] == POWER:
+            raise unquoted_megawatts(
+                f"quantity_unit is {name!r}, a specification in {POWER} on index {index.name!r}",
+                "a specification in a unit of energy",
+            )
 
 
 def the_frequency(terms: Terms, kind: Kind, who: str, second: Kind | None = None) -> None:
@@ -833,6 +865,8 @@ def _the_quantities(
             return np.ones(first.size)
         case QuantityPer.CALDAY:
             return ((last - first).astype(np.int64) + 1).astype(np.float64)
+        case QuantityPer.HOUR:  # refused where the template is read, the_terms
+            raise unquoted_megawatts("quantity_per is 'hour'", "month, calday or period")
         case _:
             assert_never(quantity_per)
 

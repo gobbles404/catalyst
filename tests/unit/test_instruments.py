@@ -233,9 +233,28 @@ def test_the_float_float_is_the_fixed_float_with_a_spread_price_and_both_methods
     ]
     assert by_name["settlement_frequency"].options == "monthly, onetime"  # since #279
     assert by_name["nearby"].options == "1"
+    # The basis is this instrument's own since the review of pull request 358: its three
+    # choices, and no word of a megawatt level, which is a fixed_float's on one index and
+    # refused with two. A fixed_float says where a quote refuses it: where the template is
+    # read, never where it is made.
+    spread_basis = by_name["quantity_per"]
+    assert spread_basis.options == "month, calday, period"
+    assert "hour" not in spread_basis.description
+    assert "hour" not in spread_basis.rule
+    hourly = {field.name: field for field in FIXED_FLOAT.fields}["quantity_per"]
+    assert hourly.options == "month, calday, period, hour"
+    assert hourly.rule.endswith(
+        "booked by _CreateTrades alone: a quote template may hold it, and _Quote, "
+        "_QuoteByDates and _CreateRFQ refuse it when they read the template"
+    )
+    assert (spread_basis.required, spread_basis.quote_allowed, spread_basis.quote_required) == (
+        hourly.required,
+        hourly.quote_allowed,
+        hourly.quote_required,
+    )
     # The fields booked as a fixed_float books them are that definition's own, but for the quote.
     booked = {field.name: field for field in FIXED_FLOAT.fields}
-    for name in ("contract_code", "counterparty", "payment_day", "cva_reserve", "quantity_per"):
+    for name in ("contract_code", "counterparty", "payment_day", "cva_reserve"):
         mine, theirs = by_name[name], booked[name]
         assert (mine.description, mine.required, mine.required_when, mine.type) == (
             theirs.description,

@@ -406,7 +406,7 @@ def test_the_creators_refusals_come_in_the_seams_order_then_the_librarys() -> No
         library + "settlement_method is 'cash', expected physical or financial"
     )
     assert create("fixed_float", row("quantity_per"), row("day")) == (
-        library + "quantity_per is 'day', expected month, calday or period"
+        library + "quantity_per is 'day', expected month, calday, period or hour"
     )
     assert create("fixed_float", row("payment_day"), row("2bd")) == (
         library + "payment_day is '2bd', expected one or more of a sign, a whole count and "

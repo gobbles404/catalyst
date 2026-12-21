@@ -156,7 +156,7 @@ LONG_LAG = "+" + "9" * 4301 + "bd"
             {"settlement_method": "cash"},
             "settlement_method is 'cash', expected physical or financial",
         ),
-        ({"quantity_per": "day"}, "quantity_per is 'day', expected month, calday or period"),
+        ({"quantity_per": "day"}, "quantity_per is 'day', expected month, calday, period or hour"),
         (  # since #181 the utility's grammar, one or more instructions, read whole
             {"payment_day": "2bd"},
             "payment_day is '2bd', expected one or more of a sign, a whole count and bd, cd "

@@ -18,7 +18,7 @@ from numpy.typing import NDArray
 
 from catalyst.index_definitions.index_conventions import CURRENCY
 from catalyst.instrumentation.work_counts import WorkCounter
-from catalyst.trades.terms import ResolvedTrades, Route
+from catalyst.trades.terms import ResolvedTrades, Route, fee_lots
 
 # Components charged a fee, once per fee they incur, since #188: the brokered rows' components for
 # brokerage and every component for clearing on a cleared route, so nothing for a bilateral batch
@@ -42,7 +42,10 @@ class Reserves:
     pay. The rates are as the specifications hold them, costs per count of the row: a row named
     BBL with a lot size of one charges per barrel and a row named LOT of a thousand barrels per
     thousand, no lot size, coefficient or quote unit scaling either, and a buy and a sell that net
-    to nothing both reserve. marketing, since #175, is the sum over the ticket's rows of the
+    to nothing both reserve. A row booked per hour, since issue 353, is charged on its lots in
+    the delivery month and never on its megawatt hours: 10 lots of a megawatt at 3.675 a lot
+    are 36.75 in February and 36.75 in March, whatever each month's hours. marketing, since
+    #175, is the sum over the ticket's rows of the
     marketing_reserve each entered, the template's one value for every row or the ticket's
     column, counted once per row whatever its months, quantity, days or sign, a duplicate row
     twice and a row of zero quantity its full amount; 0.0 when neither supplied the field. cva,
@@ -72,9 +75,11 @@ def reserves(terms: ResolvedTrades, counter: WorkCounter) -> Reserves:
     brokerage amount at all, so a brokerage rate the specifications' rule of zero or more lets
     pass as NaN or infinity is never read where no row is brokered. Clearing charges every
     component on a cleared route and none on a bilateral one, the route the batch's own, the
-    clearing house a label beside it. Each charged component's count is its component quantity
-    without its sign, the entered quantity under month and the entered quantity times its covered
-    days under calday, as the terms formed it; its rate is its occurrence's specification's,
+    clearing house a label beside it. Each charged component's count is fee_lots', the terms'
+    one owner of it: its component quantity without its sign, the entered quantity under month
+    and the entered quantity times its covered days under calday, as the terms formed it, and
+    under hour, since issue 353, the entered count itself, the lots of the delivery month, the
+    component quantity there being megawatt hours; its rate is its occurrence's specification's,
     gathered onto the charged components; the amounts are the count times the rate, every charged
     component counted, a duplicate occurrence twice and a zero quantity as zero, and the totals
     their sums. Each amount is finite, else the first that is not is refused naming the fee, the
@@ -102,7 +107,7 @@ def reserves(terms: ResolvedTrades, counter: WorkCounter) -> Reserves:
     leg = terms.legs[0]  # the first leg's index charges the fees, two-index-fixed-float.md
     specifications = leg.index.specifications
     selection = leg.specification[terms.occurrence]
-    counts = np.abs(terms.component_quantity)
+    counts = fee_lots(terms)
     currency_unit = leg.index.conventions.currency_unit
     charged = 0
     brokerage = 0.0
