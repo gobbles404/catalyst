@@ -2,15 +2,16 @@
 a published index with a power block, on one schedule dated at the last calendar day of each
 delivery month, the desk's fixing date. The roll at a year's turn and over a weekend; the
 closing estimate entered as the completed month's price and replaced by the official final on
-the same row; the marks lined up by contract code; and a monthly energy booking valued through
-all of it. The library is as it was: these hold the published path to the desk's convention."""
+the same row; the marks taken from the leading month down; and a monthly energy booking valued
+through all of it. The library is as it was: these hold the published path to the desk's
+convention."""
 
 import os
 from collections.abc import Sequence
 from typing import Any
 
 import pytest
-from test_power_block import NERC_DAYS
+from test_power_block import NERC_DAYS, on
 from test_trade_valuation import (
     ENTRY,
     NG_HEADERS,
@@ -143,9 +144,10 @@ def a_history(power: dict[str, Any], name: str, as_of: str, **finals: float) -> 
 
 
 def a_market(power: dict[str, Any], name: str, as_of: str, **changed: float) -> tuple[str, str]:
-    """The history and the market that morning. The marks are lined up by code from the
-    calendar's prompt, as the sheet's lookup does; a mark or a final is changed by its code,
-    a final being a month whose last day has passed."""
+    """The history and the market that morning. The marks run from the calendar's prompt
+    down, one for each contract after it, as a sheet gives them whose marks stand on the
+    schedule's rows; a mark or a final is changed by its code, a final being a month whose
+    last day has passed."""
     done = {code: price for code, price in changed.items() if MONTH_ENDS[code] < as_of}
     marks = {**MARKS[name], **{c: p for c, p in changed.items() if c not in done}}
     history = str(a_history(power, name, as_of, **done))
@@ -220,6 +222,17 @@ def test_a_month_leads_through_its_last_day_and_the_next_from_the_first(
     }
     dated = [line[0] for line in spilled(ENTRY["util_ReadHandle"](market))[2:]]
     assert dated == [serial(day) for day in MONTH_ENDS.values()]
+
+
+# The date is the day delivery ends and not the day a block's last hour is priced. The
+# peak block has no hour on a weekend, so ERN's last hours of January 2027 are on Friday
+# the 29th; its row is dated Sunday the 31st as the other two are, and it leads through
+# that day with them, as the test above holds for each morning.
+def test_the_date_is_the_months_last_day_whatever_the_blocks_last_hour() -> None:
+    last_three = ("2027-01-29", "2027-01-30", "2027-01-31")
+    assert [on(day, "ERCOT", "peak") for day in last_three] == [16, 0, 0]
+    assert [on(day, "ERCOT", "7x16") for day in last_three] == [16, 16, 16]
+    assert [on(day, "ERCOT", "7x8") for day in last_three] == [8, 8, 8]
 
 
 # A completed month wants one price, dated its last day, from the first morning after it:
@@ -478,7 +491,7 @@ def test_the_three_series_are_three_markets(power: dict[str, Any]) -> None:
 # The marks carry no codes: the first is read as the prompt's. A list that drops a month at
 # its last trade starts at February while January still leads, and pasted as it is the list
 # is taken, January priced at February's 46: 26,880 where 22,400 is right. Nothing refuses
-# it, so the sheet looks each mark up by its code from the prompt.
+# it, so the sheet finds the prompt's mark by its code.
 def test_a_list_that_starts_a_month_late_is_read_a_month_early(power: dict[str, Any]) -> None:
     history = str(a_history(power, "EDI", "2027-01-31"))
     from_february = ENTRY["_CreatePriceVector"]("EDI", column([46.0, 47.0]))
@@ -488,6 +501,41 @@ def test_a_list_that_starts_a_month_late_is_read_a_month_early(power: dict[str, 
     prepared = ENTRY["_PrepareTrades"](booked(power, CONTROL), history)
     wrong = str(ENTRY["_EvaluateTrades"](prepared, slid, MISSING))
     assert valued(wrong) == (26_880.0, 0.0, 4_480.0)
+
+
+# That lookup finds the prompt's row and no other: the marks under it are taken in the order
+# they stand. With February's row left out of the column, March's 47 is read as February's,
+# and nothing refuses that either. So the marks stand on the schedule's own rows, where a
+# month with no mark is a blank cell, which the vector's creator refuses.
+def test_a_row_left_out_below_the_prompt_moves_the_later_marks_up(power: dict[str, Any]) -> None:
+    history = str(a_history(power, "EDI", "2027-01-29", Z26=41.25))
+    without_february = ENTRY["_CreatePriceVector"]("EDI", column([45.0, 47.0]))
+    shown = prices(str(ENTRY["_CreateMarket"](history, without_february)))
+    assert shown["F27"] == (False, 45.0)
+    assert shown["G27"] == (False, 47.0)  # March's mark: February's is 46
+    assert "H27" not in shown
+    assert ENTRY["_CreatePriceVector"]("EDI", rows([45.0], [None], [47.0])) == (
+        "#ERROR _CreatePriceVector: prices cell (2, 1) is blank, expected number"
+    )
+
+
+# --- a price that is not there ------------------------------------------------------------------
+
+
+# The library refuses a blank cell among the prices and takes any number as a price, zero and
+# below included: January fixed at 0 is 4,480 x -40. So an estimate not yet typed must reach
+# the fixings as a blank or as an error and never as a zero, which is the sheet's to see to:
+# Excel's IF hands an empty cell on as 0. The Excel smoke holds the sheet's formula to that.
+def test_a_blank_price_is_refused_and_a_zero_or_a_negative_one_is_a_price(
+    power: dict[str, Any],
+) -> None:
+    dated = column([serial(MONTH_ENDS[code]) for code in ("F27", "Z26", "X26")])
+    assert ENTRY["_CreatePublishedFixings"](dated, rows([None], [41.25], [38.0]), power["EDI"]) == (
+        "#ERROR _CreatePublishedFixings: price cell (1, 1) is blank, expected number"
+    )
+    control = booked(power, CONTROL)
+    assert valued(results(power, control, "2027-02-01", F27=0.0)) == (-179_200.0, 0.0, 0.0)
+    assert valued(results(power, control, "2027-02-01", F27=-5.0)) == (-201_600.0, 0.0, 0.0)
 
 
 # --- the payment day ---------------------------------------------------------------------------

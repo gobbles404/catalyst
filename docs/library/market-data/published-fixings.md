@@ -84,12 +84,14 @@ A monthly power index is dated at the last calendar day of each delivery month, 
 | | A | B | C | D | E |
 |---|---|---|---|---|---|
 | 1 | publication_date | price | official final | closing estimate | standing |
-| 2 | 31-Jan-2027 | `=IF(ISNUMBER(C2), C2, D2)` | blank until it arrives | 45 | `=IF(ISNUMBER(C2), "final", "estimate")` |
-| 3 | 31-Dec-2026 | `=IF(ISNUMBER(C3), C3, D3)` | 41.25 | 41 | `=IF(ISNUMBER(C3), "final", "estimate")` |
-| 4 | 30-Nov-2026 | `=IF(ISNUMBER(C4), C4, D4)` | 38 | 38 | `=IF(ISNUMBER(C4), "final", "estimate")` |
+| 2 | 31-Jan-2027 | `=IF(ISNUMBER(C2), C2, IF(ISNUMBER(D2), D2, NA()))` | blank until it arrives | 45 | `=IF(ISNUMBER(C2), "final", IF(ISNUMBER(D2), "estimate", "no price"))` |
+| 3 | 31-Dec-2026 | `=IF(ISNUMBER(C3), C3, IF(ISNUMBER(D3), D3, NA()))` | 41.25 | 41 | `=IF(ISNUMBER(C3), "final", IF(ISNUMBER(D3), "estimate", "no price"))` |
+| 4 | 30-Nov-2026 | `=IF(ISNUMBER(C4), C4, IF(ISNUMBER(D4), D4, NA()))` | 38 | 38 | `=IF(ISNUMBER(C4), "final", IF(ISNUMBER(D4), "estimate", "no price"))` |
 | 5 | `=_CreatePublishedFixings(A2:A4, B2:B4, G1)` | | | | G1 holding the index, over the schedule page's five months |
 
 Column E is how the sheet shows which prices are still estimates, since the library cannot: an estimate is a price like any other to it. When the final arrives it is typed in column C of the month's own row. The date in column A never changes, and no row is added.
+
+Column B takes a price only where the cell holds a number, and shows `#N/A` on a row with neither a final nor an estimate. That check is the sheet's to make, since the library never sees the empty cell. `IF` hands an empty cell on as 0, so `=IF(ISNUMBER(C2), C2, D2)` over an estimate not yet typed gives the fixings a price of zero. Zero is a price, so nothing refuses it: January fixes at nothing and the booking below reads -179,200 with no megawatt hours left. With the check, the fixings' cell shows `#N/A` and so does every cell made from it. A zero or a negative price that is typed is a number and stands. The same holds where one formula chooses the prices of several months at once, `IF` over the two columns: each is checked for being a number before the array is made. A range the creator reads itself still shows it the empty cell, which it refuses as blank.
 
 A booking that receives the floating price on 4,480 MWh of January against a fixed 40, paid on Monday 8 February, through those mornings:
 

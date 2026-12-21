@@ -77,7 +77,7 @@ A monthly power index is one row a delivery month as well, and the date on the r
 | 6 | H27 | 31-Mar-2027 |
 | 7 | `=_CreatePublishedSchedule(A2:A6, B2:B6)` | shows `30512:published_schedule:44` |
 
-A month of power is priced over the hours of the whole month, so its price is not complete until its last day, and that day is the date. It is the desk's observation date, as the [Gas Daily index future's](../market/gas-daily-price-vector.md#the-desks-convention-for-the-index-futures-fixing) is Gas Daily's last pricing date. The exchange has two other dates for a month, and the schedule holds neither. From ICE's expiry tables, as the issue records them:
+The date is the day delivery ends, the same for every block. It is not the day a block's last hour is priced, which differs by block: EDI and ECI have hours on every day, so January 2027's last are on Sunday the 31st, while ERN, the peak block, has none on a weekend and its last are on Friday the 29th. The desk dates all three rows the 31st on purpose, one date across the blocks, so the three roll on the same morning. It is the desk's observation date, as the [Gas Daily index future's](../market/gas-daily-price-vector.md#the-desks-convention-for-the-index-futures-fixing) is Gas Daily's last pricing date. The exchange has two other dates for a month, and the schedule holds neither. From ICE's expiry tables, as the issue records them:
 
 | Contract | The schedule's date | Last trade | Final settlement |
 |---|---|---|---|

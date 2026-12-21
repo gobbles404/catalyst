@@ -77,7 +77,17 @@ A month can lead after it has stopped trading, and then the same misreading runs
 |---|---|---|---|
 | Sunday 31 January | F27 | 46, 47, for G27 and H27 | F27 = 46, G27 = 47 |
 
-So the sheet keeps its own column of marks beside the codes, a completed month's last mark staying on its row until the roll, and takes the vector from the prompt's row down, `=_CreatePriceVector("EDI", XLOOKUP(util_ReadPrompt(Calendar), Codes, Marks):LastMark)`. A code the column lacks fails the lookup and the vector with it. A mark is never filled from the row below.
+So the sheet keeps its own column of marks on the schedule's rows: one row for each contract of the schedule, in the schedule's order, none left out, a completed month's last mark staying on its row until the roll. The vector is that column from the prompt's row down, `=_CreatePriceVector("EDI", XLOOKUP(util_ReadPrompt(Calendar), Codes, Marks):LastMark)`.
+
+The lookup finds the first row and no other. The marks under it are taken in the order they stand, and their codes are not read, which is why the rows must be the schedule's:
+
+| The marks column | What happens |
+|---|---|
+| the prompt's code is not in it | the lookup fails, and the vector with it |
+| a row of the schedule has no mark, an empty cell | refused by the vector's creator, `prices cell (2, 1) is blank, expected number` |
+| a row of the schedule is left out: F27 at 45, no row for G27, H27 at 47 | taken: the vector is 45, 47, and G27 is priced at 47 |
+
+The last is the first table's misreading again, and nothing refuses it.
 
 ## Excel help
 
