@@ -150,6 +150,7 @@ HOURLY_CALLS = {
     "uncounted": 1,  # the block's two bounds over every hourly month at once
     "reads_clock_changes": 1,
     "reads_holidays": 1,
+    "_the_hourly_prints": 1,  # each hourly month priced on its own print
     "hours_between": 1,  # the one calculation
     "_peak_days": 1,  # the peak block's days, numpy's count against its calendar
     "hourly_components": 1,  # the fee's count: which components are booked per hour
@@ -190,11 +191,13 @@ def test_a_megawatt_level_adds_a_fixed_handful_of_calls_at_any_size(
 # and gathered, the months' bounds, the block's bounds and its count, the megawatt hours and
 # the lots a fee is charged on.
 HOURLY_NUMPY = {
-    "ndarray.any": 3,  # a part of a month among them, twice, and a product past the largest
-    "ufunc.reduce": 4,  # those three looks and the days' sum
+    "ndarray.any": 4,  # a print of another month, a part of a month, twice, and a product past
+    # the largest
+    "ufunc.reduce": 5,  # those four looks and the days' sum
     "ndarray.astype": 18,  # the months' bounds, twice, the years the block's bounds read,
     # the days of each range and the megawatt hours' three columns
-    "ndarray.searchsorted": 2,  # the listed years within each range, at either end
+    "ndarray.searchsorted": 3,  # each month's own print, and the listed years within each range,
+    # at either end
     "ndarray.nonzero": 1,  # the hourly components' places
     "ndarray.ravel": 1,
     "numpy.asanyarray": 1,
@@ -214,7 +217,7 @@ def test_a_megawatt_level_allocates_a_few_columns_more(rows: int, contracts: int
     hourly, monthly = a_template("MW", "hour"), a_template("MWH", "month")
     with_hours = least_peak(lambda: resolved((ERN,), ticket, hourly, WorkCounter(), CALENDARS))
     without = least_peak(lambda: resolved((ERN,), ticket, monthly, WorkCounter(), CALENDARS))
-    # Measured 2026-12-20: 13,254 bytes against 12,852 at five rows and 768,549 against
-    # 665,125 at two thousand, 52 bytes a row more: the hourly rows' flags and places, their
+    # Measured 2026-12-21: 13,419 bytes against 12,860 at five rows and 768,761 against
+    # 665,035 at two thousand, 52 bytes a row more: the hourly rows' flags and places, their
     # month bounds, the megawatts a lot, the hours and the megawatt hours.
     assert with_hours <= without + 56 * rows + SLACK

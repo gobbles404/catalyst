@@ -5403,6 +5403,16 @@ namespace Catalyst.Host.Tests
             var energy = (string)Seam.Call("_CreateTradeTemplate", "fixed_float", fields, Row("MWH", "hour", "monthly", 1.0, "lastday", "cleared", "financial", "ICE Clear Europe", "+6bd", "ICEU"));
             Assert.Equal("#ERROR _CreateTrades: ValueError: quantity_per of trade 1 at row 1 is 'hour', expected a quantity_unit in MW; 'MWH' is 1 MWH a lot, and only a megawatt level is held by the hour", Seam.Call("_CreateTrades", energy, index, headers, ticket, calendars));
             var quoted = Row("route", "settlement_method", "schedule_method", "quantity_per", "payment_day", "payment_holiday_key", "settlement_frequency", "nearby");
+            // A row named MW that holds megawatt hours is refused by the index, the review of pull
+            // request 358: ten typed as megawatts would have been ten megawatt hours.
+            var misnamed = (string)Seam.Call("_CreateContractSpecifications", heads, new object[,] { { "MWH", 1.0, "MWH", 0.0, 0.0 }, { "MW", 1.0, "MWH", 0.0, 0.0 } });
+            Assert.Equal("#ERROR _CreateIndex: ValueError: specifications row 2 is named 'MW' with lot_unit 'MWH', expected lot_unit 'MW' under that name, or another name for a row in MWH; a quantity booked in 'MW' would be read in MWH, since the lot_unit alone says what a row holds", Seam.Call("_CreateIndex", "EDI", "ERCOT North RT 7x16", schedule, conventions, misnamed, ExcelMissing.Value, "MWH", ExcelMissing.Value, block));
+            // A month typed as two dates is priced on its own print or refused: on a schedule that
+            // dates February's print 5 March, March's dates would take February's price.
+            var settled = (string)Seam.Call("_CreatePublishedSchedule", Column("G27", "H27"), Column(46451.0, 46484.0));
+            var late = (string)Seam.Call("_CreateIndex", "EDI", "ERCOT North RT 7x16", settled, conventions, specifications, ExcelMissing.Value, "MWH", ExcelMissing.Value, block);
+            var dates = Row("trade_id", "trade_date", "start_date", "end_date", "quantity", "fixed_price");
+            Assert.Equal("#ERROR _CreateTrades: ValueError: H27 of trade 1 at row 1, booked per hour from 2027-03-01 to 2027-03-31, is priced on the print dated 2027-03-05, G27's, expected its own, dated 2027-04-07; a megawatt level's hours and its price are one delivery month's, so book the month by contract_code, or date each print within its delivery month", Seam.Call("_CreateTrades", template, late, dates, Row(1.0, 46371.0, 46447.0, 46477.0, 10.0, 40.0), calendars));
             var hourly = (string)Seam.Call("_CreateQuoteTemplate", "fixed_float", quoted, Row("cleared", "financial", "lastday", "hour", "+6bd", "ICEU", "monthly", 1.0), calendars);
             Assert.Equal("#ERROR _Quote: ValueError: quantity_per is 'hour', expected month, calday or period in a quote template; a megawatt level is booked by _CreateTrades, and quoting one is not built", Seam.Call("_Quote", hourly, market, "G27", "flat", ExcelMissing.Value));
         }

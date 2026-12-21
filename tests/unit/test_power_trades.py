@@ -245,6 +245,29 @@ def test_megawatts_stand_only_on_an_index_with_a_power_block(sheet: dict[str, An
     assert str(plain).startswith(f"{PID}:index:EDI:")
 
 
+# A row named MW holds megawatts, the review of pull request 358. Named MW of 1 MWH a lot, a
+# count typed as megawatts and booked per month was that many megawatt hours, 10 where
+# February's 4,480 were meant, and nothing refused it, since every conversion reads the lot
+# unit and never the name. The index refuses the row, with a block and without, in any letter
+# case; a row of megawatt hours under another name stands.
+@pytest.mark.parametrize("label", ["MW", "mw", " Mw "])
+def test_a_row_named_megawatts_is_in_megawatts(sheet: dict[str, Any], label: str) -> None:
+    misnamed = specified(SPECIFICATIONS[0], [label, 1.0, "MWH", 0.0, 0.0])
+    assert str(misnamed).startswith(f"{PID}:contract_specifications:")
+    for block in ("7x16", None):
+        assert indexed(sheet, "EDI", block, misnamed) == (
+            f"#ERROR _CreateIndex: ValueError: specifications row 2 is named {label!r} with "
+            "lot_unit 'MWH', expected lot_unit 'MW' under that name, or another name for a row "
+            f"in MWH; a quantity booked in {label!r} would be read in MWH, since the lot_unit "
+            "alone says what a row holds"
+        )
+    flat = specified(SPECIFICATIONS[0], ["FLAT", 1.0, "MWH", 0.0, 0.0])
+    assert str(indexed(sheet, "EDI", "7x16", flat)).startswith(f"{PID}:index:EDI:")
+    # The row in megawatts keeps its name in the case it was typed in.
+    lower = specified(SPECIFICATIONS[0], ["mw", 1.0, "MW", 0.0, 3.675])
+    assert str(indexed(sheet, "EDI", "7x16", lower)).startswith(f"{PID}:index:EDI:")
+
+
 def test_megawatts_are_no_reporting_lot(sheet: dict[str, Any]) -> None:
     assert indexed(sheet, "EDI", "7x16", lot="MW") == (
         "#ERROR _CreateIndex: ValueError: reporting_lot is 'MW', a specification in MW, expected "
@@ -451,12 +474,15 @@ def test_a_quantity_per_hour_is_in_megawatts(sheet: dict[str, Any]) -> None:
         f"#ERROR _CreateTrades: ValueError: quantity_per of {TRADE} is 'hour', expected a "
         "quantity_unit in MW; 'MWH' is 1 MWH a lot, and only a megawatt level is held by the hour"
     )
-    misnamed = indexed(
-        sheet, "EDI", "7x16", specified(["MWH", 1.0, "MWH", 0.0, 0.0], ["MW", 1.0, "MWH", 0.0, 0.0])
+    # The lot unit is what is read, never the name: a row of megawatt hours under a name of
+    # the desk's own is megawatt hours still.
+    renamed = indexed(
+        sheet, "EDI", "7x16", specified(SPECIFICATIONS[0], ["FLAT", 1.0, "MWH", 0.0, 0.0])
     )
-    assert booked(sheet, index=misnamed) == (
+    assert booked(sheet, index=renamed, quantity_unit="FLAT") == (
         f"#ERROR _CreateTrades: ValueError: quantity_per of {TRADE} is 'hour', expected a "
-        "quantity_unit in MW; 'MW' is 1 MWH a lot, and only a megawatt level is held by the hour"
+        "quantity_unit in MW; 'FLAT' is 1 MWH a lot, and only a megawatt level is held by the "
+        "hour"
     )
     gas, _ = an_index(
         "NG", [("G27", "2027-01-27"), ("H27", "2027-02-24")], ["2027-01-01"], [("LOT", 10_000.0)]
@@ -487,6 +513,48 @@ def test_a_part_of_a_month_is_refused(sheet: dict[str, Any]) -> None:
     # The whole month by its two dates is the month, 448 hours.
     whole = [1.0, serial("2026-12-15"), serial("2027-02-01"), serial("2027-02-28"), 10.0, 40.0]
     assert by_header(booked(sheet, whole, headers=dated), "component_quantity") == [4_480.0]
+
+
+# A megawatt level's hours and its price are one delivery month's, the review of pull request
+# 358. Two dates take the prints dated within them, whatever month their rows name, the
+# published index's convention: on a schedule that dates February's print 5 March and
+# January's 5 February, February typed as dates held February's 448 hours against January's
+# price and January's risk. It is refused, under either method; the same month by its code
+# is its own print's whatever its date, and a month's megawatt hours typed as dates keep the
+# published convention as it was.
+def test_a_month_typed_as_dates_is_priced_on_its_own_print(sheet: dict[str, Any]) -> None:
+    dated = ("trade_id", "trade_date", "start_date", "end_date", "quantity", "fixed_price")
+    whole = [1.0, serial("2026-12-15"), serial("2027-02-01"), serial("2027-02-28"), 10.0, 40.0]
+    settled = scheduled({"F27": "2027-02-05", "G27": "2027-03-05", "H27": "2027-04-07"})
+    late = indexed(sheet, "EDI", "7x16", schedule=settled)
+    for method in ("lastday", "asian"):
+        assert booked(sheet, whole, headers=dated, index=late, schedule_method=method) == (
+            f"#ERROR _CreateTrades: ValueError: G27 of {TRADE}, booked per hour from 2027-02-01 "
+            "to 2027-02-28, is priced on the print dated 2027-02-05, F27's, expected its own, "
+            "dated 2027-03-05; a megawatt level's hours and its price are one delivery month's, "
+            "so book the month by contract_code, or date each print within its delivery month"
+        )
+    # A strip typed as dates is refused at its first month priced elsewhere, here February.
+    strip = [1.0, serial("2026-12-15"), serial("2027-02-01"), serial("2027-03-31"), 10.0, 40.0]
+    refused = str(booked(sheet, strip, headers=dated, index=late))
+    assert f"G27 of {TRADE}, booked per hour from 2027-02-01 to 2027-02-28, is priced" in refused
+    # By its code on that schedule February is its own print's: 448 hours, paid six business
+    # days after 5 March.
+    coded = booked(sheet, FEBRUARY, index=late)
+    assert by_header(coded, "component_quantity") == [4_480.0]
+    assert by_header(coded, "payment_date") == [serial("2027-03-15")]
+    # On the sheet's own schedule, each print dated its month's last day, the dates and the
+    # code are one booking.
+    for method in ("lastday", "asian"):
+        by_dates = booked(sheet, whole, headers=dated, schedule_method=method)
+        assert by_header(by_dates, "component_quantity") == [4_480.0]
+        assert by_header(by_dates, "delivery_hours") == [448.0]
+    # A month's megawatt hours typed as dates take the window's print as they did.
+    energy = [1.0, serial("2026-12-15"), serial("2027-02-01"), serial("2027-02-28"), 4_480.0, 40.0]
+    as_before = booked(
+        sheet, energy, headers=dated, index=late, quantity_unit="MWH", quantity_per="month"
+    )
+    assert by_header(as_before, "component_quantity") == [4_480.0]
 
 
 # A megawatt level is a booking on one power index: with two, the basis is refused, and a
@@ -678,10 +746,17 @@ def test_a_megawatt_level_fixes_and_pays_as_a_months_energy_does(sheet: dict[str
     cleared = booked(sheet, FEBRUARY)
     live = valued(results(sheet, cleared, "2027-02-28"))
     assert live == (26_880.0, 0.0, 4_480.0)
-    fixed = valued(results(sheet, cleared, "2027-03-01", G27=46.5))
-    assert fixed == (4_480.0 * 6.5, 0.0, 0.0)
-    paid = valued(results(sheet, cleared, "2027-03-08", G27=46.5))
-    assert paid == (0.0, 4_480.0 * 6.5, 0.0)
+    # Fixed on 1 March at the closing estimate, 46, and paid on 8 March at the final, 47, the
+    # review of pull request 358: the estimate and the final differ, and the cash is the
+    # final's.
+    fixed = valued(results(sheet, cleared, "2027-03-01", G27=46.0))
+    assert fixed == (26_880.0, 0.0, 0.0)
+    paid = valued(results(sheet, cleared, "2027-03-08", G27=47.0))
+    assert paid == (0.0, 31_360.0, 0.0)
+    # The estimate left in the history on the payment day pays the estimate: which price a
+    # completed month holds is the sheet's to choose, the final once it has arrived.
+    stale = valued(results(sheet, cleared, "2027-03-08", G27=46.0))
+    assert stale == (0.0, 26_880.0, 0.0)
 
 
 # The strip through issue 352's roll: by day, by month and by year the megawatt hours stand

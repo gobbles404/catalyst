@@ -64,7 +64,7 @@ A lot unit may be `MW`, the megawatt, the one unit of power the library knows, f
 | MWH | 1 | MWH | 0 | 0 |
 | MW | 1 | MW | 0 | 3.675 |
 
-What makes a row megawatts is its `lot_unit` and never its name: a row named `MW` of 1 `MWH` a lot is megawatt hours. An [index](index.md#the-library-checks) takes a row in MW only with a power block and never as its reporting lot, and [_CreateTrades](../trades/create-trades.md#a-megawatt-level-on-a-power-index) books one per hour. The word is held in `src/catalyst/index_definitions/index_conventions.py`, `POWER`, beside the units of electricity.
+What makes a row megawatts is its `lot_unit` and never its name. So that a name cannot mislead, an [index](index.md#the-library-checks) refuses a row named `MW` whose lot unit is anything else. It takes a row in MW only with a power block and never as its reporting lot, and [_CreateTrades](../trades/create-trades.md#a-megawatt-level-on-a-power-index) books one per hour. The word is held in `src/catalyst/index_definitions/index_conventions.py`, `POWER`, beside the units of electricity.
 
 ## Tests
 

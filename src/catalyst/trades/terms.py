@@ -1068,8 +1068,9 @@ def hourly_rules(
     rule, applied by the resolution as well before any period is built: a quantity per hour is
     a level of power, so it stands with a specification whose lot unit is MW, POWER, and with
     no other, and a specification in MW with a quantity per hour and with no other basis.
-    The lot unit is what is read, never the specification's name: a row named MW of 1 MWH a
-    lot is megawatt hours, and per hour it is refused. And on one index: a megawatt level is
+    The lot unit is what is read, never the specification's name: a row of megawatt hours
+    under any name is refused per hour, and the index's own rule keeps the name MW off a row
+    in another unit. And on one index: a megawatt level is
     a booking on one power index, each block its own, so with two indexes the basis is
     refused before its unit is looked at. The index's own rule already holds a row in MW to
     an index with a power block. The first occurrence that breaks a rule is refused in the

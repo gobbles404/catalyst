@@ -398,6 +398,20 @@ def resolved(
         booked=booked,
         dated=periods.dated,
     )
+    # A megawatt level's price is its own delivery month's, since the review of pull request
+    # 358, looked at here, before any payment is counted from an observation: a row typed as
+    # two dates takes the prints dated within them, which on a schedule that dates a print
+    # outside its month are another month's.
+    if hourly is not None:
+        _the_hourly_prints(
+            schedule,
+            hourly[occurrence],
+            contract,
+            observations,
+            start,
+            end,
+            lambda k: f"{booked(k)} of {named_trade(trade_ids, int(occurrence[k]))}",
+        )
     # One anchor for every index since iferc-publication-payment-anchor.md, each component's
     # last observation day, the expiry under lastday on a futures index and the last
     # publication date on a published one, handed over as a temporary, not held across the
@@ -467,6 +481,44 @@ def resolved(
         delivery_hours=delivery_hours,
     )
     return terms, legs, periods.entered
+
+
+def _the_hourly_prints(
+    schedule: TradeSchedule,
+    by_hour: NDArray[np.bool_],
+    contract: NDArray[np.intp],
+    observations: Observations,
+    start: NDArray[np.datetime64],
+    end: NDArray[np.datetime64],
+    where: Callable[[int], str],
+) -> None:
+    """A component booked per hour is priced on its own delivery month's print and no other,
+    since the review of pull request 358. Its megawatt hours are its month's hours, and a
+    row entered as two dates takes the prints dated within them, whatever month their rows
+    name, the published index's convention: on a schedule that dates February's print in
+    March, February typed as dates would hold February's 448 hours against January's price
+    and January's risk. A row entered as a contract code takes its own month's print whatever
+    its date, and a schedule that dates each print within its delivery month gives the dates
+    the same print, so both pass. The schedule is a published one of one print per month,
+    what the index's power block already holds it to, so a component's own print is one
+    row: one search for it, one comparison over the observations, and the first hourly
+    component priced elsewhere is refused by its contract, its trade, its days, the print it
+    took and the one it should have."""
+    published = cast(PublishedSchedule, schedule)  # a row in MW stands only with a block
+    own = published.publication_date[np.searchsorted(published.contract, contract)]
+    component = observations.component
+    other = by_hour[component] & (observations.date != own[component])
+    if other.any():
+        j = int(other.argmax())
+        k = int(component[j])
+        taken = int(np.searchsorted(published.publication_date, observations.date[j]))
+        raise ValueError(
+            f"{where(k)}, booked per hour from {start[k]} to {end[k]}, is priced on the print "
+            f"dated {observations.date[j]}, {published.codes[int(published.contract[taken])]}'s, "
+            f"expected its own, dated {own[k]}; a megawatt level's hours and its price are one "
+            "delivery month's, so book the month by contract_code, or date each print within "
+            "its delivery month"
+        )
 
 
 def _the_delivery_hours(

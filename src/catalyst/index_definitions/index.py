@@ -143,7 +143,11 @@ def index(
     of no quantity type: it stands on an index that carries a power block and on no other,
     since a megawatt is a megawatt hour in each hour of the block and without a block no
     hours are known; the block already holds the index to a price per a unit of
-    electricity. Then the reporting lot, when one is named: the
+    electricity. And a row named MW, in any letter case, is in MW, since the review of pull
+    request 358: a row of that name in MWH would book a count typed as megawatts as that
+    many megawatt hours, 10 where 4,480 were meant, and nothing downstream could tell,
+    since every conversion reads the lot unit and never the name; it is refused here by
+    its row, on every index. Then the reporting lot, when one is named: the
     name is one of the specifications' names, matched exactly, no trimming, no case folding, no
     alias and no first row taken for want of a match, since the delta of every batch on the index
     is a count of that row and a guess would count the wrong thing; its lot is restated in the
@@ -167,7 +171,8 @@ def index(
     calendar = _the_calendar(kind, schedule, holiday_key, holiday_calendars, counter)
     block = _the_power_block(kind, schedule, conventions, power_block, units, counter)
     measure = units.categories[conventions.quantity_type].sizes
-    for row, unit in enumerate(specifications.lot_units, start=1):
+    rows = zip(specifications.names, specifications.lot_units, strict=True)
+    for row, (label, unit) in enumerate(rows, start=1):
         if unit == POWER:
             if block is None:
                 raise ValueError(
@@ -175,10 +180,18 @@ def index(
                     f"power_block, expected {a_unit_of(conventions.quantity_type, measure)}; "
                     f"{POWER} is a rate, and only a block's hours make megawatt hours of it"
                 )
-        elif unit not in measure:
+            continue
+        if unit not in measure:
             raise ValueError(
                 f"specifications row {row} lot_unit is {unit!r}, "
                 f"expected {a_unit_of(conventions.quantity_type, measure)}"
+            )
+        if label.strip().upper() == POWER:
+            raise ValueError(
+                f"specifications row {row} is named {label!r} with lot_unit {unit!r}, expected "
+                f"lot_unit {POWER!r} under that name, or another name for a row in {unit}; a "
+                f"quantity booked in {label!r} would be read in {unit}, since the lot_unit "
+                "alone says what a row holds"
             )
     lot = (
         None

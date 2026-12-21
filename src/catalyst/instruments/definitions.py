@@ -272,8 +272,9 @@ FIXED_FLOAT = Instrument(
             "is refused under monthly and month under onetime; hour, a megawatt level held "
             "through every hour of the index's power block, with a quantity_unit in MW and "
             "no other, on one index and whole delivery months, each month's megawatt hours "
-            "the megawatts times its hours; booked by _CreateTrades and refused in a quote "
-            "template",
+            "the megawatts times its hours; booked by _CreateTrades alone: a quote template "
+            "may hold it, and _Quote, _QuoteByDates and _CreateRFQ refuse it when they read "
+            "the template",
             quote_allowed=True,
             quote_required=True,
         ),
@@ -435,8 +436,10 @@ _BOOKED = {field.name: field for field in FIXED_FLOAT.fields}
 def _as_booked(name: str) -> Field:
     """A fixed_float's field as a float_float books it, since float-float-spread.md: the same
     facts of booking, one definition of each, and since issue 280 the same part in a quote, a
-    quote pricing a spread as it prices a fixed_float: the curve key, the basis and the two
-    payment fields a quote template may hold, the period, the labels and the reserves not."""
+    quote pricing a spread as it prices a fixed_float: the curve key and the two payment
+    fields a quote template may hold, the period, the labels and the reserves not. The basis
+    is no field of these, since the review of pull request 358: a float_float states its own
+    three, a megawatt level per hour being a fixed_float's on one index."""
     return _BOOKED[name]
 
 
@@ -546,7 +549,20 @@ FLOAT_FLOAT = Instrument(
             "and _Quote and _QuoteByDates read none",
             quote_allowed=True,
         ),
-        _as_booked("quantity_per"),
+        Field(
+            "quantity_per",
+            "Whether quantity is per month, per calendar day or the whole period's",
+            True,
+            NONE,
+            FieldType.CODE,
+            "month, calday, period",
+            "The quantity per contract month, or per calendar day of it, weekends and holidays "
+            "included, under settlement_frequency = monthly; period, the total of the one period "
+            "a onetime row is, or calday, per calendar day of its window, under onetime; period "
+            "is refused under monthly and month under onetime",
+            quote_allowed=True,
+            quote_required=True,
+        ),
         Field(
             "spread_price",
             "The spread price agreed when the deal was executed",
