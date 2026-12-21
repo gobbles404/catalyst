@@ -876,7 +876,7 @@ def test_the_specifications_headers_bind_in_any_order_and_one_row_is_a_table() -
             SPECIFICATION_HEADERS,
             Cells.from_rows([["NYMEX NG", 10000.0, "usd", 3.0, 2.0]]),
             "#ERROR _CreateContractSpecifications: ValueError: lot_unit row 1 is 'usd', "
-            "expected a VOLUME, MASS or ENERGY unit",
+            "expected a VOLUME, MASS or ENERGY unit, or MW for power",
         ),
         (
             SPECIFICATION_HEADERS,

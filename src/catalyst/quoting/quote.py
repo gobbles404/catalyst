@@ -39,6 +39,7 @@ from catalyst.quoting.request import (
     Side,
     Terms,
     by_the_month,
+    no_megawatts,
     on_one_day,
     priced,
     pricing_of,
@@ -311,6 +312,7 @@ def _readied(
     index = indexes[0]
     as_of = markets[0].market_history.calendar.valuation_date.as_of
     the_frequency(terms, index.kind, "the quote", indexes[1].kind if paired else None)
+    no_megawatts(terms, indexes)
     the_nearby(terms, index.kind, "the quote", paired)
     curve = the_curve(terms, curve_set, as_of, counter)
     return curve, the_sides(indexes, terms), the_coefficients(indexes, terms, units)

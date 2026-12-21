@@ -110,6 +110,7 @@ ONCE = (
     "the_pair",
     "the_second_method",
     "the_frequency",
+    "no_megawatts",
     "the_nearby",
     "nearby_rules",
     "frequency_rules",

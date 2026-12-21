@@ -19,6 +19,15 @@ CURRENCY = "USD"
 # trades for a pair and for a price's unit, and since issue 351 by the index, which takes a
 # power block only where it is quoted per one of these.
 ELECTRICITY: Final = frozenset({"MWH", "KWH"})
+# The one unit of power the library knows, since issue 353: the megawatt, the rate at which
+# energy is delivered and no amount of it. It is in none of the unit tables' categories, since
+# no factor restates a rate as an amount: a megawatt held for an hour is a megawatt hour,
+# POWER_HOUR, and how many hours a month holds is a power block's to count. Read against a
+# specification's lot unit: by the specifications, which take it beside the tables' units; by
+# the index, which takes a row in it only with a power block; and by the trades, which book
+# it per hour. One unit and no family: a kilowatt and a gigawatt are not known.
+POWER: Final = "MW"
+POWER_HOUR: Final = "MWH"
 
 
 @dataclass(frozen=True, slots=True)

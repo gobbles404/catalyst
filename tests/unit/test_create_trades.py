@@ -1987,7 +1987,7 @@ def test_the_batch_fields_are_read_in_the_pages_order_the_unit_first() -> None:
         (
             "quantity_per",
             "month",
-            "quantity_per row 1 is 'day', expected month, calday or period",
+            "quantity_per row 1 is 'day', expected month, calday, period or hour",
         ),
     )
     for name, right, message in in_order:
@@ -2524,8 +2524,8 @@ def test_the_spill_keeps_the_entered_quantity_beside_the_days_and_the_months_qua
         3_100_000.0,
     ]
     assert str(ENTRY["_CreateTradeTemplate"]("fixed_float", row("quantity_per"), row("day"))) == (
-        "#ERROR _CreateTradeTemplate: ValueError: quantity_per is 'day', expected month, calday "
-        "or period"
+        "#ERROR _CreateTradeTemplate: ValueError: quantity_per is 'day', expected month, calday, "
+        "period or hour"
     )
 
 
@@ -2747,7 +2747,7 @@ def test_a_mixed_tickets_refusals_name_the_first_offending_row() -> None:
     )
     assert refused(
         MIXED, {**MIXED_TICKET, "quantity_per": ["month", "day", "calday", "x"]}, MIXED_TEMPLATE
-    ) == ("quantity_per row 2 is 'day', expected month, calday or period")
+    ) == ("quantity_per row 2 is 'day', expected month, calday, period or hour")
     # A physical batch takes lastday rows alone: B is named with its method, the first row that
     # is not.
     physical = {

@@ -427,6 +427,7 @@ ENCODING_LEDGER = {
     "payments_after_observations": 1,  # the kernel's rule, one owner since
     # payment-day-date-or-rule.md
     "reserves": 1,  # the booked brokerage and clearing, once over the components, since #170
+    "fee_lots": 1,  # the count a per-lot fee multiplies, issue 353, one owner
     "_charged": 1,  # clearing, the one fee a cleared, unbrokered batch charges, since #188
     "_summed_once": 2,  # the marketing and the CVA reserve, none here, since cva-reserve.md
     "UnitConversions.factor": 2,

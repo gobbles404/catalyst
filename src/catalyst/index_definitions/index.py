@@ -23,6 +23,7 @@ from catalyst.index_definitions.holiday_calendars import HolidayCalendars, calen
 from catalyst.index_definitions.index_conventions import (
     CURRENCY,
     ELECTRICITY,
+    POWER,
     IndexConventions,
     a_unit_of,
     listed,
@@ -138,7 +139,11 @@ def index(
     conventions'
     quantity type, read from the tables passed in: a barrel row and a gallon row both stand
     under a volume index, and an MMBTU row does not, the one fact that lives across two of the
-    definitions and so is checked where they meet. Then the reporting lot, when one is named: the
+    definitions and so is checked where they meet. A row in MW, since issue 353, is a unit
+    of no quantity type: it stands on an index that carries a power block and on no other,
+    since a megawatt is a megawatt hour in each hour of the block and without a block no
+    hours are known; the block already holds the index to a price per a unit of
+    electricity. Then the reporting lot, when one is named: the
     name is one of the specifications' names, matched exactly, no trimming, no case folding, no
     alias and no first row taken for want of a match, since the delta of every batch on the index
     is a count of that row and a guess would count the wrong thing; its lot is restated in the
@@ -163,7 +168,14 @@ def index(
     block = _the_power_block(kind, schedule, conventions, power_block, units, counter)
     measure = units.categories[conventions.quantity_type].sizes
     for row, unit in enumerate(specifications.lot_units, start=1):
-        if unit not in measure:
+        if unit == POWER:
+            if block is None:
+                raise ValueError(
+                    f"specifications row {row} lot_unit is {unit!r} on an index with no "
+                    f"power_block, expected {a_unit_of(conventions.quantity_type, measure)}; "
+                    f"{POWER} is a rate, and only a block's hours make megawatt hours of it"
+                )
+        elif unit not in measure:
             raise ValueError(
                 f"specifications row {row} lot_unit is {unit!r}, "
                 f"expected {a_unit_of(conventions.quantity_type, measure)}"
@@ -184,7 +196,9 @@ def _the_reporting_lot(
     units: UnitConversions,
 ) -> ReportingLot:
     """The named specification with its two conversions: one lot in the quote quantity unit, and
-    the settlement currency a live lot makes per unit of quote price; both finite."""
+    the settlement currency a live lot makes per unit of quote price; both finite. A
+    specification in MW is refused, since issue 353: a count of megawatts is no amount of
+    energy until a month's hours are known, and a batch's delta is an amount."""
     names = specifications.names
     if name not in names:
         choices = ", ".join(repr(each) for each in names)
@@ -194,6 +208,13 @@ def _the_reporting_lot(
     row = names.index(name)
     size = float(specifications.lot_sizes[row])
     unit = specifications.lot_units[row]
+    if unit == POWER:
+        measure = units.categories[conventions.quantity_type].sizes
+        raise ValueError(
+            f"reporting_lot is {name!r}, a specification in {POWER}, expected one in "
+            f"{a_unit_of(conventions.quantity_type, measure)}; delta is reported as an "
+            "amount of energy, and a megawatt is a rate"
+        )
     quote_quantity = size * units.factor(
         conventions.quantity_type, unit, conventions.quote_quantity_unit
     )

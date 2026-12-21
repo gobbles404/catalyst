@@ -177,7 +177,7 @@ def schedule_method_of(where: str, text: str) -> ScheduleMethod:
 
 
 def quantity_per_of(where: str, text: str) -> QuantityPer:
-    return choice(where, text, QuantityPer, "month, calday or period")
+    return choice(where, text, QuantityPer, "month, calday, period or hour")
 
 
 def settlement_frequency_of(where: str, text: str) -> SettlementFrequency:

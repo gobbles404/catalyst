@@ -75,6 +75,8 @@ from catalyst.trades.terms import (
     FREQUENCY_NAMES,
     ResolvedTrades,
     booked_words,
+    component_units,
+    fee_lots,
     period_words,
     price_words,
 )
@@ -678,7 +680,8 @@ def trades_table(obj: Trades) -> MixedArray:
     # float-float-spread.md, shows its one price under its own name, spread_price, in the same
     # place, and offset is its spread leg; since float-float-units.md the spread price's two
     # units follow it, as the batch typed them, on every row; a fixed_float's fixed price's
-    # unit, since #273, is each row's own and the last two columns.
+    # unit, since #273, is each row's own and the last two columns; a batch with a row
+    # booked per hour, since issue 353, shows three more after them and no other batch any.
     terms, encoding = obj.resolved, obj.encoded
     leg, leg_encoding = terms.legs[0], encoding.legs[0]  # the first leg's, the batch's own
     paired = len(terms.legs) > 1
@@ -769,7 +772,33 @@ def trades_table(obj: Trades) -> MixedArray:
         currency_units, quantity_units = _fixed_price_units(terms)
         text("fixed_price_currency_unit", currency_units)
         text("fixed_price_quantity_unit", quantity_units)
+    # A batch with a row booked per hour, since issue 353, shows three columns more, last,
+    # and every other batch none, as an index shows its block's two only where it carries
+    # one. component_quantity_unit, what each component's quantity is in: the row's own
+    # specification's name for a count of it, and MWH for the megawatt hours a megawatt
+    # level makes of its month's hours, so that 10 of MW beside 4,480 is never read as
+    # 4,480 megawatts. delivery_hours, those hours, the block's in the delivery month, and
+    # 0 on a row of another basis, which counted none. fee_lots, the count a fee per lot
+    # is charged on: the lots of the month for a megawatt level, never its megawatt hours.
+    _hourly_columns(terms, headers, types, columns)
     return MixedArray.table([tuple(headers), tuple(types)], *columns)
+
+
+def _hourly_columns(
+    terms: ResolvedTrades,
+    headers: list[str],
+    types: list[str],
+    columns: list[NDArray[Any] | tuple[str, ...] | DatesOrTexts],
+) -> None:
+    """The three columns a batch with a row booked per hour shows last, since issue 353, each
+    with its header and its type, appended to the table being made, and nothing for any other
+    batch: the unit of each component's quantity, its delivery hours and the lots its fees
+    are charged on."""
+    if terms.delivery_hours is None:
+        return
+    headers += ["component_quantity_unit", "delivery_hours", "fee_lots"]
+    types += ["str", "int64", "float64"]
+    columns += [tuple(component_units(terms)), terms.delivery_hours, fee_lots(terms)]
 
 
 def _fixed_price_units(terms: ResolvedTrades) -> tuple[tuple[str, ...], tuple[str, ...]]:

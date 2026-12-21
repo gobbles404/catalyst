@@ -31,6 +31,8 @@ from catalyst.index_definitions.index import Index, ReportingLot
 from catalyst.index_definitions.index_conventions import (
     CURRENCY,
     ELECTRICITY,
+    POWER,
+    POWER_HOUR,
     IndexConventions,
     a_unit_of,
     listed,
@@ -78,6 +80,12 @@ class QuantityPer(Enum):
     # since onetime-averaging.md; refused under monthly, which has no window, and not yet priced,
     # the whole-period average being that ticket's third slice.
     PERIOD = "period"
+    # hour: the quantity is a level of power, a count of a specification in megawatts, held
+    # through every hour of the index's power block, since issue 353: a month's quantity is
+    # the megawatts times the block's hours in that delivery month, in megawatt hours, 4,480
+    # for 10 MW over February 2027's 448 hours of 7x16. It stands with a quantity_unit in MW
+    # and with no other, on one index and whole delivery months, hourly_rules.
+    HOUR = "hour"
 
 
 class SettlementFrequency(Enum):
@@ -235,7 +243,11 @@ class ResolvedTrades:
     two dates inclusive, weekends and holidays
     included, derived here, and component_quantity[k] the count the component holds, the entered
     quantity under month and the entered quantity times the covered days under calday, formed
-    once here, the one quantity the encoding converts and nothing later scales again, and
+    once here, the one quantity the encoding converts and nothing later scales again; under
+    hour, since issue 353, no count of its specification but megawatt hours, the entered count
+    times the megawatts of one lot times delivery_hours[k], the hours of the index's power
+    block in the component's delivery month, counted by the resolution and handed over, 0 on a
+    component of any other basis and None as a whole when no row is booked per hour; and
     price[k], since two-index-one-price.md the trade's own: the one price agreed for the
     deal, each occurrence's entered price on every component of its row, finite, as entered
     and never restated, a fixed_float's fixed_price, the outright price of the sum of two
@@ -280,6 +292,7 @@ class ResolvedTrades:
     period_end: NDArray[np.datetime64]
     covered_days: NDArray[np.int64]
     component_quantity: NDArray[np.float64]
+    delivery_hours: NDArray[np.int64] | None
     price: NDArray[np.float64]
     price_units: tuple[PriceUnit, ...]
     price_unit: NDArray[np.intp]
@@ -344,6 +357,7 @@ def resolved_trades(
     second_leg: LegInputs | None = None,
     price_units: tuple[PriceUnit, ...] | None = None,
     price_unit: NDArray[np.intp] | None = None,
+    delivery_hours: NDArray[np.int64] | None = None,
 ) -> ResolvedTrades:
     """The one way to make ResolvedTrades: the rules of the first fixed_float profile, checked once,
     in this order, the first failure being the message; then the columns copied and frozen, the
@@ -440,6 +454,14 @@ def resolved_trades(
     its index quotes in, the default resolved here once into the same two columns; one unit
     given without places is every occurrence's. The codes are kept as given and read for their
     meaning by the encoding, which has the unit tables.
+
+    A quantity per hour, since issue 353, is a level of power: hourly_rules holds the basis to a
+    specification in MW and a specification in MW to the basis, on one index; each such
+    component covers its whole delivery month, whole_delivery_months; and its hours are the
+    index's power block's in that month, delivery_hours, one per component, counted by the
+    caller, who has the counter the count is reported to, as the payment days are, and
+    required here where a row is booked per hour. The component's quantity is then megawatt
+    hours, formed once: the entered count times one lot's megawatts times the hours.
     """
     spread = instrument is FLOAT_FLOAT
     if spread:
@@ -462,6 +484,9 @@ def resolved_trades(
     _the_keys(route, discount_curve_key)
     _the_selections(
         index, specification, schedule_method, quantity_per, settlement_frequency, occurrences
+    )
+    hourly = hourly_rules(
+        index, specification, quantity_per, second_leg is not None, partial(named_trade, trade_ids)
     )
     frequency_rules(
         settlement_frequency,
@@ -488,6 +513,18 @@ def resolved_trades(
     onetime = settlement_frequency[occurrence] == FREQUENCIES.index(SettlementFrequency.ONETIME)
     _the_monthly_components(start_date, end_date, onetime, trade_ids, occurrence)
     _the_contract_column(contract, occurrence, len(schedule.codes), "contract")
+    by_hour, megawatts, hours = _the_hourly_components(
+        index,
+        specification,
+        hourly,
+        occurrence,
+        start_date,
+        end_date,
+        delivery_hours,
+        lambda k: (
+            f"{schedule.codes[int(contract[k])]} of {named_trade(trade_ids, int(occurrence[k]))}"
+        ),
+    )
     _the_prices(price, occurrence, trade_ids, price_words(instrument)[0])
     units, unit_of_occurrence = _the_price_units(index, price_units, price_unit, occurrences)
     legs = (
@@ -538,7 +575,10 @@ def resolved_trades(
         period_start,
         period_end,
         days,
-        _the_component_quantity(quantity_per, quantities, days, trade_ids, occurrence),
+        _the_component_quantity(
+            quantity_per, quantities, days, trade_ids, occurrence, by_hour, megawatts, hours
+        ),
+        hours,
         _frozen_numbers(price),
         units,
         unit_of_occurrence,
@@ -785,6 +825,7 @@ def _the_second_leg(
     schedule = trade_schedule_of(index)
     lot = reporting_lot_of(index)
     _the_leg_selections(index, second.specification, second.schedule_method, occurrences, "second_")
+    _no_megawatts(index, second.specification, partial(named_trade, trade_ids))
     _the_method(
         second.schedule_method,
         settlement,
@@ -1014,6 +1055,128 @@ def frequency_rules(
             "settlement_frequency = monthly; period is the total of a onetime period and says "
             "nothing of a month"
         )
+
+
+def hourly_rules(
+    index: Index,
+    specification: NDArray[np.intp],
+    quantity_per: NDArray[np.intp],
+    paired: bool,
+    named: Callable[[int], str],
+) -> NDArray[np.bool_] | None:
+    """Each occurrence's basis with the unit its quantity is in, since issue 353, the kernel's
+    rule, applied by the resolution as well before any period is built: a quantity per hour is
+    a level of power, so it stands with a specification whose lot unit is MW, POWER, and with
+    no other, and a specification in MW with a quantity per hour and with no other basis.
+    The lot unit is what is read, never the specification's name: a row named MW of 1 MWH a
+    lot is megawatt hours, and per hour it is refused. And on one index: a megawatt level is
+    a booking on one power index, each block its own, so with two indexes the basis is
+    refused before its unit is looked at. The index's own rule already holds a row in MW to
+    an index with a power block. The first occurrence that breaks a rule is refused in the
+    words `named` gives it, the rules in this order. Returns which occurrences are booked
+    per hour, or None when none is, the answer every batch but a power one gets."""
+    hourly = quantity_per == BASES.index(QuantityPer.HOUR)
+    specifications = index.specifications
+    powered = POWER in specifications.lot_units
+    if not (powered or hourly.any()):
+        return None
+    if paired and hourly.any():
+        raise ValueError(
+            f"quantity_per of {named(int(hourly.argmax()))} is 'hour', expected month, calday "
+            "or period with two indexes; a megawatt level is booked on one power index, each "
+            "block in a booking of its own"
+        )
+    in_megawatts = np.array([unit == POWER for unit in specifications.lot_units])[specification]
+    other_unit = hourly & ~in_megawatts
+    if other_unit.any():
+        i = int(other_unit.argmax())
+        row = int(specification[i])
+        raise ValueError(
+            f"quantity_per of {named(i)} is 'hour', expected a quantity_unit in {POWER}; "
+            f"{specifications.names[row]!r} is {int(specifications.lot_sizes[row])} "
+            f"{specifications.lot_units[row]} a lot, and only a megawatt level is held by the hour"
+        )
+    other_basis = in_megawatts & ~hourly
+    if other_basis.any():
+        i = int(other_basis.argmax())
+        raise ValueError(
+            f"quantity_per of {named(i)} is {BASIS_NAMES[quantity_per[i]]!r}, expected 'hour' "
+            f"with quantity_unit {specifications.names[int(specification[i])]!r}, a specification "
+            f"in {POWER}; a megawatt level is held through every hour of the index's power block"
+        )
+    return hourly if hourly.any() else None
+
+
+def _no_megawatts(
+    index: Index, specification: NDArray[np.intp], named: Callable[[int], str]
+) -> None:
+    """A second leg's quantity is in no specification in MW, since issue 353: a megawatt level
+    is booked on one power index, and a count of megawatts on a pair's second index would be
+    read as megawatt hours. The first row selecting one is refused by its trade."""
+    lot_units = index.specifications.lot_units
+    if POWER not in lot_units:
+        return
+    in_megawatts = np.array([unit == POWER for unit in lot_units])[specification]
+    if in_megawatts.any():
+        i = int(in_megawatts.argmax())
+        raise ValueError(
+            f"quantity_unit of {named(i)} is "
+            f"{index.specifications.names[int(specification[i])]!r}, a specification in {POWER} "
+            f"on index {index.name!r}, expected one in a unit of energy with two indexes; a "
+            "megawatt level is booked on one power index"
+        )
+
+
+def whole_delivery_months(
+    by_hour: NDArray[np.bool_],
+    start_date: NDArray[np.datetime64],
+    end_date: NDArray[np.datetime64],
+    where: Callable[[int], str],
+) -> None:
+    """A component booked per hour covers its whole delivery month, since issue 353, the
+    kernel's rule, applied by the resolution as well before any hour is counted: a megawatt
+    level is a contract month's, its megawatt hours the block's hours in that month, and a
+    part of a month is another product. The first such component covering a part of its month
+    is refused in the caller's words for it, its contract and its trade, with its days."""
+    first, last = month_bounds(start_date.astype("datetime64[M]").astype(np.int64))
+    part = by_hour & ((start_date != first) | (end_date != last))
+    if part.any():
+        k = int(part.argmax())
+        raise ValueError(
+            f"{where(k)} is covered from {start_date[k]} to {end_date[k]}, part of its month, "
+            "expected the whole month under quantity_per = hour; a megawatt level is booked "
+            "for whole delivery months"
+        )
+
+
+def _the_hourly_components(
+    index: Index,
+    specification: NDArray[np.intp],
+    hourly: NDArray[np.bool_] | None,
+    occurrence: NDArray[np.intp],
+    start_date: NDArray[np.datetime64],
+    end_date: NDArray[np.datetime64],
+    delivery_hours: NDArray[np.int64] | None,
+    where: Callable[[int], str],
+) -> tuple[NDArray[np.bool_] | None, NDArray[np.float64] | None, NDArray[np.int64] | None]:
+    """What a batch with a row booked per hour holds per component, since issue 353, and three
+    Nones for every other batch, nothing made: which components are booked per hour, each
+    one's megawatts a lot, its specification's lot size, and its delivery hours, the caller's
+    count on the index's power block, one per component, required here and copied and frozen.
+    Each such component covers its whole delivery month first, whole_delivery_months."""
+    if hourly is None:
+        return None, None, None
+    by_hour = hourly[occurrence]
+    whole_delivery_months(by_hour, start_date, end_date, where)
+    if delivery_hours is None:
+        raise ValueError(
+            "delivery_hours is missing, expected the hours of the index's power block in each "
+            "component's delivery month with a row booked per hour"
+        )
+    _the_component_column("delivery_hours", delivery_hours, occurrence.size)
+    hours = np.array(delivery_hours, dtype=np.int64)
+    hours.setflags(write=False)
+    return by_hour, index.specifications.lot_sizes[specification[occurrence]], hours
 
 
 def second_frequency_rules(
@@ -1654,6 +1817,9 @@ def _the_component_quantity(
     covered_days: NDArray[np.int64],
     trade_ids: NDArray[np.int64] | None,
     occurrence: NDArray[np.intp],
+    by_hour: NDArray[np.bool_] | None,
+    megawatts: NDArray[np.float64] | None,
+    hours: NDArray[np.int64] | None,
 ) -> NDArray[np.float64]:
     """Each component's quantity by its occurrence's basis, formed once here for the encoding to
     convert and nothing later to scale again. Under month the entered quantity itself, since the
@@ -1665,18 +1831,28 @@ def _the_component_quantity(
     looked at, since a bound on the entered quantity is a rounded quotient a quantity at it can
     pass and still overflow, the overflow let happen here quietly and the first infinite product
     refused by its trade, since the whole-number rule admits entered quantities the product
-    outruns; a month row's unused product is never looked at, its entered quantity standing."""
+    outruns; a month row's unused product is never looked at, its entered quantity standing.
+    Under hour, since issue 353, megawatt hours: the entered count times one lot's megawatts
+    times the component's delivery hours, by_hour, megawatts and hours the three columns a
+    batch with such a row holds and None for every other, which takes the path it took; the
+    product finite or the first that is not refused by its trade, its megawatts and its
+    hours."""
     calday = quantity_per[occurrence] == BASES.index(QuantityPer.CALDAY)
-    if not calday.any():
+    if by_hour is None and not calday.any():
         return quantity
     with np.errstate(over="ignore"):  # the overflow is this rule's to catch, below
         expanded = np.where(calday, quantity * covered_days, quantity)
+        if by_hour is not None and megawatts is not None and hours is not None:
+            expanded = np.where(by_hour, quantity * megawatts * hours, expanded)
     overflow = ~np.isfinite(expanded)
     if overflow.any():
         k = int(overflow.argmax())
+        over = f"over {int(covered_days[k])} days"
+        if by_hour is not None and megawatts is not None and hours is not None and by_hour[k]:
+            over = f"lots of {float(megawatts[k])!r} {POWER} over {int(hours[k])} hours"
         raise ValueError(
             f"quantity of {named_trade(trade_ids, int(occurrence[k]))} is {float(quantity[k])!r} "
-            f"over {int(covered_days[k])} days, expected a finite quantity"
+            f"{over}, expected a finite quantity"
         )
     expanded.setflags(write=False)  # made here and owned here: no copy to freeze
     return expanded
@@ -1763,6 +1939,41 @@ def onetime_components(terms: ResolvedTrades) -> NDArray[np.bool_]:
     return terms.settlement_frequency[terms.occurrence] == FREQUENCIES.index(
         SettlementFrequency.ONETIME
     )
+
+
+def hourly_components(terms: ResolvedTrades) -> NDArray[np.bool_]:
+    """Which components are booked per hour, since issue 353: their occurrence's basis
+    gathered, one compare over the components, as onetime_components finds a window's. Asked
+    only of a batch that holds delivery hours, which says some row is."""
+    return terms.quantity_per[terms.occurrence] == BASES.index(QuantityPer.HOUR)
+
+
+def fee_lots(terms: ResolvedTrades) -> NDArray[np.float64]:
+    """Each component's count for a fee charged per lot, without its sign, the one owner of
+    the count since issue 353, read by the reserves and by the readback. The component
+    quantity, a count of its specification: the entered count under month and the entered
+    count times its days under calday, as it was. Under hour the component quantity is
+    megawatt hours and no count of lots, so the count is the entered one, the lots booked in
+    the delivery month, whatever the month's hours: 10 lots of a megawatt are 10 in February
+    and 10 in March, as an exchange charges them. One absolute value for a batch with no
+    hourly row, and one choice more for a batch with one."""
+    if terms.delivery_hours is None:
+        return np.abs(terms.component_quantity)
+    return np.abs(np.where(hourly_components(terms), terms.quantity, terms.component_quantity))
+
+
+def component_units(terms: ResolvedTrades) -> NDArray[np.object_]:
+    """The unit each component's quantity is in, in words, since issue 353, for a readback:
+    its specification's name, the word its count is of, and under hour MWH, POWER_HOUR, the
+    megawatt hours its megawatts and its month's hours make. Made when asked and kept by
+    nothing."""
+    leg = terms.legs[0]
+    words = np.array(leg.index.specifications.names, dtype=object)[
+        leg.specification[terms.occurrence]
+    ]
+    if terms.delivery_hours is not None:
+        words[hourly_components(terms)] = POWER_HOUR
+    return words
 
 
 def booked_words(

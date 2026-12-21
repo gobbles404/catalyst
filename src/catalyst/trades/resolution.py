@@ -39,6 +39,12 @@ from catalyst.index_definitions.holiday_calendars import (
     no_collection,
 )
 from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.power_block import (
+    ONE_DAY,
+    PowerBlock,
+    hours_between,
+    uncounted,
+)
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.index_definitions.sheet_days import SHEET_FIRST_DAY, SHEET_LAST_DAY
 from catalyst.instrumentation.work_counts import WorkCounter
@@ -71,6 +77,7 @@ from catalyst.trades.terms import (
     TradeSchedule,
     frequency_rules,
     gas_daily_pair,
+    hourly_rules,
     marketing_reserves,
     month_bounds,
     named_trade,
@@ -83,6 +90,7 @@ from catalyst.trades.terms import (
     spread_pair,
     spread_rules,
     trade_schedule_of,
+    whole_delivery_months,
     whole_nearbys,
     whole_trade_ids,
 )
@@ -276,6 +284,13 @@ def resolved(
     the first row of them named under a physical one, and each component's quantity formed once
     by the basis, the entered quantity times its covered days under calday.
 
+    A quantity per hour, since issue 353, is a megawatt level on a power index. The kernel's
+    rule over the basis and the unit, hourly_rules, is applied here before any period is
+    built; then, once the periods and the payment days stand, each such component covers its
+    whole delivery month and its hours are counted on the index's power block,
+    _the_delivery_hours, a month outside the block's bounds refused by its contract and its
+    trade, and handed to the kernel, which makes the megawatt hours.
+
     Work: one occurrence per ticket row, one component per contract month, one schedule code
     per row of each leg's schedule and since #172 one ticket code per distinct code of the rows
     that book by code, none for a row that books by its dates, reported to the counter.
@@ -332,6 +347,13 @@ def resolved(
         by_frequency
     ]
     trade_ids = fields.ids("trade_id")
+    # The kernel's rule over a quantity per hour, issue 353, applied here before any period
+    # is built, so that a megawatt level on another basis, in another unit or on two indexes
+    # is refused in the rule's own words, ahead of the frequency's, which would send a
+    # megawatt level per period to month.
+    hourly = hourly_rules(
+        index, specification, quantity_per, paired, partial(named_trade, trade_ids)
+    )
     # The kernel's rule over the frequencies, applied here before any period is built or observed,
     # since onetime-averaging.md, so that a onetime row the terms would refuse is refused in the
     # rule's own words and never in an observation's.
@@ -401,6 +423,15 @@ def resolved(
     payment = _the_payments(
         route, settlement, fields, legs, occurrence, trade_ids, counter, calendars
     )
+    delivery_hours = _the_delivery_hours(
+        index,
+        hourly,
+        occurrence,
+        start,
+        end,
+        lambda k: f"{booked(k)} of {named_trade(trade_ids, int(occurrence[k]))}",
+        counter,
+    )
     counter.hit(RESOLVED_OCCURRENCES, fields.rows)
     counter.hit(RESOLVED_COMPONENTS, int(occurrence.size))
     terms = resolved_trades(
@@ -433,8 +464,47 @@ def resolved(
         second_leg=second_leg,
         price_units=price_units,
         price_unit=price_unit,
+        delivery_hours=delivery_hours,
     )
     return terms, legs, periods.entered
+
+
+def _the_delivery_hours(
+    index: Index,
+    hourly: NDArray[np.bool_] | None,
+    occurrence: NDArray[np.intp],
+    start: NDArray[np.datetime64],
+    end: NDArray[np.datetime64],
+    where: Callable[[int], str],
+    counter: WorkCounter,
+) -> NDArray[np.int64] | None:
+    """The hours of the index's power block in each component's delivery month, since issue
+    353: one per component, counted for the components of the rows booked per hour and 0
+    for any other, and None where no row is, nothing made. Each such component covers its
+    whole month, the kernel's rule, whole_delivery_months, applied here before any hour is
+    counted. The block is the index's own: a row in MW stands only on an index that
+    carries one, the index's rule. Its two bounds are held first, uncounted, the one
+    validation a period's hours share: a block that reads holidays counts a month only in
+    the years its calendar lists a day in, and one that holds the night's changed hour
+    from 2007 on, the first month outside them refused by its contract and its trade in
+    the block's own reason. Then the one calculation, hours_between, over those months at
+    once: the month's first day through its last, by the delivery month the code names,
+    whatever day the month's price is dated or paid. Work: the block's own counts, one
+    range per hourly component and the days in them."""
+    if hourly is None:
+        return None
+    by_hour = hourly[occurrence]
+    whole_delivery_months(by_hour, start, end, where)
+    block = cast(PowerBlock, index.power_block)  # a row in MW stands only with a block
+    booked = np.flatnonzero(by_hour)
+    first = start[booked]
+    after = end[booked] + ONE_DAY
+    refused = uncounted(block, first, after)
+    if refused is not None:
+        raise ValueError(f"{where(int(booked[refused.at]))}, booked per hour, {refused.why}")
+    hours = np.zeros(occurrence.size, dtype=np.int64)
+    hours[booked] = hours_between(block, first, after, counter)
+    return hours
 
 
 # --- the fields of the batch, each from the template or the ticket --------------------------

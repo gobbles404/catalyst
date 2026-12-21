@@ -465,7 +465,7 @@ namespace Catalyst.Host.Tests
             yield return new object[] { "_CreateIndexConventions", new object[] { "DOLLAR", "BBL", "USD", "VOLUME", "BBL" }, "#ERROR _CreateIndexConventions: ValueError: currency_unit is 'USD', expected DOLLAR or CENT" };
             yield return new object[] { "_CreateIndexConventions", new object[] { "usd", "BBL", "DOLLAR", "VOLUME", "BBL" }, "#ERROR _CreateIndexConventions: ValueError: quote_currency_unit is 'usd', expected DOLLAR or CENT" };
             // The contract specifications: a header row and a table of words for a quantity; a lot size with a fraction, text where a fee is expected, a name given twice, and a unit that is no quantity unit.
-            yield return new object[] { "_CreateContractSpecifications", new object[] { Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), new object[,] { { "NYMEX NG", 10000.0, "usd", 3.0, 2.0 } } }, "#ERROR _CreateContractSpecifications: ValueError: lot_unit row 1 is 'usd', expected a VOLUME, MASS or ENERGY unit" };
+            yield return new object[] { "_CreateContractSpecifications", new object[] { Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), new object[,] { { "NYMEX NG", 10000.0, "usd", 3.0, 2.0 } } }, "#ERROR _CreateContractSpecifications: ValueError: lot_unit row 1 is 'usd', expected a VOLUME, MASS or ENERGY unit, or MW for power" };
             yield return new object[] { "_CreateContractSpecifications", new object[] { Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), new object[,] { { "NYMEX NG", 2.5, "MMBTU", 3.0, 2.0 } } }, "#ERROR _CreateContractSpecifications: ValueError: lot_size row 1 is 2.5, expected a whole number" };
             yield return new object[] { "_CreateContractSpecifications", new object[] { Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), new object[,] { { "NYMEX NG", 10000.0, "MMBTU", "three", 2.0 } } }, "#ERROR _CreateContractSpecifications: table cell (1, 4) is text 'three', expected number" };
             yield return new object[] { "_CreateContractSpecifications", new object[] { Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), new object[,] { { "NYMEX NG", 10000.0, "MMBTU", 3.0, 2.0 }, { "NYMEX NG", 2500.0, "MMBTU", 0.75, 0.5 } } }, "#ERROR _CreateContractSpecifications: ValueError: name row 2 is 'NYMEX NG', already given at row 1" };
@@ -1684,7 +1684,7 @@ namespace Catalyst.Host.Tests
             Assert.Equal("a finite amount of zero or more", shown[5, 20]);
             Assert.Equal("text", shown[4, 19]);  // a key, since payment-calendar-keys.md: no field takes a handle
             Assert.Equal("the index's specification names", shown[5, 14]);
-            Assert.Equal("month, calday, period", shown[5, 15]);
+            Assert.Equal("month, calday, period, hour", shown[5, 15]);
             Assert.Equal("quote_allowed", shown[7, 0]);
             Assert.Equal("quote_required", shown[8, 0]);
             Assert.Equal("quote_required_when", shown[9, 0]);
@@ -2802,7 +2802,7 @@ namespace Catalyst.Host.Tests
             Assert.Equal(3410.0, spill[4, 16]);
             Assert.Equal(30000000.0, spill[2, 17]);
             Assert.Equal(34100000.0, spill[4, 17]);
-            Assert.Equal("#ERROR _CreateTradeTemplate: ValueError: quantity_per is 'day', expected month, calday or period", Template("_CreateTradeTemplate", "fixed_float", fields, Row("NYMEX NG", "day", "monthly", 1.0, "lastday", "cleared", "physical", "CME Clearing")));
+            Assert.Equal("#ERROR _CreateTradeTemplate: ValueError: quantity_per is 'day', expected month, calday, period or hour", Template("_CreateTradeTemplate", "fixed_float", fields, Row("NYMEX NG", "day", "monthly", 1.0, "lastday", "cleared", "physical", "CME Clearing")));
         }
 
         // Explicit dates, trade-periods-and-bal.md slice C: on the ethane index of the asian fact, a
@@ -5338,6 +5338,73 @@ namespace Catalyst.Host.Tests
                 Assert.Equal(price, spill[3, 4]);
                 Assert.Equal(41.25, spill[2, 4]);
             }
+        }
+
+        // A megawatt level booked per hour, issue 353: a power index with a megawatt hour row
+        // and a megawatt row, ten megawatts of January and February 2027 on EDI, each month its
+        // megawatts times the 7x16 block's hours, read back with their unit, the hours and the
+        // lots the fees are charged on; valued in megawatt hours; charged per lot; and what a
+        // megawatt level, a megawatt row and a quote of one are refused on.
+        [Fact]
+        public void a_megawatt_level_is_booked_per_hour_and_charged_per_lot()
+        {
+            var nerc = (string)Seam.Call("_CreateHolidayCalendar", "NERC", Column(46388.0, 46538.0, 46573.0, 46636.0, 46716.0, 46746.0));
+            var block = (string)Seam.Call("_CreatePowerBlock", "ERCOT", "7x16", "NERC", (string)Seam.Call("_CollectHolidayCalendars", Column(nerc)));
+            var schedule = (string)Seam.Call("_CreatePublishedSchedule", Column("Z26", "F27", "G27"), Column(46387.0, 46418.0, 46446.0));
+            var conventions = (string)Seam.Call("_CreateIndexConventions", "DOLLAR", "MWH", "DOLLAR", "ENERGY", "MWH");
+            var heads = Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot");
+            var specifications = (string)Seam.Call("_CreateContractSpecifications", heads, new object[,] { { "MWH", 1.0, "MWH", 0.0, 0.0 }, { "MW", 1.0, "MW", 0.5, 3.675 } });
+            var index = (string)Seam.Call("_CreateIndex", "EDI", "ERCOT North RT 7x16", schedule, conventions, specifications, ExcelMissing.Value, "MWH", ExcelMissing.Value, block);
+            Assert.StartsWith(Pid + ":index:EDI:", index);
+            Assert.Equal("#ERROR _CreateIndex: ValueError: specifications row 2 lot_unit is 'MW' on an index with no power_block, expected an ENERGY unit, MMBTU, BTU, THERM, GJ, MWH or KWH; MW is a rate, and only a block's hours make megawatt hours of it", Seam.Call("_CreateIndex", "EDI", "ERCOT North RT 7x16", schedule, conventions, specifications, ExcelMissing.Value, "MWH", ExcelMissing.Value, ExcelMissing.Value));
+            Assert.Equal("#ERROR _CreateIndex: ValueError: reporting_lot is 'MW', a specification in MW, expected one in an ENERGY unit, MMBTU, BTU, THERM, GJ, MWH or KWH; delta is reported as an amount of energy, and a megawatt is a rate", Seam.Call("_CreateIndex", "EDI", "ERCOT North RT 7x16", schedule, conventions, specifications, ExcelMissing.Value, "MW", ExcelMissing.Value, block));
+            Assert.Equal("#ERROR _CreateContractSpecifications: ValueError: lot_unit row 1 is 'KW', expected a VOLUME, MASS or ENERGY unit, or MW for power", Seam.Call("_CreateContractSpecifications", heads, new object[,] { { "KW", 1.0, "KW", 0.0, 0.0 } }));
+            var pays = (string)Seam.Call("_CreateHolidayCalendar", "ICEU", Column(46388.0));
+            var calendars = (string)Seam.Call("_CollectHolidayCalendars", Column(pays));
+            var fields = Row("quantity_unit", "quantity_per", "settlement_frequency", "nearby", "schedule_method", "route", "settlement_method", "clearing_house", "payment_day", "payment_holiday_key");
+            var template = (string)Seam.Call("_CreateTradeTemplate", "fixed_float", fields, Row("MW", "hour", "monthly", 1.0, "lastday", "cleared", "financial", "ICE Clear Europe", "+6bd", "ICEU"));
+            var headers = Row("trade_id", "trade_date", "contract_code", "quantity", "fixed_price");
+            var ticket = Row(1.0, 46371.0, "F27-G27", 10.0, 40.0);
+            var trades = (string)Seam.Call("_CreateTrades", template, index, headers, ticket, calendars);
+            Assert.StartsWith(Pid + ":trades:EDI:", trades);
+            var spill = (object[,])Seam.Call("util_ReadHandle", trades);
+            Assert.Equal(4, spill.GetLength(0));
+            var last = spill.GetLength(1) - 3;  // the three columns a batch booked per hour shows last
+            Assert.Equal("component_quantity_unit", spill[0, last]);
+            Assert.Equal("delivery_hours", spill[0, last + 1]);
+            Assert.Equal("fee_lots", spill[0, last + 2]);
+            var hours = new[] { 496.0, 448.0 };  // January's and February's on 7x16
+            for (var month = 0; month < 2; month++)
+            {
+                Assert.Equal(10.0, spill[2 + month, Heading(spill, "quantity")]);
+                Assert.Equal("MW", spill[2 + month, Heading(spill, "quantity_unit")]);
+                Assert.Equal("hour", spill[2 + month, Heading(spill, "quantity_per")]);
+                Assert.Equal(10.0 * hours[month], spill[2 + month, Heading(spill, "component_quantity")]);
+                Assert.Equal("MWH", spill[2 + month, last]);
+                Assert.Equal(hours[month], spill[2 + month, last + 1]);
+                Assert.Equal(10.0, spill[2 + month, last + 2]);
+            }
+            // Valued on 15 January 2027, December at 41 in history and the two months marked 45 and 46.
+            var calendar = (string)Seam.Call("_CreateCalendar", (string)Seam.Call("_CreateValuationDate", 46402.0, 0.0), index);
+            var history = (string)Seam.Call("_CreateMarketHistory", calendar, (string)Seam.Call("_CreatePublishedFixings", Column(46387.0), Column(41.0), index));
+            var market = (string)Seam.Call("_CreateMarket", history, (string)Seam.Call("_CreatePriceVector", "EDI", Column(45.0, 46.0)));
+            var results = (string)Seam.Call("_EvaluateTrades", (string)Seam.Call("_PrepareTrades", trades, history), market, ExcelMissing.Value);
+            Assert.Equal(51680.0, (double)((object[,])Seam.Call("_ReportValues", results))[2, 0], 9);
+            var risk = (object[,])Seam.Call("_ReportRisk", results, "nominal_delta", "month");
+            Assert.Equal(9440.0, (double)risk[3, 1], 9);
+            Assert.Equal(4960.0, (double)risk[4, 1], 9);
+            Assert.Equal(4480.0, (double)risk[5, 1], 9);
+            var reserves = (object[,])Seam.Call("_ReportReserves", results);
+            Assert.Equal(0.0, (double)reserves[2, 0], 9);  // no broker named
+            Assert.Equal(73.5, (double)reserves[2, 1], 9);  // ten lots at 3.675 in each of two months
+            // A megawatt level on another basis, megawatt hours per hour, and a quote of either.
+            var monthly = (string)Seam.Call("_CreateTradeTemplate", "fixed_float", fields, Row("MW", "month", "monthly", 1.0, "lastday", "cleared", "financial", "ICE Clear Europe", "+6bd", "ICEU"));
+            Assert.Equal("#ERROR _CreateTrades: ValueError: quantity_per of trade 1 at row 1 is 'month', expected 'hour' with quantity_unit 'MW', a specification in MW; a megawatt level is held through every hour of the index's power block", Seam.Call("_CreateTrades", monthly, index, headers, ticket, calendars));
+            var energy = (string)Seam.Call("_CreateTradeTemplate", "fixed_float", fields, Row("MWH", "hour", "monthly", 1.0, "lastday", "cleared", "financial", "ICE Clear Europe", "+6bd", "ICEU"));
+            Assert.Equal("#ERROR _CreateTrades: ValueError: quantity_per of trade 1 at row 1 is 'hour', expected a quantity_unit in MW; 'MWH' is 1 MWH a lot, and only a megawatt level is held by the hour", Seam.Call("_CreateTrades", energy, index, headers, ticket, calendars));
+            var quoted = Row("route", "settlement_method", "schedule_method", "quantity_per", "payment_day", "payment_holiday_key", "settlement_frequency", "nearby");
+            var hourly = (string)Seam.Call("_CreateQuoteTemplate", "fixed_float", quoted, Row("cleared", "financial", "lastday", "hour", "+6bd", "ICEU", "monthly", 1.0), calendars);
+            Assert.Equal("#ERROR _Quote: ValueError: quantity_per is 'hour', expected month, calday or period in a quote template; a megawatt level is booked by _CreateTrades, and quoting one is not built", Seam.Call("_Quote", hourly, market, "G27", "flat", ExcelMissing.Value));
         }
     }
 }

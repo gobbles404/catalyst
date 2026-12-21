@@ -260,15 +260,20 @@ FIXED_FLOAT = Instrument(
         ),
         Field(
             "quantity_per",
-            "Whether quantity is per month, per calendar day or the whole period's",
+            "Whether quantity is per month, per calendar day, the whole period's or a level "
+            "held by the hour",
             True,
             NONE,
             FieldType.CODE,
-            "month, calday, period",
+            "month, calday, period, hour",
             "The quantity per contract month, or per calendar day of it, weekends and holidays "
             "included, under settlement_frequency = monthly; period, the total of the one period "
             "a onetime row is, or calday, per calendar day of its window, under onetime; period "
-            "is refused under monthly and month under onetime",
+            "is refused under monthly and month under onetime; hour, a megawatt level held "
+            "through every hour of the index's power block, with a quantity_unit in MW and "
+            "no other, on one index and whole delivery months, each month's megawatt hours "
+            "the megawatts times its hours; booked by _CreateTrades and refused in a quote "
+            "template",
             quote_allowed=True,
             quote_required=True,
         ),

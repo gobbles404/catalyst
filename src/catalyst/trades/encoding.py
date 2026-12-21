@@ -35,6 +35,8 @@ from catalyst.index_definitions.index import Index
 from catalyst.index_definitions.index_conventions import (
     CURRENCY,
     ELECTRICITY,
+    POWER,
+    POWER_HOUR,
     a_unit_of,
     listed,
 )
@@ -681,13 +683,19 @@ def the_sizes(
     for its own amounts and, since float-float-units.md, the spread price's quantity unit for a
     float_float's spread leg and its quantity rule. A request for quote, since issue 321,
     sizes its one quantity unit by this step, rfq.py, so a booking and a request read a
-    specification one way."""
+    specification one way. A specification in MW, since issue 353, is sized as the megawatt
+    hour its component quantity is already in: the terms multiplied the count by one lot's
+    megawatts and the month's hours, so the size is the tables' factor from MWH alone and
+    the lot size is not taken a second time."""
     conventions = index.conventions
     specifications = index.specifications
     sizes = np.zeros(len(specifications.names))
     with np.errstate(over="ignore", invalid="ignore"):
         for row in selected:  # the distinct selections of the batch, converted once each
             chosen = int(row)
+            if specifications.lot_units[chosen] == POWER:
+                sizes[chosen] = units.factor(conventions.quantity_type, POWER_HOUR, unit)
+                continue
             sizes[chosen] = float(specifications.lot_sizes[chosen]) * units.factor(
                 conventions.quantity_type, specifications.lot_units[chosen], unit
             )
