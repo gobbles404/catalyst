@@ -63,6 +63,35 @@ Nothing marks a schedule as monthly. It is a published schedule like any other, 
 - Its fixings are entered by these dates, newest first: [published fixings](../market-data/published-fixings.md).
 - A trade on a month observes the one print on its publication day and counts its payment from that day. A month of one print is the month a trade may book under `lastday`: [_CreateTrades](../trades/create-trades.md#the-library-checks).
 
+## A monthly power index
+
+A monthly power index is one row a delivery month as well, and the date on the row is the desk's choice: the last calendar day of the delivery month, a weekend or a holiday as it falls. ICE's three ERCOT North real-time futures, EDI, ECI and ERN, each an [index with a power block](index.md#a-monthly-power-index), share one such schedule, from [issue 352](https://github.com/gobbles404/catalyst/issues/352):
+
+| | A | B |
+|---|---|---|
+| 1 | contract_code | publication_date |
+| 2 | X26 | 30-Nov-2026 |
+| 3 | Z26 | 31-Dec-2026 |
+| 4 | F27 | 31-Jan-2027 |
+| 5 | G27 | 28-Feb-2027 |
+| 6 | H27 | 31-Mar-2027 |
+| 7 | `=_CreatePublishedSchedule(A2:A6, B2:B6)` | shows `30512:published_schedule:44` |
+
+A month of power is priced over the hours of the whole month, so its price is not complete until its last day, and that day is the date. It is the desk's observation date, as the [Gas Daily index future's](../market/gas-daily-price-vector.md#the-desks-convention-for-the-index-futures-fixing) is Gas Daily's last pricing date. The exchange has two other dates for a month, and the schedule holds neither. From ICE's expiry tables, as the issue records them:
+
+| Contract | The schedule's date | Last trade | Final settlement |
+|---|---|---|---|
+| Z26 | Thursday 31-Dec-2026 | 31-Dec-2026 | 8-Jan-2027 |
+| F27 | Sunday 31-Jan-2027 | 29-Jan-2027 | 5-Feb-2027 |
+| G27 | Sunday 28-Feb-2027 | 26-Feb-2027 | 5-Mar-2027 |
+
+Nothing marks the schedule as power's, and nothing checks the date is a month's last day. What follows from the date is each owner's:
+
+- **The roll.** A print is fixed from the day after its date, so a month is quoted through its last day and the next month leads from the 1st: F27 through Sunday 31 January and G27 from Monday 1 February, though F27 stopped trading on Friday the 29th. The marks on those two days are the [market](../market/market.md#when-the-first-contract-rolls)'s page.
+- **The price of a completed month.** From the 1st the month wants a price dated its last day, and the exchange's final comes days later. Until it does the desk enters its closing estimate, and replaces it on the same row: the [published fixings](../market-data/published-fixings.md#a-completed-month-of-power).
+- **The exposure.** A month's megawatt hours leave with its last day, the estimate standing or the final, so nothing of January is left in a report made in February. Dated at final settlement they would stay live into February's first week, in a month [`_ReportRisk`](../trades/report-risk.md#the-library-checks) refuses to show from a later one.
+- **The payment.** A trade's payment day is its own term. A date typed on the ticket stands as typed. A rule counts from the schedule's date, the month's last day, and never from last trade, which the schedule does not hold: [_CreateTrades](../trades/create-trades.md#what-resolution-does).
+
 ## Excel help
 
 Quoted from the declaration in `src/catalyst/excel/index_definitions.py`, which `tests/unit/test_help.py` pins; Excel shows it while typing and in the `fx` dialog.

@@ -77,6 +77,31 @@ In that gap the desk enters a stand-in as the print's price: the front price of 
 
 On Tuesday 15 September, before the release, the sample's first row holds the stand-in 3.50 and the market shows it on the print dated the 14th; after it, 3.20. Nothing else on the market moves.
 
+### A completed month of power
+
+A monthly power index is dated at the last calendar day of each delivery month, [the desk's convention](../index-definitions/published-schedule.md#a-monthly-power-index), so it has the same gap every month, and a longer one: January 2027 is fixed from Monday 1 February, and ICE's final settlement of it is scheduled for Friday the 5th. Here the stand-in is the desk's closing estimate of the month just completed, a number typed, and not the front price of the vector, which is February's. The fixings of EDI on the morning of 1 February, the prices illustrative:
+
+| | A | B | C | D | E |
+|---|---|---|---|---|---|
+| 1 | publication_date | price | official final | closing estimate | standing |
+| 2 | 31-Jan-2027 | `=IF(ISNUMBER(C2), C2, D2)` | blank until it arrives | 45 | `=IF(ISNUMBER(C2), "final", "estimate")` |
+| 3 | 31-Dec-2026 | `=IF(ISNUMBER(C3), C3, D3)` | 41.25 | 41 | `=IF(ISNUMBER(C3), "final", "estimate")` |
+| 4 | 30-Nov-2026 | `=IF(ISNUMBER(C4), C4, D4)` | 38 | 38 | `=IF(ISNUMBER(C4), "final", "estimate")` |
+| 5 | `=_CreatePublishedFixings(A2:A4, B2:B4, G1)` | | | | G1 holding the index, over the schedule page's five months |
+
+Column E is how the sheet shows which prices are still estimates, since the library cannot: an estimate is a price like any other to it. When the final arrives it is typed in column C of the month's own row. The date in column A never changes, and no row is added.
+
+A booking that receives the floating price on 4,480 MWh of January against a fixed 40, paid on Monday 8 February, through those mornings:
+
+| Morning | January's price | Value | January's MWh still to fix |
+|---|---|---|---|
+| through Sunday 31 January | its mark, 45 | 22,400 | 4,480 |
+| Monday 1 February | the estimate, 45, dated 31 January | 22,400 | 0 |
+| Friday 5 February | the final, 47, on that row | 31,360 | 0 |
+| Monday 8 February | the final | 31,360, as cash | 0 |
+
+The final moves the value once, by 4,480 times the 2 dollars the estimate missed by, and brings no exposure back: the month fixed on 1 February, whichever number stood. A second row for the month, the estimate and the final both, is refused by the third rule [below](#the-library-checks), and the final entered under the day it arrived by the fourth.
+
 ## Excel help
 
 Quoted from the declaration in `src/catalyst/excel/market_data.py`, which `tests/unit/test_help.py` pins; Excel shows it while typing and in the `fx` dialog.

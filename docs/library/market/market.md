@@ -71,6 +71,14 @@ The vector carries prices and no contract code, so the market reads its first pr
 
 If 70 and 71 are still the quotes of Z26 and F27, the second reading is wrong, and nothing here can tell, there being no label to compare. Until #127 the count caught this one case by accident: a vector had to reach the schedule's end, so one left unchanged was a price too many after a roll. A vector that reaches the end still fails that way; one that stops before it does not. The lifetime's `valuation` group walks the first case on a sheet since #155: a two-price vector left in place as the day moves past n26's expiry is refused, the results fail with the market, and the vector trimmed to the contract that remains rebuilds them. That is the price of letting the schedule run past the quotes, accepted with it: keeping the first price on the first required contract is the sheet's to do, as the order of the quotes is. A contract code carried by the vector, and the checks it would allow, are deferred.
 
+A month can lead after it has stopped trading, and then the same misreading runs the other way. A monthly power index is dated at the last day of delivery, [published-schedule.md](../index-definitions/published-schedule.md#a-monthly-power-index): January 2027 stops trading on Friday 29 January and leads through Sunday the 31st. A list of marks that drops a month when it stops trading starts at February on those two days, and pasted as it is, it is read a month early:
+
+| Morning | First required contract | The list pasted | How the library reads it |
+|---|---|---|---|
+| Sunday 31 January | F27 | 46, 47, for G27 and H27 | F27 = 46, G27 = 47 |
+
+So the sheet keeps its own column of marks beside the codes, a completed month's last mark staying on its row until the roll, and takes the vector from the prompt's row down, `=_CreatePriceVector("EDI", XLOOKUP(util_ReadPrompt(Calendar), Codes, Marks):LastMark)`. A code the column lacks fails the lookup and the vector with it. A mark is never filled from the row below.
+
 ## Excel help
 
 Quoted from the declaration in `src/catalyst/excel/market.py`, which `tests/unit/test_help.py` pins; Excel shows it while typing and in the `fx` dialog.
