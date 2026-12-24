@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using ExcelDna.Integration;
 using Xunit;
 
@@ -424,6 +425,8 @@ namespace Catalyst.Host.Tests
             yield return new object[] { "_ReportValues", new object[] { 1.0 }, "#ERROR _ReportValues: results is number 1.0, expected trade results or cashflow results handle" };
             yield return new object[] { "_ReportRisk", new object[] { ExcelEmpty.Value, "all", "day" }, "#ERROR _ReportRisk: results is blank, expected trade results or aggregate results or cashflow results handle" };
             yield return new object[] { "_ReportReserves", new object[] { ExcelEmpty.Value }, "#ERROR _ReportReserves: results is blank, expected trade results handle" };
+            yield return new object[] { "_ReportPowerExposure", new object[] { ExcelEmpty.Value }, "#ERROR _ReportPowerExposure: results is blank, expected trade results or aggregate results handle" };
+            yield return new object[] { "_ReportPowerExposure", new object[] { ExcelMissing.Value }, "#ERROR _ReportPowerExposure: results is missing, expected trade results or aggregate results handle" };
             // The collector, since #180: the vector left out, a scalar that is no text, a true array, and a cell naming nothing, in the seam's words.
             yield return new object[] { "_AggregateResults", new object[] { ExcelMissing.Value }, "#ERROR _AggregateResults: result_handles is missing, expected trade results or cashflow results handles in a cell, a row or a column" };
             yield return new object[] { "_AggregateResults", new object[] { 1.0 }, "#ERROR _AggregateResults: result_handles is number 1.0, expected trade results or cashflow results handles in a cell, a row or a column" };
@@ -5415,6 +5418,62 @@ namespace Catalyst.Host.Tests
             Assert.Equal("#ERROR _CreateTrades: ValueError: H27 of trade 1 at row 1, booked per hour from 2027-03-01 to 2027-03-31, is priced on the print dated 2027-03-05, G27's, expected its own, dated 2027-04-07; a megawatt level's hours and its price are one delivery month's, so book the month by contract_code, or date each print within its delivery month", Seam.Call("_CreateTrades", template, late, dates, Row(1.0, 46371.0, 46447.0, 46477.0, 10.0, 40.0), calendars));
             var hourly = (string)Seam.Call("_CreateQuoteTemplate", "fixed_float", quoted, Row("cleared", "financial", "lastday", "hour", "+6bd", "ICEU", "monthly", 1.0), calendars);
             Assert.Equal("#ERROR _Quote: ValueError: quantity_per is 'hour', expected month, calday or period in a quote template; a megawatt level is booked by _CreateTrades, and quoting one is not built", Seam.Call("_Quote", hourly, market, "G27", "flat", ExcelMissing.Value));
+        }
+
+        // The megawatts held hour by hour, issue 360: ten megawatts of January and February 2027
+        // on EDI, valued on 15 January, spill two heading rows and the 744 and 672 actual hours of
+        // the two months, ten megawatts in each hour 7x16 covers; a month's energy sold against
+        // them is the same column; a month that has fixed leaves the range; and what the report
+        // cannot show is refused by name.
+        [Fact]
+        public void the_hourly_power_report_lays_out_every_hour_of_the_live_months()
+        {
+            var nerc = (string)Seam.Call("_CreateHolidayCalendar", "NERC", Column(46388.0, 46538.0, 46573.0, 46636.0, 46716.0, 46746.0));
+            var block = (string)Seam.Call("_CreatePowerBlock", "ERCOT", "7x16", "NERC", (string)Seam.Call("_CollectHolidayCalendars", Column(nerc)));
+            var schedule = (string)Seam.Call("_CreatePublishedSchedule", Column("Z26", "F27", "G27"), Column(46387.0, 46418.0, 46446.0));
+            var conventions = (string)Seam.Call("_CreateIndexConventions", "DOLLAR", "MWH", "DOLLAR", "ENERGY", "MWH");
+            var heads = Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot");
+            var specifications = (string)Seam.Call("_CreateContractSpecifications", heads, new object[,] { { "MWH", 1.0, "MWH", 0.0, 0.0 }, { "MW", 1.0, "MW", 0.0, 3.675 } });
+            var index = (string)Seam.Call("_CreateIndex", "EDI", "ERCOT North RT 7x16", schedule, conventions, specifications, ExcelMissing.Value, "MWH", ExcelMissing.Value, block);
+            var calendars = (string)Seam.Call("_CollectHolidayCalendars", Column((string)Seam.Call("_CreateHolidayCalendar", "ICEU", Column(46388.0))));
+            var fields = Row("quantity_unit", "quantity_per", "settlement_frequency", "nearby", "schedule_method", "route", "settlement_method", "clearing_house", "payment_day", "payment_holiday_key");
+            var headers = Row("trade_id", "trade_date", "contract_code", "quantity", "fixed_price");
+            var level = (string)Seam.Call("_CreateTradeTemplate", "fixed_float", fields, Row("MW", "hour", "monthly", 1.0, "lastday", "cleared", "financial", "ICE Clear Europe", "+6bd", "ICEU"));
+            var energy = (string)Seam.Call("_CreateTradeTemplate", "fixed_float", fields, Row("MWH", "month", "monthly", 1.0, "lastday", "cleared", "financial", "ICE Clear Europe", "+6bd", "ICEU"));
+            var bought = (string)Seam.Call("_CreateTrades", level, index, headers, Row(1.0, 46371.0, "F27-G27", 10.0, 40.0), calendars);
+            var sold = (string)Seam.Call("_CreateTrades", energy, index, headers, Row(2.0, 46371.0, "F27-G27", -4480.0, 40.0), calendars);
+            // Valued on 15 January 2027, December at 41 in history and the two months marked 45 and 46.
+            var history = (string)Seam.Call("_CreateMarketHistory", (string)Seam.Call("_CreateCalendar", (string)Seam.Call("_CreateValuationDate", 46402.0, 0.0), index), (string)Seam.Call("_CreatePublishedFixings", Column(46387.0), Column(41.0), index));
+            var market = (string)Seam.Call("_CreateMarket", history, (string)Seam.Call("_CreatePriceVector", "EDI", Column(45.0, 46.0)));
+            var long10 = (string)Seam.Call("_EvaluateTrades", (string)Seam.Call("_PrepareTrades", bought, history), market, ExcelMissing.Value);
+            var short4480 = (string)Seam.Call("_EvaluateTrades", (string)Seam.Call("_PrepareTrades", sold, history), market, ExcelMissing.Value);
+            var report = (object[,])Seam.Call("_ReportPowerExposure", long10);
+            Assert.Equal(2 + 744 + 672, report.GetLength(0));
+            Assert.Equal(5, report.GetLength(1));
+            Assert.Equal(new object[] { "delivery_date", "hour_starting", "time_zone", "utc_offset", "EDI [MW]" }, Enumerable.Range(0, 5).Select(j => report[0, j]).ToArray());
+            Assert.Equal(new object[] { "datetime64[D]", "int64", "str", "int64", "float64" }, Enumerable.Range(0, 5).Select(j => report[1, j]).ToArray());
+            // Midnight on New Year's Day, Central standard time: nothing held until 06:00, then ten megawatts.
+            Assert.Equal(new object[] { 46388.0, 0.0, "Central prevailing time", -6.0, 0.0 }, Enumerable.Range(0, 5).Select(j => report[2, j]).ToArray());
+            Assert.Equal(0.0, report[2 + 5, 4]);
+            Assert.Equal(10.0, report[2 + 6, 4]);
+            Assert.Equal(new object[] { 46446.0, 23.0, "Central prevailing time", -6.0, 0.0 }, Enumerable.Range(0, 5).Select(j => report[report.GetLength(0) - 1, j]).ToArray());
+            Assert.Equal(9440.0, Enumerable.Range(2, 744 + 672).Sum(r => (double)report[r, 4]), 9);
+            // The month's energy sold against it, collected: one column, February flat and January's 480 MWh in its 496 hours.
+            var both = (object[,])Seam.Call("_ReportPowerExposure", (string)Seam.Call("_AggregateResults", Column(long10, short4480)));
+            Assert.Equal(5, both.GetLength(1));
+            Assert.Equal(30.0 / 31.0, (double)both[2 + 6, 4], 15);
+            Assert.Equal(480.0, Enumerable.Range(2, 744).Sum(r => (double)both[r, 4]), 9);
+            Assert.Equal(0, Enumerable.Range(2 + 744, 672).Count(r => (double)both[r, 4] != 0.0));
+            // On 1 February January has fixed, at 45: the report is February's 672 hours.
+            var later = (string)Seam.Call("_CreateMarketHistory", (string)Seam.Call("_CreateCalendar", (string)Seam.Call("_CreateValuationDate", 46419.0, 0.0), index), (string)Seam.Call("_CreatePublishedFixings", Column(46418.0, 46387.0), Column(45.0, 41.0), index));
+            var rolled = (object[,])Seam.Call("_ReportPowerExposure", (string)Seam.Call("_EvaluateTrades", (string)Seam.Call("_PrepareTrades", bought, later), (string)Seam.Call("_CreateMarket", later, (string)Seam.Call("_CreatePriceVector", "EDI", Column(46.0))), ExcelMissing.Value));
+            Assert.Equal(2 + 672, rolled.GetLength(0));
+            Assert.Equal(46419.0, rolled[2, 0]);
+            // A basis the report cannot show, and a handle of another kind.
+            var daily = (string)Seam.Call("_CreateTradeTemplate", "fixed_float", fields, Row("MWH", "calday", "monthly", 1.0, "lastday", "cleared", "financial", "ICE Clear Europe", "+6bd", "ICEU"));
+            var byDay = (string)Seam.Call("_EvaluateTrades", (string)Seam.Call("_PrepareTrades", (string)Seam.Call("_CreateTrades", daily, index, headers, Row(3.0, 46371.0, "F27", 160.0, 40.0), calendars), history), market, ExcelMissing.Value);
+            Assert.Equal("#ERROR _ReportPowerExposure: ValueError: quantity_per of trade 3 at row 1 in results is 'calday', expected hour, a megawatt level, or month, a month's energy; the hourly report shows no other basis", Seam.Call("_ReportPowerExposure", byDay));
+            Assert.Equal("#ERROR _ReportPowerExposure: results is trades handle '" + bought + "', expected trade results or aggregate results handle", Seam.Call("_ReportPowerExposure", bought));
         }
     }
 }

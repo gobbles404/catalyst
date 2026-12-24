@@ -3691,6 +3691,34 @@ $formulas = [ordered]@{
     '=_CreateTrades(ALC35,_CreateIndex("EDI","ERCOT North RT 7x16",ALC10,ALC11,ALC30,,"MWH",,ALC3),HSTACK("trade_id","trade_date","start_date","end_date","quantity","fixed_price"),HSTACK(1,DATE(2026,12,15),DATE(2027,3,1),DATE(2027,3,31),10,40),ALC34)' = "#ERROR _CreateTrades: ValueError: H27 of trade 1 at row 1, booked per hour from 2027-03-01 to 2027-03-31, is priced on the print dated 2027-03-05, G27's, expected its own, dated 2027-04-07; a megawatt level's hours and its price are one delivery month's, so book the month by contract_code, or date each print within its delivery month"
     '=INDEX(_ShowInstrument("float_float"),6,16)' = "month, calday, period"
     '=INDEX(_ShowInstrument("fixed_float"),6,16)' = "month, calday, period, hour"
+    # The megawatts held hour by hour, issue 360. ALC41 is ten megawatts of January and
+    # February 2027 on EDI, 7x16, valued on 15 January: two heading rows and the 744 and 672
+    # actual hours of the two months, the first of them midnight on New Year's Day in
+    # Central standard time, ten megawatts from 06:00 and none before it, 9,440 megawatt
+    # hours in all. ALC45 collects it with 4,480 MWh a month sold as a month's energy,
+    # ALC44: one column, February flat, and January's 480 MWh left in its 496 hours at
+    # thirty thirty-firsts of a megawatt. On 1 February, ALC48, January has fixed and the
+    # report is February's 672 hours. A batch on no power index and a basis the report
+    # cannot show are refused, and a handle of another kind by the seam.
+    "=ROWS(_ReportPowerExposure(ALC41))" = "1418"
+    "=COLUMNS(_ReportPowerExposure(ALC41))" = "5"
+    '=TEXTJOIN(",",TRUE,TAKE(_ReportPowerExposure(ALC41),2))' = "delivery_date,hour_starting,time_zone,utc_offset,EDI [MW],datetime64[D],int64,str,int64,float64"
+    '=TEXTJOIN(",",TRUE,CHOOSEROWS(_ReportPowerExposure(ALC41),3))' = "46388,0,Central prevailing time,-6,0"
+    "=INDEX(_ReportPowerExposure(ALC41),8,5)" = "0"
+    "=INDEX(_ReportPowerExposure(ALC41),9,5)" = "10"
+    '=TEXTJOIN(",",TRUE,CHOOSEROWS(_ReportPowerExposure(ALC41),1418))' = "46446,23,Central prevailing time,-6,0"
+    "=SUM(DROP(CHOOSECOLS(_ReportPowerExposure(ALC41),5),2))" = "9440"
+    "=ROWS(_ReportPowerExposure(ALC45))" = "1418"
+    "=COLUMNS(_ReportPowerExposure(ALC45))" = "5"
+    "=SUM(DROP(CHOOSECOLS(_ReportPowerExposure(ALC45),5),2))" = "480"
+    "=ROUND(INDEX(_ReportPowerExposure(ALC45),9,5),6)" = "0.967742"
+    "=SUMPRODUCT(--(DROP(CHOOSECOLS(_ReportPowerExposure(ALC45),5),2)<>0))" = "496"
+    "=ROWS(_ReportPowerExposure(ALC48))" = "674"
+    "=INDEX(_ReportPowerExposure(ALC48),3,1)" = "46419"
+    "=SUM(DROP(CHOOSECOLS(_ReportPowerExposure(ALC48),5),2))" = "4480"
+    "=_ReportPowerExposure(AKC51)" = "#ERROR _ReportPowerExposure: ValueError: results is on index 'W_GDD', which carries no power block, expected a power index; the hours a position is held in are its index's block's"
+    '=_ReportPowerExposure(_EvaluateTrades(_PrepareTrades(_CreateTrades(_CreateTradeTemplate("fixed_float",ALK10:ALT10,HSTACK("MWH","calday",ALM11:ALT11)),ALC31,ALK13:ALO13,ALK14:ALO14,ALC34),ALC39),ALC40))' = "#ERROR _ReportPowerExposure: ValueError: quantity_per of trade 1 at row 1 in results is 'calday', expected hour, a megawatt level, or month, a month's energy; the hourly report shows no other basis"
+    "=LEFT(_ReportPowerExposure(ALC36),55)" = "#ERROR _ReportPowerExposure: results is trades handle '"
 }
 
 # Formulas typed as today's Excel takes them from the keyboard, where a range inside IF or
@@ -5951,6 +5979,16 @@ $cells = [ordered]@{
     "ALC42" = '=_CreateTrades(ALC35,ALC31,ALK13:ALO13,HSTACK(1,DATE(2026,12,15),"F27",10,40),ALC34)'
     "ALV6" = "31-Jan-2027"; "ALW6" = "45"; "ALX6" = "47"; "ALY6" = "5-Feb-2027"
     "ALV7" = "31-Dec-2026"; "ALW7" = "41"; "ALX7" = "41.25"; "ALY7" = "8-Jan-2027"
+    # Issue 360: 4,480 MWh a month of January and February sold as a month's energy, ALC43,
+    # valued over the same history and marks as the megawatt level, ALC44, and the two
+    # collected, ALC45; and the megawatt level valued on 1 February, January fixed at 45,
+    # ALC48.
+    "ALC43" = '=_CreateTrades(_CreateTradeTemplate("fixed_float",ALK10:ALT10,HSTACK("MWH","month",ALM11:ALT11)),ALC31,ALK13:ALO13,HSTACK(2,DATE(2026,12,15),"F27-G27",-4480,40),ALC34)'
+    "ALC44" = "=_EvaluateTrades(_PrepareTrades(ALC43,ALC39),ALC40)"
+    "ALC45" = "=_AggregateResults(VSTACK(ALC41,ALC44))"
+    "ALC46" = "=_CreateCalendar(_CreateValuationDate(DATE(2027,2,1),0),ALC31)"
+    "ALC47" = "=_CreateMarketHistory(ALC46,_CreatePublishedFixings(VSTACK(ALL2,ALL1),VSTACK(45,41),ALC31))"
+    "ALC48" = '=_EvaluateTrades(_PrepareTrades(ALC36,ALC47),_CreateMarket(ALC47,_CreatePriceVector("EDI",46)))'
 }
 # The one receivable's paid state, bilateral-excel-integration.md: synthetic fixings generated on the
 # UNIT index's own calendar, a settle of 3 on every business day from 1 January 2027 to 3 January

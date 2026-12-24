@@ -187,7 +187,7 @@ February alone would hide a sizing mistake: in March the two EDI bookings differ
 - **Both legs.** The megawatt hours multiply the month's price and the fixed price alike, the fixed price in dollars a megawatt hour.
 - **The fees.** Brokerage and clearing are charged per lot on the lots of the delivery month, the entered count without its sign, and never on the megawatt hours: [_ReportReserves](report-reserves.md#a-megawatt-level).
 - **A month's energy, typed.** A booking in `MWH` per `month` is what it was: the total typed stands in every month and no hours are taken.
-- **Risk.** Delta is megawatt hours, in lots of the index's reporting specification, on each month's own day, month and year, [_ReportRisk](report-risk.md) as it was. Two blocks are two indexes: long EDI and short ECI stand in two columns of a collection and never net.
+- **Risk.** Delta is megawatt hours, in lots of the index's reporting specification, on each month's own day, month and year, [_ReportRisk](report-risk.md) as it was. Two blocks are two indexes: long EDI and short ECI stand in two columns of a collection and never net. The megawatts held hour by hour are [_ReportPowerExposure](report-power-exposure.md)'s.
 
 What a megawatt level is refused on, the first two before any period is built:
 
