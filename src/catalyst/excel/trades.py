@@ -4,14 +4,16 @@ index, resolved from a template and a ticket and encoded; the batch prepared aga
 history, as often as the history moves; the prepared batch evaluated against one market, as often
 as the quotes move; since #180 one or many results collected into one record of saved risk,
 handle to handle; and the reports of a result or a collection, its values, its risk by time
-and, since #170, its reserves, each handle to handle. docs/library/trades/ holds a page per
-function.
+and, since #170, its reserves, each handle to handle; and since issue 360 the megawatts a
+result or a collection holds in each delivery hour of its power indexes. docs/library/trades/
+holds a page per function.
 
 The docstring is what Excel shows about the function, and the words beside each parameter are
 what it shows about that argument as a person types the formula. How to write a line is
 docs/library/conventions.md under Excel help; the pages quote the lines.
 """
 
+from collections.abc import Callable
 from functools import singledispatch
 from typing import Annotated
 
@@ -36,8 +38,9 @@ from catalyst.index_definitions.index import Index
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market import Market
 from catalyst.market.market_history import MarketHistory
-from catalyst.trades.aggregation import AggregateResults, aggregate_results
+from catalyst.trades.aggregation import AggregateResults, Source, aggregate_results
 from catalyst.trades.evaluation import trade_results
+from catalyst.trades.power_exposure import power_exposure
 from catalyst.trades.preparation import PreparedTrades, prepared_trades
 from catalyst.trades.resolution import Trades, trades
 from catalyst.trades.results import TradeResults
@@ -52,6 +55,7 @@ __all__ = [
     "_CreateTrades",
     "_EvaluateTrades",
     "_PrepareTrades",
+    "_ReportPowerExposure",
     "_ReportReserves",
     "_ReportRisk",
     "_ReportValues",
@@ -303,4 +307,62 @@ def _ReportReserves(
         np.array([reserves.cva]),
         (reserves.currency,),
         (reserves.currency_unit,),
+    )
+
+
+@singledispatch
+def exposure_sources(results: object) -> tuple[tuple[Source, ...], Callable[[int], str]]:
+    """What _ReportPowerExposure reads from the handle it was given, since issue 360: the
+    sources, and the words a refusal calls each by. One batch's results are the one source,
+    `results`; a collection's are the occurrences it collected, in its order, `results 2`
+    as the collection's own refusals count them. A kind nobody registered fails rather than
+    guessing."""
+    raise ValueError(f"{type(results).__name__} has no power exposure report")
+
+
+@exposure_sources.register
+def results_exposure_sources(
+    results: TradeResults,
+) -> tuple[tuple[Source, ...], Callable[[int], str]]:
+    return (results,), lambda place: "results"
+
+
+@exposure_sources.register
+def collection_exposure_sources(
+    results: AggregateResults,
+) -> tuple[tuple[Source, ...], Callable[[int], str]]:
+    return results.sources, lambda place: f"results {place + 1}"
+
+
+@excel_function
+def _ReportPowerExposure(
+    results: Annotated[
+        Handle[TradeResults] | Handle[AggregateResults],
+        "The results handle, one evaluated batch's or a collection's, on power indexes: the "
+        "cell showing _EvaluateTrades's or _AggregateResults's result, such as A12, or a name "
+        "for it.",
+    ],
+) -> MixedArray:
+    """Reports the megawatts held in each delivery hour, a column per power index, every
+    actual hour from the first of the earliest month still to fix through the last of the
+    latest, in the market's local time."""
+    sources, named = exposure_sources(results)
+    exposure = power_exposure(sources, named, UNITS, WorkCounter())
+    hours = exposure.hours
+    return MixedArray.table(
+        [
+            (
+                "delivery_date",
+                "hour_starting",
+                "time_zone",
+                "utc_offset",
+                *[f"{index.name} [MW]" for index in exposure.indexes],
+            ),
+            ("datetime64[D]", "int64", "str", "int64", *("float64",) * len(exposure.indexes)),
+        ],
+        hours.date,
+        hours.hour_starting,
+        (exposure.local_time,) * hours.date.size,
+        hours.utc_offset,
+        *exposure.megawatts,
     )

@@ -1153,6 +1153,24 @@ def test_the_two_reports_explain_themselves() -> None:
     )
 
 
+def test_the_hourly_power_report_explains_itself() -> None:
+    description, arguments, hidden = SPECS["_ReportPowerExposure"]
+    assert not hidden
+    assert description == (
+        "Reports the megawatts held in each delivery hour, a column per power index, every "
+        "actual hour from the first of the earliest month still to fix through the last of the "
+        "latest, in the market's local time."
+    )
+    assert arguments == [
+        (
+            "results",
+            "The results handle, one evaluated batch's or a collection's, on power indexes: the "
+            "cell showing _EvaluateTrades's or _AggregateResults's result, such as A12, or a "
+            "name for it.",
+        )
+    ]
+
+
 # --- what registration derives from the signature ---------------------------------------
 
 

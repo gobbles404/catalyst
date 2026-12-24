@@ -1,0 +1,331 @@
+"""What the hourly power exposure report costs, issue #360. The report is made on request
+from a saved result: the sources, the components and the index columns are counted, the
+hours are laid out once, and a month that holds energy has its hours counted once. The same
+functions and the same numpy calls run for five rows and for two thousand, since nothing is
+done per row and nothing per hour but the arrays' own passes; the bytes follow the hours laid
+out, the report's own size, and not the trades. Through the seam it resolves one handle and
+publishes nothing."""
+
+from collections.abc import Callable
+from typing import Any, cast
+
+import numpy as np
+import pytest
+import test_power_trade_budgets as booking
+from numpy.typing import NDArray
+from test_seam_allocation import SLACK, least_peak
+
+from catalyst.calendar.calendar import calendar
+from catalyst.excel import bridge
+from catalyst.excel.bridge import Cells
+from catalyst.globals.unit_conversions import UNITS
+from catalyst.globals.valuation_date import valuation_date
+from catalyst.index_definitions.power_block import (
+    DELIVERY_DAYS_COUNTED,
+    HOUR_RANGES_COUNTED,
+    HOURS_LAID_OUT,
+)
+from catalyst.instrumentation.work_counts import WorkCounter
+from catalyst.market.market import market
+from catalyst.market.market_history import market_history
+from catalyst.market_data.price_vector import price_vector
+from catalyst.market_data.published_fixings import published_fixings
+from catalyst.trades.evaluation import trade_results
+from catalyst.trades.power_exposure import (
+    EXPOSURE_COLUMNS_MADE,
+    EXPOSURE_COMPONENTS_READ,
+    EXPOSURE_SOURCES_READ,
+    PowerExposure,
+    power_exposure,
+)
+from catalyst.trades.preparation import prepared_trades
+from catalyst.trades.results import TradeResults
+
+CallProfile = Callable[[Callable[[], object]], dict[str, int]]
+SIZES = booking.SIZES  # five rows over two months, two thousand over twenty-four
+IDS = booking.IDS
+# The megawatt budgets' peak index, January 2027 to December 2028, valued on 10 February
+# 2027: January has fixed and the twenty-three months from February are still to fix.
+AS_OF = np.datetime64("2027-02-10", "D")
+HISTORY = market_history(
+    calendar(valuation_date(AS_OF, 0.5), booking.ERN),
+    published_fixings(booking.MONTH_ENDS[:1].copy(), np.array([41.0]), booking.ERN),
+)
+MARKET = market(HISTORY, price_vector("ERN", np.full(booking.MONTHS - 1, 45.0)))
+# The hours of the range each size's rows give: February 2027 alone, and February 2027
+# through December 2028, each year's lost hour given back in its autumn.
+HOURS = {5: 28 * 24, 2_000: (365 - 31 + 366) * 24}
+LIVE_MONTHS = {5: 1, 2_000: 23}
+LIVE_DAYS = {5: 28, 2_000: 365 - 31 + 366}
+BASES = [("MW", "hour"), ("MWH", "month")]
+BASIS_IDS = ["a megawatt level", "a month's energy"]
+
+
+def a_result(rows: int, contracts: int, unit: str, basis: str) -> TradeResults:
+    """That many single-month rows on the peak index, booked, prepared and valued."""
+    ticket, _ = booking.a_ticket(rows, contracts)
+    batch = booking.trades(
+        (booking.ERN,), ticket, booking.a_template(unit, basis), UNITS, WorkCounter(),
+        booking.CALENDARS,
+    )  # fmt: skip
+    prepared = prepared_trades(batch.encoded, (HISTORY,), WorkCounter())
+    return trade_results(prepared, (MARKET,), WorkCounter(), None)
+
+
+def reported(result: TradeResults, counter: WorkCounter) -> PowerExposure:
+    return power_exposure((result,), lambda place: "results", UNITS, counter)
+
+
+# The report's own counts: one source, every component read, fixed or not, one column, and
+# the hours of the range laid out once. A megawatt level counts no hours of its own, its
+# megawatts being the count times the lot; a month's energy has each live month's hours
+# counted once for the index, however many rows stand in the month.
+@pytest.mark.parametrize(("unit", "basis"), BASES, ids=BASIS_IDS)
+@pytest.mark.parametrize(("rows", "contracts"), SIZES, ids=IDS)
+def test_the_report_counts_its_sources_its_components_and_its_hours(
+    rows: int, contracts: int, unit: str, basis: str
+) -> None:
+    counter = WorkCounter()
+    exposure = reported(a_result(rows, contracts, unit, basis), counter)
+    expected = {
+        EXPOSURE_SOURCES_READ: 1,
+        EXPOSURE_COMPONENTS_READ: rows,
+        EXPOSURE_COLUMNS_MADE: 1,
+        HOURS_LAID_OUT: HOURS[rows],
+    }
+    if basis == "month":
+        expected |= {HOUR_RANGES_COUNTED: LIVE_MONTHS[rows], DELIVERY_DAYS_COUNTED: LIVE_DAYS[rows]}
+    assert counter.freeze().as_dict() == expected
+    assert exposure.hours.date.size == HOURS[rows] and len(exposure.megawatts) == 1
+    assert exposure.megawatts[0].size == HOURS[rows]
+
+
+# Function by function, the library's own: the same at five rows and at two thousand. Each
+# source is read once, the hours are laid out once and one column is placed; a month's energy
+# adds the block's one count and its two questions.
+LEVEL_CALLS = {
+    "power_exposure": 1,
+    "_the_positions": 1,
+    "month_bounds": 1,  # each component's month, for the whole-month rule
+    "uncounted": 1,  # the block's bounds over the months of energy, none here
+    "UnitConversions.factor": 1,  # the index's quote unit to megawatt hours, once a source
+    "UnitConversions.category": 1,
+    "unlaid": 1,
+    "local_hours": 1,
+    "_clock_change_days": 1,
+    "_hours_of": 4,
+    "_frozen_hours": 1,
+    "covered_hours": 1,
+    "_on_peak_days": 1,  # the peak block's days, numpy's own look at each hour's day
+    "_held_by_month": 1,
+    "exact_sums": 2,  # the levels and the energies, each month summed inside the one call
+    "WorkCounter.__init__": 1,
+    "WorkCounter.hit": 4,
+}
+ENERGY_CALLS = {
+    **LEVEL_CALLS,
+    "month_bounds": 2,  # and the months that hold energy, for their hours
+    "reads_clock_changes": 1,
+    "reads_holidays": 1,
+    "hours_between": 1,  # the one count, over every such month at once
+    "_peak_days": 1,
+    "WorkCounter.hit": 6,  # with the ranges and the days
+}
+LEVEL_NUMPY = {
+    "ndarray.astype": 28,
+    "ndarray.any": 6,  # the rules of every month, fixed or not, and a sum past the largest number
+    "ndarray.all": 1,
+    "ufunc.reduce": 9,
+    "ndarray.searchsorted": 5,
+    "ndarray.argsort": 1,  # the live months, for a sum a month
+    "ndarray.tolist": 4,
+    "ndarray.min": 1,
+    "ndarray.max": 1,
+    "ndarray.nonzero": 2,
+    "ndarray.ravel": 2,
+    "ndarray.setflags": 8,
+    "numpy.arange": 3,
+    "numpy.array": 6,
+    "numpy.asanyarray": 2,
+    "numpy._make_extobj": 1,
+}
+ENERGY_NUMPY = {
+    **LEVEL_NUMPY,
+    "ndarray.astype": 38,
+    "ndarray.any": 7,
+    "ufunc.reduce": 11,
+    "ndarray.searchsorted": 7,
+    "ndarray.tolist": 6,
+    "ndarray.sum": 1,  # the days counted, for the counter
+}
+
+
+@pytest.mark.parametrize(
+    ("unit", "basis", "calls", "numpy"),
+    [("MW", "hour", LEVEL_CALLS, LEVEL_NUMPY), ("MWH", "month", ENERGY_CALLS, ENERGY_NUMPY)],
+    ids=BASIS_IDS,
+)
+@pytest.mark.parametrize(("rows", "contracts"), SIZES, ids=IDS)
+def test_the_report_runs_the_same_calls_at_any_size(
+    call_profile: CallProfile,
+    numpy_calls: CallProfile,
+    rows: int,
+    contracts: int,
+    unit: str,
+    basis: str,
+    calls: dict[str, int],
+    numpy: dict[str, int],
+) -> None:
+    result = a_result(rows, contracts, unit, basis)
+
+    def run() -> object:
+        return reported(result, WorkCounter())
+
+    assert call_profile(run) == calls
+    assert numpy_calls(run) == numpy
+
+
+# In bytes the report follows the hours it lays out and not the rows behind them. Measured
+# 2026-12-24: 48,055 bytes for the 672 hours of five rows and 1,145,530 for the 16,800 hours
+# of two thousand, a hundred or so more for a month's energy, some 68 bytes an hour:
+# the four columns the report keeps, 32 bytes an hour, and the hours counted in UTC,
+# the months and the flags while it is made.
+@pytest.mark.parametrize(("unit", "basis"), BASES, ids=BASIS_IDS)
+@pytest.mark.parametrize(("rows", "contracts"), SIZES, ids=IDS)
+def test_the_report_allocates_by_the_hour(rows: int, contracts: int, unit: str, basis: str) -> None:
+    result = a_result(rows, contracts, unit, basis)
+    peak = least_peak(lambda: reported(result, WorkCounter()))
+    assert peak <= 70 * HOURS[rows] + 4 * SLACK
+    assert peak >= 32 * HOURS[rows]  # no less than what it returns
+
+
+# --- through the seam ----------------------------------------------------------------------------
+
+PATH = {name: bridge.entry(name) for name, *_ in bridge.function_specs()}
+FIRST = np.datetime64("1899-12-30", "D")
+
+
+def across(*cells: object) -> Cells:
+    return Cells.from_rows([list(cells)])
+
+
+def down(*cells: object) -> Cells:
+    return Cells.from_rows([[cell] for cell in cells])
+
+
+def serial(day: str) -> float:
+    return float((np.datetime64(day, "D") - FIRST).astype(np.int64))
+
+
+@pytest.fixture(scope="module")
+def sheet() -> dict[str, Any]:
+    """Ten megawatts of the twelve months of 2027 on a 7x16 index, on the sheet, valued on
+    15 January 2027: the trades' results and a collection of them."""
+    months = np.arange("2026-12", "2028-02", dtype="datetime64[M]")
+    ends = (months + np.timedelta64(1, "M")).astype("datetime64[D]") - np.timedelta64(1, "D")
+    codes = [f"{'FGHJKMNQUVXZ'[int(m.astype(np.int64)) % 12]}{str(m)[2:4]}" for m in months]
+    holidays = PATH["_CollectHolidayCalendars"](
+        down(
+            PATH["_CreateHolidayCalendar"]("NERC", down(serial("2027-01-01"))),
+            PATH["_CreateHolidayCalendar"]("ICEU", down(serial("2027-01-01"))),
+        )
+    )
+    index = PATH["_CreateIndex"](
+        "EDI",
+        "ERCOT North RT 7x16",
+        PATH["_CreatePublishedSchedule"](down(*codes), down(*[serial(str(end)) for end in ends])),
+        PATH["_CreateIndexConventions"]("DOLLAR", "MWH", "DOLLAR", "ENERGY", "MWH"),
+        PATH["_CreateContractSpecifications"](
+            across(
+                "name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"
+            ),
+            Cells.from_rows([["MWH", 1.0, "MWH", 0.0, 0.0], ["MW", 1.0, "MW", 0.0, 3.675]]),
+        ),
+        bridge.MISSING,
+        "MWH",
+        bridge.MISSING,
+        PATH["_CreatePowerBlock"]("ERCOT", "7x16", "NERC", holidays),
+    )
+    fields = {
+        "quantity_unit": "MW",
+        "quantity_per": "hour",
+        "settlement_frequency": "monthly",
+        "nearby": 1.0,
+        "schedule_method": "lastday",
+        "route": "cleared",
+        "settlement_method": "financial",
+        "clearing_house": "ICE Clear Europe",
+        "payment_day": "+6bd",
+        "payment_holiday_key": "ICEU",
+    }
+    trades = PATH["_CreateTrades"](
+        PATH["_CreateTradeTemplate"]("fixed_float", across(*fields), across(*fields.values())),
+        index,
+        across("trade_id", "trade_date", "contract_code", "quantity", "fixed_price"),
+        across(1.0, serial("2026-12-15"), "F27-Z27", 10.0, 40.0),
+        holidays,
+    )
+    as_of = PATH["_CreateValuationDate"](serial("2027-01-15"), 0.5)
+    history = PATH["_CreateMarketHistory"](
+        PATH["_CreateCalendar"](as_of, index),
+        PATH["_CreatePublishedFixings"](down(serial("2026-12-31")), down(41.0), index),
+    )
+    quotes = PATH["_CreateMarket"](
+        history, PATH["_CreatePriceVector"]("EDI", down(*[45.0 + k for k in range(13)]))
+    )
+    results = PATH["_EvaluateTrades"](
+        PATH["_PrepareTrades"](trades, history), quotes, bridge.MISSING
+    )
+    assert str(results).startswith(f"{bridge.os.getpid()}:trade_results:EDI:"), results
+    return {"results": results, "collection": PATH["_AggregateResults"](down(results, results))}
+
+
+YEAR = 8_760  # the actual hours of 2027, the hour lost in March given back in November
+SEAM_BYTES_AN_HOUR = 180
+
+
+# The report on the sheet: one handle resolved, the kind told once, the library's report,
+# and the rectangle laid out a column at a time, a date, two whole numbers and one column of
+# megawatts as numbers and the time zone as text. Nothing is published and no handle is made.
+@pytest.mark.parametrize(
+    ("given", "told"),
+    [("results", "results_exposure_sources"), ("collection", "collection_exposure_sources")],
+)
+def test_the_report_resolves_one_handle_and_publishes_nothing(
+    call_profile: CallProfile, sheet: dict[str, Any], given: str, told: str
+) -> None:
+    live = bridge.live_handles()
+    out = PATH["_ReportPowerExposure"](sheet[given])
+    kinds, slots, _ = cast(tuple[NDArray[np.uint8], NDArray[np.float64], str], out)
+    assert kinds.shape == slots.shape == (2 + YEAR, 5)
+    profile = call_profile(lambda: PATH["_ReportPowerExposure"](sheet[given]))
+    seam = {
+        "Registered.run": 1,
+        "_arguments": 1,
+        "_validate": 1,
+        "_text": 1,
+        "_resolve": 1,
+        "_ReportPowerExposure": 1,
+        told: 1,
+        "MixedArray.table": 1,
+        "_table_column": 4,  # the day, the hour, the offset and the megawatts
+        "_serials": 1,  # the days to their serials, at once
+        "_unit": 1,
+        "_mixed_out": 1,
+        "_bad_mixed": 1,
+    }
+    for name, count in seam.items():
+        assert profile.get(name) == count, (name, profile.get(name))
+    assert profile["power_exposure"] == 1 and profile["local_hours"] == 1
+    assert profile["_the_positions"] == (1 if given == "results" else 2)
+    assert bridge.live_handles() == live
+
+
+# Through the seam the bytes follow the hours as well: the rectangle's kinds and numbers,
+# five columns by 8,762 rows, and the time zone's word once a row on the way out. Measured
+# 2026-12-24: 1,509,552 bytes for the 8,760 hours of 2027, 172 bytes an hour, of which the
+# library's report is 68, the rectangle's numbers 40 and its kinds 5, and the rest the
+# words: a pointer a row while they are gathered and 24 characters a row joined.
+def test_the_report_on_the_sheet_allocates_by_the_hour(sheet: dict[str, Any]) -> None:
+    peak = least_peak(lambda: PATH["_ReportPowerExposure"](sheet["results"]))
+    assert peak <= SEAM_BYTES_AN_HOUR * YEAR + 4 * SLACK
