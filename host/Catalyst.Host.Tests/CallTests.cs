@@ -5474,6 +5474,10 @@ namespace Catalyst.Host.Tests
             var byDay = (string)Seam.Call("_EvaluateTrades", (string)Seam.Call("_PrepareTrades", (string)Seam.Call("_CreateTrades", daily, index, headers, Row(3.0, 46371.0, "F27", 160.0, 40.0), calendars), history), market, ExcelMissing.Value);
             Assert.Equal("#ERROR _ReportPowerExposure: ValueError: quantity_per of trade 3 at row 1 in results is 'calday', expected hour, a megawatt level, or month, a month's energy; the hourly report shows no other basis", Seam.Call("_ReportPowerExposure", byDay));
             Assert.Equal("#ERROR _ReportPowerExposure: results is trades handle '" + bought + "', expected trade results or aggregate results handle", Seam.Call("_ReportPowerExposure", bought));
+            // The review of pull request 363: fixing changes none of it. The same basis on January alone,
+            // valued on 1 February with January fixed, is refused still, where it was shown as no hour.
+            var fixedByDay = (string)Seam.Call("_EvaluateTrades", (string)Seam.Call("_PrepareTrades", (string)Seam.Call("_CreateTrades", daily, index, headers, Row(3.0, 46371.0, "F27", 160.0, 40.0), calendars), later), (string)Seam.Call("_CreateMarket", later, (string)Seam.Call("_CreatePriceVector", "EDI", Column(46.0))), ExcelMissing.Value);
+            Assert.Equal("#ERROR _ReportPowerExposure: ValueError: quantity_per of trade 3 at row 1 in results is 'calday', expected hour, a megawatt level, or month, a month's energy; the hourly report shows no other basis", Seam.Call("_ReportPowerExposure", fixedByDay));
         }
     }
 }

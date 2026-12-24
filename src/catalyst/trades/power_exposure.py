@@ -13,7 +13,9 @@ divided by the block's hours in the month once, the one count, hours_between. Th
 the first hour of the earliest month still to fix through the last hour of the latest,
 over every source and before anything is netted, so a month whose bookings cancel is shown
 flat and a gap between booked months is shown empty. A month that has fixed holds nothing
-and stretches nothing.
+and stretches nothing. Whether a booking can be shown at all is asked of every month of it,
+fixed or not: fixing decides what is held and where the range ends, and never whether the
+report may be trusted.
 
 docs/library/trades/report-power-exposure.md is the page."""
 
@@ -56,7 +58,7 @@ EXPOSURE_COLUMNS_MADE = "exposure_columns_made"  # one per power index among the
 @dataclass(frozen=True, slots=True)
 class PowerExposure:
     """The report's content, read-only. local_time, the words for the one local time every
-    index's block keeps, None where no source is a batch of trades. hours, every actual
+    index's block keeps. hours, every actual
     hour from the first of the earliest delivery month still to fix through the last of
     the latest, none where every booking has fixed. indexes, the power indexes of the
     sources in first-appearance order, each once, an index whose bookings have all fixed
@@ -66,7 +68,7 @@ class PowerExposure:
     megawatt hours, so a column summed over a delivery month is the megawatt hours still
     to fix there."""
 
-    local_time: str | None
+    local_time: str
     hours: LocalHours
     indexes: tuple[Index, ...]
     megawatts: tuple[NDArray[np.float64], ...]
@@ -99,13 +101,15 @@ def power_exposure(
     gives the words a refusal calls a source by, `results 2` in a collection.
 
     Each batch of trades is read into its booked months, _the_positions, and refused there
-    if it is not a fixed_float on one power index, or if a month of it still to fix cannot
-    be shown. A batch of cashflows holds no position on any index and is passed over, as it
-    gives a collection no delta. The blocks keep one local time, or the first source that
-    keeps another is refused: one report has one clock. Then the range, from the live
-    months of every source together, before any netting; the hours, laid out once,
-    local_hours; and per index, what its live months hold, _held_by_month, placed on the
-    hours its block covers.
+    if it is not a fixed_float on one power index, or if a month of it, fixed or not, is
+    one the report cannot show. A batch of cashflows beside them holds no position on any
+    index and is passed over, as it gives a collection no delta; cashflows alone are
+    refused, since the review of pull request 363, as a commodity risk of them is: a
+    report of no index would say nothing where it should say why. The blocks keep one
+    local time, or the first source that keeps another is refused: one report has one
+    clock. Then the range, from the live months of every source together, before any
+    netting; the hours, laid out once, local_hours; and per index, what its live months
+    hold, _held_by_month, placed on the hours its block covers.
 
     Work: the sources, the components read and the columns made, reported to the counter
     with the block's own counts, the hours laid out once and a range per month an index
@@ -128,7 +132,10 @@ def power_exposure(
     indexes = tuple([group[0].index for group in groups.values()])
     counter.hit(EXPOSURE_COLUMNS_MADE, len(indexes))
     if not found:
-        return PowerExposure(None, NO_HOURS, (), ())
+        raise ValueError(
+            "results are batches of cashflows alone, expected at least one batch of trades on "
+            "a power index; a cashflow holds no megawatt in any hour"
+        )
     first = found[0]
     standard = first.block.convention
     for each in found:
@@ -175,7 +182,7 @@ def _held_by_month(
     """The megawatts one index holds in each covered hour of each month of the range, over
     every source on it, zero in a month it has no live booking in.
 
-    A month's levels are summed and its energy is summed, each exactly, math.fsum, the
+    A month's levels are summed and its energy is summed, each exactly, exact_sums, the
     nearest number to the true sum, so that a purchase and a sale of one size are nothing
     whatever stands between them and whatever order the sources came in. The energy is then
     divided by the block's hours in the whole month, once, and joined to the level in whole
@@ -186,8 +193,8 @@ def _held_by_month(
 
     The hours are the block's own count, made for the months that hold energy and for no
     other; a month the block covers no hour of cannot hold energy, and one that does is
-    refused by its index and its month, as a sum past the largest number is. One pass per
-    month of the range, never per hour.
+    refused by its index and its month, as a sum past the largest number is, by the month
+    whose own sum it is. One pass per month of the range, never per hour.
     """
     index, block = group[0].index, group[0].block
     month = np.concatenate([each.month[each.live] for each in group]) - earliest
@@ -198,17 +205,10 @@ def _held_by_month(
     energies: list[float] = np.concatenate([each.energy[each.live] for each in group])[
         order
     ].tolist()
-    try:
-        level = [math.fsum(levels[a:b]) for a, b in spans]
-        energy = [math.fsum(energies[a:b]) for a, b in spans]
-    except OverflowError:
-        level = energy = [math.inf] * months
+    level, energy = exact_sums(levels, spans), exact_sums(energies, spans)
     wild = ~np.isfinite(np.array([level, energy])).all(axis=0)
     if wild.any():
-        raise ValueError(
-            f"the megawatts of index {index.name!r} in {_month(earliest + int(wild.argmax()))} "
-            "are past the largest number, expected a finite sum of its live bookings"
-        )
+        raise _past(index, earliest + int(wild.argmax()))
     spread = np.flatnonzero(np.array(energy) != 0.0)
     hours = [0] * months
     if spread.size:
@@ -222,11 +222,42 @@ def _held_by_month(
                     "a month with an hour to hold it in"
                 )
             hours[m] = count
-    return np.array(
-        [
-            float(Fraction(lots) + Fraction(mwh) / count) if count else lots
-            for lots, mwh, count in zip(level, energy, hours, strict=True)
-        ]
+    held = level.copy()
+    for m in spread.tolist():
+        try:
+            held[m] = float(Fraction(level[m]) + Fraction(energy[m]) / hours[m])
+        except OverflowError:
+            raise _past(index, earliest + m) from None
+    return np.array(held)
+
+
+def exact_sums(values: list[float], spans: Sequence[tuple[int, int]]) -> list[float]:
+    """The nearest number to the true sum of each span of the values, whatever order they
+    stand in. math.fsum gives it, but gives up where its running total outruns the largest
+    number though the sum itself does not, as 1e308 and 1e308 and their negative do taken
+    in that order; such a span, and no other, is summed again in whole fractions, which
+    never round and so never outrun anything, since the review of pull request 363. A sum
+    that is itself past the largest number is an infinity of its sign, its own span's, for
+    the caller to refuse by that span and by no other."""
+    sums: list[float] = []
+    for first, after in spans:
+        try:
+            sums.append(math.fsum(values[first:after]))
+        except OverflowError:
+            total = sum(map(Fraction, values[first:after]), Fraction(0))
+            try:
+                sums.append(float(total))
+            except OverflowError:
+                sums.append(math.inf if total > 0 else -math.inf)
+    return sums
+
+
+def _past(index: Index, month: int) -> ValueError:
+    """The refusal of a month whose megawatts sum past the largest number, by its index and
+    its own month."""
+    return ValueError(
+        f"the megawatts of index {index.name!r} in {_month(month)} are past the largest "
+        "number, expected a finite sum of its live bookings"
     )
 
 
@@ -242,21 +273,26 @@ def _the_positions(
     units: UnitConversions,
 ) -> _Positions:
     """One batch's booked months, or the refusal of the first thing in it this report
-    cannot show. Of the batch, whatever has fixed: the instrument, a fixed_float; one
-    index; a power index, one that carries a block. Then of each component still to fix,
-    in this order: its row booked per hour, a megawatt level, or per month, a month's
-    energy; its whole delivery month covered; its price one print, its own delivery
-    month's; and, where it is a month's energy, its month within the bounds its block
-    counts hours in. The middle two are what a megawatt level is already held to when it is
-    booked; a month's energy typed as two dates is held to them here, since a part of a
-    month and a month priced off another month's print have no hours of their own to stand
-    on. Nothing still to fix is left out without a word: a month this cannot show fails the
-    whole report, naming the source, the trade and the month. A component that has fixed
-    holds nothing and is asked nothing.
+    cannot show. Of the batch: the instrument, a fixed_float; one index; a power index, one
+    that carries a block. Then of every component, fixed or not, in this order: its row
+    booked per hour, a megawatt level, or per month, a month's energy; its whole delivery
+    month covered; and its price one print, its own delivery month's. The last two are what
+    a megawatt level is already held to when it is booked; a month's energy typed as two
+    dates is held to them here, since a part of a month and a month priced off another
+    month's print have no hours of their own to stand on. A month this cannot show fails
+    the whole report, naming the source, the trade and the month, and goes on failing it
+    once it has fixed, since the review of pull request 363: February priced on January's
+    print was refused through 5 February and shown as no hour at all from the 6th, its one
+    print fixed and its month still under way. What a booking is does not change when its
+    price is known, so neither does the answer.
 
-    A component is live while an observation of it is on the live side of the result's
-    valuation, the preparation's own flags, so a month that has fixed holds nothing here as
-    it holds no delta, paid or not. What it holds: per hour, the entered count times one
+    Fixing decides the rest and nothing else. A component is live while its one observation
+    is on the live side of the result's valuation, the preparation's own flag, so a month
+    that has fixed holds nothing here as it holds no delta, paid or not. A live month's
+    energy is held to the bounds its block counts hours in, the one question asked of live
+    months alone: it is asked of the holiday calendar and not of the booking, and a month
+    that has fixed has no hour to count. What a live component holds: per hour, the entered
+    count times one
     lot's megawatts, by the specification's lot size whatever the row is named; per month,
     its energy in megawatt hours, the encoding's quote quantity restated by the unit
     tables, which the index's month divides by its hours once it has summed them."""
@@ -287,14 +323,9 @@ def _the_positions(
     def booked(k: int) -> str:
         return f"{codes[int(leg.contract[k])]} of {terms.named(k)} in {who}"
 
-    # Which components are still to fix: any observation of theirs on the live side. The
-    # observations stand in component order, so a component's first is found by a search.
-    observed = side.observations.component
-    still = ~source.legs[0].prepared.is_fixed[side.slot_of_observation]
-    live = np.bincount(observed, weights=still, minlength=components) > 0
     by_hour = (terms.quantity_per == BASES.index(QuantityPer.HOUR))[terms.occurrence]
     by_month = (terms.quantity_per == BASES.index(QuantityPer.MONTH))[terms.occurrence]
-    other = live & ~(by_hour | by_month)
+    other = ~(by_hour | by_month)
     if other.any():
         k = int(other.argmax())
         basis = BASIS_NAMES[terms.quantity_per[terms.occurrence[k]]]
@@ -304,7 +335,7 @@ def _the_positions(
         )
     month = terms.start_date.astype("datetime64[M]").astype(np.int64)
     first, last = month_bounds(month)
-    part = live & ((terms.start_date != first) | (terms.end_date != last))
+    part = (terms.start_date != first) | (terms.end_date != last)
     if part.any():
         k = int(part.argmax())
         raise ValueError(
@@ -312,17 +343,19 @@ def _the_positions(
             "its month, expected a whole delivery month; the hourly report spreads a month's "
             "energy over the whole month"
         )
-    priced = np.bincount(observed, minlength=components)
-    several = live & (priced != 1)
+    priced = np.bincount(side.observations.component, minlength=components)
+    several = priced != 1
     if several.any():
         k = int(several.argmax())
         raise ValueError(
             f"{booked(k)} is priced on {int(priced[k])} prints, expected its delivery month's "
             "one print"
         )
-    first_observation = np.searchsorted(observed, np.arange(components))
-    reference = side.slot_reference[side.slot_of_observation[first_observation]]
-    elsewhere = live & (reference != leg.contract)
+    # One observation a component, in component order: an observation's place is its
+    # component's, and so is its slot's.
+    slot = side.slot_of_observation
+    reference = side.slot_reference[slot]
+    elsewhere = reference != leg.contract
     if elsewhere.any():
         k = int(elsewhere.argmax())
         raise ValueError(
@@ -330,6 +363,7 @@ def _the_positions(
             "delivery month's; its megawatt hours would stand in one month and its delta in "
             "another"
         )
+    live = ~source.legs[0].prepared.is_fixed[slot]
     spread = np.flatnonzero(by_month & live)
     refused = uncounted(block, first[spread], last[spread] + ONE_DAY)
     if refused is not None:

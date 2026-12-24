@@ -118,6 +118,7 @@ LEVEL_CALLS = {
     "covered_hours": 1,
     "_on_peak_days": 1,  # the peak block's days, numpy's own look at each hour's day
     "_held_by_month": 1,
+    "exact_sums": 2,  # the levels and the energies, each month summed inside the one call
     "WorkCounter.__init__": 1,
     "WorkCounter.hit": 4,
 }
@@ -132,18 +133,18 @@ ENERGY_CALLS = {
 }
 LEVEL_NUMPY = {
     "ndarray.astype": 28,
-    "ndarray.any": 6,  # the five rules of a live month and a sum past the largest number
+    "ndarray.any": 6,  # the rules of every month, fixed or not, and a sum past the largest number
     "ndarray.all": 1,
     "ufunc.reduce": 9,
-    "ndarray.searchsorted": 6,
+    "ndarray.searchsorted": 5,
     "ndarray.argsort": 1,  # the live months, for a sum a month
-    "ndarray.tolist": 3,
+    "ndarray.tolist": 4,
     "ndarray.min": 1,
     "ndarray.max": 1,
     "ndarray.nonzero": 2,
     "ndarray.ravel": 2,
     "ndarray.setflags": 8,
-    "numpy.arange": 4,
+    "numpy.arange": 3,
     "numpy.array": 6,
     "numpy.asanyarray": 2,
     "numpy._make_extobj": 1,
@@ -153,8 +154,8 @@ ENERGY_NUMPY = {
     "ndarray.astype": 38,
     "ndarray.any": 7,
     "ufunc.reduce": 11,
-    "ndarray.searchsorted": 8,
-    "ndarray.tolist": 5,
+    "ndarray.searchsorted": 7,
+    "ndarray.tolist": 6,
     "ndarray.sum": 1,  # the days counted, for the counter
 }
 
@@ -185,9 +186,10 @@ def test_the_report_runs_the_same_calls_at_any_size(
 
 
 # In bytes the report follows the hours it lays out and not the rows behind them. Measured
-# 2026-12-24: 48,175 bytes for the 672 hours of five rows and 1,145,650 for the 16,800 hours
-# of two thousand, either basis, some 68 bytes an hour: the four columns the report keeps,
-# 32 bytes an hour, and the hours counted in UTC, the months and the flags while it is made.
+# 2026-12-24: 48,055 bytes for the 672 hours of five rows and 1,145,530 for the 16,800 hours
+# of two thousand, a hundred or so more for a month's energy, some 68 bytes an hour:
+# the four columns the report keeps, 32 bytes an hour, and the hours counted in UTC,
+# the months and the flags while it is made.
 @pytest.mark.parametrize(("unit", "basis"), BASES, ids=BASIS_IDS)
 @pytest.mark.parametrize(("rows", "contracts"), SIZES, ids=IDS)
 def test_the_report_allocates_by_the_hour(rows: int, contracts: int, unit: str, basis: str) -> None:

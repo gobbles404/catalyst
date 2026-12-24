@@ -3719,6 +3719,12 @@ $formulas = [ordered]@{
     "=_ReportPowerExposure(AKC51)" = "#ERROR _ReportPowerExposure: ValueError: results is on index 'W_GDD', which carries no power block, expected a power index; the hours a position is held in are its index's block's"
     '=_ReportPowerExposure(_EvaluateTrades(_PrepareTrades(_CreateTrades(_CreateTradeTemplate("fixed_float",ALK10:ALT10,HSTACK("MWH","calday",ALM11:ALT11)),ALC31,ALK13:ALO13,ALK14:ALO14,ALC34),ALC39),ALC40))' = "#ERROR _ReportPowerExposure: ValueError: quantity_per of trade 1 at row 1 in results is 'calday', expected hour, a megawatt level, or month, a month's energy; the hourly report shows no other basis"
     "=LEFT(_ReportPowerExposure(ALC36),55)" = "#ERROR _ReportPowerExposure: results is trades handle '"
+    # The review of pull request 363. A booking the report cannot show is refused whatever
+    # has fixed: megawatt hours per calendar day of January, valued on 1 February with
+    # January fixed, where it was shown as February's hours and nothing said. And a
+    # collection of cashflows alone, UF8, is refused, where it was four headings.
+    '=_ReportPowerExposure(_EvaluateTrades(_PrepareTrades(_CreateTrades(_CreateTradeTemplate("fixed_float",ALK10:ALT10,HSTACK("MWH","calday",ALM11:ALT11)),ALC31,ALK13:ALO13,HSTACK(3,DATE(2026,12,15),"F27",160,40),ALC34),ALC47),_CreateMarket(ALC47,_CreatePriceVector("EDI",46))))' = "#ERROR _ReportPowerExposure: ValueError: quantity_per of trade 3 at row 1 in results is 'calday', expected hour, a megawatt level, or month, a month's energy; the hourly report shows no other basis"
+    "=_ReportPowerExposure(_AggregateResults(UF8))" = "#ERROR _ReportPowerExposure: ValueError: results are batches of cashflows alone, expected at least one batch of trades on a power index; a cashflow holds no megawatt in any hour"
 }
 
 # Formulas typed as today's Excel takes them from the keyboard, where a range inside IF or

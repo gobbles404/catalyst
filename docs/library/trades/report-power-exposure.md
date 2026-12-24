@@ -78,7 +78,7 @@ The issue's hedge, on EDI before February: 10 `LOTS` per hour bought, cleared, a
 | G27 | 448 | 4,480 | -4,480 | 0 | 0 |
 | H27 | 496 | 4,960 | -4,480 | 30/31, about 0.967742 | 480 |
 
-February is flat in every hour. March's 480 MWh sit in the 496 hours 7x16 covers and nowhere else. An index's month is summed before it is divided: its megawatt levels are added exactly, its energies are added exactly, and the energy is divided by the hours once. So what cancels is exactly nothing, in whatever order the sources came, and 30/31 is the nearest number to thirty thirty-firsts. Summed by Excel, March's 496 cells give 479.999999999994: 480 but for the rounding of 496 additions, which is Excel's own and shows as 480.
+February is flat in every hour. March's 480 MWh sit in the 496 hours 7x16 covers and nowhere else. An index's month is summed before it is divided: its megawatt levels are added exactly, its energies are added exactly, and the energy is divided by the hours once. So what cancels is exactly nothing, in whatever order the sources came, quantities near the largest number included, and 30/31 is the nearest number to thirty thirty-firsts. Summed by Excel, March's 496 cells give 479.999999999994: 480 but for the rounding of 496 additions, which is Excel's own and shows as 480.
 
 Each unfixed month's cells, summed, are that month's nominal delta in megawatt hours: `=_ReportRisk(Combined,"nominal_delta","month")` on an index whose reporting lot is 1 MWH.
 
@@ -107,7 +107,9 @@ One report has one clock. A collection whose blocks follow two operators is refu
 
 ## The library checks
 
-Every batch of trades among the sources is a `fixed_float` on one power index. Of such a batch, every month still to fix must be one the report can show, or the whole report fails, naming the source, the trade and the month. No position is left out in silence. A month that has fixed holds nothing and is asked nothing. In a collection a source is named by its place, `results 2`; a result given alone is `results`.
+Every batch of trades among the sources is a `fixed_float` on one power index. Of such a batch, every month must be one the report can show, or the whole report fails, naming the source, the trade and the month. No position is left out in silence. In a collection a source is named by its place, `results 2`; a result given alone is `results`.
+
+**Fixing changes none of it.** Whether a booking can be shown is asked of every month of it, fixed or not. A February booking priced on January's print is refused while that print is live, and refused all the same from the day after it fixes, with February still under way. Fixing decides two things and no more: what a month holds, and where the range ends. The one question asked of live months alone is the block's bounds, since it is asked of the holiday calendar and not of the booking: a month that has fixed has no hour to count.
 
 | Rule | Message |
 |---|---|
@@ -115,15 +117,17 @@ Every batch of trades among the sources is a `fixed_float` on one power index. O
 | on one index | `results is on two indexes, A+B, expected one power index; the hourly report shows whole months of one index's block` |
 | that carries a power block | `results 2 is on index 'Henry Hub NYMEX', which carries no power block, expected a power index; the hours a position is held in are its index's block's` |
 | every block keeps one local time | `results 2 is on index 'PJW', whose power block PJM peak keeps Eastern prevailing time, expected Central prevailing time, as index 'EDI' of results 1 keeps; one report has one local time` |
-| a live month is booked per `hour` or per `month` | `quantity_per of trade 1 at row 1 in results is 'calday', expected hour, a megawatt level, or month, a month's energy; the hourly report shows no other basis` |
+| at least one source is a batch of trades | `results are batches of cashflows alone, expected at least one batch of trades on a power index; a cashflow holds no megawatt in any hour` |
+| every month, fixed or not, is booked per `hour` or per `month` | `quantity_per of trade 1 at row 1 in results is 'calday', expected hour, a megawatt level, or month, a month's energy; the hourly report shows no other basis` |
 | and covers its whole delivery month | `G27 of trade 1 at row 1 in results is covered from 2027-02-15 to 2027-02-28, part of its month, expected a whole delivery month; the hourly report spreads a month's energy over the whole month` |
 | and is priced on one print, its own delivery month's | `G27 of trade 1 at row 1 in results is priced on F27's print, expected its own delivery month's; its megawatt hours would stand in one month and its delta in another` |
-| a month's energy lies within the bounds its block counts hours in | `G29 of trade 1 at row 1 in results, a month's energy on ERCOT peak, ends on 2029-02-28, after 2028-12-31, expected a period within the years holiday calendar 'NERC' lists a day in, 2027 to 2028; a holiday not listed would count as a peak day` |
+| a live month's energy lies within the bounds its block counts hours in | `G29 of trade 1 at row 1 in results, a month's energy on ERCOT peak, ends on 2029-02-28, after 2028-12-31, expected a period within the years holiday calendar 'NERC' lists a day in, 2027 to 2028; a holiday not listed would count as a peak day` |
+| an index's month sums to a number, the month named being the one whose own sum it is | `the megawatts of index 'EDB' in 2027-03 are past the largest number, expected a finite sum of its live bookings` |
 | the earliest month is in 2007 or later | `the earliest delivery month still to fix is 2006-12, which starts on 2006-12-01, before 2007-01-01, expected a period from 2007 on, the clock-change rule the hours are laid out by` |
 
 A megawatt level is already held to the whole month and to its own print [when it is booked](create-trades.md#a-megawatt-level-on-a-power-index). A month's energy typed as two dates is held to them here, since a part of a month, and a month priced off another month's print, have no hours of their own to stand on.
 
-A batch of cashflows in a collection holds no megawatt on any index and is passed over, as it gives the collection no delta. A collection of cashflows alone shows the four leading columns and no hour.
+A batch of cashflows beside batches of trades holds no megawatt on any index and is passed over, as it gives the collection no delta. A collection of cashflows alone is refused, as [_ReportRisk](report-risk.md#the-library-checks) refuses a commodity risk of one.
 
 ## What it reads
 

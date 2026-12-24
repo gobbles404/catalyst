@@ -6,6 +6,8 @@ finds itself and rolls as months fix, a cleared hedge against a bilateral month'
 three overlapping blocks kept apart, both clock changes, the reconciliation to the nominal
 delta by month, and everything the report refuses to show."""
 
+import itertools
+import math
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -25,6 +27,7 @@ from test_two_index import PAY, across, down, the_sheet
 
 from catalyst.excel import bridge
 from catalyst.excel.bridge import MISSING
+from catalyst.trades.power_exposure import exact_sums
 
 PID = os.getpid()
 LETTERS = "FGHJKMNQUVXZ"
@@ -99,12 +102,16 @@ def an_indexed(
 
 
 def market_on(
-    power: dict[str, Any], name: str, as_of: str, priced: Mapping[str, float] = NO_PRICES
+    power: dict[str, Any],
+    name: str,
+    as_of: str,
+    priced: Mapping[str, float] = NO_PRICES,
+    mark: float | None = None,
 ) -> tuple[str, str]:
     """The index's history and market that morning, made once and kept: every print dated
     before it at 41, or at the price given by its code, and marks of 45 and up from the
-    leading month down."""
-    key = (name, as_of, tuple(sorted(priced.items())))
+    leading month down, or every mark the one number given."""
+    key = (name, as_of, tuple(sorted(priced.items())), mark)
     if key not in power["markets"]:
         index, dates = power[name], power["dates"][name]
         codes = [*dates]
@@ -119,7 +126,9 @@ def market_on(
         )
         history = str(ENTRY["_CreateMarketHistory"](calendar, fixings))
         prompt = codes.index(str(ENTRY["util_ReadPrompt"](calendar)))
-        marks = column([45.0 + place for place in range(len(codes) - prompt)])
+        marks = column(
+            [45.0 + place if mark is None else mark for place in range(len(codes) - prompt)]
+        )
         market = str(ENTRY["_CreateMarket"](history, ENTRY["_CreatePriceVector"](name, marks)))
         power["markets"][key] = (history, market)
     return cast(tuple[str, str], power["markets"][key])
@@ -132,10 +141,11 @@ def valued(
     name: str = "EDI",
     curves: object = MISSING,
     priced: Mapping[str, float] = NO_PRICES,
+    mark: float | None = None,
 ) -> str:
     """The batch valued on its index that morning."""
     assert str(trades).startswith(f"{PID}:trades:"), trades
-    history, market = market_on(power, name, as_of, priced)
+    history, market = market_on(power, name, as_of, priced, mark)
     prepared = ENTRY["_PrepareTrades"](trades, history)
     results = str(ENTRY["_EvaluateTrades"](prepared, market, curves))
     assert results.startswith(f"{PID}:trade_results:"), results
@@ -742,6 +752,10 @@ def test_a_month_that_cannot_be_shown_fails_the_report(power: dict[str, Any]) ->
         "part of its month, expected a whole delivery month; the hourly report spreads a "
         "month's energy over the whole month"
     )
+    # Fixing changes none of it, the review of pull request 363: on 1 March February has
+    # fixed, and the booking per calendar day and the half month are refused as they were.
+    for unshown, why in ((by_day, "quantity_per of trade 1"), (part, "G27 of trade 1")):
+        assert refused(valued(power, unshown, "2027-03-01")).startswith(f"{REFUSAL}{why}")
     # In a collection the source is named by its place, the good one beside it no help.
     good = valued(power, booked(power, [2.0, DAY, "G27", 10.0, 40.0]), "2027-01-15")
     assert refused(collected(good, valued(power, part, "2027-01-15"))).startswith(
@@ -770,6 +784,15 @@ def test_a_month_priced_on_another_months_print_is_refused(power: dict[str, Any]
         "own delivery month's; its megawatt hours would stand in one month and its delta in "
         "another"
     )
+    # The review of pull request 363: through 5 February the print it took is live and the
+    # booking refused; from the 6th that print has fixed, February is still under way, and
+    # the booking is refused all the same, where it was shown as no hour at all.
+    for morning in ("2027-02-05", "2027-02-06", "2027-03-10"):
+        assert refused(valued(power, dated, morning, "EDL")) == (
+            f"{REFUSAL}G27 of trade 1 at row 1 in results is priced on F27's print, expected "
+            "its own delivery month's; its megawatt hours would stand in one month and its "
+            "delta in another"
+        )
     # By its code the same energy is its own print's, and is shown.
     coded = booked(
         power,
@@ -800,9 +823,13 @@ def test_a_months_energy_is_held_to_the_blocks_bounds(power: dict[str, Any]) -> 
     )
 
 
-# A month that has fixed is asked nothing: half of January booked by its dates cannot be
-# shown while it is live, and once it has fixed the rest of the batch is shown without it.
-def test_a_fixed_month_is_asked_nothing(power: dict[str, Any]) -> None:
+# Whether a booking can be shown is asked of every month of it, fixed or not, the review of
+# pull request 363: half of January booked by its dates is refused while January is live,
+# after January has fixed, and after every month of the batch has. Fixing decides what is
+# held and where the range ends, never whether the report may be trusted.
+def test_a_booking_that_cannot_be_shown_is_refused_whatever_has_fixed(
+    power: dict[str, Any],
+) -> None:
     half = [1.0, DAY, serial("2027-01-15"), serial("2027-01-31"), 2_480.0, 40.0]
     whole = [2.0, DAY, serial("2027-03-01"), serial("2027-03-31"), 4_960.0, 40.0]
     batch = booked(
@@ -814,11 +841,25 @@ def test_a_fixed_month_is_asked_nothing(power: dict[str, Any]) -> None:
         quantity_unit="MWH",
         quantity_per="month",
     )
-    assert refused(valued(power, batch, "2027-01-20")).startswith(
-        f"{REFUSAL}F27 of trade 1 at row 1 in results is covered from 2027-01-15 to 2027-01-31"
+    for morning in ("2027-01-20", "2027-02-10", "2027-04-05"):
+        assert refused(valued(power, batch, morning)) == (
+            f"{REFUSAL}F27 of trade 1 at row 1 in results is covered from 2027-01-15 to "
+            "2027-01-31, part of its month, expected a whole delivery month; the hourly report "
+            "spreads a month's energy over the whole month"
+        )
+    # The whole month alone is shown, and leaves the range once it has fixed.
+    march = booked(
+        power,
+        whole,
+        headers=DATED,
+        schedule_method="asian",
+        quantity_unit="MWH",
+        quantity_per="month",
     )
-    report = shown(valued(power, batch, "2027-02-10"))
-    assert report.rows == 743 and report.megawatts["EDI [MW]"].sum() == pytest.approx(4_960.0)
+    assert shown(valued(power, march, "2027-02-10")).megawatts["EDI [MW]"].sum() == pytest.approx(
+        4_960.0
+    )
+    assert shown(valued(power, march, "2027-04-05")).rows == 0
 
 
 # One report has one clock: a collection of an ERCOT index and a PJM one is refused, by the
@@ -877,9 +918,20 @@ def test_cashflows_in_a_collection_hold_nothing(power: dict[str, Any]) -> None:
     report = shown(collected(strip, paid))
     assert report.heads == alone.heads and report.rows == 1_415
     np.testing.assert_array_equal(report.megawatts["EDI [MW]"], alone.megawatts["EDI [MW]"])
-    # Cashflows alone: the four columns every report has, and no hour.
-    empty = shown(collected(paid))
-    assert empty.heads == HEADS and empty.rows == 0
+    # Cashflows alone are refused, the review of pull request 363, as a commodity risk of
+    # them is: a report of no index would say nothing where it should say why.
+    assert (
+        refused(collected(paid))
+        == refused(collected(paid, paid))
+        == (
+            f"{REFUSAL}results are batches of cashflows alone, expected at least one batch of "
+            "trades on a power index; a cashflow holds no megawatt in any hour"
+        )
+    )
+    assert ENTRY["_ReportRisk"](collected(paid), "nominal_delta", "month") == (
+        "#ERROR _ReportRisk: ValueError: risk is 'nominal_delta', expected dv01 or all for a "
+        "collection of cashflows alone, which has no commodity risk"
+    )
     # A result of cashflows is no input of its own.
     assert ENTRY["_ReportPowerExposure"](paid) == (
         f"#ERROR _ReportPowerExposure: results is cashflow results handle {paid!r}, expected "
@@ -906,3 +958,68 @@ def test_a_month_before_the_clock_rule_is_refused(power: dict[str, Any]) -> None
     # From January 2007 the same index is laid out.
     january = booked(power, [1.0, serial("2006-11-01"), "F07", 10.0, 40.0], name="EDO")
     assert shown(valued(power, january, "2006-11-15", "EDO")).megawatts["EDO [MW]"].sum() == 4_960.0
+
+
+# --- sums near the largest number ----------------------------------------------------------------
+
+
+# A month's sum is the nearest number to the true sum whatever order its parts stand in, the
+# review of pull request 363. math.fsum gives up where its running total outruns the largest
+# number though the sum does not; such a span is summed in whole fractions. A sum that is
+# itself past the largest number is an infinity of its sign, its own span's and no other's.
+def test_a_sum_is_the_same_in_any_order() -> None:
+    huge = 1e308
+    for parts in itertools.permutations([huge, huge, -huge]):
+        assert exact_sums([*parts], [(0, 3)]) == [huge]
+    for parts in itertools.permutations([huge, huge, -huge, 0.1, 0.2, -0.3]):
+        assert exact_sums([*parts], [(0, 6)]) == [huge]
+    # Two spans, the second past the largest number: the first is its own sum still.
+    assert exact_sums([1.0, 2.0, huge, huge], [(0, 2), (2, 4)]) == [3.0, math.inf]
+    assert exact_sums([-huge, -huge, 5.0], [(0, 2), (2, 3)]) == [-math.inf, 5.0]
+    assert exact_sums([0.1, 0.2, -0.3], [(0, 3), (3, 3)]) == [math.fsum([0.1, 0.2, -0.3]), 0.0]
+
+
+# Through the seam, on an index whose reporting lot is a thousand megawatt hours, so that a
+# collection can hold energies near the largest number: 1e308 MWh bought twice and sold once
+# in March is 1e308 MWh in any order of the sources, and bought twice it is past the largest
+# number in March, which is the month the refusal names, February's ten megawatts beside it
+# no part of the matter.
+def test_an_overflow_is_its_own_months_and_no_orders(power: dict[str, Any]) -> None:
+    big = specified(["MWH", 1.0, "MWH", 0.0, 0.0], ["GWH", 1_000.0, "MWH", 0.0, 0.0])
+    power["dates"]["EDB"] = MONTH_ENDS
+    power["EDB"] = str(
+        ENTRY["_CreateIndex"](
+            "EDB", "ERCOT North RT 7x16", power["schedule"], power["conventions"], big, MISSING,
+            "GWH", MISSING, power["7x16"],
+        )
+    )  # fmt: skip
+    assert power["EDB"].startswith(f"{PID}:index:EDB:")
+
+    def energy(place: float, code: str, megawatt_hours: float) -> str:
+        trades = booked(
+            power,
+            [place, DAY, code, megawatt_hours, 1.0],
+            name="EDB",
+            quantity_unit="MWH",
+            quantity_per="month",
+        )
+        return valued(power, trades, "2027-01-15", "EDB", mark=1.0)
+
+    small = energy(1.0, "G27", 4_480.0)
+    bought, again, sold = (
+        energy(2.0, "H27", 1e308),
+        energy(3.0, "H27", 1e308),
+        energy(4.0, "H27", -1e308),
+    )
+    held = 1e308 / 496.0
+    for order in itertools.permutations([bought, again, sold]):
+        report = shown(collected(small, *order))
+        megawatts = report.megawatts["EDB [MW]"]
+        march = report.within("2027-03")
+        assert set(megawatts[march].tolist()) == {0.0, held}
+        assert set(megawatts[~march].tolist()) == {0.0, 10.0}
+    for order in ((small, bought, again), (bought, small, again), (bought, again, small)):
+        assert refused(collected(*order)) == (
+            f"{REFUSAL}the megawatts of index 'EDB' in 2027-03 are past the largest number, "
+            "expected a finite sum of its live bookings"
+        )

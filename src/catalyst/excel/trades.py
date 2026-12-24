@@ -362,7 +362,7 @@ def _ReportPowerExposure(
         ],
         hours.date,
         hours.hour_starting,
-        (exposure.local_time or "",) * hours.date.size,
+        (exposure.local_time,) * hours.date.size,
         hours.utc_offset,
         *exposure.megawatts,
     )
