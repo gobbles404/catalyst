@@ -63,7 +63,7 @@ Three ERCOT North real-time indexes, each a monthly price over its own hours of 
 | 8 | `=_CreateIndex(C1, C2, B3, B4, B5, , "MWH", , C6)` | shows `30512:index:ECI:57` | | |
 | 9 | `=_CreateIndex(D1, D2, B3, B4, B5, , "MWH", , D6)` | shows `30512:index:ERN:58` | | |
 
-The sixth and the eighth arguments are left out on purpose. A published index names no holiday calendar of its own, and the holidays the hours depend on were bound to the block when it was made. The date on each row of the schedule is the desk's: the last calendar day of the delivery month, [published-schedule.md](published-schedule.md#a-monthly-power-index). With a second specification row in `MW` a flat megawatt level is booked on the index, [_CreateTrades](../trades/create-trades.md#a-megawatt-level-on-a-power-index); the reporting lot stays the megawatt hour row. `=util_ReadHandle(A7)` shows the index's row with two columns more, last: the block's operator and its name, as the block's own readback spells them.
+The sixth and the eighth arguments are left out on purpose. A published index names no holiday calendar of its own, and the holidays the hours depend on were bound to the block when it was made. The date on each row of the schedule is the desk's: the last calendar day of the delivery month, [published-schedule.md](published-schedule.md#a-monthly-power-index). With a second specification row in `MW` a flat megawatt level is booked on the index, [_CreateTrades](../trades/create-trades.md#a-megawatt-level-on-a-power-index); the reporting lot is the megawatt hour row here, and may be the megawatt row, [below](#a-megawatt-reporting-lot). `=util_ReadHandle(A7)` shows the index's row with two columns more, last: the block's operator and its name, as the block's own readback spells them.
 
 | name | display_name | kind | contracts | specifications | has_holiday_calendar | reporting_lot | lot_size | lot_unit | lot_quote_quantity | lot_coefficient | power_operator | power_block |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -73,6 +73,32 @@ The sixth and the eighth arguments are left out on purpose. A published index na
 An index made without a block reads back as it did, with neither column. The hours of a contract are [util_HourCount](../utilities/hour-count.md)'s, asked of the block with the contract's label: 448, 224 and 320 for G27 on the three blocks, and 496, 247 and 368 for H27. They are the delivery month's hours, whatever day its print is dated.
 
 The block is part of what the index is. Changing the block and nothing else makes another index with another handle. The same formula in two cells shares one, as every creator's does. One block may be given to the indexes of several hubs, and each index keeps its own calendar, fixings and prices.
+
+### A megawatt reporting lot
+
+From [issue 366](https://github.com/gobbles404/catalyst/issues/366). A power desk reads its position in contracts, as a gas desk reads lots. Name a megawatt row as the reporting lot and every risk report of a batch on the index is in lots of it, [_ReportRisk](../trades/report-risk.md#a-megawatt-lot).
+
+| name | lot_size | lot_unit | brokerage_rate_per_lot | clearing_rate_per_lot |
+|---|---:|---|---:|---:|
+| MWH | 1 | MWH | 0 | 0 |
+| LOTS | 1 | MW | 0 | 0 |
+
+```excel
+=_CreateIndex("EDI","ERCOT North RT 7x16",PowerSchedule,PowerConventions,PowerSpecs,,"LOTS",,EdiBlock)
+```
+
+- **One choice an index.** `"LOTS"` reports lots. `"MWH"` in the same argument reports megawatt hours, as it did. The choice is the index's, whatever unit a trade is booked in.
+- **By name.** The row is found by its name, whichever rows are in `MW`. The word `LOTS` means nothing by itself: the `lot_unit` says the row is megawatts.
+- **Only with a block.** A row in `MW` stands only on an index that carries a power block, so a megawatt reporting lot does too.
+- **No one size.** A megawatt lot is its megawatts times the block's hours in a contract's delivery month: 448 MWh in G27 and 496 in H27 on a 7x16 block. The index keeps what one lot is through one hour, and a batch counts each contract's hours once, when it is made.
+
+The readback says so in its headings. Where the lot is an amount, the two conversions are `lot_quote_quantity` and `lot_coefficient`. Where it is megawatts, they are per hour:
+
+| reporting_lot | lot_size | lot_unit | lot_quote_quantity_per_hour | lot_coefficient_per_hour | power_operator | power_block |
+|---|---:|---|---:|---:|---|---|
+| LOTS | 1 | MW | 1 | 1 | ERCOT | 7x16 |
+
+One megawatt through one hour is one megawatt hour, and a dollar for a dollar of price. On an index quoted in cents per kilowatt hour the same lot reads 1,000 and 10.
 
 ## Excel help
 
@@ -93,7 +119,7 @@ Quoted from the declaration in `src/catalyst/excel/index_definitions.py`, which 
 
 ## The library checks
 
-Ten rules, in this order, the first failure being the message. The first is the calendar's rule of #104 in the calendar's words, the calendar having taken the index since #108; the second is the holiday key's, the kind read before the key is looked up; the third is a Gas Daily schedule's, the one fact that lives across the schedule and the calendar its key selected; the fourth is the power block's and runs only when one is given; the fifth, since #115, is the one fact that lives across the conventions and the specifications; the seventh keeps a row's name from saying megawatts over another unit, and is looked at row by row with the two before it; the last two, since #164, are the reporting lot's and run only when one is named.
+Nine rules, in this order, the first failure being the message. The first is the calendar's rule of #104 in the calendar's words, the calendar having taken the index since #108; the second is the holiday key's, the kind read before the key is looked up; the third is a Gas Daily schedule's, the one fact that lives across the schedule and the calendar its key selected; the fourth is the power block's and runs only when one is given; the fifth, since #115, is the one fact that lives across the conventions and the specifications; the seventh keeps a row's name from saying megawatts over another unit, and is looked at row by row with the two before it; the last two, since #164, are the reporting lot's and run only when one is named.
 
 | Rule | Message |
 |---|---|
@@ -105,8 +131,7 @@ Ten rules, in this order, the first failure being the message. The first is the 
 | a lot unit of `MW`, [the unit of power](contract-specifications.md#a-row-in-megawatts), stands on an index that carries a power block and on no other, since a megawatt is a megawatt hour in each hour of the block and without one no hours are known; the block already holds the index to a price per a unit of electricity | `specifications row 2 lot_unit is 'MW' on an index with no power_block, expected an ENERGY unit, MMBTU, BTU, THERM, GJ, MWH or KWH; MW is a rate, and only a block's hours make megawatt hours of it` |
 | a row named `MW`, in any letter case, is in `MW`: a row of that name in `MWH` would book ten typed as megawatts as ten megawatt hours, where February's 4,480 were meant, and nothing later could tell, since every conversion reads the lot unit and never the name; refused on every index, with a block or without, and a row of megawatt hours under another name stands | `specifications row 2 is named 'MW' with lot_unit 'MWH', expected lot_unit 'MW' under that name, or another name for a row in MWH; a quantity booked in 'MW' would be read in MWH, since the lot_unit alone says what a row holds` |
 | the reporting lot, where named, is one of the specifications' names, matched exactly, since the delta of every batch on the index is a count of that row and a guess would count the wrong thing; the names that would have done are listed in the specifications' order | `reporting_lot is 'LOT', expected one of the specifications: 'lots', 'ice_lots', 'mmbtu'` |
-| the reporting lot is in a unit of the quantity type and not in `MW`, since delta is reported as an amount and a count of megawatts is none until a month's hours are known | `reporting_lot is 'MW', a specification in MW, expected one in an ENERGY unit, MMBTU, BTU, THERM, GJ, MWH or KWH; delta is reported as an amount of energy, and a megawatt is a rate` |
-| the lot restated in the quote quantity unit and in the settlement currency is finite, since a lot size that outruns the largest number would divide every delta into nothing | `reporting_lot 'LOT' is inf GAL a lot, expected a finite quantity; the lot size outruns the largest number` |
+| the lot restated in the quote quantity unit and in the settlement currency is finite, since a lot size that outruns the largest number would divide every delta into nothing; a megawatt lot through the longest month there is | `reporting_lot 'LOT' is inf GAL a lot, expected a finite quantity; the lot size outruns the largest number` |
 
 Nothing else is checked. Of what says an index is power, the unit its price is quoted per is all that is read, `ELECTRICITY` in `src/catalyst/index_definitions/index_conventions.py`: no name, and not the unit its quantities are stated in. Gas quoted per MWh passes, so the rule refuses the plain mistake, a block on an index quoted in a unit of heat, and no more. The name is a label, kept as typed, neither unique nor looked up, and the display name, since #169, a description kept as typed, read by the readback alone. Whether the schedule, the conventions and the specifications are one index's is otherwise the desk's to keep right, since nothing in any of them says which index it belongs to; the specifications' names are the desk's words for a quantity of the index, `lots`, `ice_lots` and `mmbtu`, and neither their names nor their count answer to the schedule's codes or its count. What each part must hold alone was checked by its own creator and is not checked again: the conventions' codes since #110, the specifications' names, lot sizes, lot units and fees since #78, #110 and #115, each on its own page. The calendar's rules on a schedule, its order and its count of contracts, stay the [calendar](../calendar/calendar.md#the-library-checks)'s, so an index that builds says its parts are of the right kinds and its lots of its measure, and nothing more. The objects are kept by reference and unchanged, the calendar the key selected among them, and the record holds the kind; nothing is copied and nothing built but the small record, and the union a key of several names makes, and the one pass is the fifth rule's, one lookup per row of the specifications in the conventions' measure; of the schedule nothing is looked at but a Gas Daily schedule's last pricing dates, one look at each, and the codes of an index that carries a power block, one read each, counted as `schedule_codes_read`. A failed call publishes nothing.
 

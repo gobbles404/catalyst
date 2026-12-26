@@ -268,12 +268,10 @@ def test_a_row_named_megawatts_is_in_megawatts(sheet: dict[str, Any], label: str
     assert str(indexed(sheet, "EDI", "7x16", lower)).startswith(f"{PID}:index:EDI:")
 
 
-def test_megawatts_are_no_reporting_lot(sheet: dict[str, Any]) -> None:
-    assert indexed(sheet, "EDI", "7x16", lot="MW") == (
-        "#ERROR _CreateIndex: ValueError: reporting_lot is 'MW', a specification in MW, expected "
-        "one in an ENERGY unit, MMBTU, BTU, THERM, GJ, MWH or KWH; delta is reported as an "
-        "amount of energy, and a megawatt is a rate"
-    )
+# A specification in megawatts may be the reporting lot, since issue 366, where it was
+# refused: the index is made, and test_power_lots.py holds what its delta is counted in then.
+def test_megawatts_may_be_the_reporting_lot(sheet: dict[str, Any]) -> None:
+    assert str(indexed(sheet, "EDI", "7x16", lot="MW")).startswith(f"{PID}:index:EDI:")
     # With no reporting lot the index is made, for a market; a batch on it is refused as on
     # any index without one.
     lotless = indexed(sheet, "EDI", "7x16", lot=MISSING)

@@ -24,6 +24,7 @@ from catalyst.index_definitions.index_conventions import (
     CURRENCY,
     ELECTRICITY,
     POWER,
+    POWER_HOUR,
     IndexConventions,
     a_unit_of,
     listed,
@@ -43,6 +44,8 @@ from catalyst.instrumentation.work_counts import WorkCounter
 type Schedule = FuturesSchedule | GasDailySchedule | PublishedSchedule
 # Codes of a power index's schedule read for the delivery months they name, each once.
 SCHEDULE_CODES_READ: Final = "schedule_codes_read"
+# The most hours a delivery month holds: 31 days and the hour an autumn clock change gives.
+MOST_HOURS_IN_A_MONTH: Final = 31 * 24 + 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,7 +58,16 @@ class ReportingLot:
     price, the quote quantity restated from the quote currency to the settlement currency, 420 for
     cents per gallon settled in dollars and 42,000 for dollars per gallon; and words, the unit the
     risk report names, `lots of LOT (1000 BBL)`. A count of lots is a count of this row, whatever
-    word a trade's quantity was entered in."""
+    word a trade's quantity was entered in.
+
+    And per_hour, since issue 366: False for a lot that is an amount, a thousand barrels, and
+    True for a lot in megawatts on a power index. A megawatt lot is no one amount. Through a
+    contract's delivery month it is its megawatts times the hours of the index's power block
+    in that month: 448 megawatt hours in February 2027 on a 7x16 block and 496 in March. So
+    its quote_quantity and its coefficient are what one lot is through one hour, a megawatt
+    through an hour being a megawatt hour, and what a lot is in a contract is that times the
+    contract's hours, which a batch counts once for the contracts it holds,
+    EncodedLeg.lot_coefficient. Whoever reads the two numbers of a lot reads per_hour first."""
 
     specification: int
     name: str
@@ -64,6 +76,7 @@ class ReportingLot:
     quote_quantity: float
     coefficient: float
     words: str
+    per_hour: bool
 
     @property
     def size_words(self) -> str:
@@ -143,11 +156,13 @@ def index(
     of no quantity type: it stands on an index that carries a power block and on no other,
     since a megawatt is a megawatt hour in each hour of the block and without a block no
     hours are known; the block already holds the index to a price per a unit of
-    electricity. And a row named MW, in any letter case, is in MW, since the review of pull
-    request 358: a row of that name in MWH would book a count typed as megawatts as that
-    many megawatt hours, 10 where 4,480 were meant, and nothing downstream could tell,
-    since every conversion reads the lot unit and never the name; it is refused here by
-    its row, on every index. Then the reporting lot, when one is named: the
+    electricity. Such a row may be the reporting lot too, since issue 366, restated through
+    one hour and marked per_hour. And a row named MW, in any letter case, is in MW, since
+    the review of pull request 358: a row of that name in MWH would book a count typed as
+    megawatts as that many megawatt hours, 10 where 4,480 were meant, and nothing
+    downstream could tell, since every conversion reads the lot unit and never the name;
+    it is refused here by its row, on every index. Then the reporting lot, when one is
+    named: the
     name is one of the specifications' names, matched exactly, no trimming, no case folding, no
     alias and no first row taken for want of a match, since the delta of every batch on the index
     is a count of that row and a guess would count the wrong thing; its lot is restated in the
@@ -209,9 +224,15 @@ def _the_reporting_lot(
     units: UnitConversions,
 ) -> ReportingLot:
     """The named specification with its two conversions: one lot in the quote quantity unit, and
-    the settlement currency a live lot makes per unit of quote price; both finite. A
-    specification in MW is refused, since issue 353: a count of megawatts is no amount of
-    energy until a month's hours are known, and a batch's delta is an amount."""
+    the settlement currency a live lot makes per unit of quote price; both finite. The row is
+    found by its name and by nothing else, whichever rows share its unit.
+
+    A specification in MW was refused from issue 353 and is taken since issue 366. It stands
+    only on an index that carries a power block, the rows' own rule, checked before this. A
+    megawatt is a rate, so its lot is restated through one hour, a megawatt hour a megawatt,
+    and marked per_hour: what the lot is in a contract is that times the block's hours of the
+    contract's delivery month, counted by a batch for the contracts it holds. Its coefficient
+    is held finite through the longest month there is, so that no month's lot outruns."""
     names = specifications.names
     if name not in names:
         choices = ", ".join(repr(each) for each in names)
@@ -221,26 +242,29 @@ def _the_reporting_lot(
     row = names.index(name)
     size = float(specifications.lot_sizes[row])
     unit = specifications.lot_units[row]
-    if unit == POWER:
-        measure = units.categories[conventions.quantity_type].sizes
-        raise ValueError(
-            f"reporting_lot is {name!r}, a specification in {POWER}, expected one in "
-            f"{a_unit_of(conventions.quantity_type, measure)}; delta is reported as an "
-            "amount of energy, and a megawatt is a rate"
-        )
+    per_hour = unit == POWER
     quote_quantity = size * units.factor(
-        conventions.quantity_type, unit, conventions.quote_quantity_unit
+        conventions.quantity_type, POWER_HOUR if per_hour else unit, conventions.quote_quantity_unit
     )
     coefficient = quote_quantity * units.factor(
         CURRENCY, conventions.quote_currency_unit, conventions.currency_unit
     )
-    if not (math.isfinite(coefficient) and coefficient > 0.0):
+    most = coefficient * MOST_HOURS_IN_A_MONTH if per_hour else coefficient
+    if not (math.isfinite(most) and coefficient > 0.0):
         raise ValueError(
             f"reporting_lot {name!r} is {quote_quantity!r} {conventions.quote_quantity_unit} a "
-            "lot, expected a finite quantity; the lot size outruns the largest number"
+            f"lot{' an hour' if per_hour else ''}, expected a finite quantity; the lot size "
+            "outruns the largest number"
         )
     return ReportingLot(
-        row, name, size, unit, quote_quantity, coefficient, f"lots of {name} ({int(size)} {unit})"
+        row,
+        name,
+        size,
+        unit,
+        quote_quantity,
+        coefficient,
+        f"lots of {name} ({int(size)} {unit})",
+        per_hour,
     )
 
 

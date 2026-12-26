@@ -3663,7 +3663,8 @@ $formulas = [ordered]@{
     # January and February 2027 at 40: 4,960 and 4,480 megawatt hours, 496 and 448 hours, ten
     # lots a month for the fees. On 15 January, marked 45 and 46, it is worth 51,680 with
     # 9,440 MWh still to fix, and its clearing is 73.50. A megawatt level takes no other basis
-    # and megawatt hours none per hour; a megawatt row needs a block and is no reporting lot;
+    # and megawatt hours none per hour; a megawatt row needs a block, and since issue 366 may
+    # be the reporting lot, where it was refused;
     # and a quote of one is not built.
     '=TEXTJOIN(",",TRUE,DROP(util_ReadHandle(ALC30),2))' = "MWH,1,MWH,0,0,MW,1,MW,0.5,3.675"
     '=MID(ALC31,FIND(":",ALC31)+1,10)' = "index:EDI:"
@@ -3677,7 +3678,7 @@ $formulas = [ordered]@{
     '=_CreateTrades(_CreateTradeTemplate("fixed_float",ALK10:ALT10,HSTACK("MWH","hour",ALM11:ALT11)),ALC31,ALK13:ALO13,ALK14:ALO14,ALC34)' = "#ERROR _CreateTrades: ValueError: quantity_per of trade 1 at row 1 is 'hour', expected a quantity_unit in MW; 'MWH' is 1 MWH a lot, and only a megawatt level is held by the hour"
     '=INDEX(util_ReadHandle(_CreateTrades(_CreateTradeTemplate("fixed_float",ALK10:ALT10,HSTACK("MWH","month",ALM11:ALT11)),ALC31,ALK13:ALO13,ALK14:ALO14,ALC34)),3,19)' = "10"
     '=_CreateIndex("EDI","ERCOT North RT 7x16",ALC20,ALC11,ALC30,,"MWH")' = "#ERROR _CreateIndex: ValueError: specifications row 2 lot_unit is 'MW' on an index with no power_block, expected an ENERGY unit, MMBTU, BTU, THERM, GJ, MWH or KWH; MW is a rate, and only a block's hours make megawatt hours of it"
-    '=_CreateIndex("EDI","ERCOT North RT 7x16",ALC20,ALC11,ALC30,,"MW",,ALC3)' = "#ERROR _CreateIndex: ValueError: reporting_lot is 'MW', a specification in MW, expected one in an ENERGY unit, MMBTU, BTU, THERM, GJ, MWH or KWH; delta is reported as an amount of energy, and a megawatt is a rate"
+    '=ISNUMBER(FIND(":index:EDI:",_CreateIndex("EDI","ERCOT North RT 7x16",ALC20,ALC11,ALC30,,"MW",,ALC3)))' = "TRUE"
     '=_CreateContractSpecifications(ALE1:ALI1,HSTACK("KW",1,"KW",0,0))' = "#ERROR _CreateContractSpecifications: ValueError: lot_unit row 1 is 'KW', expected a VOLUME, MASS or ENERGY unit, or MW for power"
     '=_Quote(_CreateQuoteTemplate("fixed_float",HSTACK(ALL10:ALQ10,ALS10:ALT10),HSTACK("hour",ALM11:ALQ11,ALS11:ALT11),ALC34),ALC40,"G27","flat")' = "#ERROR _Quote: ValueError: quantity_per is 'hour', expected month, calday or period in a quote template; a megawatt level is booked by _CreateTrades, and quoting one is not built"
     '=_Quote(_CreateQuoteTemplate("fixed_float",HSTACK(ALK10,ALL10:ALQ10,ALS10:ALT10),HSTACK("MW","month",ALM11:ALQ11,ALS11:ALT11),ALC34),ALC40,"G27","flat")' = "#ERROR _Quote: ValueError: quantity_unit is 'MW', a specification in MW on index 'EDI', expected a specification in a unit of energy in a quote template; a megawatt level is booked by _CreateTrades, and quoting one is not built"
@@ -3783,6 +3784,33 @@ $formulas = [ordered]@{
     '=TEXTJOIN(",",TRUE,DROP(TAKE(_ReportRisk(AMC13,"nominal_delta","month"),-1),,1))' = "12350,2470,-1555"
     '=LET(r,_ReportPowerExposure(AMC23),f,LAMBDA(c,m,SUMPRODUCT((TEXT(DROP(CHOOSECOLS(r,c),2),"yyyymm")="202711")*DROP(CHOOSECOLS(r,m),2))),TEXTJOIN(",",TRUE,f(2,4),f(5,7),f(8,10)))' = "12050,2410,-1605"
     '=TEXTJOIN(",",TRUE,DROP(TAKE(_ReportRisk(AMC23,"nominal_delta","month"),-1),,1))' = "12050,2410,-1605"
+    # A power index's delta in exchange lots, issue 366. AMC30 is EDI with its megawatt row as
+    # the reporting lot, where that was refused: the readback heads the lot's two conversions
+    # per hour, since a megawatt lot is another amount in every month. AMC33 is ALC36's ten
+    # megawatts of January and February 2027 valued on it: ten lots in each month and twenty
+    # in all, where ALC41 reports 4,960 and 4,480 megawatt hours, with the same value, the
+    # same clearing and the same megawatts in each hour. AMC34 is 4,480 MWh a month sold on
+    # it, a little over nine lots of January's 496 hours and ten of February's 448, and AMC35
+    # the two collected: thirty thirty-firsts of a lot in January, which times January's
+    # hours is its 480 megawatt hours, and nothing in February. A request's lots are refused
+    # on a megawatt lot, and its price is made as it was.
+    '=TEXTJOIN(",",TRUE,TAKE(util_ReadHandle(AMC30),1))' = "name,display_name,kind,contracts,specifications,has_holiday_calendar,reporting_lot,lot_size,lot_unit,lot_quote_quantity_per_hour,lot_coefficient_per_hour,power_operator,power_block"
+    '=TEXTJOIN(",",TRUE,DROP(TAKE(util_ReadHandle(AMC30),-1),,6))' = "MW,1,MW,1,1,ERCOT,7x16"
+    '=TEXTJOIN(",",TRUE,DROP(TAKE(util_ReadHandle(ALC31),1),,6))' = "reporting_lot,lot_size,lot_unit,lot_quote_quantity,lot_coefficient,power_operator,power_block"
+    '=INDEX(_ReportRisk(AMC33,"nominal_delta","month"),2,2)' = "EDI nominal_delta [MW]"
+    '=INDEX(_ReportRisk(ALC41,"nominal_delta","month"),2,2)' = "EDI nominal_delta [MWH]"
+    '=TEXTJOIN(",",TRUE,DROP(CHOOSECOLS(_ReportRisk(AMC33,"nominal_delta","month"),2),3))' = "20,10,10"
+    '=TEXTJOIN(",",TRUE,DROP(CHOOSECOLS(_ReportRisk(AMC33,"delta","year"),2),3))' = "20,20"
+    '=TEXTJOIN(",",TRUE,DROP(CHOOSECOLS(_ReportRisk(AMC33,"nominal_delta","day"),2),3))' = "20,10,10"
+    "=INDEX(_ReportValues(AMC33),3,1)" = "51680"
+    '=TEXTJOIN(",",TRUE,TAKE(_ReportReserves(AMC33),-1,2))' = "0,73.5"
+    "=SUM(DROP(CHOOSECOLS(_ReportPowerExposure(AMC33),4),2))" = "9440"
+    '=TEXTJOIN(",",TRUE,ROUND(DROP(CHOOSECOLS(_ReportRisk(AMC34,"nominal_delta","month"),2),3),6))' = "-19.032258,-9.032258,-10"
+    '=TEXTJOIN(",",TRUE,ROUND(DROP(CHOOSECOLS(_ReportRisk(AMC35,"nominal_delta","month"),2),3),6))' = "0.967742,0.967742,0"
+    '=ROUND(INDEX(_ReportRisk(AMC35,"nominal_delta","month"),5,2)*util_HourCount("F27",ALC3),6)' = "480"
+    '=TEXTJOIN(",",TRUE,DROP(CHOOSECOLS(_ReportRisk(ALC45,"nominal_delta","month"),2),3))' = "480,480,0"
+    '=_QuoteRisk(_CreateRFQ(_CreateQuoteTemplate("fixed_float",HSTACK(ALK10,ALL10:ALQ10,ALS10:ALT10),HSTACK("MWH","month",ALM11:ALQ11,ALS11:ALT11),ALC34),AMC30,HSTACK("contract_code","quantity"),HSTACK("G27",4480)),ALC37)' = "#ERROR _QuoteRisk: ValueError: index 'EDI' reports its delta in lots of MW (1 MW), a megawatt lot, expected a reporting lot that is one amount in every contract; a megawatt lot is another amount each month, and a request's lots in one are not built"
+    '=_Quote(_CreateQuoteTemplate("fixed_float",HSTACK(ALK10,ALL10:ALQ10,ALS10:ALT10),HSTACK("MWH","month",ALM11:ALQ11,ALS11:ALT11),ALC34),AMC32,"G27","flat")' = "46"
 }
 
 # Formulas typed as today's Excel takes them from the keyboard, where a range inside IF or
@@ -6078,6 +6106,16 @@ $cells = [ordered]@{
     "AMC13" = "=_AggregateResults(VSTACK(AMC10,AMC11,AMC12))"
     "AMC23" = "=_AggregateResults(VSTACK(AMC20,AMC21,AMC22))"
     "AMC24" = "=_AggregateResults(VSTACK(AMC20,AMC21))"
+    # Issue 366: EDI with its megawatt row as the reporting lot, AMC30, over issue 352's three
+    # months, its history and market on 15 January, AMC31 and AMC32, ALC36's ten megawatts
+    # valued on it, AMC33, 4,480 MWh a month of January and February sold on it, AMC34, and
+    # the two collected, AMC35.
+    "AMC30" = '=_CreateIndex("EDI","ERCOT North RT 7x16",ALC20,ALC11,ALC30,,"MW",,ALC3)'
+    "AMC31" = "=_CreateMarketHistory(_CreateCalendar(ALC37,AMC30),_CreatePublishedFixings(ALL1,41,AMC30))"
+    "AMC32" = '=_CreateMarket(AMC31,_CreatePriceVector("EDI",VSTACK(45,46)))'
+    "AMC33" = "=_EvaluateTrades(_PrepareTrades(_CreateTrades(ALC35,AMC30,ALK13:ALO13,ALK14:ALO14,ALC34),AMC31),AMC32)"
+    "AMC34" = '=_EvaluateTrades(_PrepareTrades(_CreateTrades(_CreateTradeTemplate("fixed_float",ALK10:ALT10,HSTACK("MWH","month",ALM11:ALT11)),AMC30,ALK13:ALO13,HSTACK(2,DATE(2026,12,15),"F27-G27",-4480,40),ALC34),AMC31),AMC32)'
+    "AMC35" = "=_AggregateResults(VSTACK(AMC33,AMC34))"
 }
 # The one receivable's paid state, bilateral-excel-integration.md: synthetic fixings generated on the
 # UNIT index's own calendar, a settle of 3 on every business day from 1 January 2027 to 3 January
