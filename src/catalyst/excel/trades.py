@@ -15,9 +15,10 @@ docs/library/conventions.md under Excel help; the pages quote the lines.
 
 from collections.abc import Callable
 from functools import singledispatch
-from typing import Annotated
+from typing import Annotated, Any
 
 import numpy as np
+from numpy.typing import NDArray
 
 from catalyst.cashflows.valuation import CashflowResults
 from catalyst.excel.bridge import (
@@ -343,26 +344,20 @@ def _ReportPowerExposure(
         "for it.",
     ],
 ) -> MixedArray:
-    """Reports the megawatts held in each delivery hour, a column per power index, every
-    actual hour from the first of the earliest month still to fix through the last of the
-    latest, in the market's local time."""
+    """Reports the megawatts held in each hour from the start of the earliest month still to
+    fix to the end of the latest: the hour's UTC start, then for each operator its local
+    start, its hours from UTC and a column per power index."""
     sources, named = exposure_sources(results)
     exposure = power_exposure(sources, named, UNITS, WorkCounter())
-    hours = exposure.hours
-    return MixedArray.table(
-        [
-            (
-                "delivery_date",
-                "hour_starting",
-                "time_zone",
-                "utc_offset",
-                *[f"{index.name} [MW]" for index in exposure.indexes],
-            ),
-            ("datetime64[D]", "int64", "str", "int64", *("float64",) * len(exposure.indexes)),
-        ],
-        hours.date,
-        hours.hour_starting,
-        (exposure.local_time,) * hours.date.size,
-        hours.utc_offset,
-        *exposure.megawatts,
-    )
+    heads, types = ["utc_start"], ["datetime64[m]"]
+    columns: list[NDArray[Any]] = [exposure.utc_start]
+    for part in exposure.operators:
+        operator = part.operator.value
+        heads += [
+            f"{operator}_local",
+            f"{operator}_offset",
+            *[f"{index.name} [MW]" for index in part.indexes],
+        ]
+        types += ["datetime64[m]", "int64", *("float64",) * len(part.indexes)]
+        columns += [part.local_start, part.utc_offset, *part.megawatts]
+    return MixedArray.table([heads, types], *columns)

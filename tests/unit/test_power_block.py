@@ -35,6 +35,7 @@ from catalyst.index_definitions.power_block import (
     PowerBlock,
     convention,
     covered_hours,
+    day_starts,
     hour_count,
     hours_between,
     local_hours,
@@ -768,10 +769,11 @@ UTC_OFFSET = {"ERCOT": -6, "PJM": -5, "CAISO": -8}  # standard time; daylight ti
 
 
 def laid(operator: str, first: str, after: str) -> LocalHours:
-    return local_hours(
-        convention(Operator(operator)), np.datetime64(first, "D"), np.datetime64(after, "D"),
-        WorkCounter(),
-    )  # fmt: skip
+    """Every hour of the local days from `first` up to `after`, on that operator's clock:
+    the run in UTC from the one midnight to the other."""
+    standard = convention(Operator(operator))
+    began, ended = day_starts(standard, days(first, after))
+    return local_hours(standard, began, ended, WorkCounter())
 
 
 def one_day(operator: str, day: str) -> LocalHours:
@@ -795,7 +797,21 @@ def test_a_day_is_laid_out_hour_by_hour(operator: str) -> None:
     assert two_months.date.size == 672 + 743
     assert (two_months.date[0], two_months.hour_starting[0]) == (np.datetime64("2027-02-01"), 0)
     assert (two_months.date[-1], two_months.hour_starting[-1]) == (np.datetime64("2027-03-31"), 23)
-    for column in (two_months.date, two_months.hour_starting, two_months.utc_offset):
+    # The local start is the day and the hour as one time, a numpy hour on that clock.
+    assert two_months.start.dtype == np.dtype("datetime64[h]")
+    assert (two_months.start[0], two_months.start[-1]) == (
+        np.datetime64("2027-02-01T00", "h"),
+        np.datetime64("2027-03-31T23", "h"),
+    )
+    np.testing.assert_array_equal(
+        two_months.start, two_months.date + two_months.hour_starting.astype("timedelta64[h]")
+    )
+    for column in (
+        two_months.start,
+        two_months.date,
+        two_months.hour_starting,
+        two_months.utc_offset,
+    ):
         assert not column.flags.writeable
 
 
@@ -864,7 +880,9 @@ def test_any_days_laid_out_are_the_count(operator: str, start: int, length: int)
     first = days("2027-01-01") + np.timedelta64(start, "D")
     after = first + np.timedelta64(length, "D")
     counter = WorkCounter()
-    hours = local_hours(convention(Operator(operator)), first[0], after[0], counter)
+    standard = convention(Operator(operator))
+    began, ended = day_starts(standard, np.concatenate((first, after)))
+    hours = local_hours(standard, began, ended, counter)
     assert counter.freeze().as_dict() == {HOURS_LAID_OUT: hours.date.size}
     assert (hours.date >= first[0]).all() and (hours.date < after[0]).all()
     for name in (*SHARED, WEEKEND[operator]):
@@ -879,14 +897,127 @@ def test_any_days_laid_out_are_the_count(operator: str, start: int, length: int)
 # follow its asker's subject.
 def test_no_days_are_no_hours_and_the_rule_starts_in_2007() -> None:
     central = convention(Operator.ERCOT)
-    day = np.datetime64("2027-02-01", "D")
+    hour = np.datetime64("2027-02-01T06", "h")
     counter = WorkCounter()
-    assert local_hours(central, day, day, counter) is NO_HOURS
+    assert local_hours(central, hour, hour, counter) is NO_HOURS
+    assert local_hours(central, hour, hour - np.timedelta64(5, "h"), counter) is NO_HOURS
     assert counter.freeze().as_dict() == {}
     assert NO_HOURS.date.size == NO_HOURS.hour_starting.size == NO_HOURS.utc_offset.size == 0
+    assert NO_HOURS.start.size == 0 and NO_HOURS.start.dtype == np.dtype("datetime64[h]")
+    assert day_starts(central, days()).size == 0
     assert unlaid(np.datetime64("2007-01-01", "D")) is None
     assert unlaid(np.datetime64("2006-12-31", "D")) == (
         "starts on 2006-12-31, before 2007-01-01, expected a period from 2007 on, the "
         "clock-change rule the hours are laid out by"
     )
     assert central.utc_offset == -6 and central.local_time == "Central prevailing time"
+
+
+# --- one run of UTC hours on several clocks, issue 364 --------------------------------------------
+
+
+# Where a local day begins in UTC: midnight, the operator's offset behind, an hour nearer in
+# daylight time. The day the clock springs forward begins in standard time and the day it
+# falls back in daylight time, both changes falling at 02:00.
+@pytest.mark.parametrize("operator", OPERATORS)
+def test_a_local_day_begins_its_offset_behind_utc(operator: str) -> None:
+    standard = convention(Operator(operator))
+    behind = -UTC_OFFSET[operator]
+    asked = days(
+        "2027-02-01", "2027-03-14", "2027-03-15", "2027-07-04", "2027-11-07", "2027-11-08",
+        "2028-01-01", "2007-01-01",
+    )  # fmt: skip
+    in_daylight = [0, 0, 1, 1, 1, 0, 0, 0]
+    starts = day_starts(standard, asked)
+    assert starts.dtype == np.dtype("datetime64[h]")
+    expected = asked.astype("datetime64[h]") + (behind - np.array(in_daylight)).astype(
+        "timedelta64[h]"
+    )
+    np.testing.assert_array_equal(starts, expected)
+    # In any order, and one day alone, each is what it was.
+    np.testing.assert_array_equal(day_starts(standard, asked[::-1]), expected[::-1])
+    assert day_starts(standard, asked[2:3])[0] == expected[2]
+
+
+# The issue's rows: three clocks read over one run of UTC hours. On 14 March 2027 PJM skips
+# 02:00 at 07:00 UTC, ERCOT at 08:00 and CAISO at 10:00; on 7 November PJM's 01:00 comes
+# again at 06:00 UTC, ERCOT's at 07:00 and CAISO's at 09:00. Row for row the clocks are one
+# instant: each local start less its offset is the same UTC hour.
+def test_three_clocks_read_one_run_of_utc_hours() -> None:
+    began, after = np.datetime64("2027-03-01T05", "h"), np.datetime64("2027-12-01T08", "h")
+    utc = np.arange(began, after, dtype="datetime64[h]")
+    clocks = {
+        operator: local_hours(convention(Operator(operator)), began, after, WorkCounter())
+        for operator in OPERATORS
+    }
+    for operator, clock in clocks.items():
+        assert clock.start.size == utc.size == 275 * 24 + 3
+        np.testing.assert_array_equal(clock.start - clock.utc_offset.astype("timedelta64[h]"), utc)
+        np.testing.assert_array_equal(
+            clock.start, clock.date + clock.hour_starting.astype("timedelta64[h]")
+        )
+        assert set(clock.utc_offset.tolist()) == {UTC_OFFSET[operator], UTC_OFFSET[operator] + 1}
+
+    def read(operator: str, at: str) -> tuple[str, int]:
+        place = int(np.flatnonzero(utc == np.datetime64(at, "h"))[0])
+        clock = clocks[operator]
+        return str(clock.start[place]), int(clock.utc_offset[place])
+
+    assert read("PJM", "2027-03-14T06") == ("2027-03-14T01", -5)
+    assert read("PJM", "2027-03-14T07") == ("2027-03-14T03", -4)
+    assert read("ERCOT", "2027-03-14T07") == ("2027-03-14T01", -6)
+    assert read("ERCOT", "2027-03-14T08") == ("2027-03-14T03", -5)
+    assert read("CAISO", "2027-03-14T09") == ("2027-03-14T01", -8)
+    assert read("CAISO", "2027-03-14T10") == ("2027-03-14T03", -7)
+    assert [read("ERCOT", f"2027-11-07T0{hour}") for hour in (5, 6, 7)] == [
+        ("2027-11-07T00", -5),
+        ("2027-11-07T01", -5),
+        ("2027-11-07T01", -6),
+    ]
+    assert [read("PJM", f"2027-11-07T0{hour}") for hour in (5, 6, 7)] == [
+        ("2027-11-07T01", -4),
+        ("2027-11-07T01", -5),
+        ("2027-11-07T02", -5),
+    ]
+    assert read("CAISO", "2027-11-07T08") == ("2027-11-07T01", -7)
+    assert read("CAISO", "2027-11-07T09") == ("2027-11-07T01", -8)
+    # The run's first hour is PJM's 1 March and Texas's last of February; its last is
+    # California's 23:00 on 30 November, the others a day on.
+    assert (read("PJM", "2027-03-01T05"), read("ERCOT", "2027-03-01T05")) == (
+        ("2027-03-01T00", -5),
+        ("2027-02-28T23", -6),
+    )
+    assert (read("CAISO", "2027-12-01T07"), read("PJM", "2027-12-01T07")) == (
+        ("2027-11-30T23", -8),
+        ("2027-12-01T02", -5),
+    )
+
+
+# For any run of UTC hours in 2027 and 2028 and any operator: one row an hour, each clock's
+# start less its offset the UTC hour itself, and the hours a block covers on each whole
+# local day inside the run the hours the count gives that day. A run that begins on New
+# Year's Day in UTC reads the clocks behind it in the old year, in standard time.
+@settings(max_examples=60, deadline=None)
+@given(
+    operator=st.sampled_from(OPERATORS),
+    start=st.integers(min_value=0, max_value=17_000),
+    length=st.integers(min_value=1, max_value=400),
+)
+def test_any_run_of_utc_hours_is_read_on_a_clock(operator: str, start: int, length: int) -> None:
+    began = np.datetime64("2027-01-01T00", "h") + np.timedelta64(start, "h")
+    after = began + np.timedelta64(length, "h")
+    counter = WorkCounter()
+    clock = local_hours(convention(Operator(operator)), began, after, counter)
+    assert counter.freeze().as_dict() == {HOURS_LAID_OUT: length}
+    utc = np.arange(began, after, dtype="datetime64[h]")
+    np.testing.assert_array_equal(clock.start - clock.utc_offset.astype("timedelta64[h]"), utc)
+    assert np.isin(clock.utc_offset, [UTC_OFFSET[operator], UTC_OFFSET[operator] + 1]).all()
+    assert (np.diff(clock.start).astype(np.int64) >= 0).all()  # a clock repeats, never rewinds
+    # Each whole local day inside the run: its hours are the hours around the clock counts.
+    whole, rows = np.unique(clock.date, return_counts=True)
+    inside = whole[1:-1]
+    if inside.size:
+        counted = hours_between(
+            a_block(operator, "atc"), inside, inside + np.timedelta64(1, "D"), WorkCounter()
+        )
+        np.testing.assert_array_equal(rows[1:-1], counted)

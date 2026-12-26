@@ -8,9 +8,12 @@ and the hours outside it, 24 in all but on the two days a year the clock changes
 spring and 25 in autumn, the changed hour falling in the night.
 
 Since issue 360 the hours can be laid out too, for the one reader that shows them, the
-hourly exposure report: local_hours, every actual hour of a run of local days in the order
+hourly exposure report: local_hours, a run of hours read on an operator's clock in the order
 they pass, and covered_hours, which of them a block covers. They are the count's own rules
-read an hour at a time, and a month's covered hours are its count.
+read an hour at a time, and a month's covered hours are its count. Since issue 364 the run is
+given in UTC, where every hour is one step whatever a clock does, so that three operators'
+clocks are read over one run and line up row by row; day_starts says where in UTC a local
+day begins.
 
 The operators' standard hours are held here, by name, where every other convention of an
 index comes from cells: they are few, they are the exchange's own, and the readback shows
@@ -334,62 +337,88 @@ def _clock_change_days(
 
 @dataclass(frozen=True, slots=True)
 class LocalHours:
-    """Every actual hour of a run of local days, in the order the hours pass, read-only:
-    date[h], the local day the hour is delivered on; hour_starting[h], the local hour it
-    starts at, 0 to 23; and utc_offset[h], the whole hours local time stands from UTC in
-    that hour, the standard offset or, in daylight time, an hour nearer. A day has 24 rows,
-    the second Sunday of March 23, with no hour starting at 02:00, and the first Sunday of
+    """A run of hours, one after another, read on one operator's clock, read-only: start[h],
+    the local time the hour starts at, a numpy hour as that clock shows it; date[h], the
+    local day the hour is delivered on; hour_starting[h], the local hour it starts at, 0 to
+    23; and utc_offset[h], the whole hours local time stands from UTC in that hour, the
+    standard offset or, in daylight time, an hour nearer. A whole local day has 24 rows, the
+    second Sunday of March 23, with no hour starting at 02:00, and the first Sunday of
     November 25, with two starting at 01:00, the first in daylight time and the second in
-    standard, told apart by their offsets."""
+    standard: one start twice, told apart by their offsets."""
 
+    start: NDArray[np.datetime64]
     date: NDArray[np.datetime64]
     hour_starting: NDArray[np.int64]
     utc_offset: NDArray[np.int64]
 
 
+def day_starts(standard: Convention, days: NDArray[np.datetime64]) -> NDArray[np.datetime64]:
+    """The UTC hour each local day begins at on an operator's clock, numpy hours, since issue
+    364: midnight local time, which stands the operator's offset behind UTC, an hour nearer
+    in daylight time. A local day begins in daylight time from the day after the spring
+    change through the day of the autumn one, both changes falling after midnight, so the
+    two days of every year the days span are made once and each day placed among them by a
+    search. Arrays in and an array out.
+
+    The caller holds the days to 2007 on, the rule's first year, by `unlaid`."""
+    if days.size == 0:
+        return np.empty(0, dtype="datetime64[h]")
+    spring, autumn = _clock_change_days(days.min(), days.max())
+    in_daylight = np.searchsorted(spring, days) > np.searchsorted(autumn, days)
+    began = _hours_of(days) - (standard.utc_offset + in_daylight.astype(np.int64))
+    return began.astype("datetime64[h]")
+
+
 def local_hours(
-    standard: Convention, first: np.datetime64, after: np.datetime64, counter: WorkCounter
+    standard: Convention, began: np.datetime64, after: np.datetime64, counter: WorkCounter
 ) -> LocalHours:
-    """Every actual hour from the first local hour of `first` through the last local hour of
-    the day before `after`, in an operator's prevailing time, since issue 360: the hours a
-    report lays positions out on. Arrays out, and nothing walked an hour at a time.
+    """Every hour from the UTC hour `began` up to, and not including, the UTC hour `after`,
+    read on an operator's clock: the hours a report lays positions out on, since issue 360,
+    and since issue 364 a run given in UTC, so that every operator's clock is read over the
+    same hours and row h is one instant on all of them. Arrays out, and nothing walked an
+    hour at a time.
 
-    The hours are counted in UTC, where each is one step, from the instant the first local
-    day begins to the instant `after` begins, and each is then read on the local clock. The
-    clock is in daylight time from 02:00 standard time on the second Sunday of March to
-    02:00 daylight time on the first Sunday of November, the rule the count reads, the two
-    instants of every year the days span made once and each hour placed among them by a
-    search. So the spring day has no hour starting at 02:00 and the autumn day two starting
-    at 01:00, and the hours of any days are as many as around the clock counts.
+    In UTC each hour is one step, and each is read on the local clock. The clock is in
+    daylight time from 02:00 standard time on the second Sunday of March to 02:00 daylight
+    time on the first Sunday of November, the rule the count reads, the two instants of
+    every year the run spans made once and each hour placed among them by a search. So the
+    spring day has no hour starting at 02:00 and the autumn day two starting at 01:00, and
+    the hours of any local days are as many as around the clock counts.
 
-    The caller holds the days to 2007 on, the rule's first year, by `unlaid`. Work: the hours
-    laid out, reported to the counter.
+    The caller holds the run to 2007 on, the rule's first year, by `unlaid`, and gives a run
+    that begins at some operator's local midnight, by `day_starts`. Work: the hours laid
+    out, reported to the counter, once a clock. Four arrays an hour long are kept and one
+    more is alive while they are made: the instants become the local hours in place, and
+    the start is those same hours read as times, not a copy.
     """
-    if after <= first:
+    edges = np.array([began, after], dtype="datetime64[h]")
+    run = edges.astype(np.int64)  # whole hours since 1970, as every instant below is
+    count = int(run[1] - run[0])
+    if count <= 0:
         return NO_HOURS
-    spring, autumn = _clock_change_days(first, after)
+    # The clock changes of the years the run spans, a year being the same in UTC as on the
+    # local clock on both days, each some hours into a Sunday of March or November.
+    spring, autumn = _clock_change_days(
+        edges[0].astype("datetime64[D]"), edges[1].astype("datetime64[D]")
+    )
     offset = standard.utc_offset
-    # Every instant below is whole hours since 1970, as numpy counts them. The two instants
-    # of each year in UTC: 02:00 standard time, and 02:00 daylight time.
+    # The two instants of each year in UTC: 02:00 standard time, and 02:00 daylight time.
     forward = _hours_of(spring) + (CLOCK_CHANGE_HOUR - offset)
     back = _hours_of(autumn) + (CLOCK_CHANGE_HOUR - offset - 1)
-    bounds = np.array([first, after], dtype="datetime64[D]")
-    # A local day begins in daylight time from the day after the spring change through the
-    # day of the autumn one, both changes falling after midnight.
-    in_daylight = np.searchsorted(spring, bounds) > np.searchsorted(autumn, bounds)
-    began = _hours_of(bounds) - (offset + in_daylight.astype(np.int64))
-    count = int(began[1] - began[0])
     counter.hit(HOURS_LAID_OUT, count)
-    instant: NDArray[np.int64] = int(began[0]) + np.arange(count, dtype=np.int64)
+    local: NDArray[np.int64] = np.arange(int(run[0]), int(run[1]), dtype=np.int64)  # in UTC
     # An hour is in daylight time when more springs than autumns have come by it, the hour
     # of a change itself the first of the new time.
-    sprung = np.searchsorted(forward, instant, side="right")
-    fallen = np.searchsorted(back, instant, side="right")
-    utc_offset: NDArray[np.int64] = offset + (sprung > fallen).astype(np.int64)
-    local: NDArray[np.int64] = instant + utc_offset  # the same hours read on the local clock
-    date: NDArray[np.datetime64] = local.astype("datetime64[h]").astype("datetime64[D]")
+    in_daylight = np.searchsorted(forward, local, side="right") > np.searchsorted(
+        back, local, side="right"
+    )
+    utc_offset: NDArray[np.int64] = in_daylight.astype(np.int64)
+    utc_offset += offset
+    local += utc_offset  # the same hours, now read on the local clock
+    start: NDArray[np.datetime64] = local.view("datetime64[h]")
+    date: NDArray[np.datetime64] = start.astype("datetime64[D]")
     hour_starting: NDArray[np.int64] = local - _hours_of(date)
-    return _frozen_hours(date, hour_starting, utc_offset)
+    return _frozen_hours(start, date, hour_starting, utc_offset)
 
 
 def _hours_of(days: NDArray[np.datetime64]) -> NDArray[np.int64]:
@@ -398,16 +427,22 @@ def _hours_of(days: NDArray[np.datetime64]) -> NDArray[np.int64]:
 
 
 def _frozen_hours(
-    date: NDArray[np.datetime64], hour_starting: NDArray[np.int64], utc_offset: NDArray[np.int64]
+    start: NDArray[np.datetime64],
+    date: NDArray[np.datetime64],
+    hour_starting: NDArray[np.int64],
+    utc_offset: NDArray[np.int64],
 ) -> LocalHours:
-    for column in (date, hour_starting, utc_offset):
+    for column in (start, date, hour_starting, utc_offset):
         column.setflags(write=False)
-    return LocalHours(date, hour_starting, utc_offset)
+    return LocalHours(start, date, hour_starting, utc_offset)
 
 
 # No hour at all: what a reader with nothing to lay out shows, the columns there and empty.
 NO_HOURS: Final = _frozen_hours(
-    np.empty(0, dtype="datetime64[D]"), np.empty(0, dtype=np.int64), np.empty(0, dtype=np.int64)
+    np.empty(0, dtype="datetime64[h]"),
+    np.empty(0, dtype="datetime64[D]"),
+    np.empty(0, dtype=np.int64),
+    np.empty(0, dtype=np.int64),
 )
 
 
