@@ -73,6 +73,8 @@ So on any day and over any days, `peak` and `offpeak` make `atc`, `7x16` and `7x
 
 **Clock changes.** The count is in local time. The clock goes forward on the second Sunday of March, a day of 23 hours, and back on the first Sunday of November, a day of 25. The changed hour is the night's, so the daytime keeps its sixteen and the blocks that hold the night, `atc`, `7x8` and `offpeak`, count 7 and 9 night hours on those two days. This is the United States' rule since 2007 and it is computed here: no time-zone table is read, and a change in the law is a change to this code.
 
+**The hours one by one.** The same rules can be laid out an hour at a time, for [_ReportPowerExposure](../trades/report-power-exposure.md#the-hours), the one reader that shows hours: every actual hour of a run of local days in the order they pass, each with its day, the hour it starts at, 0 to 23, and the whole hours local time stands from UTC, and for each whether the block covers it. Central standard time is six hours behind UTC, Eastern five and Pacific eight, and daylight time an hour nearer. The clock changes at 02:00: the spring day has no hour starting at 02:00, and the autumn day has two starting at 01:00, the first in daylight time and the second in standard. An hour is in the daytime by the hour it starts at, so the hours a block covers in any days are the hours it counts there. In the code, `local_hours` and `covered_hours`.
+
 ## The library checks
 
 By `power_block`, the one way to make a `PowerBlock`, in this order, the first failure being the message.

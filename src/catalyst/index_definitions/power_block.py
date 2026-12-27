@@ -7,6 +7,11 @@ prevailing time, a day at a time and never an hour at a time: a day has its dayt
 and the hours outside it, 24 in all but on the two days a year the clock changes, 23 in
 spring and 25 in autumn, the changed hour falling in the night.
 
+Since issue 360 the hours can be laid out too, for the one reader that shows them, the
+hourly exposure report: local_hours, every actual hour of a run of local days in the order
+they pass, and covered_hours, which of them a block covers. They are the count's own rules
+read an hour at a time, and a month's covered hours are its count.
+
 The operators' standard hours are held here, by name, where every other convention of an
 index comes from cells: they are few, they are the exchange's own, and the readback shows
 them. docs/library/index-definitions/power-block.md is the page."""
@@ -29,11 +34,16 @@ from catalyst.instrumentation.work_counts import WorkCounter
 
 HOUR_RANGES_COUNTED: Final = "hour_ranges_counted"  # ranges of days counted, a period one
 DELIVERY_DAYS_COUNTED: Final = "delivery_days_counted"  # the days in them, none of them walked
+HOURS_LAID_OUT: Final = "hours_laid_out"  # the hours of an axis made, one per actual hour
 HOURS_IN_A_DAY: Final = 24
 # The clocks of the three operators change on the second Sunday of March and the first Sunday
 # of November, the United States' rule since 2007; a period before it is not counted.
 CLOCK_RULE_FROM: Final = np.datetime64("2007-01-01", "D")
 ONE_DAY: Final = np.timedelta64(1, "D")
+ONE_HOUR: Final = np.timedelta64(1, "h")
+# The local hour the clock changes at on both days: 02:00 becomes 03:00 in spring, and 02:00
+# becomes 01:00 again in autumn.
+CLOCK_CHANGE_HOUR: Final = 2
 EPOCH_YEAR: Final = 1970  # the year numpy counts its years from
 SUNDAY: Final = "Sun"
 
@@ -65,8 +75,10 @@ class Block(Enum):
 class Convention:
     """One operator's standard hours: the words for its local time; its daytime window, from
     the hour it starts, inclusive, to the hour it ends, exclusive; the weekdays that are peak
-    days before holidays, as numpy's mask from Monday and as words; and the name its daytime
-    block outside the peak days goes by."""
+    days before holidays, as numpy's mask from Monday and as words; the name its daytime
+    block outside the peak days goes by; and, since issue 360, utc_offset, the whole hours
+    its standard time stands from UTC, minus six for Central, its daylight time an hour
+    nearer."""
 
     local_time: str
     daytime_start: int
@@ -74,24 +86,26 @@ class Convention:
     peak_weekmask: str
     peak_days: str
     weekend: Block
+    utc_offset: int
 
 
 def convention(operator: Operator) -> Convention:
     """An operator's standard hours, as its exchange contracts state them: ERCOT and PJM peak
     on Monday to Friday, CAISO on Monday to Saturday; ERCOT and CAISO from 06:00 to 22:00 and
-    PJM from 07:00 to 23:00, each in its own prevailing time."""
+    PJM from 07:00 to 23:00, each in its own prevailing time: Central six hours behind UTC
+    in standard time, Eastern five and Pacific eight."""
     match operator:
         case Operator.ERCOT:
             return Convention(
-                "Central prevailing time", 6, 22, "1111100", "Mon-Fri", Block.TWO_BY_SIXTEEN
+                "Central prevailing time", 6, 22, "1111100", "Mon-Fri", Block.TWO_BY_SIXTEEN, -6
             )
         case Operator.PJM:
             return Convention(
-                "Eastern prevailing time", 7, 23, "1111100", "Mon-Fri", Block.TWO_BY_SIXTEEN
+                "Eastern prevailing time", 7, 23, "1111100", "Mon-Fri", Block.TWO_BY_SIXTEEN, -5
             )
         case Operator.CAISO:
             return Convention(
-                "Pacific prevailing time", 6, 22, "1111110", "Mon-Sat", Block.ONE_BY_SIXTEEN
+                "Pacific prevailing time", 6, 22, "1111110", "Mon-Sat", Block.ONE_BY_SIXTEEN, -8
             )
         case _:
             assert_never(operator)
@@ -296,16 +310,152 @@ def _clock_shift(first: NDArray[np.datetime64], after: NDArray[np.datetime64]) -
     range by a search at either end."""
     if first.size == 0:
         return np.zeros(0, dtype=np.int64)
-    span = np.array([first.min(), after.max()]).astype("datetime64[Y]").astype(np.int64)
+    spring, autumn = _clock_change_days(first.min(), after.max())
+    lost = np.searchsorted(spring, after) - np.searchsorted(spring, first)
+    gained = np.searchsorted(autumn, after) - np.searchsorted(autumn, first)
+    return (gained - lost).astype(np.int64)
+
+
+def _clock_change_days(
+    earliest: np.datetime64, latest: np.datetime64
+) -> tuple[NDArray[np.datetime64], NDArray[np.datetime64]]:
+    """The two days the clock changes on in every calendar year from the earliest day's
+    through the latest's, a year a row, increasing: the second Sunday of March and the first
+    Sunday of November, the one rule the count and the laid-out hours both read."""
+    span = np.array([earliest, latest]).astype("datetime64[Y]").astype(np.int64)
     years: NDArray[np.int64] = np.arange(int(span[0]), int(span[1]) + 1, dtype=np.int64)
     january: NDArray[np.datetime64] = years.astype("datetime64[Y]").astype("datetime64[M]")
     march: NDArray[np.datetime64] = (january + np.timedelta64(2, "M")).astype("datetime64[D]")
     november: NDArray[np.datetime64] = (january + np.timedelta64(10, "M")).astype("datetime64[D]")
     spring = np.busday_offset(march, 1, roll="forward", weekmask=SUNDAY)
     autumn = np.busday_offset(november, 0, roll="forward", weekmask=SUNDAY)
-    lost = np.searchsorted(spring, after) - np.searchsorted(spring, first)
-    gained = np.searchsorted(autumn, after) - np.searchsorted(autumn, first)
-    return (gained - lost).astype(np.int64)
+    return spring, autumn
+
+
+@dataclass(frozen=True, slots=True)
+class LocalHours:
+    """Every actual hour of a run of local days, in the order the hours pass, read-only:
+    date[h], the local day the hour is delivered on; hour_starting[h], the local hour it
+    starts at, 0 to 23; and utc_offset[h], the whole hours local time stands from UTC in
+    that hour, the standard offset or, in daylight time, an hour nearer. A day has 24 rows,
+    the second Sunday of March 23, with no hour starting at 02:00, and the first Sunday of
+    November 25, with two starting at 01:00, the first in daylight time and the second in
+    standard, told apart by their offsets."""
+
+    date: NDArray[np.datetime64]
+    hour_starting: NDArray[np.int64]
+    utc_offset: NDArray[np.int64]
+
+
+def local_hours(
+    standard: Convention, first: np.datetime64, after: np.datetime64, counter: WorkCounter
+) -> LocalHours:
+    """Every actual hour from the first local hour of `first` through the last local hour of
+    the day before `after`, in an operator's prevailing time, since issue 360: the hours a
+    report lays positions out on. Arrays out, and nothing walked an hour at a time.
+
+    The hours are counted in UTC, where each is one step, from the instant the first local
+    day begins to the instant `after` begins, and each is then read on the local clock. The
+    clock is in daylight time from 02:00 standard time on the second Sunday of March to
+    02:00 daylight time on the first Sunday of November, the rule the count reads, the two
+    instants of every year the days span made once and each hour placed among them by a
+    search. So the spring day has no hour starting at 02:00 and the autumn day two starting
+    at 01:00, and the hours of any days are as many as around the clock counts.
+
+    The caller holds the days to 2007 on, the rule's first year, by `unlaid`. Work: the hours
+    laid out, reported to the counter.
+    """
+    if after <= first:
+        return NO_HOURS
+    spring, autumn = _clock_change_days(first, after)
+    offset = standard.utc_offset
+    # Every instant below is whole hours since 1970, as numpy counts them. The two instants
+    # of each year in UTC: 02:00 standard time, and 02:00 daylight time.
+    forward = _hours_of(spring) + (CLOCK_CHANGE_HOUR - offset)
+    back = _hours_of(autumn) + (CLOCK_CHANGE_HOUR - offset - 1)
+    bounds = np.array([first, after], dtype="datetime64[D]")
+    # A local day begins in daylight time from the day after the spring change through the
+    # day of the autumn one, both changes falling after midnight.
+    in_daylight = np.searchsorted(spring, bounds) > np.searchsorted(autumn, bounds)
+    began = _hours_of(bounds) - (offset + in_daylight.astype(np.int64))
+    count = int(began[1] - began[0])
+    counter.hit(HOURS_LAID_OUT, count)
+    instant: NDArray[np.int64] = int(began[0]) + np.arange(count, dtype=np.int64)
+    # An hour is in daylight time when more springs than autumns have come by it, the hour
+    # of a change itself the first of the new time.
+    sprung = np.searchsorted(forward, instant, side="right")
+    fallen = np.searchsorted(back, instant, side="right")
+    utc_offset: NDArray[np.int64] = offset + (sprung > fallen).astype(np.int64)
+    local: NDArray[np.int64] = instant + utc_offset  # the same hours read on the local clock
+    date: NDArray[np.datetime64] = local.astype("datetime64[h]").astype("datetime64[D]")
+    hour_starting: NDArray[np.int64] = local - _hours_of(date)
+    return _frozen_hours(date, hour_starting, utc_offset)
+
+
+def _hours_of(days: NDArray[np.datetime64]) -> NDArray[np.int64]:
+    """The first hour of each day as whole hours since 1970."""
+    return days.astype("datetime64[h]").astype(np.int64)
+
+
+def _frozen_hours(
+    date: NDArray[np.datetime64], hour_starting: NDArray[np.int64], utc_offset: NDArray[np.int64]
+) -> LocalHours:
+    for column in (date, hour_starting, utc_offset):
+        column.setflags(write=False)
+    return LocalHours(date, hour_starting, utc_offset)
+
+
+# No hour at all: what a reader with nothing to lay out shows, the columns there and empty.
+NO_HOURS: Final = _frozen_hours(
+    np.empty(0, dtype="datetime64[D]"), np.empty(0, dtype=np.int64), np.empty(0, dtype=np.int64)
+)
+
+
+def unlaid(first: np.datetime64) -> str | None:
+    """Why hours will not be laid out from a day, or None where they will: the clock-change
+    rule they are laid out by is the United States' since 2007, and a day before it is
+    refused in words that follow the asker's own subject and the word which."""
+    if first < CLOCK_RULE_FROM:
+        return (
+            f"starts on {first}, before {CLOCK_RULE_FROM}, expected a period from 2007 on, "
+            "the clock-change rule the hours are laid out by"
+        )
+    return None
+
+
+def covered_hours(block: PowerBlock, hours: LocalHours) -> NDArray[np.bool_]:
+    """Which of the laid-out hours a block covers, one flag per hour, since issue 360: the
+    count's own rules read an hour at a time. An hour is in the daytime window by the hour
+    it starts at, and its day is a peak day by the block's own calendar, the convention's
+    weekdays less the listed holidays; then the block's name says which it takes, as
+    hours_between says how many. So the flags of any days sum to that count, whichever
+    block, the hour the clock takes or gives being a night hour and no daytime one.
+
+    The caller holds the days it reads the flags on to the block's bounds, by `uncounted`,
+    as a count's caller does: a holiday nobody listed would flag a peak day."""
+    standard = block.convention
+    starts = hours.hour_starting
+    daytime = (starts >= standard.daytime_start) & (starts < standard.daytime_end)
+    match block.block:
+        case Block.ATC:
+            return np.ones(starts.size, dtype=np.bool_)
+        case Block.SEVEN_BY_SIXTEEN:
+            return daytime
+        case Block.SEVEN_BY_EIGHT:
+            return ~daytime
+        case Block.PEAK:
+            return daytime & _on_peak_days(block, hours)
+        case Block.OFFPEAK:
+            return ~(daytime & _on_peak_days(block, hours))
+        case Block.TWO_BY_SIXTEEN | Block.ONE_BY_SIXTEEN:
+            return daytime & ~_on_peak_days(block, hours)
+        case _:
+            assert_never(block.block)
+
+
+def _on_peak_days(block: PowerBlock, hours: LocalHours) -> NDArray[np.bool_]:
+    """Whether each hour's local day is a peak day of the block's calendar."""
+    return np.is_busday(hours.date, busdaycal=block.peak_calendar)
 
 
 @dataclass(frozen=True, slots=True)

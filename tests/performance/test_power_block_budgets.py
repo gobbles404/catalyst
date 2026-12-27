@@ -105,8 +105,8 @@ def test_a_block_is_one_key_bound_and_one_look_at_the_listed_days(
     [
         ("7x16", {}),
         ("peak", {"_peak_days": 1}),
-        ("atc", {"_clock_shift": 1}),
-        ("offpeak", {"_peak_days": 1, "_clock_shift": 1}),
+        ("atc", {"_clock_shift": 1, "_clock_change_days": 1}),
+        ("offpeak", {"_peak_days": 1, "_clock_shift": 1, "_clock_change_days": 1}),
     ],
     ids=["7x16", "peak", "atc", "offpeak"],
 )
@@ -267,6 +267,7 @@ def test_the_count_is_a_label_and_a_handle_in_and_a_whole_number_out(
         "hours_between": 1,
         "_peak_days": 1,
         "_clock_shift": 1,
+        "_clock_change_days": 1,  # the two days of each year, made for the count as for a layout
         "WorkCounter.__init__": 1,
         "WorkCounter.hit": 2,
         "_whole_out": 1,

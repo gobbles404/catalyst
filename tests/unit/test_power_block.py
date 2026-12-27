@@ -2,7 +2,9 @@
 North, PJM Western Hub and CAISO SP-15 contracts by month, the days that try the rules, a
 Saturday, a holiday, both clock changes and a leap day, the identities between the blocks on
 any day and over any days, what a block takes of a period and what it refuses, and the two
-worksheet functions through the seam with the block's readback."""
+worksheet functions through the seam with the block's readback. And since issue #360 the hours
+laid out one by one, each with its day, the hour it starts and its offset from UTC, and which
+of them a block covers: the count read an hour at a time."""
 
 import os
 import re
@@ -25,13 +27,20 @@ from catalyst.index_definitions.holiday_calendars import (
 from catalyst.index_definitions.power_block import (
     DELIVERY_DAYS_COUNTED,
     HOUR_RANGES_COUNTED,
+    HOURS_LAID_OUT,
+    NO_HOURS,
     Block,
+    LocalHours,
     Operator,
     PowerBlock,
+    convention,
+    covered_hours,
     hour_count,
     hours_between,
+    local_hours,
     power_block,
     uncounted,
+    unlaid,
 )
 from catalyst.instrumentation.work_counts import WorkCounter
 
@@ -751,3 +760,133 @@ def test_the_sheet_is_told_what_is_wrong(holidays: object) -> None:
         "#ERROR util_HourCount: power_block is missing, expected power block handle"
     )
     assert count(46023.0, peak) == "#ERROR util_HourCount: period is number 46023.0, expected text"
+
+
+# --- the hours laid out, issue 360 ---------------------------------------------------------------
+
+UTC_OFFSET = {"ERCOT": -6, "PJM": -5, "CAISO": -8}  # standard time; daylight time an hour nearer
+
+
+def laid(operator: str, first: str, after: str) -> LocalHours:
+    return local_hours(
+        convention(Operator(operator)), np.datetime64(first, "D"), np.datetime64(after, "D"),
+        WorkCounter(),
+    )  # fmt: skip
+
+
+def one_day(operator: str, day: str) -> LocalHours:
+    after = np.datetime64(day, "D") + np.timedelta64(1, "D")
+    return laid(operator, day, str(after))
+
+
+# An ordinary day is 24 hours, 0 to 23, at the operator's standard offset in winter and an
+# hour nearer UTC in summer; a run of days is its days one after another.
+@pytest.mark.parametrize("operator", OPERATORS)
+def test_a_day_is_laid_out_hour_by_hour(operator: str) -> None:
+    standard = UTC_OFFSET[operator]
+    winter = one_day(operator, "2027-02-01")
+    assert winter.date.tolist() == [np.datetime64("2027-02-01").item()] * 24
+    assert winter.hour_starting.tolist() == [*range(24)]
+    assert winter.utc_offset.tolist() == [standard] * 24
+    summer = one_day(operator, "2027-07-04")
+    assert summer.hour_starting.tolist() == [*range(24)]
+    assert summer.utc_offset.tolist() == [standard + 1] * 24
+    two_months = laid(operator, "2027-02-01", "2027-04-01")
+    assert two_months.date.size == 672 + 743
+    assert (two_months.date[0], two_months.hour_starting[0]) == (np.datetime64("2027-02-01"), 0)
+    assert (two_months.date[-1], two_months.hour_starting[-1]) == (np.datetime64("2027-03-31"), 23)
+    for column in (two_months.date, two_months.hour_starting, two_months.utc_offset):
+        assert not column.flags.writeable
+
+
+# The second Sunday of March has 23 hours and none starting at 02:00; the first Sunday of
+# November has 25, two of them starting at 01:00, the first in daylight time and the second
+# in standard. In UTC each hour follows the last, and no instant comes twice.
+@pytest.mark.parametrize("operator", OPERATORS)
+@pytest.mark.parametrize(
+    ("spring", "autumn"), [("2027-03-14", "2027-11-07"), ("2028-03-12", "2028-11-05")]
+)
+def test_the_clock_changes_are_laid_out_as_they_pass(
+    operator: str, spring: str, autumn: str
+) -> None:
+    standard = UTC_OFFSET[operator]
+    short = one_day(operator, spring)
+    assert short.hour_starting.tolist() == [0, 1, *range(3, 24)]
+    assert short.utc_offset.tolist() == [standard, standard, *[standard + 1] * 21]
+    long = one_day(operator, autumn)
+    assert long.hour_starting.tolist() == [0, 1, 1, *range(2, 24)]
+    assert long.utc_offset.tolist() == [standard + 1, standard + 1, *[standard] * 23]
+    year = laid(operator, f"{spring[:4]}-01-01", f"{int(spring[:4]) + 1}-01-01")
+    instant = (
+        year.date.astype("datetime64[h]").astype(np.int64) + year.hour_starting - year.utc_offset
+    )
+    assert (np.diff(instant) == 1).all()
+    days_in_year = 366 if spring.startswith("2028") else 365
+    assert year.date.size == 24 * days_in_year  # an hour lost and an hour gained
+
+
+# Every block of every operator, every month from 2007, the rule's first year, to 2040: the
+# hours a block covers in a month are the hours the count gives it, and the six flags of an
+# hour say what the six names mean.
+@pytest.mark.parametrize("operator", OPERATORS)
+def test_the_covered_hours_of_a_month_are_its_count(operator: str) -> None:
+    listed = days(*[f"{year}-{day}" for year in range(2007, 2041) for day in ("01-01", "07-04")])
+    calendars = holding(holiday_calendar("NERC", listed))
+    months = np.arange("2007-01", "2041-01", dtype="datetime64[M]")
+    first = months.astype("datetime64[D]")
+    after = (months + np.timedelta64(1, "M")).astype("datetime64[D]")
+    hours = laid(operator, "2007-01-01", "2041-01-01")
+    month_of_hour = (hours.date.astype("datetime64[M]") - months[0]).astype(np.int64)
+    flags: dict[str, NDArray[np.bool_]] = {}
+    for name in (*SHARED, WEEKEND[operator]):
+        block = a_block(operator, name, calendars)
+        flags[name] = covered_hours(block, hours)
+        in_month = np.bincount(month_of_hour, weights=flags[name], minlength=months.size)
+        np.testing.assert_array_equal(
+            in_month.astype(np.int64), hours_between(block, first, after, WorkCounter())
+        )
+    assert flags["atc"].all()
+    np.testing.assert_array_equal(flags["7x8"], ~flags["7x16"])
+    np.testing.assert_array_equal(flags["offpeak"], ~flags["peak"])
+    np.testing.assert_array_equal(flags["peak"] | flags[WEEKEND[operator]], flags["7x16"])
+    assert not (flags["peak"] & flags[WEEKEND[operator]]).any()
+
+
+# For any run of days in 2027 and 2028, at any operator and any block: the hours laid out
+# are the hours around the clock counts, and the hours a block covers are its count.
+@settings(max_examples=60, deadline=None)
+@given(
+    operator=st.sampled_from(OPERATORS),
+    start=st.integers(min_value=0, max_value=700),
+    length=st.integers(min_value=1, max_value=30),
+)
+def test_any_days_laid_out_are_the_count(operator: str, start: int, length: int) -> None:
+    first = days("2027-01-01") + np.timedelta64(start, "D")
+    after = first + np.timedelta64(length, "D")
+    counter = WorkCounter()
+    hours = local_hours(convention(Operator(operator)), first[0], after[0], counter)
+    assert counter.freeze().as_dict() == {HOURS_LAID_OUT: hours.date.size}
+    assert (hours.date >= first[0]).all() and (hours.date < after[0]).all()
+    for name in (*SHARED, WEEKEND[operator]):
+        block = a_block(operator, name)
+        count = int(hours_between(block, first, after, WorkCounter())[0])
+        assert int(covered_hours(block, hours).sum()) == count
+        if name == "atc":
+            assert hours.date.size == count
+
+
+# No day gives no hour, the one record; and a day before 2007 is refused in words that
+# follow its asker's subject.
+def test_no_days_are_no_hours_and_the_rule_starts_in_2007() -> None:
+    central = convention(Operator.ERCOT)
+    day = np.datetime64("2027-02-01", "D")
+    counter = WorkCounter()
+    assert local_hours(central, day, day, counter) is NO_HOURS
+    assert counter.freeze().as_dict() == {}
+    assert NO_HOURS.date.size == NO_HOURS.hour_starting.size == NO_HOURS.utc_offset.size == 0
+    assert unlaid(np.datetime64("2007-01-01", "D")) is None
+    assert unlaid(np.datetime64("2006-12-31", "D")) == (
+        "starts on 2006-12-31, before 2007-01-01, expected a period from 2007 on, the "
+        "clock-change rule the hours are laid out by"
+    )
+    assert central.utc_offset == -6 and central.local_time == "Central prevailing time"
