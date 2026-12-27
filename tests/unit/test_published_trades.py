@@ -331,6 +331,10 @@ AVERAGE = (
             {"schedule_method": "penultimate"},
             f"schedule_method of {TRADE} is 'penultimate', {AVERAGE}",
         ),
+        (  # issue 361: a published index has no future whose last trading day could roll
+            {"schedule_method": "icenearby"},
+            f"schedule_method of {TRADE} is 'icenearby', {AVERAGE}",
+        ),
         (
             {"schedule_method": "last3day"},
             f"schedule_method of {TRADE} is 'last3day', {AVERAGE}",
@@ -355,6 +359,7 @@ AVERAGE = (
     ids=[
         "lastday on a month of four prints",
         "penultimate",
+        "icenearby",
         "last3day",
         "physical",
         "a later nearby",

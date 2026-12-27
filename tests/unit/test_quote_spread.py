@@ -225,7 +225,7 @@ def test_a_balance_is_a_code_and_is_read_from_the_valuation_day() -> None:
         PRINT,
         "F27 of the quote is covered from 2027-01-11 to 2027-01-31, part of its month, expected "
         "the whole month under lastday; the expiry-based methods take the contract's month "
-        "entire, and a part of it prices under asian",
+        "entire, and a part of it prices under asian or icenearby",
     )
     # On a published index a balance takes the prints dated in it and a label the prints that
     # name its month, each code by its own form: September's four prints, two fixed at 3.00

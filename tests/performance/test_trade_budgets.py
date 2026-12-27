@@ -415,6 +415,7 @@ ENCODING_LEDGER = {
     "_the_references": 1,
     "observation_references": 1,  # the reader shared with a quote, template-based-quoting.md
     "requires_booked_reference": 1,  # the methods' fact the references read, once
+    "rolls_on_the_last_trading_day": 1,  # issue 361: whether a day rolls, once
     "with_holiday_calendar": 1,
     "open_days": 1,
     "contract_on": 1,
@@ -1452,7 +1453,13 @@ PUBLISHED_ENCODING_LEDGER = {
     name: count
     for name, count in ENCODING_LEDGER.items()
     if name
-    not in ("with_holiday_calendar", "open_days", "contract_on", "requires_booked_reference")
+    not in (
+        "with_holiday_calendar",
+        "open_days",
+        "contract_on",
+        "requires_booked_reference",
+        "rolls_on_the_last_trading_day",
+    )
 }
 # The published preparation's numpy beside the futures': one look fewer, no slot before the
 # calendar to refuse since the first print is a print, and one search more, each slot's row

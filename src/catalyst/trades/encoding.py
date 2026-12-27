@@ -28,6 +28,7 @@ from numpy.typing import NDArray
 
 from catalyst.calendar.calendar import contract_on, open_days
 from catalyst.globals.unit_conversions import UnitConversions
+from catalyst.index_definitions.contract_codes import code_of_month
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
 from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
@@ -52,7 +53,11 @@ from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FLOAT_FLOAT
 from catalyst.trades.observations import Observations, last_days
 from catalyst.trades.reserves import Reserves, reserves
-from catalyst.trades.schedule_methods import METHODS, requires_booked_reference
+from catalyst.trades.schedule_methods import (
+    METHODS,
+    requires_booked_reference,
+    rolls_on_the_last_trading_day,
+)
 from catalyst.trades.terms import (
     LegTerms,
     PriceUnit,
@@ -1308,7 +1313,7 @@ def _the_references(
 ) -> NDArray[np.intp]:
     """Each observation's reference for a leg: observation_references over the leg's schedule,
     holiday calendar, contracts and methods and the trade's nearbys, each component named as
-    the terms name its trade."""
+    the terms name its trade, and the schedule's months the leg already holds."""
     return observation_references(
         leg.schedule,
         leg.index.holiday_calendar,
@@ -1317,6 +1322,7 @@ def _the_references(
         leg.schedule_method[terms.occurrence],
         terms.nearby[terms.occurrence],
         terms.named,
+        lambda: leg.schedule_month,
     )
 
 
@@ -1328,6 +1334,7 @@ def observation_references(
     method: NDArray[np.intp],
     nearby: NDArray[np.intp],
     named: Callable[[int], str],
+    months: Callable[[], NDArray[np.int64]],
 ) -> NDArray[np.intp]:
     """Each observation's reference, the contract pricing its day, for a batch of trades and
     since template-based-quoting.md for a quote alike: contract[k], method[k] and nearby[k] the
@@ -1339,7 +1346,11 @@ def observation_references(
     contract for the day: the prompt's row plus the nearby less one, the prompt itself at 1,
     found afresh for every day so that it moves on the day after an expiry; a nearby the
     schedule lists no contract for on a day is refused by the trade, the day, the day's
-    prompt and the schedule's last contract. On a published index: the month the day's print
+    prompt and the schedule's last contract. Under icenearby, issue 361, a day that is its
+    prompt's last trading day is read on the following delivery month's contract,
+    _the_rolled, and every other day on its prompt as asian reads it; `months` gives the
+    month of each schedule row, asked for only when such a day is observed, the leg's own
+    for a batch and read afresh for a quote. On a published index: the month the day's print
     counts toward, read off the schedule's row for that print, a day that is no print's date
     refused; no calendar is read, a published index having none."""
     match schedule:
@@ -1389,6 +1400,9 @@ def observation_references(
             f"{named(int(observations.component[j]))} observes {observations.date[j]}, "
             f"after the schedule's last expiry, {schedule.future_expiry[-1]}; nothing prices it"
         )
+    of_observation = method[observations.component]
+    if rolls_on_the_last_trading_day(of_observation).any():
+        _the_rolled(schedule, observations, of_observation, reference, named, months)
     position = nearby[observations.component]
     reference += position
     reference -= 1
@@ -1402,7 +1416,6 @@ def observation_references(
             f"{codes[prompt]!r} being prompt and {codes[-1]!r} the schedule's last contract; the "
             "schedule lists no contract for a later nearby"
         )
-    of_observation = method[observations.component]
     own = requires_booked_reference(of_observation)
     other = own & (reference != contract[observations.component])
     if other.any():
@@ -1417,6 +1430,59 @@ def observation_references(
             f"{pricing} prices"
         )
     return reference
+
+
+def _the_rolled(
+    schedule: FuturesSchedule,
+    observations: Observations,
+    of_observation: NDArray[np.intp],
+    reference: NDArray[np.intp],
+    named: Callable[[int], str],
+    months: Callable[[], NDArray[np.int64]],
+) -> None:
+    """The icenearby roll, issue 361, made in place on each observation's prompt: an
+    observation under icenearby whose day is its prompt's last trading day, the expiry the
+    schedule gives the contract, moves to the schedule's next row, the following delivery
+    month's contract, and keeps its day and its share. ICE's Roll Adjust Provision is the
+    rule: a Brent or Low Sulphur Gasoil 1st Line average reads the next month's settlement
+    on the day the front future expires, whatever day of the averaging month that is. Every
+    other observation stands, the day after the expiry among them, whose prompt the calendar
+    has already moved to that same contract, so there is no second roll.
+
+    The row moved to is the month after the expiring contract's and no other: a schedule that
+    ends on the expiring contract, or lists a later month next, G27 and then J27, is refused
+    by the trade, the day, the expiring contract and the month wanted, and never read on the
+    expiring contract's own settle or on a later month's. The months are asked for only when
+    a day rolls. Work: one gather of the expiries and one comparison over the observations,
+    then the months of the rows the rolled observations moved between, a handful."""
+    codes = schedule.codes
+    rolled = rolls_on_the_last_trading_day(of_observation)
+    rolled &= schedule.future_expiry[reference] == observations.date
+    at = rolled.nonzero()[0]  # the observations that roll, a handful
+    if at.size == 0:
+        return
+    following = reference[at] + 1
+    listed = following < len(codes)
+    month = months()
+    wanted = month[following - 1] + 1  # the delivery month after each expiring contract's
+    listed[listed] = month[following[listed]] == wanted[listed]
+    if not listed.all():
+        j = int((~listed).argmax())
+        k, row = int(at[j]), int(following[j])
+        next_month = code_of_month(np.datetime64(int(wanted[j]), "M").astype("datetime64[D]"))
+        found = (
+            f"{codes[row]!r} is the next contract the schedule lists"
+            if row < len(codes)
+            else f"{codes[-1]!r} is the schedule's last contract"
+        )
+        raise ValueError(
+            f"{named(int(observations.component[k]))} observes {observations.date[k]} under "
+            f"icenearby, the last trading day of {codes[row - 1]!r}, expected {next_month} to "
+            f"follow it on the schedule, the next delivery month, and {found}; icenearby reads "
+            "that day on the following month's settle, never the expiring contract's and "
+            "never a later month's"
+        )
+    reference[at] = following
 
 
 def _the_day_axis(

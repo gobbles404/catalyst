@@ -962,6 +962,13 @@ ON_A_SPREAD = (
             "Gas Daily period is the average of its flow days' prices, and no flow day is an "
             "expiry",
         ),
+        (  # issue 361: nor is a flow day a future's last trading day
+            ("Z26",),
+            {"schedule_method": "icenearby"},
+            f"schedule_method of {TRADE} is 'icenearby', expected 'asian' on a Gas Daily index; "
+            "a Gas Daily period is the average of its flow days' prices, and no flow day is an "
+            "expiry",
+        ),
         (
             ("Z26",),
             {"second_schedule_method": "asian"},

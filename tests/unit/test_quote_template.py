@@ -400,7 +400,8 @@ def test_the_creators_refusals_come_in_the_seams_order_then_the_librarys() -> No
         library + "route is 'Cleared', expected cleared or bilateral"
     )
     assert create("fixed_float", row("schedule_method"), row("Asian")) == (
-        library + "schedule_method is 'Asian', expected lastday, penultimate, last3day or asian"
+        library
+        + "schedule_method is 'Asian', expected lastday, penultimate, last3day, asian or icenearby"
     )
     assert create("fixed_float", row("settlement_method"), row("cash")) == (
         library + "settlement_method is 'cash', expected physical or financial"

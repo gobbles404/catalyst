@@ -44,9 +44,11 @@ from catalyst.instruments.fields import DatesOrTexts
 from catalyst.trades.schedule_methods import (
     METHODS,
     ScheduleMethod,
+    averages_pricing_days,
     permits_physical_settlement,
     supported_on_gas_daily,
     supported_on_published,
+    takes_a_later_nearby,
 )
 
 # The schedule of an index a fixed_float is booked on, as trade_schedule_of types it.
@@ -1200,15 +1202,17 @@ def _the_averaged(
     named: Callable[[int], str],
     field: str,
 ) -> None:
-    """Each onetime occurrence's method on one leg is asian, the first other refused naming the
-    field it came from, schedule_method or a second leg's second_schedule_method."""
-    unaveraged = onetime & (schedule_method != METHODS.index(ScheduleMethod.ASIAN))
+    """Each onetime occurrence's method on one leg averages its pricing days, asian or since
+    issue 361 icenearby, the first other refused naming the field it came from, schedule_method
+    or a second leg's second_schedule_method."""
+    unaveraged = onetime & ~averages_pricing_days(schedule_method)
     if unaveraged.any():
         k = int(unaveraged.argmax())
         raise ValueError(
             f"{field} of {named(k)} is {METHODS[int(schedule_method[k])].value!r}, expected "
-            "'asian' under settlement_frequency = onetime; a onetime period averages every "
-            "pricing day it covers, and the expiry-based methods take their contract's month"
+            "'asian' or 'icenearby' under settlement_frequency = onetime; a onetime period "
+            "averages every pricing day it covers, and the expiry-based methods take their "
+            "contract's month"
         )
 
 
@@ -1242,7 +1246,8 @@ def nearby_rules(
     priced by its own, neither with a contract to roll; on one
     index, a later nearby on a pair not being built; under a financial settlement, a physical
     position delivering its own contract; and under the asian method, the expiry-based methods
-    taking their own contract's days. Everywhere else the nearby is 1. The first occurrence
+    taking their own contract's days and icenearby, issue 361, being the first nearby with its
+    one roll. Everywhere else the nearby is 1. The first occurrence
     that breaks a rule is refused in the words `named` gives it, the rules in this order."""
     later = nearby > 1
     if not later.any():
@@ -1269,13 +1274,25 @@ def nearby_rules(
             "physical; a physical position delivers its own contract, and a later nearby is "
             "cash settled on its average"
         )
-    unaveraged = later & (schedule_method != METHODS.index(ScheduleMethod.ASIAN))
+    unaveraged = later & ~takes_a_later_nearby(schedule_method)
     if unaveraged.any():
         k = int(unaveraged.argmax())
+        method = METHODS[int(schedule_method[k])]
+        match method:
+            case ScheduleMethod.ICENEARBY:
+                reason = (
+                    "icenearby is the prompt contract with its one roll, the next contract "
+                    "read on the prompt's last trading day"
+                )
+            case ScheduleMethod.LASTDAY | ScheduleMethod.PENULTIMATE | ScheduleMethod.LAST3DAY:
+                reason = "the expiry-based methods take their own contract's days"
+            case ScheduleMethod.ASIAN:  # takes a later nearby, so never the row at fault
+                return
+            case _:
+                assert_never(method)
         raise ValueError(
             f"nearby of {named(k)} is {int(nearby[k])}, expected 1 under schedule_method = "
-            f"{METHODS[int(schedule_method[k])].value}; the expiry-based methods take their own "
-            "contract's days, and a later nearby is priced under asian"
+            f"{method.value}; {reason}, and a later nearby is priced under asian"
         )
 
 
@@ -1406,10 +1423,10 @@ def _the_method(
     Daily index that kind's, _the_gas_daily_method. On a futures
     index: a penultimate future is cash settled
     against the settle on the business day before its contract's expiry, a last3day future
-    against the average of its last three pricing days and an asian future against the average
-    of its month's pricing days, so a physical settlement is refused with the first row that
-    chose any of the three, named by its label and its row; lastday settles either way, and a
-    physical batch is lastday rows alone."""
+    against the average of its last three pricing days and an asian or an icenearby future
+    against the average of its month's pricing days, so a physical settlement is refused with
+    the first row that chose any of the four, named by its label and its row; lastday settles
+    either way, and a physical batch is lastday rows alone."""
     if kind is Kind.PUBLISHED:
         _the_published_method(schedule_method, settlement, trade_ids, field, paired)
         return
@@ -1429,11 +1446,11 @@ def _the_method(
             match method:
                 case ScheduleMethod.LASTDAY:
                     return
-                case ScheduleMethod.ASIAN:
+                case ScheduleMethod.ASIAN | ScheduleMethod.ICENEARBY:
                     raise ValueError(
-                        "settlement_method is 'physical', expected 'financial' with the asian "
-                        f"method of {trade}; an asian future is cash settled on the average of "
-                        "its month's pricing days"
+                        "settlement_method is 'physical', expected 'financial' with the "
+                        f"{method.value} method of {trade}; an {method.value} future is cash "
+                        "settled on the average of its month's pricing days"
                     )
                 case ScheduleMethod.LAST3DAY:
                     raise ValueError(

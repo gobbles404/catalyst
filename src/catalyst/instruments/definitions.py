@@ -141,7 +141,7 @@ FIXED_FLOAT = Instrument(
             "no fixed list",
             "On or after start_date; the two dates book the row's period together, so one "
             "without the other fails; a blank or empty cell is not supplied; a part of a month "
-            "prices under asian alone",
+            "prices under asian or icenearby alone",
             may_be_unsupplied=True,
         ),
         Field(
@@ -150,9 +150,11 @@ FIXED_FLOAT = Instrument(
             True,
             NONE,
             FieldType.CODE,
-            "asian, lastday, penultimate, last3day",
-            "A library rule selected by the trade; all four are built on a futures index, asian "
-            "averaging the month's pricing days; on a published index asian, the average of the "
+            "asian, icenearby, lastday, penultimate, last3day",
+            "A library rule selected by the trade; all five are built on a futures index, asian "
+            "averaging the month's pricing days and icenearby the same, reading the next "
+            "delivery month's settle on the prompt contract's last trading day, at nearby = 1; "
+            "on a published index asian, the average of the "
             "month's prints, or lastday where the month has one print; on a Gas Daily index "
             "asian alone, the average of the period's flow days",
             quote_allowed=True,
@@ -296,7 +298,7 @@ FIXED_FLOAT = Instrument(
             False,
             TWO_INDEXES,
             FieldType.CODE,
-            "asian, lastday, penultimate, last3day",
+            "asian, icenearby, lastday, penultimate, last3day",
             "The second index's method, the same choices as schedule_method under the second "
             "index's kind, lastday alone on a published index; required with two indexes and "
             "refused with one",
@@ -374,7 +376,8 @@ FIXED_FLOAT = Instrument(
             "each with its own observations, weights and quantity; onetime makes one period "
             "across the row's start_date and end_date, every pricing day it covers averaged "
             "together on the window's one quantity, under asian on one futures or Gas Daily "
-            "index, financially settled, with quantity_per = period or calday: booked, quoted "
+            "index or icenearby on a futures one, financially settled, with quantity_per = "
+            "period or calday: booked, quoted "
             "across two dates by _QuoteByDates and asked for on a request for quote's rows; "
             "_Quote, which prices a contract code by the month, takes monthly alone, and two "
             "indexes, a physical settlement, a published index or another method refuse "
@@ -393,8 +396,8 @@ FIXED_FLOAT = Instrument(
             "expiry, 2 the next the schedule lists and so on, found afresh for every day by the "
             "calendar's own roll, the expiry day the expiring contract's; a number above 1 is "
             "booked and quoted under asian on one futures index, financially settled, and refused "
-            "by name under another method, on a published or a Gas Daily index, with two "
-            "indexes and under a physical settlement",
+            "by name under another method, icenearby among them, on a published or a Gas Daily "
+            "index, with two indexes and under a physical settlement",
             quote_allowed=True,
             quote_required=True,
         ),
@@ -466,9 +469,11 @@ FLOAT_FLOAT = Instrument(
             True,
             NONE,
             FieldType.CODE,
-            "asian, lastday, penultimate, last3day",
-            "The first index's method, a library rule selected by the trade; all four are built "
-            "on a futures index, asian averaging the month's pricing days; lastday alone on a "
+            "asian, icenearby, lastday, penultimate, last3day",
+            "The first index's method, a library rule selected by the trade; all five are built "
+            "on a futures index, asian averaging the month's pricing days and icenearby the "
+            "same, reading the next delivery month's settle on the prompt contract's last "
+            "trading day; lastday alone on a "
             "published index, a month's one print; asian alone on a Gas Daily index, the "
             "average of the month's flow days, which a spread sets beside a published "
             "index and no other",
@@ -606,7 +611,7 @@ FLOAT_FLOAT = Instrument(
             True,
             NONE,
             FieldType.CODE,
-            "asian, lastday, penultimate, last3day",
+            "asian, icenearby, lastday, penultimate, last3day",
             "The second index's method, the same choices as schedule_method under the second "
             "index's kind, lastday alone on a published index and asian alone on a Gas Daily "
             "one",
@@ -629,9 +634,9 @@ FLOAT_FLOAT = Instrument(
             "observations, weights and quantity and one net payment; onetime makes one period "
             "across the row's start_date and end_date, each index's price averaged over every "
             "pricing day of its own the window covers and the two averages settled against the "
-            "spread price in one net payment, booked with both methods asian on two futures "
-            "indexes and quantity_per = period or calday; a published index or another method "
-            "refuses onetime by name",
+            "spread price in one net payment, booked with each method asian or icenearby on two "
+            "futures indexes and quantity_per = period or calday; a published index or another "
+            "method refuses onetime by name",
             quote_allowed=True,
             quote_required=True,
         ),

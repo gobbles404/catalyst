@@ -390,7 +390,7 @@ namespace Catalyst.Host.Tests
             yield return new object[] { "_CreateTradeTemplate", new object[] { "fixed_float", Row("quantity_unit"), Column("NYMEX NG", "NYMEX NG") }, "#ERROR _CreateTradeTemplate: values is 2x1 array, expected one row of field values" };
             yield return new object[] { "_CreateTradeTemplate", new object[] { "fixed_float", Row("quantity_unit"), Column("NYMEX NG", ExcelEmpty.Value) }, "#ERROR _CreateTradeTemplate: values is 2x1 array, expected one row of field values" };
             yield return new object[] { "_CreateTradeTemplate", new object[] { "fixed_float", Row("quantity_unit"), 1.0 }, "#ERROR _CreateTradeTemplate: values cell (1, 1) is number 1.0, expected text" };
-            yield return new object[] { "_CreateTradeTemplate", new object[] { "fixed_float", Row("quantity_unit", "schedule_method"), Row("NYMEX NG", "Asian") }, "#ERROR _CreateTradeTemplate: ValueError: schedule_method is 'Asian', expected lastday, penultimate, last3day or asian" };
+            yield return new object[] { "_CreateTradeTemplate", new object[] { "fixed_float", Row("quantity_unit", "schedule_method"), Row("NYMEX NG", "Asian") }, "#ERROR _CreateTradeTemplate: ValueError: schedule_method is 'Asian', expected lastday, penultimate, last3day, asian or icenearby" };
             yield return new object[] { "_CreateTradeTemplate", new object[] { "fixed_float", Row("payment_day"), "2bd" }, "#ERROR _CreateTradeTemplate: ValueError: payment_day is '2bd', expected one or more of a sign, a whole count and bd, cd or em, such as +1bd, -1bd, +7cd, +0em or +3em+25cd-1bd+1bd" };
             yield return new object[] { "_CreateTradeTemplate", new object[] { "fixed_float", Row("payment_day"), "+1bd+2xd" }, "#ERROR _CreateTradeTemplate: ValueError: payment_day is '+1bd+2xd', expected one or more of a sign, a whole count and bd, cd or em, such as +1bd, -1bd, +7cd, +0em or +3em+25cd-1bd+1bd; from character 5, '+2xd' begins with no instruction" };
             // fractional-quantities.md: a quantity's rule follows the settlement method, so the fraction is refused where the template settles physically, in the words a template always gave.
@@ -1408,8 +1408,8 @@ namespace Catalyst.Host.Tests
             Assert.Equal(2200.0, (double)daily[2, Heading(daily, "component_quantity")], 9);
             Assert.Equal(-33000.0, (double)daily[2, Heading(daily, "offset")], 9);
             // A window averages: both methods asian, and the quantity the window's or a day's.
-            Assert.Equal("#ERROR _CreateTrades: ValueError: second_schedule_method of trade 1 at row 1 is 'lastday', expected 'asian' under settlement_frequency = onetime; a onetime period averages every pricing day it covers, and the expiry-based methods take their contract's month", Trades(Column(rb, wti), headers, row, Window("period", "asian", "lastday")));
-            Assert.Equal("#ERROR _CreateTrades: ValueError: schedule_method of trade 1 at row 1 is 'last3day', expected 'asian' under settlement_frequency = onetime; a onetime period averages every pricing day it covers, and the expiry-based methods take their contract's month", Trades(Column(rb, wti), headers, row, Window("period", "last3day", "asian")));
+            Assert.Equal("#ERROR _CreateTrades: ValueError: second_schedule_method of trade 1 at row 1 is 'lastday', expected 'asian' or 'icenearby' under settlement_frequency = onetime; a onetime period averages every pricing day it covers, and the expiry-based methods take their contract's month", Trades(Column(rb, wti), headers, row, Window("period", "asian", "lastday")));
+            Assert.Equal("#ERROR _CreateTrades: ValueError: schedule_method of trade 1 at row 1 is 'last3day', expected 'asian' or 'icenearby' under settlement_frequency = onetime; a onetime period averages every pricing day it covers, and the expiry-based methods take their contract's month", Trades(Column(rb, wti), headers, row, Window("period", "last3day", "asian")));
             Assert.Equal("#ERROR _CreateTrades: ValueError: quantity_per of trade 1 at row 1 is 'month', expected 'period' or 'calday' under settlement_frequency = onetime; month says nothing of a window, period is its total and calday its days", Trades(Column(rb, wti), headers, row, Window("month", "asian", "asian")));
             // The same two indexes and the same window under a fixed_float: a pair's window is not built.
             var pair = (string)Template("_CreateTradeTemplate", "fixed_float", Row("quantity_unit", "quantity_per", "settlement_frequency", "nearby", "schedule_method", "second_schedule_method", "route", "settlement_method", "counterparty", "discount_curve_key", "payment_day", "payment_holiday_key"), Row("BBL", "period", "onetime", 1.0, "asian", "asian", "bilateral", "financial", "ACME Trading", "SOFR", 46756.0, holidays));
@@ -1842,7 +1842,7 @@ namespace Catalyst.Host.Tests
             var risk = (object[,])Seam.Call("_ReportRisk", results, "nominal_delta", "year");
             Assert.Equal(2200.0, (double)risk[3, 1], 6);
             var lastday = (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("BBL", "period", "onetime", 1.0, "lastday", "cleared", "financial", "CME Clearing", 46202.0, holidays));
-            Assert.Equal("#ERROR _CreateTrades: ValueError: schedule_method of trade 1 at row 1 is 'lastday', expected 'asian' under settlement_frequency = onetime; a onetime period averages every pricing day it covers, and the expiry-based methods take their contract's month", Trades(index, headers, booking, lastday));
+            Assert.Equal("#ERROR _CreateTrades: ValueError: schedule_method of trade 1 at row 1 is 'lastday', expected 'asian' or 'icenearby' under settlement_frequency = onetime; a onetime period averages every pricing day it covers, and the expiry-based methods take their contract's month", Trades(index, headers, booking, lastday));
         }
 
         // The quote by dates, dated-quotes.md: the onetime fact's index and market, valued 23 April 2026
@@ -2854,7 +2854,7 @@ namespace Catalyst.Host.Tests
             Assert.Equal(122.0, (double)((object[,])Seam.Call("_ReportValues", results))[2, 0], 6);
             Assert.Equal(4100.0, (double)((object[,])Seam.Call("_ReportRisk", results, "nominal_delta", "year"))[3, 1], 6);
             var lastday = (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("GAL", "month", "monthly", 1.0, "lastday", "cleared", "financial", "Prototype Clearing", "+2bd", payments));
-            Assert.Equal("#ERROR _CreateTrades: ValueError: Z26 of trade 16 at row 1 is covered from 2026-12-15 to 2026-12-31, part of its month, expected the whole month under lastday; the expiry-based methods take the contract's month entire, and a part of it prices under asian", Trades(index, headers, Row(16.0, 46346.0, start, end, 2000.0, 0.25), lastday));
+            Assert.Equal("#ERROR _CreateTrades: ValueError: Z26 of trade 16 at row 1 is covered from 2026-12-15 to 2026-12-31, part of its month, expected the whole month under lastday; the expiry-based methods take the contract's month entire, and a part of it prices under asian or icenearby", Trades(index, headers, Row(16.0, 46346.0, start, end, 2000.0, 0.25), lastday));
             Assert.Equal("#ERROR _CreateTrades: ValueError: start_date row 1 is 2026-12-15 without end_date row 1, expected both dates, the period's first and last day, or neither and a contract_code", Trades(index, Row("trade_date", "contract_code", "start_date", "quantity", "fixed_price"), Row(46346.0, "Z26", start, 2000.0, 0.25), template));
             Assert.Equal("#ERROR _CreateTrades: ValueError: start_date row 1 is 2026-12-15 without end_date row 1, expected both dates, the period's first and last day, or neither and a contract_code", Trades(index, Row("trade_date", "start_date", "quantity", "fixed_price"), Row(46346.0, start, 2000.0, 0.25), template));
         }
@@ -3566,6 +3566,86 @@ namespace Catalyst.Host.Tests
             Assert.Equal("#ERROR _Quote: ValueError: nearby of the quote is 2, expected 1 under schedule_method = lastday; the expiry-based methods take their own contract's days, and a later nearby is priced under asian", Seam.Call("_Quote", expiry, market, "N26", "flat", ExcelMissing.Value));
             var prompt = (string)Template("_CreateQuoteTemplate", "fixed_float", quoteFields, Row("cleared", "financial", "asian", "period", "onetime", 46191.0, holidays, 1.0));
             Assert.Equal(80.5, (double)Seam.Call("_QuoteByDates", prompt, market, 46188.0, 46189.0, "flat", ExcelMissing.Value), 12);
+        }
+
+        // icenearby, issue 361: a schedule method beside asian, the same days, shares and payment,
+        // with a day that is its prompt's last trading day read on the following delivery month's
+        // contract. The issue's three days, 29 to 31 December 2026, G27 last trading on the 30th:
+        // the rolled window reads G27, H27 and H27 and the ordinary one G27, G27 and H27, off one
+        // history two settles wide. Valued 4 January 2027 with all three fixed, the rolled average
+        // is (69 + 72 + 75) / 3 = 72, the roll day's 72 the second column's, and the ordinary one
+        // 70: three lots of 10,000 against 70 mark 60,000 and nothing. The readback shows the code
+        // as typed and a quote reads the same contracts. A later nearby and a schedule that skips
+        // the following month are refused when the batch is made, a history of one settle a day
+        // when it is prepared, and a word that is no method by the list it is read from.
+        [Fact]
+        public void an_icenearby_window_reads_the_following_month_on_its_prompts_last_trading_day()
+        {
+            var schedule = Seam.Call("_CreateFuturesSchedule", Column("F27", "G27", "H27", "J27"), Column(46356.0, 46386.0, 46416.0, 46444.0), ExcelMissing.Value);
+            var holidays = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), Column(46381.0, 46388.0));
+            var index = Index(schedule, holidays, "BRT");
+            var days = new List<double>();
+            for (var serial = 46387.0; serial >= 46357.0; serial--)
+            {
+                if (serial % 7 > 1 && serial != 46381.0)  // no weekend, and not Christmas Day
+                {
+                    days.Add(serial);
+                }
+            }
+            var dates = new object[days.Count, 1];
+            var settles = new object[days.Count, 2];
+            var prompts = new object[days.Count, 1];
+            for (var i = 0; i < days.Count; i++)
+            {
+                dates[i, 0] = days[i];
+                settles[i, 0] = days[i] == 46385.0 ? 69.0 : days[i] == 46386.0 ? 66.0 : days[i] == 46387.0 ? 75.0 : 60.0;
+                settles[i, 1] = days[i] == 46385.0 ? 71.0 : days[i] == 46386.0 ? 72.0 : days[i] == 46387.0 ? 78.0 : 61.0;
+                prompts[i, 0] = settles[i, 0];
+            }
+            var calendar = (string)Seam.Call("_CreateCalendar", (string)Seam.Call("_CreateValuationDate", 46391.0, 0.5), index);
+            Assert.Equal("H27", Seam.Call("util_ReadPrompt", calendar));
+            var history = (string)Seam.Call("_CreateMarketHistory", calendar, (string)Seam.Call("_CreateFuturesFixings", dates, settles, index));
+            var market = (string)Seam.Call("_CreateMarket", history, (string)Seam.Call("_CreatePriceVector", "BRT", Column(76.0, 78.0)));
+            var fields = Row("quantity_unit", "quantity_per", "settlement_frequency", "route", "settlement_method", "clearing_house", "payment_day", "payment_holiday_key");
+            var template = (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("NYMEX NG", "period", "onetime", "cleared", "financial", "ICE Clear Europe", "+2bd", holidays));
+            var headers = Row("trade_id", "trade_date", "start_date", "end_date", "quantity", "fixed_price", "nearby", "schedule_method");
+            var rolled = (string)Trades(index, headers, Row(1.0, 46357.0, 46385.0, 46387.0, 3.0, 70.0, 1.0, "icenearby"), template);
+            var plain = (string)Trades(index, headers, Row(1.0, 46357.0, 46385.0, 46387.0, 3.0, 70.0, 1.0, "asian"), template);
+            Assert.StartsWith(Pid + ":trades:BRT:", rolled);
+            var spill = (object[,])Seam.Call("util_ReadHandle", rolled);
+            Assert.Equal("icenearby", spill[2, Heading(spill, "schedule_method")]);
+            Assert.Equal(1.0, spill[2, Heading(spill, "nearby")]);
+            var prepared = (string)Seam.Call("_PrepareTrades", rolled, history);
+            var slots = (object[,])Seam.Call("util_ReadHandle", prepared);
+            Assert.Equal(5, slots.GetLength(0));  // two heading rows and three slots, a day each
+            Assert.Equal("G27", slots[2, 0]);
+            Assert.Equal(46385.0, slots[2, 2]);
+            Assert.Equal("H27", slots[3, 0]);  // the 30th, G27's last trading day
+            Assert.Equal(46386.0, slots[3, 2]);
+            Assert.Equal("H27", slots[4, 0]);
+            Assert.Equal(46387.0, slots[4, 2]);
+            var ordinary = (string)Seam.Call("_PrepareTrades", plain, history);
+            var days3 = (object[,])Seam.Call("util_ReadHandle", ordinary);
+            Assert.Equal("G27", days3[2, 0]);
+            Assert.Equal("G27", days3[3, 0]);
+            Assert.Equal("H27", days3[4, 0]);
+            var values = (object[,])Seam.Call("_ReportValues", (string)Seam.Call("_EvaluateTrades", prepared, market, ExcelMissing.Value));
+            Assert.Equal(60000.0, (double)values[2, 0], 6);  // 30,000 at the 72 average against 70
+            var level = (object[,])Seam.Call("_ReportValues", (string)Seam.Call("_EvaluateTrades", ordinary, market, ExcelMissing.Value));
+            Assert.Equal(0.0, (double)level[2, 0], 6);  // the ordinary average is 70
+            var quoteFields = Row("route", "settlement_method", "schedule_method", "quantity_per", "settlement_frequency", "payment_day", "payment_holiday_key", "nearby");
+            var rolledQuote = (string)Template("_CreateQuoteTemplate", "fixed_float", quoteFields, Row("cleared", "financial", "icenearby", "period", "onetime", "+2bd", holidays, 1.0));
+            Assert.Equal(72.0, (double)Seam.Call("_QuoteByDates", rolledQuote, market, 46385.0, 46387.0, "flat", ExcelMissing.Value), 12);
+            var plainQuote = (string)Template("_CreateQuoteTemplate", "fixed_float", quoteFields, Row("cleared", "financial", "asian", "period", "onetime", "+2bd", holidays, 1.0));
+            Assert.Equal(70.0, (double)Seam.Call("_QuoteByDates", plainQuote, market, 46385.0, 46387.0, "flat", ExcelMissing.Value), 12);
+            Assert.Equal("#ERROR _CreateTrades: ValueError: nearby of trade 1 at row 1 is 2, expected 1 under schedule_method = icenearby; icenearby is the prompt contract with its one roll, the next contract read on the prompt's last trading day, and a later nearby is priced under asian", Trades(index, headers, Row(1.0, 46357.0, 46385.0, 46387.0, 3.0, 70.0, 2.0, "icenearby"), template));
+            Assert.Equal("#ERROR _CreateTrades: ValueError: schedule_method row 1 is 'ICENEARBY', expected lastday, penultimate, last3day, asian or icenearby", Trades(index, headers, Row(1.0, 46357.0, 46385.0, 46387.0, 3.0, 70.0, 1.0, "ICENEARBY"), template));
+            var alone = (string)Seam.Call("_CreateMarketHistory", calendar, (string)Seam.Call("_CreateFuturesFixings", dates, prompts, index));
+            Assert.Equal("#ERROR _PrepareTrades: ValueError: requested fixing of 'H27' on 2026-12-30 is the 2nd nearby's, 'G27' being prompt that day, beyond the 1 settle a day the history holds; expected fixings with a settle column for it", Seam.Call("_PrepareTrades", rolled, alone));
+            Assert.StartsWith(Pid + ":prepared_trades:BRT:", (string)Seam.Call("_PrepareTrades", plain, alone));
+            var gapped = Index(Seam.Call("_CreateFuturesSchedule", Column("F27", "G27", "J27"), Column(46356.0, 46386.0, 46444.0), ExcelMissing.Value), holidays, "GAP");
+            Assert.Equal("#ERROR _CreateTrades: ValueError: trade 1 at row 1 observes 2026-12-30 under icenearby, the last trading day of 'G27', expected H27 to follow it on the schedule, the next delivery month, and 'J27' is the next contract the schedule lists; icenearby reads that day on the following month's settle, never the expiring contract's and never a later month's", Trades(gapped, headers, Row(1.0, 46357.0, 46385.0, 46387.0, 3.0, 70.0, 1.0, "icenearby"), template));
+            Assert.StartsWith(Pid + ":trades:GAP:", (string)Trades(gapped, headers, Row(1.0, 46357.0, 46385.0, 46387.0, 3.0, 70.0, 1.0, "asian"), template));
         }
 
         // The calendar: the valuation date and the index of a three-contract schedule with a one-day

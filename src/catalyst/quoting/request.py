@@ -27,6 +27,7 @@ import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
+from functools import partial
 from typing import Final, assert_never, cast
 
 import numpy as np
@@ -649,18 +650,17 @@ def the_method(
             match method:
                 case ScheduleMethod.LASTDAY:
                     return
-                case ScheduleMethod.ASIAN:
-                    settled = "the average of its month's pricing days"
+                case ScheduleMethod.ASIAN | ScheduleMethod.ICENEARBY:
+                    a, settled = "an", "the average of its month's pricing days"
                 case ScheduleMethod.LAST3DAY:
-                    settled = "the average of its last three pricing days"
+                    a, settled = "a", "the average of its last three pricing days"
                 case ScheduleMethod.PENULTIMATE:
-                    settled = "the business day before its contract's expiry"
+                    a, settled = "a", "the business day before its contract's expiry"
                 case _:
                     assert_never(method)
             raise ValueError(
                 f"settlement_method is 'physical', expected 'financial' with the {method.value} "
-                f"method; {'an' if method is ScheduleMethod.ASIAN else 'a'} {method.value} future "
-                f"is cash settled on {settled}"
+                f"method; {a} {method.value} future is cash settled on {settled}"
             )
         case _:
             assert_never(schedule)
@@ -843,6 +843,7 @@ def the_request(
             method,
             np.full(n, terms.nearby, dtype=np.intp),
             component,
+            partial(_the_months, schedule, counter),
         )
         legs.append(Leg(index, schedule, contract, observations, references, coefficient))
     return Request(
@@ -852,6 +853,14 @@ def the_request(
         _the_quantities(terms.quantity_per, period.first, period.last),
         the_payments(terms, tuple([leg.observations for leg in legs]), n, component, counter),
     )
+
+
+def _the_months(schedule: TradeSchedule, counter: WorkCounter) -> NDArray[np.int64]:
+    """The month of each row of a leg's schedule, read when the reference rule asks for it,
+    issue 361: an icenearby quote whose days hold a last trading day, which checks the
+    contract it rolls to is the following delivery month's. Work: the codes read."""
+    counter.hit(SCHEDULE_CODES_READ, len(schedule.codes))
+    return schedule_months(schedule.codes)
 
 
 def _the_quantities(

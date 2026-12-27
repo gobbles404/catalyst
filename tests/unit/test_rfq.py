@@ -1012,7 +1012,8 @@ def test_the_template_the_index_and_the_market_refuse_as_a_quote_does() -> None:
         template=onetime("month"),
     )
     refused(
-        "schedule_method of the request is 'lastday', expected 'asian' under settlement_frequency "
+        "schedule_method of the request is 'lastday', expected 'asian' or 'icenearby' under "
+        "settlement_frequency "
         "= onetime; a onetime period averages every pricing day it covers, and the expiry-based "
         "methods take their contract's month",
         template=a_template(

@@ -372,7 +372,7 @@ def test_a_pairs_request_is_monthly_at_the_prompt_and_each_leg_takes_its_own_met
     )
     assert refused(**cut) == (
         f"{covered}the expiry-based methods take the contract's month entire, and a part of it "
-        "prices under asian"
+        "prices under asian or icenearby"
     )
     assert refused(**cut, template=terms(method="asian")) == (
         f"{covered}under lastday a month's one print is the price of the whole month"

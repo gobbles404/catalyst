@@ -43,7 +43,7 @@ Each supplied value is read once for the rule intrinsic to its field, in the she
 
 | Field | Rule | Refused as |
 |---|---|---|
-| `schedule_method` | `lastday`, `penultimate`, `last3day` or `asian`, the four methods of the definition, all built; any other word fails by name | `schedule_method is 'Asian', expected lastday, penultimate, last3day or asian` |
+| `schedule_method` | `lastday`, `penultimate`, `last3day`, `asian` or `icenearby`, the five methods of the definition, all built, the last [asian with a roll on a last trading day](kernel.md#the-icenearby-roll); any other word fails by name | `schedule_method is 'Asian', expected lastday, penultimate, last3day, asian or icenearby` |
 | `route` | `cleared` or `bilateral`, exactly | `route is 'Cleared', expected cleared or bilateral` |
 | `settlement_method` | `physical` or `financial` | `settlement_method is 'cash', expected physical or financial` |
 | `quantity_unit` | any nonempty text, held as typed: it names one of the index's specifications, and the template has no index to ask, so `_CreateTrades` checks the name against the index it is given | nothing here; `quantity_unit is 'ICE PHH', expected one of the index's specifications: 'NYMEX NG'` at `_CreateTrades` |

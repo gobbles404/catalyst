@@ -145,11 +145,13 @@ LONG_LAG = "+" + "9" * 4301 + "bd"
     [
         (
             {"schedule_method": "Asian"},
-            "schedule_method is 'Asian', expected lastday, penultimate, last3day or asian",
+            "schedule_method is 'Asian', expected lastday, penultimate, last3day, asian or "
+            "icenearby",
         ),
         (
             {"schedule_method": "Lastday"},
-            "schedule_method is 'Lastday', expected lastday, penultimate, last3day or asian",
+            "schedule_method is 'Lastday', expected lastday, penultimate, last3day, asian or "
+            "icenearby",
         ),
         ({"route": "Cleared"}, "route is 'Cleared', expected cleared or bilateral"),
         (
@@ -178,7 +180,7 @@ LONG_LAG = "+" + "9" * 4301 + "bd"
         ),
         (
             {"quantity_unit": "NYMEX NG", "route": "cleared", "schedule_method": "pen"},
-            "schedule_method is 'pen', expected lastday, penultimate, last3day or asian",
+            "schedule_method is 'pen', expected lastday, penultimate, last3day, asian or icenearby",
         ),
         # Since fractional-quantities.md a quantity's rule follows the settlement method: whole
         # under a physical one, in either order of the two fields and in the words a template
