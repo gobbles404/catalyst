@@ -284,6 +284,7 @@ LEDGER = {
     "the_pair": 1,  # one market or two, and a pair by the batch's rules, issue 294
     "the_second_method": 1,  # the count of indexes and the template's second method with it
     "the_frequency": 1,  # the kernel's rule over the template's one set of terms
+    "no_megawatts": 1,  # no specification in MW in a quote template, issue 353
     "the_nearby": 1,  # the nearby.s, nearby-selection.md, over the same terms
     "nearby_rules": 1,
     "frequency_rules": 1,

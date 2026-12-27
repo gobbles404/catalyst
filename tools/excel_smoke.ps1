@@ -222,7 +222,7 @@ $formulas = [ordered]@{
     "=_CreateContractSpecifications(EI1:EM1,EI7:EM8)" = "#ERROR _CreateContractSpecifications: ValueError: name row 2 is 'lots', already given at row 1"
     "=_CreateContractSpecifications(EI1:EM1,EI9:EM9)" = "#ERROR _CreateContractSpecifications: ValueError: lot_size row 1 is 0.0, expected 1 or more"
     "=_CreateContractSpecifications(EI1:EM1,EI10:EM10)" = "#ERROR _CreateContractSpecifications: ValueError: brokerage_rate_per_lot row 1 is -0.5, expected 0 or more"
-    "=_CreateContractSpecifications(EI1:EM1,EI11:EM11)" = "#ERROR _CreateContractSpecifications: ValueError: lot_unit row 1 is 'usd', expected a VOLUME, MASS or ENERGY unit"
+    "=_CreateContractSpecifications(EI1:EM1,EI11:EM11)" = "#ERROR _CreateContractSpecifications: ValueError: lot_unit row 1 is 'usd', expected a VOLUME, MASS or ENERGY unit, or MW for power"
     '=_CreateIndex(EC2,"Henry Hub natural gas - NYMEX",AI1,AP1,EN12,"AM1",,ZU1)' = "#ERROR _CreateIndex: ValueError: specifications row 1 lot_unit is 'MMBTU', expected a VOLUME unit, GAL, BBL, L or M3"
     # The index: a creator over a name, the futures schedule in AI1, the conventions in AP1, the
     # specifications in BY1 and the holiday calendar in AM1, over the monthly published schedule in DE1
@@ -1587,7 +1587,7 @@ $formulas = [ordered]@{
     "=_CreateTrades(IJ12,IA6,IS17:IX17,IS18:IX18,ZU1)" = "#ERROR _CreateTrades: ValueError: Z26 of trade 16 at row 1 is covered from 2026-12-15 to 2026-12-31, part of its month, expected the whole month under lastday; the expiry-based methods take the contract's month entire, and a part of it prices under asian"
     '=_CreateTrades(IJ3,IA6,{"trade_date","contract_code","start_date","quantity","fixed_price"},{46345,"Z26",46371,2000,0.25},ZU1)' = "#ERROR _CreateTrades: ValueError: start_date row 1 is 2026-12-15 without end_date row 1, expected both dates, the period's first and last day, or neither and a contract_code"
     '=_CreateTrades(IJ3,IA6,{"trade_date","start_date","quantity","fixed_price"},{46345,46371,2000,0.25},ZU1)' = "#ERROR _CreateTrades: ValueError: start_date row 1 is 2026-12-15 without end_date row 1, expected both dates, the period's first and last day, or neither and a contract_code"
-    '=_CreateTradeTemplate("fixed_float",IK1,IL2)' = "#ERROR _CreateTradeTemplate: ValueError: quantity_per is 'asian', expected month, calday or period"
+    '=_CreateTradeTemplate("fixed_float",IK1,IL2)' = "#ERROR _CreateTradeTemplate: ValueError: quantity_per is 'asian', expected month, calday, period or hour"
     "=_CreateTrades(IJ6,IA6,IS1:IW1,IS2:IW3,ZU1)" = "#ERROR _CreateTrades: ValueError: settlement_method is 'physical', expected 'financial' with the asian method of trade 1 at row 1; an asian future is cash settled on the average of its month's pricing days"
     # The market history: a creator over the calendar in CT5 and the fixings in CT6, both over
     # the index in ED1, read back through util_ReadHandle, the calendar's four columns and the
@@ -3657,6 +3657,40 @@ $formulas = [ordered]@{
     "=_CreatePublishedFixings(ALK6:ALK7,ALM6:ALM7,ALC21)" = "#ERROR _CreatePublishedFixings: price cell (1, 1) is blank, expected number"
     "=ALS6" = "0"
     "=INDEX(util_ReadHandle(_CreateMarketHistory(ALC23,_CreatePublishedFixings(ALK6:ALK7,ALS6:ALS7,ALC21))),4,5)" = "0"
+    # A megawatt level booked per hour, issue 353. ALC30 is the specifications of a power
+    # index, a megawatt hour row and a megawatt row of 3.675 of clearing a lot, ALC31 EDI over
+    # issue 352's three months with that table and its 7x16 block, and ALC36 ten megawatts of
+    # January and February 2027 at 40: 4,960 and 4,480 megawatt hours, 496 and 448 hours, ten
+    # lots a month for the fees. On 15 January, marked 45 and 46, it is worth 51,680 with
+    # 9,440 MWh still to fix, and its clearing is 73.50. A megawatt level takes no other basis
+    # and megawatt hours none per hour; a megawatt row needs a block and is no reporting lot;
+    # and a quote of one is not built.
+    '=TEXTJOIN(",",TRUE,DROP(util_ReadHandle(ALC30),2))' = "MWH,1,MWH,0,0,MW,1,MW,0.5,3.675"
+    '=MID(ALC31,FIND(":",ALC31)+1,10)' = "index:EDI:"
+    '=MID(ALC36,FIND(":",ALC36)+1,11)' = "trades:EDI:"
+    '=TEXTJOIN(",",TRUE,DROP(CHOOSECOLS(util_ReadHandle(ALC36),4,9,10,11,19),2))' = "F27,10,MW,hour,4960,G27,10,MW,hour,4480"
+    '=TEXTJOIN(",",TRUE,TAKE(util_ReadHandle(ALC36),,-3))' = "component_quantity_unit,delivery_hours,fee_lots,str,int64,float64,MWH,496,10,MWH,448,10"
+    "=INDEX(_ReportValues(ALC41),3,1)" = "51680"
+    '=TEXTJOIN(",",TRUE,DROP(CHOOSECOLS(_ReportRisk(ALC41,"nominal_delta","month"),2),3))' = "9440,4960,4480"
+    '=TEXTJOIN(",",TRUE,TAKE(_ReportReserves(ALC41),-1,2))' = "0,73.5"
+    '=_CreateTrades(_CreateTradeTemplate("fixed_float",ALK10:ALT10,HSTACK("MW","month",ALM11:ALT11)),ALC31,ALK13:ALO13,ALK14:ALO14,ALC34)' = "#ERROR _CreateTrades: ValueError: quantity_per of trade 1 at row 1 is 'month', expected 'hour' with quantity_unit 'MW', a specification in MW; a megawatt level is held through every hour of the index's power block"
+    '=_CreateTrades(_CreateTradeTemplate("fixed_float",ALK10:ALT10,HSTACK("MWH","hour",ALM11:ALT11)),ALC31,ALK13:ALO13,ALK14:ALO14,ALC34)' = "#ERROR _CreateTrades: ValueError: quantity_per of trade 1 at row 1 is 'hour', expected a quantity_unit in MW; 'MWH' is 1 MWH a lot, and only a megawatt level is held by the hour"
+    '=INDEX(util_ReadHandle(_CreateTrades(_CreateTradeTemplate("fixed_float",ALK10:ALT10,HSTACK("MWH","month",ALM11:ALT11)),ALC31,ALK13:ALO13,ALK14:ALO14,ALC34)),3,19)' = "10"
+    '=_CreateIndex("EDI","ERCOT North RT 7x16",ALC20,ALC11,ALC30,,"MWH")' = "#ERROR _CreateIndex: ValueError: specifications row 2 lot_unit is 'MW' on an index with no power_block, expected an ENERGY unit, MMBTU, BTU, THERM, GJ, MWH or KWH; MW is a rate, and only a block's hours make megawatt hours of it"
+    '=_CreateIndex("EDI","ERCOT North RT 7x16",ALC20,ALC11,ALC30,,"MW",,ALC3)' = "#ERROR _CreateIndex: ValueError: reporting_lot is 'MW', a specification in MW, expected one in an ENERGY unit, MMBTU, BTU, THERM, GJ, MWH or KWH; delta is reported as an amount of energy, and a megawatt is a rate"
+    '=_CreateContractSpecifications(ALE1:ALI1,HSTACK("KW",1,"KW",0,0))' = "#ERROR _CreateContractSpecifications: ValueError: lot_unit row 1 is 'KW', expected a VOLUME, MASS or ENERGY unit, or MW for power"
+    '=_Quote(_CreateQuoteTemplate("fixed_float",HSTACK(ALL10:ALQ10,ALS10:ALT10),HSTACK("hour",ALM11:ALQ11,ALS11:ALT11),ALC34),ALC40,"G27","flat")' = "#ERROR _Quote: ValueError: quantity_per is 'hour', expected month, calday or period in a quote template; a megawatt level is booked by _CreateTrades, and quoting one is not built"
+    '=_Quote(_CreateQuoteTemplate("fixed_float",HSTACK(ALK10,ALL10:ALQ10,ALS10:ALT10),HSTACK("MW","month",ALM11:ALQ11,ALS11:ALT11),ALC34),ALC40,"G27","flat")' = "#ERROR _Quote: ValueError: quantity_unit is 'MW', a specification in MW on index 'EDI', expected a specification in a unit of energy in a quote template; a megawatt level is booked by _CreateTrades, and quoting one is not built"
+    '=_Quote(_CreateQuoteTemplate("fixed_float",HSTACK(ALK10,ALL10:ALQ10,ALS10:ALT10),HSTACK("MWH","month",ALM11:ALQ11,ALS11:ALT11),ALC34),ALC40,"G27","flat")' = "46"
+    # The review of pull request 358. A row named MW of 1 MWH a lot is refused by the index:
+    # ten typed as megawatts would have been ten megawatt hours. On ALC10's schedule, which
+    # dates February's print 5 March, March typed as two dates would hold March's hours
+    # against February's price, and is refused. A float_float's basis is its own three, and
+    # a fixed_float's the four.
+    '=_CreateIndex("EDI","ERCOT North RT 7x16",ALC20,ALC11,_CreateContractSpecifications(ALE1:ALI1,VSTACK(ALE2:ALI2,HSTACK("MW",1,"MWH",0,0))),,"MWH",,ALC3)' = "#ERROR _CreateIndex: ValueError: specifications row 2 is named 'MW' with lot_unit 'MWH', expected lot_unit 'MW' under that name, or another name for a row in MWH; a quantity booked in 'MW' would be read in MWH, since the lot_unit alone says what a row holds"
+    '=_CreateTrades(ALC35,_CreateIndex("EDI","ERCOT North RT 7x16",ALC10,ALC11,ALC30,,"MWH",,ALC3),HSTACK("trade_id","trade_date","start_date","end_date","quantity","fixed_price"),HSTACK(1,DATE(2026,12,15),DATE(2027,3,1),DATE(2027,3,31),10,40),ALC34)' = "#ERROR _CreateTrades: ValueError: H27 of trade 1 at row 1, booked per hour from 2027-03-01 to 2027-03-31, is priced on the print dated 2027-03-05, G27's, expected its own, dated 2027-04-07; a megawatt level's hours and its price are one delivery month's, so book the month by contract_code, or date each print within its delivery month"
+    '=INDEX(_ShowInstrument("float_float"),6,16)' = "month, calday, period"
+    '=INDEX(_ShowInstrument("fixed_float"),6,16)' = "month, calday, period, hour"
 }
 
 # Formulas typed as today's Excel takes them from the keyboard, where a range inside IF or
@@ -3678,6 +3712,13 @@ $arrayFormulas = [ordered]@{
     "=INDEX(util_ReadHandle(LET(v,IF(ISNUMBER(ALL6:ALL7),ALL6:ALL7,IF(ISNUMBER(ALN6:ALN7),ALN6:ALN7,NA())),_CreateMarketHistory(ALC23,_CreatePublishedFixings(ALK6:ALK7,v,ALC21)))),3,5)" = "41.25"
     "=INDEX(util_ReadHandle(LET(v,IF(ISNUMBER(ALL6:ALL7),ALL6:ALL7,ALM6:ALM7),_CreateMarketHistory(ALC23,_CreatePublishedFixings(ALK6:ALK7,v,ALC21)))),4,5)" = "0"
     "=_CreatePublishedFixings(ALK6:ALK7,FILTER(ALM6:ALM7,{1;1}),ALC21)" = "#ERROR _CreatePublishedFixings: price cell (1, 1) is blank, expected number"
+    # A megawatt level through its estimate and its final, the review of pull request 358:
+    # ten megawatts of January, 4,960 MWh at 40, in ALC42. January's estimate is 45 and its
+    # final 47, arriving 5 February. On Monday 1 February the history holds the estimate
+    # and the value is 24,800; on its payment day, 8 February, the final, and the cash is
+    # 34,720. The one formula chooses by the morning, as the kept workbook's row 5200 does.
+    '=LET(m,DATE(2027,2,1),v,IF(ISNUMBER(ALX6:ALX7)*(ALY6:ALY7<=m),ALX6:ALX7,IF(ISNUMBER(ALW6:ALW7),ALW6:ALW7,NA())),h,_CreateMarketHistory(_CreateCalendar(_CreateValuationDate(m,0),ALC31),_CreatePublishedFixings(ALV6:ALV7,v,ALC31)),TEXTJOIN(",",TRUE,TAKE(_ReportValues(_EvaluateTrades(_PrepareTrades(ALC42,h),_CreateMarket(h,_CreatePriceVector("EDI",46)))),-1,2)))' = "24800,0"
+    '=LET(m,DATE(2027,2,8),v,IF(ISNUMBER(ALX6:ALX7)*(ALY6:ALY7<=m),ALX6:ALX7,IF(ISNUMBER(ALW6:ALW7),ALW6:ALW7,NA())),h,_CreateMarketHistory(_CreateCalendar(_CreateValuationDate(m,0),ALC31),_CreatePublishedFixings(ALV6:ALV7,v,ALC31)),TEXTJOIN(",",TRUE,TAKE(_ReportValues(_EvaluateTrades(_PrepareTrades(ALC42,h),_CreateMarket(h,_CreatePriceVector("EDI",46)))),-1,2)))' = "0,34720"
 }
 foreach ($formula in $arrayFormulas.Keys) { $formulas[$formula] = $arrayFormulas[$formula] }
 
@@ -5881,6 +5922,35 @@ $cells = [ordered]@{
     "ALC21" = '=_CreateIndex("EDI","ERCOT North RT 7x16",ALC20,ALC11,ALC12,,"MWH",,ALC3)'
     "ALC22" = "=_CreateValuationDate(DATE(2027,2,1),0)"
     "ALC23" = "=_CreateCalendar(ALC22,ALC21)"
+    # A megawatt level booked per hour, issue 353: the megawatt row under the megawatt hour
+    # row of ALE2, the two a power index's specifications in ALC30; EDI over issue 352's three
+    # months with them in ALC31; a payment calendar and its collection; a template of ten
+    # fields down ALK10:ALT11, in megawatts per hour; a ticket of ten megawatts of January and
+    # February 2027 in ALK14; and the batch valued on 15 January, marked 45 and 46.
+    "ALE3" = "MW"; "ALF3" = "1"; "ALG3" = "MW"; "ALH3" = "0.5"; "ALI3" = "3.675"
+    "ALC30" = "=_CreateContractSpecifications(ALE1:ALI1,ALE2:ALI3)"
+    "ALC31" = '=_CreateIndex("EDI","ERCOT North RT 7x16",ALC20,ALC11,ALC30,,"MWH",,ALC3)'
+    "ALC33" = '=_CreateHolidayCalendar("ICEU",ALA1)'
+    "ALC34" = "=_CollectHolidayCalendars(ALC33)"
+    "ALK10" = "quantity_unit"; "ALL10" = "quantity_per"; "ALM10" = "settlement_frequency"; "ALN10" = "nearby"; "ALO10" = "schedule_method"
+    "ALP10" = "route"; "ALQ10" = "settlement_method"; "ALR10" = "clearing_house"; "ALS10" = "payment_day"; "ALT10" = "payment_holiday_key"
+    "ALK11" = "MW"; "ALL11" = "hour"; "ALM11" = "monthly"; "ALN11" = "1"; "ALO11" = "lastday"
+    "ALP11" = "cleared"; "ALQ11" = "financial"; "ALR11" = "ICE Clear Europe"; "ALS11" = "+6bd"; "ALT11" = "ICEU"
+    "ALK13" = "trade_id"; "ALL13" = "trade_date"; "ALM13" = "contract_code"; "ALN13" = "quantity"; "ALO13" = "fixed_price"
+    "ALK14" = "1"; "ALL14" = "15-Dec-2026"; "ALM14" = "F27-G27"; "ALN14" = "10"; "ALO14" = "40"
+    "ALC35" = '=_CreateTradeTemplate("fixed_float",ALK10:ALT10,ALK11:ALT11)'
+    "ALC36" = "=_CreateTrades(ALC35,ALC31,ALK13:ALO13,ALK14:ALO14,ALC34)"
+    "ALC37" = "=_CreateValuationDate(DATE(2027,1,15),0)"
+    "ALC38" = "=_CreateCalendar(ALC37,ALC31)"
+    "ALC39" = "=_CreateMarketHistory(ALC38,_CreatePublishedFixings(ALL1,41,ALC31))"
+    "ALC40" = '=_CreateMarket(ALC39,_CreatePriceVector("EDI",VSTACK(45,46)))'
+    "ALC41" = "=_EvaluateTrades(_PrepareTrades(ALC36,ALC39),ALC40)"
+    # The review of pull request 358: ten megawatts of January alone, ALC42, and beside the
+    # fixing dates of ALV, newest first, each month's closing estimate, ALW, its final, ALX,
+    # and the day the final arrives, ALY.
+    "ALC42" = '=_CreateTrades(ALC35,ALC31,ALK13:ALO13,HSTACK(1,DATE(2026,12,15),"F27",10,40),ALC34)'
+    "ALV6" = "31-Jan-2027"; "ALW6" = "45"; "ALX6" = "47"; "ALY6" = "5-Feb-2027"
+    "ALV7" = "31-Dec-2026"; "ALW7" = "41"; "ALX7" = "41.25"; "ALY7" = "8-Jan-2027"
 }
 # The one receivable's paid state, bilateral-excel-integration.md: synthetic fixings generated on the
 # UNIT index's own calendar, a settle of 3 on every business day from 1 January 2027 to 3 January

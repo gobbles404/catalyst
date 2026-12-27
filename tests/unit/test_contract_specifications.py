@@ -176,23 +176,23 @@ def test_a_negative_fraction_is_a_fraction_and_a_negative_whole_is_below_one() -
     [
         (
             ("MMBTU", "DOLLAR", "MMBTU"),
-            "lot_unit row 2 is 'DOLLAR', expected a VOLUME, MASS or ENERGY unit",
+            "lot_unit row 2 is 'DOLLAR', expected a VOLUME, MASS or ENERGY unit, or MW for power",
         ),
         (
             ("mmbtu", "MMBTU", "MMBTU"),
-            "lot_unit row 1 is 'mmbtu', expected a VOLUME, MASS or ENERGY unit",
+            "lot_unit row 1 is 'mmbtu', expected a VOLUME, MASS or ENERGY unit, or MW for power",
         ),
         (
             ("MMBTU", "MMBTU", "MMBTU "),
-            "lot_unit row 3 is 'MMBTU ', expected a VOLUME, MASS or ENERGY unit",
+            "lot_unit row 3 is 'MMBTU ', expected a VOLUME, MASS or ENERGY unit, or MW for power",
         ),
         (
             ("MMBTU", "MMBTU", "therms"),
-            "lot_unit row 3 is 'therms', expected a VOLUME, MASS or ENERGY unit",
+            "lot_unit row 3 is 'therms', expected a VOLUME, MASS or ENERGY unit, or MW for power",
         ),
         (
             ("CENT", "usd", "MMBTU"),
-            "lot_unit row 1 is 'CENT', expected a VOLUME, MASS or ENERGY unit",
+            "lot_unit row 1 is 'CENT', expected a VOLUME, MASS or ENERGY unit, or MW for power",
         ),
     ],
     ids=[
@@ -275,7 +275,8 @@ def test_the_rules_run_in_order_and_the_earlier_failure_is_named() -> None:
     with pytest.raises(ValueError, match=r"^lot_size row 1 is 0.0, expected 1 or more$"):
         specifications(NAMES, wholes(0, 2500, 1), ("usd",) * 3, bad_fees, bad_fees)
     with pytest.raises(
-        ValueError, match=r"^lot_unit row 1 is 'usd', expected a VOLUME, MASS or ENERGY unit$"
+        ValueError,
+        match=r"^lot_unit row 1 is 'usd', expected a VOLUME, MASS or ENERGY unit, or MW for power$",
     ):
         specifications(NAMES, LOTS, ("usd",) * 3, bad_fees, bad_fees)
     with pytest.raises(
@@ -342,7 +343,7 @@ def test_one_row_below_the_line_is_named_wherever_it_is(count: int, data: st.Dat
         units[row] = data.draw(
             st.text(min_size=1, max_size=8).filter(lambda text: text not in QUANTITY_UNITS)
         )
-        bad, wanted = repr(units[row]), "a VOLUME, MASS or ENERGY unit"
+        bad, wanted = repr(units[row]), "a VOLUME, MASS or ENERGY unit, or MW for power"
     elif which == "brokerage_rate_per_lot":
         brokerage[row] = data.draw(
             st.floats(max_value=-1e-9, allow_nan=False, allow_infinity=False)

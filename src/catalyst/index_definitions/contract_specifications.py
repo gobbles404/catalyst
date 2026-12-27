@@ -10,7 +10,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from catalyst.globals.unit_conversions import UnitConversions
-from catalyst.index_definitions.index_conventions import listed, measures_of
+from catalyst.index_definitions.index_conventions import POWER, listed, measures_of
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,8 +19,8 @@ class ContractSpecifications:
     names[i], lot_sizes[i], lot_units[i], brokerage_rates_per_lot[i] and
     clearing_rates_per_lot[i] describe one word for a quantity. The names are as the desk typed
     them, each once; a lot size is a whole number, 1 or more, of the lot unit, a code of the
-    unit tables kept as typed; a fee is a cost per lot in the index's settlement currency, a
-    number with any fraction, 0 or more."""
+    unit tables kept as typed, or since issue 353 MW, the unit of power; a fee is a cost per
+    lot in the index's settlement currency, a number with any fraction, 0 or more."""
 
     names: tuple[str, ...]
     lot_sizes: NDArray[np.float64]
@@ -47,7 +47,10 @@ def contract_specifications(
     measure, VOLUME, MASS or ENERGY, in the tables passed in, matched exactly as a code and never
     trimmed or re-cased; whether it is a unit of the index's own category is the index's rule,
     since nothing here holds the conventions, so a barrel row and a gallon row stand side by side
-    here and MMBTU beside them, and the index refuses the one that is not its measure. Each
+    here and MMBTU beside them, and the index refuses the one that is not its measure. Since
+    issue 353 a lot unit may be MW too, POWER, the megawatt, which is in none of the tables:
+    a rate and no amount, whose megawatt hours a power block's hours make, so the index
+    takes such a row only with a block. Each
     brokerage rate,
     then each clearing rate, is 0 or more, since a fee is a charge and zero is no charge; a rebate
     is not a fee, and a negative rate is refused as the mistyped charge it most often is. The
@@ -77,8 +80,11 @@ def contract_specifications(
     measures = measures_of(units)
     quantity_units = {unit for measure in measures for unit in units.categories[measure].sizes}
     for row, unit in enumerate(lot_units, start=1):
-        if unit not in quantity_units:
-            raise ValueError(f"lot_unit row {row} is {unit!r}, expected a {listed(measures)} unit")
+        if unit not in quantity_units and unit != POWER:
+            raise ValueError(
+                f"lot_unit row {row} is {unit!r}, expected a {listed(measures)} unit, or "
+                f"{POWER} for power"
+            )
     brokerage = np.array(brokerage_rates_per_lot, dtype=np.float64)
     clearing = np.array(clearing_rates_per_lot, dtype=np.float64)
     for argument, fees in (

@@ -89,6 +89,19 @@ The reserves are checked when the batch is made, by [_CreateTrades](create-trade
 
 The specifications' own rule, each rate 0 or more, is [contract-specifications.md](../index-definitions/contract-specifications.md)'s and unchanged. The report checks nothing: the record is complete when the batch is published.
 
+### A megawatt level
+
+A row booked per hour, [issue 353](https://github.com/gobbles404/catalyst/issues/353), is charged on its lots in the delivery month and never on its megawatt hours: the count a rate per lot multiplies is the entered quantity without its sign, where every other basis takes the component quantity, the entered quantity under `month` and the entered quantity times its days under `calday`. Ten megawatts of EDI over February and March 2027 on a `MW` row of 3.675 of clearing a lot, an illustrative rate:
+
+| | G27 | H27 |
+|---|---|---|
+| lots | 10 | 10 |
+| hours | 448 | 496 |
+| megawatt hours | 4,480 | 4,960 |
+| clearing | 36.75 | 36.75 |
+
+So 73.50 on the strip, for a purchase and for a sale, and 20 at a dollar a lot. Brokerage follows the same count where the row names a broker, and a bilateral booking pays no clearing. The trades' readback shows the count beside each component, `fee_lots`, [_CreateTrades](create-trades.md#a-megawatt-level-on-a-power-index). Each rate is the selected row's own, so a booking in `MWH` on the same index is charged on its megawatt hours at the `MWH` row's rate, as it was.
+
 ## Reading it back
 
 `util_ReadHandle` on the results shows the same five columns after the payment groups' facts, `brokerage_reserve`, `clearing_reserve`, `marketing_reserve`, since [cva-reserve.md](../../engineering-tickets/trade-valuation-pipeline/cva-reserve.md) `cva_reserve`, and `currency`: the values on the first slot row, and a dash, `-`, in all five on every later row, since the totals are the batch's and no slot's, a total repeated on every slot would read as each slot's, and the seam's way out has no blank cell. Since [currency-and-currency-unit.md](../../engineering-tickets/trade-valuation-pipeline/currency-and-currency-unit.md) the unit of the currency is the readback's last column, `currency_unit`, shown the same way, once on the first slot row and a dash below. The batch's own readback carries no reserve: the UAT notes moved the reserve view off the trade handle and onto the evaluated results.

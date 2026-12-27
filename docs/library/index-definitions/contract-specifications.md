@@ -49,11 +49,22 @@ Six rules, in this order, the first failure being the message: the names, then t
 | each name once, because a trade will pick its word by this name, `lots` or `mmbtu` as the desk likes, and a name twice would be two meanings for one word | `name row 2 is 'lots', already given at row 1` |
 | each lot size whole, because a lot is a whole number of its unit | `lot_size row 1 is 2.5, expected a whole number` |
 | each lot size 1 or more, because a lot of nothing, or of a negative quantity, is no lot | `lot_size row 2 is 0.0, expected 1 or more` |
-| each lot unit a quantity unit of the unit tables, a unit of volume, mass or energy and never a currency unit, matched exactly, because a lot size without its unit is a number and not a fact | `lot_unit row 2 is 'usd', expected a VOLUME, MASS or ENERGY unit` |
+| each lot unit a quantity unit of the unit tables, a unit of volume, mass or energy and never a currency unit, or `MW`, [the unit of power](#a-row-in-megawatts), matched exactly, because a lot size without its unit is a number and not a fact | `lot_unit row 2 is 'usd', expected a VOLUME, MASS or ENERGY unit, or MW for power` |
 | each brokerage rate 0 or more, because a fee is a charge, and zero is no charge | `brokerage_rate_per_lot row 2 is -0.75, expected 0 or more` |
 | each clearing rate 0 or more, for the same reason | `clearing_rate_per_lot row 1 is -0.5, expected 0 or more` |
 
 Nothing else is checked. The names and the lot units are kept as typed, the lot sizes as the whole numbers they arrived as, doubles still, the fees as the numbers they are. A whole lot size below one fails the third rule and not the second, so `-3` reads `expected 1 or more`. Units of two measures may stand in one table here, barrels and MMBTU say, since nothing here knows which measure the index is; whether each lot unit is a unit of the index's quantity type is the [index](index.md)'s rule, checked where the conventions and the specifications meet, `specifications row 2 lot_unit is 'MMBTU', expected a VOLUME unit, GAL, BBL, L or M3`. A rebate is not a fee: a desk that is paid per lot records that where the payment is, on the consumer's side, never as a fee below zero, so a negative rate is refused as the mistyped charge it most often is. The two fee columns are costs per lot in the index's settlement currency, the `currency_unit` of its [conventions](index-conventions.md): that is what the numbers mean, decided here, and nothing here checks it, since the specifications hold no conventions; the consumer that charges a fee reads the currency off the index. One word is a set of specifications. A failed call publishes nothing, and a cell the seam rejects never reaches the function.
+
+### A row in megawatts
+
+A lot unit may be `MW`, the megawatt, the one unit of power the library knows, from [issue 353](https://github.com/gobbles404/catalyst/issues/353); a kilowatt and a gigawatt are not known. It is in none of the [unit tables](../globals/unit-conversions.md), since a megawatt is a rate and no factor makes megawatt hours of it: a block's hours do. ICE's ERCOT North futures are a megawatt a lot, so a power index's table holds two rows, the megawatt hour its delta is reported in and the megawatt a flat level is booked in, each with its own fees a lot. The clearing rate here is illustrative:
+
+| name | lot_size | lot_unit | brokerage_rate_per_lot | clearing_rate_per_lot |
+|---|---|---|---|---|
+| MWH | 1 | MWH | 0 | 0 |
+| MW | 1 | MW | 0 | 3.675 |
+
+What makes a row megawatts is its `lot_unit` and never its name. So that a name cannot mislead, an [index](index.md#the-library-checks) refuses a row named `MW` whose lot unit is anything else. It takes a row in MW only with a power block and never as its reporting lot, and [_CreateTrades](../trades/create-trades.md#a-megawatt-level-on-a-power-index) books one per hour. The word is held in `src/catalyst/index_definitions/index_conventions.py`, `POWER`, beside the units of electricity.
 
 ## Tests
 

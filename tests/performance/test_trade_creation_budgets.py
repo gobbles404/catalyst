@@ -312,6 +312,11 @@ def resolution_ledger(distinct: int) -> dict[str, int]:
         "frequency_rules": 2,  # the frequency's rules, since onetime-averaging.md, once by the
         # resolution ahead of the periods and once by the kernel, which owns them
         "_the_monthly_components": 1,  # each monthly component in one calendar month
+        "hourly_rules": 2,  # a quantity per hour with its unit, issue 353, once by the
+        # resolution ahead of the periods and once by the kernel, which owns the rule; no row
+        # here is booked per hour, so each of the next two answers in a line
+        "_the_delivery_hours": 1,
+        "_the_hourly_components": 1,
         "choice": 5,
         "_Fields.one_text": 2,  # the route and the settlement, one each for the batch
         "_Fields.has": 27,  # the required fields, the nearby among them since
@@ -416,7 +421,10 @@ def resolution_numpy(contracts: int) -> dict[str, int]:
     return {
         "generic.astype": 2 * contracts,  # each distinct code's two months as counts
         "ndarray.all": 1,
-        "ndarray.any": 34,  # three the selections in range, two the methods present, since
+        "ndarray.any": 36,  # 34 before issue 353, which asks twice whether any row is booked
+        # per hour, once by the resolution and once by the kernel, here and in every ledger
+        # of this file, with the two reductions they make; three the selections in range,
+        # two the methods present, since
         # onetime-averaging.md six the frequency rules', two by the resolution ahead of the
         # periods and two by the kernel that owns them, one whether any component is a window
         # and one again for its period, one
@@ -473,7 +481,7 @@ def resolution_numpy(contracts: int) -> dict[str, int]:
         "numpy.zeros": 5,  # since #273 every row's place among the price units, the first, the
         # index's own unit; the two dates supplied by no row; since #188 the rows of no broker;
         # the template's rule on every row, no row dated, since payment-day-date-or-rule.md
-        "ufunc.reduce": 37,  # one per look
+        "ufunc.reduce": 39,  # one per look
     }
 
 
@@ -481,7 +489,7 @@ def resolution_numpy(contracts: int) -> dict[str, int]:
 # does, two conversions of its month and one look; the asian method, which takes a part of a
 # month, has no such look.
 WHOLE_MONTHS = {"_whole_months": 1}
-WHOLE_MONTHS_NUMPY = {"ndarray.any": 35, "ndarray.astype": 28, "ufunc.reduce": 38}
+WHOLE_MONTHS_NUMPY = {"ndarray.any": 37, "ndarray.astype": 28, "ufunc.reduce": 40}
 
 
 @pytest.mark.parametrize(("rows", "contracts"), SIZES, ids=IDS)
@@ -576,8 +584,8 @@ def test_the_penultimate_method_adds_one_look_at_the_expiries_and_nothing_per_ro
     assert numpy_calls(lambda: resolved((GAS,), ticket, template, WorkCounter(), CALENDARS)) == {
         **resolution_numpy(contracts),
         **WHOLE_MONTHS_NUMPY,
-        "ndarray.any": 36,  # and whether any expiry is closed
-        "ufunc.reduce": 39,
+        "ndarray.any": 38,  # and whether any expiry is closed
+        "ufunc.reduce": 41,
     }
 
 
@@ -623,11 +631,11 @@ def test_the_last3day_method_gives_three_days_per_component_and_one_payment_afte
     assert numpy_calls(lambda: resolved((GAS,), ticket, template, WorkCounter(), CALENDARS)) == {
         **resolution_numpy(contracts),
         **WHOLE_MONTHS_NUMPY,
-        "ndarray.any": 36,  # and whether any expiry is closed
+        "ndarray.any": 38,  # and whether any expiry is closed
         "ndarray.repeat": 2,  # each component three times, for its three observations
         "ndarray.ravel": 5,  # the three days of each component laid out in one column
         "numpy.asarray": 2,  # the three offsets as an array for the offset, and the NaT fill
-        "ufunc.reduce": 39,
+        "ufunc.reduce": 41,
     }
 
 
@@ -681,13 +689,13 @@ def test_the_asian_method_gives_a_month_of_days_per_component_and_one_payment_af
         lambda: resolved((ASIAN_GAS,), ticket, template, WorkCounter(), CALENDARS)
     ) == {
         **resolution_numpy(contracts),
-        "ndarray.any": 35,  # whether any component has no pricing day
+        "ndarray.any": 37,  # whether any component has no pricing day
         "ndarray.cumsum": 15,  # where each component's observations start
         "ndarray.repeat": 5,  # the components, their starts, their first days and their weights
         "ndarray.sum": 1,  # how many observations in all
         "numpy.arange": 5,  # the place of each observation within its component
         "numpy.empty": 32,  # one fewer: no array of ones for the weights
-        "ufunc.reduce": 39,
+        "ufunc.reduce": 41,
     }
 
 
@@ -817,6 +825,7 @@ def test_the_creator_binds_once_per_column_resolves_once_and_publishes_once(
         "onetime_components": 1,  # the groups keyed by the frequency beside the period
         "payments_after_observations": 1,  # the kernel's rule, one owner since
         # payment-day-date-or-rule.md
+        "fee_lots": 1,  # the count a per-lot fee multiplies, issue 353, one owner
         "reserves": 1,  # the booked brokerage and clearing, once over the components, since #170
         "_charged": 1,  # clearing, the one fee a cleared, unbrokered template charges, since #188
         "_summed_once": 2,  # the marketing and the CVA reserve, none here, since cva-reserve.md
@@ -905,10 +914,10 @@ def test_the_calday_basis_counts_the_days_once_over_the_schedule_and_multiplies_
     assert numpy_calls(lambda: resolved((GAS,), ticket, template, WorkCounter(), CALENDARS)) == {
         **resolution_numpy(contracts),
         **WHOLE_MONTHS_NUMPY,
-        "ndarray.any": 36,  # and whether any product would outrun the largest number
+        "ndarray.any": 38,  # and whether any product would outrun the largest number
         "ndarray.setflags": 24,  # the product frozen, the brokered rows since #188, the periods
         "numpy._make_extobj": 1,  # the error state set once, the overflow this rule's to catch
-        "ufunc.reduce": 39,
+        "ufunc.reduce": 41,
     }
 
 
@@ -1037,13 +1046,13 @@ def test_a_part_of_each_month_under_asian_observes_its_own_days_and_nothing_per_
         lambda: resolved((ASIAN_GAS,), ticket, template, WorkCounter(), CALENDARS)
     ) == {
         **dated_numpy(contracts),
-        "ndarray.any": 35,  # and whether any component has no pricing day
+        "ndarray.any": 37,  # and whether any component has no pricing day
         "ndarray.cumsum": 15,  # where each component's observations start
         "ndarray.repeat": 5,  # the components, their starts, their first days and their weights
         "ndarray.sum": 1,  # how many observations in all
         "numpy.arange": 5,  # the place of each observation within its component
         "numpy.empty": 31,  # no array of ones for the weights
-        "ufunc.reduce": 39,
+        "ufunc.reduce": 41,
     }
 
 
@@ -1134,7 +1143,7 @@ def test_a_onetime_window_is_one_component_across_its_month_end_and_nothing_runs
         lambda: resolved((ASIAN_GAS,), ticket, template, WorkCounter(), CALENDARS)
     ) == {
         **dated_numpy(contracts),
-        "ndarray.any": 40,  # the part-month asian ticket's 33, the frequency's two looks under
+        "ndarray.any": 42,  # the part-month asian ticket's 33, the frequency's two looks under
         # onetime, the method and the basis, in each of its two runs, and whether any window
         # opens after the last day the schedule's contracts price
         "ndarray.astype": 29,  # and the windows' ends, two conversions, and the periods' two
@@ -1145,7 +1154,7 @@ def test_a_onetime_window_is_one_component_across_its_month_end_and_nothing_runs
         "ndarray.sum": 1,
         "numpy.arange": 5,
         "numpy.empty": 32,  # and the components' rows, the months' and the windows' placed
-        "ufunc.reduce": 44,
+        "ufunc.reduce": 46,
     }
     terms, (observations,), _ = resolved((ASIAN_GAS,), ticket, template, WorkCounter(), CALENDARS)
     months, (by_month,), _ = resolved(
@@ -1289,7 +1298,7 @@ def test_a_mixed_ticket_reads_each_distinct_choice_once_and_nothing_per_row(
     ) == {
         **resolution_numpy(contracts),
         **WHOLE_MONTHS_NUMPY,
-        "ndarray.any": 38,  # the open expiries, the asian pricing days and the calday products
+        "ndarray.any": 40,  # the open expiries, the asian pricing days and the calday products
         "ndarray.astype": 29,  # the observations' days as counts, to put them back in order,
         # and the periods' six since onetime-averaging.md
         "ndarray.cumsum": 15,  # where each asian component's observations start
@@ -1303,7 +1312,7 @@ def test_a_mixed_ticket_reads_each_distinct_choice_once_and_nothing_per_row(
         "numpy.asanyarray": 28,
         "numpy.asarray": 2,  # the three last3day offsets taken as an array, the NaT fill
         "numpy.empty": 35,
-        "ufunc.reduce": 42,
+        "ufunc.reduce": 44,
     }
 
 
@@ -1355,7 +1364,7 @@ MONTHLY_RESOLUTION_NUMPY = {
         # The kind's rule read as every row supported, one all, and the published observations'
         # looks: a lastday row among them, whether any component was entered as dates, a
         # component with no print, a lastday month of several.
-        "ndarray.any": 37,
+        "ndarray.any": 39,
         "ndarray.all": 3,  # in place of any row other than lastday, since the rule has one owner
         "ndarray.nonzero": 3,
         "ndarray.ravel": 3,
@@ -1375,7 +1384,7 @@ MONTHLY_RESOLUTION_NUMPY = {
         "ndarray.sum": 1,
         "numpy.arange": 6,
         "numpy.empty": 32,
-        "ufunc.reduce": 43,
+        "ufunc.reduce": 45,
     }.items()
     if name not in ("ndarray.sort", "numpy._unique_hash")
 }

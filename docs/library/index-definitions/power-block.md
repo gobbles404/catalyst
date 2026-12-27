@@ -95,4 +95,4 @@ The three operators' standard hours are held in the library, by name. Every othe
 - **A date.** The block has no contract month, expiry, valuation day or price. The period is the caller's.
 - **A narrower or bespoke window.** The last four hours of the day, a weekday subset or an hourly shape is no standard block and is refused by name.
 - **An hourly count or price series.** Hours are counted a day at a time.
-- **The index.** A monthly power index carries its block, the last argument of [_CreateIndex](index.md#a-monthly-power-index), which says which schedules a block stands on. Sizing a trade per hour is [issue 353](https://github.com/gobbles404/catalyst/issues/353).
+- **The index.** A monthly power index carries its block, the last argument of [_CreateIndex](index.md#a-monthly-power-index), which says which schedules a block stands on. A megawatt level booked per hour takes each month's megawatt hours from the block's hours, [_CreateTrades](../trades/create-trades.md#a-megawatt-level-on-a-power-index).

@@ -52,6 +52,7 @@ from catalyst.quoting.request import (
     Request,
     Terms,
     component_words,
+    no_megawatts,
     on_one_day,
     priced,
     pricing_of,
@@ -63,6 +64,7 @@ from catalyst.quoting.request import (
     the_payments,
     the_sides,
     the_terms,
+    unquoted_megawatts,
 )
 from catalyst.quoting.template import QuoteTemplate
 from catalyst.trades.encoding import UNIT_ROUNDOFF, observation_references, the_sizes
@@ -189,6 +191,7 @@ def rfq(
     paired = the_pair(indexes, terms, "indexes")
     index = indexes[0]
     the_frequency(terms, index.kind, "the request", indexes[1].kind if paired else None)
+    no_megawatts(terms, indexes)
     the_nearby(terms, index.kind, "the request", paired)
     sides = the_sides(indexes, terms)
     coefficients = the_coefficients(indexes, terms, units)
@@ -583,6 +586,8 @@ def _the_component_quantities(
                 )
             component.setflags(write=False)
             return component
+        case QuantityPer.HOUR:  # refused where the template is read, the_terms
+            raise unquoted_megawatts("quantity_per is 'hour'", "month, calday or period")
         case _:
             assert_never(quantity_per)
 
