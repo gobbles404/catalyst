@@ -210,9 +210,11 @@ def test_preparing_and_valuing_run_nothing_more(
         assert least_peak(rolled) <= least_peak(plain) + SLACK
 
 
-# A quote reads the schedule's codes for its months once more when a day of it rolls: a
-# window of dates, which resolves no month, reads them for the roll alone, and a month by its
-# label, which read them to find the month, reads them again.
+# A quote reads its schedule's codes once, under either method, since the review of pull
+# request 372: a month by its label reads them to find the month, and the roll's check of the
+# month it moves to takes the months that reading made. A window of dates resolves no month
+# and reads none, so under icenearby it reads the codes for the roll alone, and only when a
+# day of it rolls. Six contracts on this schedule; a spread of two labels is each label's.
 def a_quote(method: str, per: str, frequency: str) -> QuoteTemplate:
     values: dict[str, object] = {
         "route": "cleared",
@@ -227,22 +229,79 @@ def a_quote(method: str, per: str, frequency: str) -> QuoteTemplate:
     return QuoteTemplate(FIXED_FLOAT, tuple(values), MappingProxyType(values), PAYS)
 
 
-def test_a_quote_reads_the_codes_once_more_when_a_day_rolls() -> None:
+FIRST, LAST = np.datetime64("2026-12-29", "D"), np.datetime64("2026-12-31", "D")
+EARLY = (np.datetime64("2026-12-14", "D"), np.datetime64("2026-12-18", "D"))
+
+
+def by_label(quotes: Market, method: str, code: str) -> Callable[[WorkCounter], object]:
+    template = a_quote(method, "month", "monthly")
+    return lambda counter: quote((quotes,), code, template, "flat", None, UNITS, counter)
+
+
+def by_dates(
+    quotes: Market, method: str, first: np.datetime64 = FIRST, last: np.datetime64 = LAST
+) -> Callable[[WorkCounter], object]:
+    template = a_quote(method, "period", "onetime")
+    return lambda counter: quote_by_dates(
+        (quotes,), first, last, template, "flat", None, UNITS, counter
+    )
+
+
+def codes_read(priced: Callable[[WorkCounter], object]) -> int:
+    counter = WorkCounter()
+    priced(counter)
+    return counter.freeze().as_dict().get(SCHEDULE_CODES_READ, 0)
+
+
+def test_a_quote_reads_its_schedules_codes_once_and_a_window_only_when_a_day_rolls() -> None:
     quotes = a_morning()
     codes = len(ROLLING)
-    first, last = np.datetime64("2026-12-29", "D"), np.datetime64("2026-12-31", "D")
-    read: dict[tuple[str, str], int] = {}
-    for method in ("asian", "icenearby"):
-        counter = WorkCounter()
-        window = a_quote(method, "period", "onetime")
-        quote_by_dates((quotes,), first, last, window, "flat", None, UNITS, counter)
-        read[method, "window"] = counter.freeze().as_dict().get(SCHEDULE_CODES_READ, 0)
-        counter = WorkCounter()
-        quote((quotes,), "Z26", a_quote(method, "month", "monthly"), "flat", None, UNITS, counter)
-        read[method, "month"] = counter.freeze().as_dict().get(SCHEDULE_CODES_READ, 0)
-    assert read == {
-        ("asian", "window"): 0,
-        ("icenearby", "window"): codes,
-        ("asian", "month"): codes,
-        ("icenearby", "month"): 2 * codes,
+    read = {
+        (method, what): codes_read(priced)
+        for method in ("asian", "icenearby")
+        for what, priced in (
+            ("a month", by_label(quotes, method, "Z26")),
+            ("a spread of two months", by_label(quotes, method, "Z26/F27")),
+            ("a window holding a last trading day", by_dates(quotes, method)),
+            ("a window holding none", by_dates(quotes, method, *EARLY)),
+        )
     }
+    assert read == {
+        ("asian", "a month"): codes,
+        ("icenearby", "a month"): codes,
+        ("asian", "a spread of two months"): 2 * codes,
+        ("icenearby", "a spread of two months"): 2 * codes,
+        ("asian", "a window holding a last trading day"): 0,
+        ("icenearby", "a window holding a last trading day"): codes,
+        ("asian", "a window holding none"): 0,
+        ("icenearby", "a window holding none"): 0,
+    }
+
+
+# Function by function: a month quoted under icenearby runs the roll's step and is handed the
+# months it already read, no code read again; a window that rolls reads the codes there, once.
+HELD_CALLS = {
+    "_the_rolled": 1,
+    "rolls_on_the_last_trading_day": 1,
+    "_the_months": 1,  # hands over the months the period was split by
+}
+READ_CALLS = {
+    **HELD_CALLS,
+    "schedule_months": 1,  # a window resolves no month, so the roll reads the codes
+    "month_and_year": len(ROLLING),
+    "WorkCounter.hit": 1,
+}
+
+
+def test_a_month_quoted_under_icenearby_is_handed_its_months_and_a_window_reads_them(
+    call_profile: CallProfile,
+) -> None:
+    quotes = a_morning()
+
+    def run(priced: Callable[[WorkCounter], object]) -> Callable[[], object]:
+        return lambda: priced(WorkCounter())
+
+    month = {m: call_profile(run(by_label(quotes, m, "Z26"))) for m in ("asian", "icenearby")}
+    window = {m: call_profile(run(by_dates(quotes, m))) for m in ("asian", "icenearby")}
+    assert more(month["asian"], month["icenearby"]) == HELD_CALLS
+    assert more(window["asian"], window["icenearby"]) == READ_CALLS

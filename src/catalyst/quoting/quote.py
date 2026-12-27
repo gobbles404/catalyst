@@ -334,8 +334,10 @@ def _period_priced(
     """One period priced on what the call readied: the days from first_day to last_day
     resolved under the frequency against each index's
     schedule, the request made from them and priced under the pricing on the markets."""
-    period, contracts = the_period(first_day, last_day, terms.frequency, sides, period_of, counter)
-    request = the_request(sides, contracts, coefficients, terms, period, counter, dated)
+    period, contracts, months = the_period(
+        first_day, last_day, terms.frequency, sides, period_of, counter
+    )
+    request = the_request(sides, contracts, coefficients, terms, period, counter, dated, months)
     return priced(request, markets, curve, pricing, counter)
 
 

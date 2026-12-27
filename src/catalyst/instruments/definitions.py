@@ -394,10 +394,11 @@ FIXED_FLOAT = Instrument(
             "a whole number of 1 or more",
             "1 is the prompt contract on each observation day, the listed contract nearest its "
             "expiry, 2 the next the schedule lists and so on, found afresh for every day by the "
-            "calendar's own roll, the expiry day the expiring contract's; a number above 1 is "
-            "booked and quoted under asian on one futures index, financially settled, and refused "
-            "by name under another method, icenearby among them, on a published or a Gas Daily "
-            "index, with two indexes and under a physical settlement",
+            "calendar's own roll, the expiry day the expiring contract's; under icenearby, which "
+            "takes 1 alone, that expiry day is read on the next contract in its place; a number "
+            "above 1 is booked and quoted under asian on one futures index, financially settled, "
+            "and refused by name under another method, on a published or a Gas Daily index, with "
+            "two indexes and under a physical settlement",
             quote_allowed=True,
             quote_required=True,
         ),
@@ -647,8 +648,9 @@ FLOAT_FLOAT = Instrument(
             NONE,
             FieldType.NUMBER,
             "1",
-            "1 exactly, the prompt contract on each observation day; a later nearby is refused "
-            "by name",
+            "1 exactly, the prompt contract on each observation day, but under icenearby the "
+            "prompt's last trading day, which is read on the next contract; a later nearby is "
+            "refused by name",
             quote_allowed=True,
             quote_required=True,
         ),

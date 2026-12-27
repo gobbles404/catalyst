@@ -819,7 +819,7 @@ def _the_second_leg(
     in one unit, and on a float_float, since float-float-units.md, the spread's pair rules,
     spread_pair, each leg quoting in its own; a financial settlement; then the first leg's
     rules over this index and these columns, each refusal naming the second leg's field, its
-    method asian under a onetime row since #279, second_frequency_rules. No
+    method asian or icenearby under a onetime row since #279, second_frequency_rules. No
     price of its own since two-index-one-price.md. Subtracted, since float-float-spread.md,
     when the batch is a float_float."""
     index = second.index
@@ -1002,13 +1002,15 @@ def frequency_rules(
     futures index and, since issue 211, on a Gas Daily one, every flow day of the window an
     equal share whatever months it crosses, a published index settling month by month; under
     a financial
-    settlement, since it is cash settled on its average; under the asian method, the
-    expiry-based methods taking their contract's month; and in a quantity of period, the
+    settlement, since it is cash settled on its average; under the asian method or, since
+    issue 361, icenearby, the expiry-based methods taking their contract's month; and in a
+    quantity of period, the
     window's total, or calday, never month, which says nothing of a window. `second` is the
     second index's kind, None on one index. With two indexes a onetime period is a
     float_float's, `spread`, since #279: each leg averaged over its own pricing days of the
     window and the two averages settled against the spread price in one payment, the second
-    index a futures index as the first is and its method asian, second_frequency_rules; a
+    index a futures index as the first is and its method asian or icenearby,
+    second_frequency_rules; a
     fixed_float's pair over a window is not built. Under monthly the basis is month or calday,
     period being a window's total. The first occurrence that breaks a rule is refused in the
     words `named` gives it, a trade by its row or the quote, the rules in this order."""
@@ -1189,7 +1191,8 @@ def second_frequency_rules(
 ) -> None:
     """A second leg's method under its row's frequency, since #279, the kernel's rule, applied
     by the resolution as well before the leg is observed: under onetime the second index's
-    method is asian, as the first's is, each leg of a window averaging its own pricing days;
+    method is asian or icenearby, as the first's is, each leg of a window averaging its own
+    pricing days;
     the first row at fault refused by its trade and the field it came from."""
     onetime = settlement_frequency == FREQUENCIES.index(SettlementFrequency.ONETIME)
     if onetime.any():
