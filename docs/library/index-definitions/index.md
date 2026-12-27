@@ -63,7 +63,7 @@ Three ERCOT North real-time indexes, each a monthly price over its own hours of 
 | 8 | `=_CreateIndex(C1, C2, B3, B4, B5, , "MWH", , C6)` | shows `30512:index:ECI:57` | | |
 | 9 | `=_CreateIndex(D1, D2, B3, B4, B5, , "MWH", , D6)` | shows `30512:index:ERN:58` | | |
 
-The sixth and the eighth arguments are left out on purpose. A published index names no holiday calendar of its own, and the holidays the hours depend on were bound to the block when it was made. `=util_ReadHandle(A7)` shows the index's row with two columns more, last: the block's operator and its name, as the block's own readback spells them.
+The sixth and the eighth arguments are left out on purpose. A published index names no holiday calendar of its own, and the holidays the hours depend on were bound to the block when it was made. The date on each row of the schedule is the desk's: the last calendar day of the delivery month, [published-schedule.md](published-schedule.md#a-monthly-power-index). `=util_ReadHandle(A7)` shows the index's row with two columns more, last: the block's operator and its name, as the block's own readback spells them.
 
 | name | display_name | kind | contracts | specifications | has_holiday_calendar | reporting_lot | lot_size | lot_unit | lot_quote_quantity | lot_coefficient | power_operator | power_block |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|

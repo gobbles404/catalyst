@@ -5310,5 +5310,34 @@ namespace Catalyst.Host.Tests
             Assert.Equal("#ERROR _CreateIndex: power_block is published schedule handle '" + schedule + "', expected power block handle", Seam.Call("_CreateIndex", "EDI", "ERCOT North RT 7x16", schedule, conventions, specifications, ExcelMissing.Value, "MWH", ExcelMissing.Value, schedule));
             Assert.Equal("#ERROR _CreateIndex: power_block is the creator's failure, expected power block handle: #ERROR _CreatePowerBlock: ValueError: operator is 'MISO', expected one of ERCOT, PJM or CAISO", Seam.Call("_CreateIndex", "EDI", "ERCOT North RT 7x16", schedule, conventions, specifications, ExcelMissing.Value, "MWH", ExcelMissing.Value, Seam.Call("_CreatePowerBlock", "MISO", "peak", "NERC", holidays)));
         }
+
+        // A completed month's price as a sheet hands it over, issue 352: three delivery
+        // months dated at their last calendar days, valued on Monday 1 February 2027, when
+        // January wants a price dated 31 January. An estimate not yet typed reaches the
+        // host as an Excel error, returned before Python runs, where the sheet's formula
+        // checks the cell for a number, or as a blank cell, refused by the seam, where the
+        // creator reads the range itself. A zero and a price below zero are prices. Which of
+        // them a formula hands over is Excel's own doing, and the smoke holds it there.
+        [Fact]
+        public void a_completed_months_price_is_an_error_a_blank_or_a_number()
+        {
+            var schedule = (string)Seam.Call("_CreatePublishedSchedule", Column("Z26", "F27", "G27"), Column(46387.0, 46418.0, 46446.0));
+            var conventions = (string)Seam.Call("_CreateIndexConventions", "DOLLAR", "MWH", "DOLLAR", "ENERGY", "MWH");
+            var specifications = (string)Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), new object[,] { { "MWH", 1.0, "MWH", 0.0, 0.0 } });
+            var index = (string)Seam.Call("_CreateIndex", "EDI", "ERCOT North RT 7x16", schedule, conventions, specifications, ExcelMissing.Value, "MWH", ExcelMissing.Value, ExcelMissing.Value);
+            var calendar = (string)Seam.Call("_CreateCalendar", (string)Seam.Call("_CreateValuationDate", 46419.0, 0.0), index);
+            Assert.Equal("G27", Seam.Call("util_ReadPrompt", calendar));
+            var dates = Column(46418.0, 46387.0);
+            Assert.Equal(ExcelError.ExcelErrorNA, Seam.Call("_CreatePublishedFixings", dates, Column(ExcelError.ExcelErrorNA, 41.25), index));
+            Assert.Equal("#ERROR _CreatePublishedFixings: price cell (1, 1) is blank, expected number", Seam.Call("_CreatePublishedFixings", dates, Column(ExcelEmpty.Value, 41.25), index));
+            foreach (var price in new[] { 0.0, -5.0 })
+            {
+                var fixings = (string)Seam.Call("_CreatePublishedFixings", dates, Column(price, 41.25), index);
+                var spill = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateMarketHistory", calendar, fixings));
+                Assert.Equal("F27", spill[3, 1]);
+                Assert.Equal(price, spill[3, 4]);
+                Assert.Equal(41.25, spill[2, 4]);
+            }
+        }
     }
 }

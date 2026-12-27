@@ -3635,7 +3635,51 @@ $formulas = [ordered]@{
     # Two codes of one delivery month, G27 and g27, are two months to a published schedule
     # and one to the block's hours: refused with a block.
     '=_CreateIndex("EDI","ERCOT North RT 7x16",_CreatePublishedSchedule(VSTACK("F27","G27","g27","H27"),VSTACK(DATE(2027,2,5),DATE(2027,3,5),DATE(2027,4,7),DATE(2027,5,7))),ALC11,ALC12,,"MWH",,ALC3)' = "#ERROR _CreateIndex: ValueError: index schedule rows 2 and 3 are 'G27' and 'g27', both 2027-02, expected one contract per month"
+    # A completed month's price as the sheet hands it over, issue 352. ALC21 is EDI over three
+    # delivery months dated at their last calendar days and ALC23 its calendar on Monday 1
+    # February 2027, when January has ended and wants a price dated 31 January. ICE's final
+    # is not in, ALL6 blank. IF hands an empty cell on as 0, so each price cell takes the
+    # closing estimate only where its cell holds a number, the page's layout: ALP with
+    # January's estimate not yet typed, ALQ with a zero typed and ALR with a price below zero.
+    # With no estimate the price is #N/A, and so are the fixings and the history, the host
+    # handing an Excel error back before Python runs. A typed zero and a typed negative are
+    # numbers and are January's price. The same blank read through the range itself is
+    # refused by the seam. The last two rows are the fault the check is there for: ALS is
+    # the formula without it, which shows the blank as zero, a price like any other.
+    "=util_ReadPrompt(ALC23)" = "G27"
+    "=IF(ISNUMBER(ALL6),ALL6,IF(ISNUMBER(ALM6),ALM6,NA()))" = "#N/A"
+    "=_CreatePublishedFixings(ALK6:ALK7,ALP6:ALP7,ALC21)" = "#N/A"
+    "=_CreateMarketHistory(ALC23,_CreatePublishedFixings(ALK6:ALK7,ALP6:ALP7,ALC21))" = "#N/A"
+    '=TEXTJOIN(",",TRUE,ALQ6:ALQ7,ALR6:ALR7)' = "0,41.25,-5,41.25"
+    "=INDEX(util_ReadHandle(_CreateMarketHistory(ALC23,_CreatePublishedFixings(ALK6:ALK7,ALQ6:ALQ7,ALC21))),4,5)" = "0"
+    "=INDEX(util_ReadHandle(_CreateMarketHistory(ALC23,_CreatePublishedFixings(ALK6:ALK7,ALR6:ALR7,ALC21))),4,5)" = "-5"
+    "=INDEX(util_ReadHandle(_CreateMarketHistory(ALC23,_CreatePublishedFixings(ALK6:ALK7,ALQ6:ALQ7,ALC21))),3,5)" = "41.25"
+    "=_CreatePublishedFixings(ALK6:ALK7,ALM6:ALM7,ALC21)" = "#ERROR _CreatePublishedFixings: price cell (1, 1) is blank, expected number"
+    "=ALS6" = "0"
+    "=INDEX(util_ReadHandle(_CreateMarketHistory(ALC23,_CreatePublishedFixings(ALK6:ALK7,ALS6:ALS7,ALC21))),4,5)" = "0"
 }
+
+# Formulas typed as today's Excel takes them from the keyboard, where a range inside IF or
+# ISNUMBER is worked cell by cell and the result is an array: Formula2. Every row above goes
+# in through Formula, which crosses such a range with the formula's own row and takes one
+# value. These rows mean the array itself, so they are listed apart; each joins $formulas and
+# is counted and shown with the rest.
+$arrayFormulas = [ordered]@{
+    # A completed month's price gathered in one formula, issue 352, as the kept workbook's
+    # history gathers it, over the cells of the rows above. IF hands an empty cell on as
+    # zero: the last row but one is that fault, January fixed at 0 with nothing typed. With
+    # each price checked for being a number first, the missing estimate is #N/A in the
+    # fixings and the history, and a typed zero and a typed negative are January's price.
+    # FILTER alone keeps the cell empty, and the seam refuses it as blank.
+    "=_CreatePublishedFixings(ALK6:ALK7,IF(ISNUMBER(ALL6:ALL7),ALL6:ALL7,IF(ISNUMBER(ALM6:ALM7),ALM6:ALM7,NA())),ALC21)" = "#N/A"
+    "=LET(v,IF(ISNUMBER(ALL6:ALL7),ALL6:ALL7,IF(ISNUMBER(ALM6:ALM7),ALM6:ALM7,NA())),_CreateMarketHistory(ALC23,_CreatePublishedFixings(ALK6:ALK7,v,ALC21)))" = "#N/A"
+    "=INDEX(util_ReadHandle(LET(v,IF(ISNUMBER(ALL6:ALL7),ALL6:ALL7,IF(ISNUMBER(ALN6:ALN7),ALN6:ALN7,NA())),_CreateMarketHistory(ALC23,_CreatePublishedFixings(ALK6:ALK7,v,ALC21)))),4,5)" = "0"
+    "=INDEX(util_ReadHandle(LET(v,IF(ISNUMBER(ALL6:ALL7),ALL6:ALL7,IF(ISNUMBER(ALO6:ALO7),ALO6:ALO7,NA())),_CreateMarketHistory(ALC23,_CreatePublishedFixings(ALK6:ALK7,v,ALC21)))),4,5)" = "-5"
+    "=INDEX(util_ReadHandle(LET(v,IF(ISNUMBER(ALL6:ALL7),ALL6:ALL7,IF(ISNUMBER(ALN6:ALN7),ALN6:ALN7,NA())),_CreateMarketHistory(ALC23,_CreatePublishedFixings(ALK6:ALK7,v,ALC21)))),3,5)" = "41.25"
+    "=INDEX(util_ReadHandle(LET(v,IF(ISNUMBER(ALL6:ALL7),ALL6:ALL7,ALM6:ALM7),_CreateMarketHistory(ALC23,_CreatePublishedFixings(ALK6:ALK7,v,ALC21)))),4,5)" = "0"
+    "=_CreatePublishedFixings(ALK6:ALK7,FILTER(ALM6:ALM7,{1;1}),ALC21)" = "#ERROR _CreatePublishedFixings: price cell (1, 1) is blank, expected number"
+}
+foreach ($formula in $arrayFormulas.Keys) { $formulas[$formula] = $arrayFormulas[$formula] }
 
 # What the cells hold before the formulas run, typed the way a person would type them.
 $cells = [ordered]@{
@@ -5817,6 +5861,26 @@ $cells = [ordered]@{
     "ALC16" = '=_CreateIndex("EDI","ERCOT North RT 7x16",ALC10,ALC11,ALC12,,"MWH",,ALC3)'
     "ALC17" = '=_CreateIndex("EDI","ERCOT North RT 7x16",ALC10,ALC11,ALC12,,"MWH",,ALC4)'
     "ALC18" = '=_CreateIndex("EDI","ERCOT North RT 7x16",ALC10,ALC11,ALC12,,"MWH")'
+    # A monthly power market on month-end fixing dates, issue 352: three delivery months down
+    # ALK1 with the last calendar day of each beside it, EDI over them in ALC21 and its
+    # calendar on Monday 1 February 2027 in ALC23. ALK6:ALK7 are the fixings' dates, newest
+    # first, with the official final in ALL, blank for January, and three columns of closing
+    # estimates beside it: ALM with January's not yet typed, ALN with a zero typed and ALO
+    # with a price below zero. ALP, ALQ and ALR are the price cells over each, a number or
+    # #N/A, and ALS the formula that does not check.
+    "ALK1" = "Z26"; "ALL1" = "31-Dec-2026"
+    "ALK2" = "F27"; "ALL2" = "31-Jan-2027"
+    "ALK3" = "G27"; "ALL3" = "28-Feb-2027"
+    "ALK6" = "31-Jan-2027"; "ALN6" = "0"; "ALO6" = "-5"
+    "ALK7" = "31-Dec-2026"; "ALL7" = "41.25"; "ALM7" = "41"; "ALN7" = "41"; "ALO7" = "41"
+    "ALP6" = "=IF(ISNUMBER(ALL6),ALL6,IF(ISNUMBER(ALM6),ALM6,NA()))"; "ALP7" = "=IF(ISNUMBER(ALL7),ALL7,IF(ISNUMBER(ALM7),ALM7,NA()))"
+    "ALQ6" = "=IF(ISNUMBER(ALL6),ALL6,IF(ISNUMBER(ALN6),ALN6,NA()))"; "ALQ7" = "=IF(ISNUMBER(ALL7),ALL7,IF(ISNUMBER(ALN7),ALN7,NA()))"
+    "ALR6" = "=IF(ISNUMBER(ALL6),ALL6,IF(ISNUMBER(ALO6),ALO6,NA()))"; "ALR7" = "=IF(ISNUMBER(ALL7),ALL7,IF(ISNUMBER(ALO7),ALO7,NA()))"
+    "ALS6" = "=IF(ISNUMBER(ALL6),ALL6,ALM6)"; "ALS7" = "=IF(ISNUMBER(ALL7),ALL7,ALM7)"
+    "ALC20" = "=_CreatePublishedSchedule(ALK1:ALK3,ALL1:ALL3)"
+    "ALC21" = '=_CreateIndex("EDI","ERCOT North RT 7x16",ALC20,ALC11,ALC12,,"MWH",,ALC3)'
+    "ALC22" = "=_CreateValuationDate(DATE(2027,2,1),0)"
+    "ALC23" = "=_CreateCalendar(ALC22,ALC21)"
 }
 # The one receivable's paid state, bilateral-excel-integration.md: synthetic fixings generated on the
 # UNIT index's own calendar, a settle of 3 on every business day from 1 January 2027 to 3 January
@@ -5963,7 +6027,8 @@ foreach ($probe in $probes) {
 
 $failures = 0
 function Test-Shown($cell, [string]$address, [string]$formula, [string]$expected, [switch]$Ending) {
-    Invoke-ExcelCall "type formula" { $cell.Formula = $formula } $address
+    if ($arrayFormulas.Contains($formula)) { Invoke-ExcelCall "type formula" { $cell.Formula2 = $formula } $address }
+    else { Invoke-ExcelCall "type formula" { $cell.Formula = $formula } $address }
     $shown = Read-ExcelProperty $cell "Text" $address
     $ok = if ($Ending) { ([string]$shown).EndsWith($expected) } else { $shown -eq $expected }
     if (-not $ok) { $script:failures++ }

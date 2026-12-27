@@ -71,6 +71,24 @@ The vector carries prices and no contract code, so the market reads its first pr
 
 If 70 and 71 are still the quotes of Z26 and F27, the second reading is wrong, and nothing here can tell, there being no label to compare. Until #127 the count caught this one case by accident: a vector had to reach the schedule's end, so one left unchanged was a price too many after a roll. A vector that reaches the end still fails that way; one that stops before it does not. The lifetime's `valuation` group walks the first case on a sheet since #155: a two-price vector left in place as the day moves past n26's expiry is refused, the results fail with the market, and the vector trimmed to the contract that remains rebuilds them. That is the price of letting the schedule run past the quotes, accepted with it: keeping the first price on the first required contract is the sheet's to do, as the order of the quotes is. A contract code carried by the vector, and the checks it would allow, are deferred.
 
+A month can lead after it has stopped trading, and then the same misreading runs the other way. A monthly power index is dated at the last day of delivery, [published-schedule.md](../index-definitions/published-schedule.md#a-monthly-power-index): January 2027 stops trading on Friday 29 January and leads through Sunday the 31st. A list of marks that drops a month when it stops trading starts at February on those two days, and pasted as it is, it is read a month early:
+
+| Morning | First required contract | The list pasted | How the library reads it |
+|---|---|---|---|
+| Sunday 31 January | F27 | 46, 47, for G27 and H27 | F27 = 46, G27 = 47 |
+
+So the sheet keeps its own column of marks on the schedule's rows: one row for each contract of the schedule, in the schedule's order, none left out, a completed month's last mark staying on its row until the roll. The vector is that column from the prompt's row down, `=_CreatePriceVector("EDI", XLOOKUP(util_ReadPrompt(Calendar), Codes, Marks):LastMark)`.
+
+The lookup finds the first row and no other. The marks under it are taken in the order they stand, and their codes are not read, which is why the rows must be the schedule's:
+
+| The marks column | What happens |
+|---|---|
+| the prompt's code is not in it | the lookup fails, and the vector with it |
+| a row of the schedule has no mark, an empty cell | refused by the vector's creator, `prices cell (2, 1) is blank, expected number` |
+| a row of the schedule is left out: F27 at 45, no row for G27, H27 at 47 | taken: the vector is 45, 47, and G27 is priced at 47 |
+
+The last is the first table's misreading again, and nothing refuses it.
+
 ## Excel help
 
 Quoted from the declaration in `src/catalyst/excel/market.py`, which `tests/unit/test_help.py` pins; Excel shows it while typing and in the `fx` dialog.
