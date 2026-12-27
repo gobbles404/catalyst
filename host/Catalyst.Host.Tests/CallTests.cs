@@ -5184,5 +5184,59 @@ namespace Catalyst.Host.Tests
             var added = Template("_CreateTradeTemplate", "fixed_float", Row("quantity_unit", "quantity_per", "settlement_frequency", "nearby", "schedule_method", "second_schedule_method", "route", "settlement_method", "counterparty", "discount_curve_key", "payment_day", "payment_holiday_key"), Row("NYMEX NG", "calday", "monthly", 1.0, "asian", "lastday", "bilateral", "financial", "ACME Trading", "SOFR", "+0em+5bd", pays));
             Assert.Equal("#ERROR _CreateTrades: ValueError: index 1 'WAHA_GDD' is a Gas Daily index, expected a futures or a published index with two indexes on a fixed_float; a Gas Daily index is paired on a float_float alone, its average against a monthly published index", Trades(Column(gdd, iferc), Row("trade_id", "trade_date", "contract_code", "quantity", "fixed_price"), Row(1001.0, 46357.0, "Z26", 1.0, 0.25), added));
         }
+
+        // A power block, issue 350: ERCOT's three North real-time blocks over the NERC holidays
+        // of 2027, each a handle named for its operator and its block that reads back the rules
+        // it resolved to, one row and no date. The hours of one megawatt are ICE's: February's
+        // 448, 224 and 320; March's with the hour the clock takes from the night, 247; November's
+        // peak less Thanksgiving and its night with the hour given back, 241; and a strip its
+        // months together. A period past the listed holidays is refused where they are read and
+        // counted where they are not; an operator nobody listed, a block of another region and
+        // a handle of the wrong kind fail in words of their own.
+        [Fact]
+        public void a_power_block_is_created_read_back_and_its_hours_counted()
+        {
+            var nerc = (string)Seam.Call("_CreateHolidayCalendar", "NERC", Column(46388.0, 46538.0, 46573.0, 46636.0, 46716.0, 46746.0));
+            var holidays = (string)Seam.Call("_CollectHolidayCalendars", Column(nerc));
+            var edi = (string)Seam.Call("_CreatePowerBlock", "ERCOT", "7x16", "NERC", holidays);
+            var eci = (string)Seam.Call("_CreatePowerBlock", "ERCOT", "7x8", "NERC", holidays);
+            var ern = (string)Seam.Call("_CreatePowerBlock", "ERCOT", "peak", "NERC", holidays);
+            Assert.StartsWith(Pid + ":power_block:ERCOT 7x16:", edi);
+            Assert.StartsWith(Pid + ":power_block:ERCOT peak:", ern);
+            var spill = (object[,])Seam.Call("util_ReadHandle", ern);
+            Assert.Equal(3, spill.GetLength(0));
+            Assert.Equal(7, spill.GetLength(1));
+            var heads = new[] { "operator", "block", "local_time", "daytime", "peak_days", "hours", "holiday_key" };
+            var rules = new[] { "ERCOT", "peak", "Central prevailing time", "06:00-22:00", "Mon-Fri except holidays", "daytime on peak days", "NERC" };
+            for (var column = 0; column < 7; column++)
+            {
+                Assert.Equal(heads[column], spill[0, column]);
+                Assert.Equal("str", spill[1, column]);
+                Assert.Equal(rules[column], spill[2, column]);
+            }
+            Assert.Equal(448.0, Seam.Call("util_HourCount", "G27", edi));
+            Assert.Equal(224.0, Seam.Call("util_HourCount", "G27", eci));
+            Assert.Equal(320.0, Seam.Call("util_HourCount", "G27", ern));
+            Assert.Equal(496.0, Seam.Call("util_HourCount", "H27", edi));
+            Assert.Equal(247.0, Seam.Call("util_HourCount", "H27", eci));
+            Assert.Equal(368.0, Seam.Call("util_HourCount", "H27", ern));
+            Assert.Equal(241.0, Seam.Call("util_HourCount", "X27", eci));
+            Assert.Equal(336.0, Seam.Call("util_HourCount", "X27", ern));
+            Assert.Equal(944.0, Seam.Call("util_HourCount", "g27-h27", edi));
+            Assert.Equal(5856.0, Seam.Call("util_HourCount", "CAL28", edi));
+            Assert.Equal("#ERROR util_HourCount: ValueError: period is 'CAL28', which ends on 2028-12-31, after 2027-12-31, expected a period within the years holiday calendar 'NERC' lists a day in, 2027; a holiday not listed would count as a peak day", Seam.Call("util_HourCount", "CAL28", ern));
+            // A year with no listed holiday between two that have some is refused where
+            // holidays are read, and counted where they are not.
+            var gapped = (string)Seam.Call("_CollectHolidayCalendars", Column((string)Seam.Call("_CreateHolidayCalendar", "GAPPED", Column(46388.0, 47119.0))));
+            Assert.Equal("#ERROR util_HourCount: ValueError: period is 'N28', which covers 2028, a year with no listed holiday, expected a period within the years holiday calendar 'GAPPED' lists a day in, 2027 and 2029; a holiday not listed would count as a peak day", Seam.Call("util_HourCount", "N28", Seam.Call("_CreatePowerBlock", "ERCOT", "peak", "GAPPED", gapped)));
+            Assert.Equal(5856.0, Seam.Call("util_HourCount", "CAL28", Seam.Call("_CreatePowerBlock", "ERCOT", "7x16", "GAPPED", gapped)));
+            Assert.Equal("#ERROR util_HourCount: ValueError: period is 'BALG27', expected a contract or strip with two-digit years, such as F26, 1Q27, 1H27, CAL28, W29, S28 or F26-Z28", Seam.Call("util_HourCount", "BALG27", edi));
+            Assert.Equal("#ERROR _CreatePowerBlock: ValueError: operator is 'MISO', expected one of ERCOT, PJM or CAISO", Seam.Call("_CreatePowerBlock", "MISO", "peak", "NERC", holidays));
+            Assert.Equal("#ERROR _CreatePowerBlock: ValueError: block is '1x16', expected one of atc, 7x16, 7x8, peak, offpeak or 2x16 for ERCOT", Seam.Call("_CreatePowerBlock", "ERCOT", "1x16", "NERC", holidays));
+            Assert.Equal("#ERROR _CreatePowerBlock: ValueError: holiday_key is 'NYFED', expected names of the collection's calendars, 'NERC'; it holds no 'NYFED'", Seam.Call("_CreatePowerBlock", "ERCOT", "peak", "NYFED", holidays));
+            Assert.Equal("#ERROR util_HourCount: power_block is holiday calendars handle '" + holidays + "', expected power block handle", Seam.Call("util_HourCount", "G27", holidays));
+            Assert.Equal("#ERROR util_HourCount: power_block is missing, expected power block handle", Seam.Call("util_HourCount", "G27", ExcelMissing.Value));
+            Assert.Equal("#ERROR _CreatePowerBlock: holiday_calendars is missing, expected holiday calendars handle", Seam.Call("_CreatePowerBlock", "ERCOT", "peak", "NERC", ExcelMissing.Value));
+        }
     }
 }

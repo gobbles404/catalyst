@@ -62,6 +62,7 @@ from catalyst.cashflows.valuation import CashflowResults
 from catalyst.globals.discount_curve import DiscountCurve
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
 from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.power_block import PowerBlock
 from catalyst.instruments.definitions import FieldType, Instrument
 from catalyst.instruments.fields import DatesOrTexts, FieldValues, selected
 from catalyst.market.gas_daily_price_vector import GasDailyPriceVector
@@ -1507,6 +1508,7 @@ _NAMED: Final[dict[type[object], str]] = {
     Cashflows: "currency",  # the batch's one currency where an index's name would be, since #200
     CashflowResults: "currency",
     HolidayCalendar: "name",  # the word a holiday key selects it by, holiday-keys.md
+    PowerBlock: "name",  # the operator and the block, ERCOT 7x16
 }
 
 

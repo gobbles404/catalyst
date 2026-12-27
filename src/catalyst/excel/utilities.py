@@ -46,6 +46,7 @@ from catalyst.index_definitions.holiday_calendars import HolidayCalendars
 from catalyst.index_definitions.index import Index
 from catalyst.index_definitions.index_conventions import IndexConventions
 from catalyst.index_definitions.periods import day_count, end_date, start_date
+from catalyst.index_definitions.power_block import PowerBlock, block_words, hour_count
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FLOAT_FLOAT, FieldType, Instrument
@@ -374,6 +375,36 @@ def holiday_calendars_table(obj: HolidayCalendars) -> MixedArray:
         [("name", "holidays"), ("str", "int64")],
         obj.names,
         np.array([calendar.holiday.size for calendar in obj.calendars], dtype=np.int64),
+    )
+
+
+@shown.register
+def power_block_table(obj: PowerBlock) -> MixedArray:
+    # The rules a block resolved to, one row and no date: the operator and the block as typed,
+    # the operator's local time, daytime window and peak days, which of those hours the block
+    # counts, and the key its holidays were selected by; the holidays are that calendar's own
+    # handle's to spill.
+    daytime, peak_days, hours = block_words(obj)
+    return MixedArray.table(
+        [
+            (
+                "operator",
+                "block",
+                "local_time",
+                "daytime",
+                "peak_days",
+                "hours",
+                "holiday_key",
+            ),
+            ("str",) * 7,
+        ],
+        (obj.operator.value,),
+        (obj.block.value,),
+        (obj.convention.local_time,),
+        (daytime,),
+        (peak_days,),
+        (hours,),
+        (obj.holiday_key,),
     )
 
 
@@ -1470,6 +1501,25 @@ def util_DayCount(
     counted, weekends, holidays and leap days with them: 30 for J28, 29 for G28, 366 for CAL28
     and 91 for J28-M28."""
     return day_count(period)
+
+
+@excel_function
+def util_HourCount(
+    period: Annotated[
+        str,
+        "One contract or strip label, such as F26, 1Q27, 1H27, CAL28, W29, S28 or F26-Z28, typed "
+        "or in a cell such as A2.",
+    ],
+    power_block: Annotated[
+        Handle[PowerBlock],
+        "The power-block handle: the cell showing _CreatePowerBlock's result, such as B4, or a "
+        "name for it.",
+    ],
+) -> int:
+    """Gives the number of delivery hours of a power block in a contract or strip, its first day
+    and its last both counted, in local time with both clock changes: 448 for G27 and 944 for
+    G27-H27 on a 7x16 block, the megawatt hours one megawatt delivers."""
+    return hour_count(period, power_block, WorkCounter())
 
 
 @excel_function
