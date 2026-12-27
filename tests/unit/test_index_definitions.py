@@ -1021,7 +1021,9 @@ def an_index(*args: object) -> str:
     """The index of seven arguments as these tests state them, the sixth a calendar's handle or
     MISSING: the handle's key in its place and the tests' collection last, as a formula names
     the calendar by key and the collection's cell since holiday-keys.md."""
-    text = bridge.call("_CreateIndex", [*args[:5], seam_key(args[5]), args[6], seam_calendars()])
+    text = bridge.call(
+        "_CreateIndex", [*args[:5], seam_key(args[5]), args[6], seam_calendars(), MISSING]
+    )
     assert isinstance(text, str) and INDEX.fullmatch(text), text
     return text
 
@@ -1160,6 +1162,7 @@ def test_a_published_index_is_created_without_a_holiday_calendar_and_counts_its_
             seam_key(holidays),
             MISSING,
             seam_calendars(),
+            MISSING,
         ],
     ) == (
         f"#ERROR _CreateIndex: ValueError: holiday_key is {seam_key(holidays)!r}, "
@@ -1177,6 +1180,7 @@ def test_the_librarys_rules_reach_the_sheet_in_its_words_for_the_index() -> None
             schedule,
             conventions,
             specifications,
+            MISSING,
             MISSING,
             MISSING,
             MISSING,
@@ -1200,6 +1204,7 @@ def test_the_librarys_rules_reach_the_sheet_in_its_words_for_the_index() -> None
             MISSING,
             MISSING,
             seam_calendars(),
+            MISSING,
         ],
     ) == (
         "#ERROR _CreateIndex: ValueError: holiday_key is missing, "
@@ -1217,6 +1222,7 @@ def test_the_librarys_rules_reach_the_sheet_in_its_words_for_the_index() -> None
             seam_key(holidays),
             MISSING,
             seam_calendars(),
+            MISSING,
         ],
     ) == (
         "#ERROR _CreateIndex: ValueError: schedule's last_pricing_date row 1 is 2026-10-24, "
@@ -1235,6 +1241,7 @@ def test_the_librarys_rules_reach_the_sheet_in_its_words_for_the_index() -> None
             seam_key(holidays),
             MISSING,
             seam_calendars(),
+            MISSING,
         ],
     ) == (
         f"#ERROR _CreateIndex: ValueError: holiday_key is {seam_key(holidays)!r}, "
@@ -1256,6 +1263,7 @@ def test_the_librarys_rules_reach_the_sheet_in_its_words_for_the_index() -> None
                 seam_key(holidays),
                 MISSING,
                 seam_calendars(),
+                MISSING,
             ],
         ) == (
             f"#ERROR _CreateIndex: ValueError: schedule is {what}, "
@@ -1278,6 +1286,7 @@ def test_the_librarys_rules_reach_the_sheet_in_its_words_for_the_index() -> None
             made,
             conventions,
             specifications,
+            MISSING,
             MISSING,
             MISSING,
             MISSING,
@@ -1439,6 +1448,7 @@ def test_an_index_that_cannot_be_made_says_why(args: list[object], text: str) ->
         1, "Henry Hub natural gas - NYMEX"
     )  # the display name, since #169, never at fault here
     given.append(seam_calendars())  # the collection the key selects from, never at fault here
+    given.append(MISSING)  # the power block, left out as on every index but a power one
     assert bridge.call("_CreateIndex", given) == text
 
 
@@ -1455,6 +1465,7 @@ def test_a_handle_of_another_kind_in_a_typed_slot_of_the_index_is_refused_by_nam
             seam_key(holidays),
             MISSING,
             seam_calendars(),
+            MISSING,
         ],
     ) == (
         f"#ERROR _CreateIndex: index_conventions is holiday calendar handle {holidays!r}, "
@@ -1471,6 +1482,7 @@ def test_a_handle_of_another_kind_in_a_typed_slot_of_the_index_is_refused_by_nam
             seam_key(holidays),
             MISSING,
             seam_calendars(),
+            MISSING,
         ],
     ) == (
         f"#ERROR _CreateIndex: contract_specifications is index conventions handle "
@@ -1496,6 +1508,7 @@ def test_a_handle_of_another_kind_in_a_typed_slot_of_the_index_is_refused_by_nam
             seam_key(holidays),
             MISSING,
             made,
+            MISSING,
         ],
     ) == (
         f"#ERROR _CreateIndex: holiday_calendars is index handle {made!r}, "
@@ -1513,6 +1526,7 @@ def test_a_handle_of_another_kind_in_a_typed_slot_of_the_index_is_refused_by_nam
             seam_key(holidays),
             MISSING,
             holidays,
+            MISSING,
         ],
     ) == (
         f"#ERROR _CreateIndex: holiday_calendars is holiday calendar handle {holidays!r}, "
@@ -1532,7 +1546,7 @@ def test_the_holiday_key_selects_from_the_collection_and_is_refused_in_the_libra
     def made(key: object, collection: object, on: object = schedule) -> object:
         return bridge.call(
             "_CreateIndex",
-            ["HH", "Henry Hub", on, conventions, specifications, key, MISSING, collection],
+            ["HH", "Henry Hub", on, conventions, specifications, key, MISSING, collection, MISSING],
         )
 
     for key in ("IDX_NYMEX", "IDX_ICE", "IDX_NYMEX+IDX_ICE", "IDX_ICE+IDX_NYMEX"):
@@ -1585,6 +1599,7 @@ def test_lot_units_of_another_measure_are_refused_by_the_index_in_the_librarys_w
             seam_key(holidays),
             MISSING,
             seam_calendars(),
+            MISSING,
         ],
     ) == (
         "#ERROR _CreateIndex: ValueError: specifications row 1 lot_unit is 'MMBTU', "
@@ -1636,6 +1651,7 @@ def test_a_failed_index_publishes_no_object_and_reading_one_publishes_nothing() 
             schedule,
             conventions,
             specifications,
+            MISSING,
             MISSING,
             MISSING,
             MISSING,
@@ -1735,6 +1751,7 @@ def test_a_name_too_long_for_a_cell_fails_before_the_index_is_stored(name: str, 
             seam_key(holidays),
             MISSING,
             seam_calendars(),
+            MISSING,
         ],
     ) == (f"#ERROR _CreateIndex: returned handle of {total} characters, expected at most 32767")
     made = an_index(
@@ -1797,6 +1814,7 @@ def test_the_reporting_lot_is_named_resolved_and_read_back_or_left_unset() -> No
             seam_key(holidays),
             "LOT",
             seam_calendars(),
+            MISSING,
         ],
     ) == (
         "#ERROR _CreateIndex: ValueError: reporting_lot is 'LOT', expected one of the "
@@ -1814,6 +1832,7 @@ def test_the_reporting_lot_is_named_resolved_and_read_back_or_left_unset() -> No
                 seam_key(holidays),
                 None,
                 seam_calendars(),
+                MISSING,
             ],
         )
         == "#ERROR _CreateIndex: reporting_lot is blank, expected text"
@@ -1830,6 +1849,7 @@ def test_the_reporting_lot_is_named_resolved_and_read_back_or_left_unset() -> No
                 seam_key(holidays),
                 1.0,
                 seam_calendars(),
+                MISSING,
             ],
         )
         == "#ERROR _CreateIndex: reporting_lot is number 1.0, expected text"
@@ -1889,6 +1909,7 @@ def test_a_display_name_that_is_not_text_is_refused_in_the_seams_words(
                 seam_key(holidays),
                 MISSING,
                 seam_calendars(),
+                MISSING,
             ],
         )
         == f"#ERROR _CreateIndex: display_name is {words}, expected text"

@@ -453,6 +453,7 @@ def on_the_sheet() -> tuple[object, object, object, object, object]:
         key_in(holidays),
         "BBL",
         PATH["_CollectHolidayCalendars"](holidays),
+        bridge.MISSING,
     )
     date = PATH["_CreateValuationDate"](serial("2026-12-31"), 0.5)
     days = np.arange(np.datetime64("2026-12-16", "D"), np.datetime64("2026-12-31", "D"))

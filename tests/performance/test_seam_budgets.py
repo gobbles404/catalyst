@@ -1313,6 +1313,7 @@ def an_index(schedule: object, holidays: object = MISSING) -> object:
         key,
         MISSING,
         calendars,
+        MISSING,
     )
 
 
@@ -1405,11 +1406,13 @@ def index_parts() -> tuple[object, object, object, object]:
 
 # The name and the display name through the text rule and four handles, each through the text
 # rule and one lookup, the builder's dispatch to the futures index, its holiday rule and one
-# publication: twenty-four calls across ten functions, the reporting lot left out validated as
-# missing, and not one numpy call, no copy and no look at the schedule, whatever its length. The
+# publication: thirty-five calls across eighteen functions, the reporting lot and the power
+# block left out validated as missing, the block asked for once by the builder, and not one
+# numpy call, no copy and no look at the schedule, whatever its length. The
 # lot-unit rule of #115 is one lookup per row of the specifications and calls nothing the ledger
 # counts. A published index leaves the holiday calendar out, one handle fewer through the text
-# rule and the lookup, and runs the other holiday rule: twenty-two calls across ten functions.
+# rule and the lookup, and runs the other holiday rule: twenty-seven calls across thirteen
+# functions.
 # A Gas Daily index binds its publication calendar as the futures index does and then holds
 # its schedule's last pricing dates to it, one look.
 def test_an_index_is_two_texts_and_four_handles_in_and_one_publication_out(
@@ -1426,6 +1429,7 @@ def test_an_index_is_two_texts_and_four_handles_in_and_one_publication_out(
         key,
         MISSING,
         calendars,
+        MISSING,
     )
     assert call_profile(
         lambda: PATH["_CreateIndex"](
@@ -1437,11 +1441,12 @@ def test_an_index_is_two_texts_and_four_handles_in_and_one_publication_out(
             key,
             MISSING,
             calendars,
+            MISSING,
         )
     ) == {
         "Registered.run": 1,
         "_arguments": 1,
-        "_validate": 8,  # the eight declared, the reporting lot left out among them
+        "_validate": 9,  # the nine declared, the lot and the power block left out among them
         "_text": 7,  # the two names' and the key's rules, and each handle's text rule
         "_resolve": 4,  # each handle's one lookup, the collection's in the calendar's place
         "_CreateIndex": 1,
@@ -1455,6 +1460,7 @@ def test_an_index_is_two_texts_and_four_handles_in_and_one_publication_out(
         "calendar_named": 1,
         "WorkCounter.hit": 1,
         "with_holiday_calendar": 1,
+        "_the_power_block": 1,  # none given, none kept
         "_publish": 1,
     }
     assert (
@@ -1468,6 +1474,7 @@ def test_an_index_is_two_texts_and_four_handles_in_and_one_publication_out(
                 key,
                 MISSING,
                 calendars,
+                MISSING,
             )
         )
         == {}
@@ -1484,12 +1491,13 @@ def test_an_index_is_two_texts_and_four_handles_in_and_one_publication_out(
         MISSING,
         MISSING,
         MISSING,
+        MISSING,
     )
     PATH["_CreateIndex"](*weekly)
     assert call_profile(lambda: PATH["_CreateIndex"](*weekly)) == {
         "Registered.run": 1,
         "_arguments": 1,
-        "_validate": 8,
+        "_validate": 9,
         "_text": 5,
         "_resolve": 3,
         "_CreateIndex": 1,
@@ -1498,13 +1506,14 @@ def test_an_index_is_two_texts_and_four_handles_in_and_one_publication_out(
         "published_index": 1,
         "_the_calendar": 1,
         "without_holiday_key": 1,
+        "_the_power_block": 1,
         "_publish": 1,
     }
     assert numpy_calls(lambda: PATH["_CreateIndex"](*weekly)) == {}
     # A Gas Daily index, since issue 211: its publication calendar bound by key as a futures
     # index's is, and then the one look at its schedule, each month's last pricing date a day
     # the calendar publishes, ten years of months in one is_busday, which cProfile does not
-    # see, and one look over its answer. Twenty-five calls across eleven functions.
+    # see, and one look over its answer. Thirty-six calls across nineteen functions.
     daily_key, daily_calendars = key_and_collection(a_publication_calendar())
     daily = (
         "Waha Gas Daily",
@@ -1515,12 +1524,13 @@ def test_an_index_is_two_texts_and_four_handles_in_and_one_publication_out(
         daily_key,
         MISSING,
         daily_calendars,
+        MISSING,
     )
     PATH["_CreateIndex"](*daily)
     assert call_profile(lambda: PATH["_CreateIndex"](*daily)) == {
         "Registered.run": 1,
         "_arguments": 1,
-        "_validate": 8,
+        "_validate": 9,
         "_text": 7,
         "_resolve": 4,
         "_CreateIndex": 1,
@@ -1535,6 +1545,7 @@ def test_an_index_is_two_texts_and_four_handles_in_and_one_publication_out(
         "WorkCounter.hit": 1,
         "with_holiday_calendar": 1,
         "_priced_on_publishing_days": 1,
+        "_the_power_block": 1,
         "_publish": 1,
     }
     assert numpy_calls(lambda: PATH["_CreateIndex"](*daily)) == {
@@ -1558,6 +1569,7 @@ def test_reading_an_index_back_costs_one_row(
         key_and_collection(holidays)[0],
         MISSING,
         key_and_collection(holidays)[1],
+        MISSING,
     )
     PATH["util_ReadHandle"](made)
     assert call_profile(lambda: PATH["util_ReadHandle"](made)) == {

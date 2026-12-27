@@ -30,6 +30,7 @@ from catalyst.index_definitions.holiday_calendar import HolidayCalendar
 from catalyst.index_definitions.index import Index, ReportingLot
 from catalyst.index_definitions.index_conventions import (
     CURRENCY,
+    ELECTRICITY,
     IndexConventions,
     a_unit_of,
     listed,
@@ -126,13 +127,6 @@ class PaymentTerms:
     entered: DatesOrTexts
     calendar: tuple[HolidayCalendar, ...]
     date: NDArray[np.datetime64]
-
-
-# The units of electricity among the unit tables' ENERGY units, since float-float-units.md; the
-# rest are heat. A megawatt hour is 3.412 MMBTU as energy, and a spread of power against fuel is
-# struck at a heat rate, a ratio between the legs the tables do not carry, so a float_float's
-# price units are all of one side.
-ELECTRICITY: Final = frozenset({"MWH", "KWH"})
 
 
 @dataclass(frozen=True, slots=True)

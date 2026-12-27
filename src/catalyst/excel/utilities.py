@@ -435,8 +435,10 @@ def index_table(obj: Index) -> MixedArray:
     # kind, how many contracts its schedule has,
     # how many the specifications name, whether a holiday calendar was given, and the reporting
     # lot, its name with its size, its unit and the two conversions the index resolved, or the
-    # word unset and nothing after it for an index made without one. The parts spill through
-    # their own handles; nothing of them is read here but two lengths.
+    # word unset and nothing after it for an index made without one; and, last, for an index
+    # that carries a power block, the block's operator and its name as its own readback shows
+    # them, ERCOT and 7x16, the two columns absent on every other index. The parts spill
+    # through their own handles; nothing of them is read here but two lengths.
     headers = [
         "name",
         "display_name",
@@ -466,6 +468,11 @@ def index_table(obj: Index) -> MixedArray:
             np.array([lot.quote_quantity]),
             np.array([lot.coefficient]),
         ]
+    block = obj.power_block
+    if block is not None:
+        headers += ["power_operator", "power_block"]
+        types += ["str", "str"]
+        columns += [(block.operator.value,), (block.block.value,)]
     return MixedArray.table([tuple(headers), tuple(types)], *columns)
 
 

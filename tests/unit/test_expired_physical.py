@@ -570,6 +570,7 @@ def sheet() -> dict[str, Any]:
         seam_key(holidays),
         "LOT",
         seam_calendars(),
+        bridge.MISSING,
     )
 
     def history(as_of: str, settle: float = 3.0) -> str:

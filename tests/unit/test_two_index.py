@@ -1335,6 +1335,7 @@ def the_sheet() -> dict[str, Any]:
         seam_key(holidays),
         "NYMEX NG",
         seam_calendars(),
+        bridge.MISSING,
     )
     b_schedule = SEAM["_CreatePublishedSchedule"](
         down("Z26", "F27", "G27", "H27", "J27"),
@@ -1353,6 +1354,7 @@ def the_sheet() -> dict[str, Any]:
         specs,
         bridge.MISSING,
         "NYMEX NG",
+        bridge.MISSING,
         bridge.MISSING,
     )
     date = SEAM["_CreateValuationDate"](serial(AS_OF), 0.5)

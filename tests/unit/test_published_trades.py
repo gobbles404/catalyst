@@ -92,6 +92,7 @@ def diesel() -> dict[str, Any]:
         bridge.MISSING,
         "gal",
         bridge.MISSING,
+        bridge.MISSING,
     )
     _, pays = an_index(
         "PAY", [("X26", "2026-10-28"), ("Z26", "2026-11-25")], ["2026-12-25"], [("L", 1.0)]

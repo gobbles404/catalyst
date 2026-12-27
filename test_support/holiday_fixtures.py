@@ -80,5 +80,6 @@ def index_on(
         reporting_lot,
         units,
         holding(calendar),
+        None,
         WorkCounter(),
     )

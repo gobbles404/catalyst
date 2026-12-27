@@ -110,6 +110,7 @@ def an_index_of(name: str, schedule: object, holidays: object) -> str:
             seam_key(holidays),
             MISSING,
             seam_calendars(),
+            MISSING,
         ],
     )
     assert isinstance(text, str) and text.startswith(f"{PID}:index:"), text
@@ -428,6 +429,7 @@ def test_an_index_of_another_kind_is_refused_in_the_librarys_words() -> None:
             seam_key(the_calendar()),
             MISSING,
             seam_calendars(),
+            MISSING,
         ],
     )
     assert bridge.call("_CreateFuturesFixings", [DATES, SETTLES, gas_daily]) == (

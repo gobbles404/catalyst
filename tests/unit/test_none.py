@@ -106,7 +106,7 @@ def an_index(schedule: object, key: object, lot: object, calendars: object) -> l
     the index read back as its row."""
     _, _, conventions, specifications = the_parts()
     first = ["Henry Hub", "Henry Hub natural gas", schedule, conventions, specifications]
-    made = bridge.call("_CreateIndex", [*first, key, lot, calendars])
+    made = bridge.call("_CreateIndex", [*first, key, lot, calendars, MISSING])
     assert isinstance(made, str) and not made.startswith("#ERROR"), made
     table = rows(read(made))
     # The readback's first seven columns, an index with no reporting lot's whole row.
@@ -160,8 +160,8 @@ def test_the_library_still_refuses_nothing_where_a_value_is_required() -> None:
         "#ERROR _CreateIndex: ValueError: holiday_key is missing, "
         "expected a holiday calendar's key with a futures schedule"
     )
-    assert bridge.call("_CreateIndex", [*given, NONE, NONE, NONE]) == refusal
-    assert bridge.call("_CreateIndex", [*given, MISSING, MISSING, MISSING]) == refusal
+    assert bridge.call("_CreateIndex", [*given, NONE, NONE, NONE, NONE]) == refusal
+    assert bridge.call("_CreateIndex", [*given, MISSING, MISSING, MISSING, MISSING]) == refusal
     assert bridge.call("util_StartDate", ["BALZ26", NONE]) == (
         "#ERROR util_StartDate: ValueError: valuation_date is missing, expected a valuation-date "
         "handle with 'BALZ26', whose day starts the balance of a period"

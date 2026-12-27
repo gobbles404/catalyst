@@ -675,6 +675,7 @@ def a_sheet() -> dict[str, Any]:
         seam_key(publication),
         "LOT",
         seam_calendars(),
+        NONE,
     )
     ng, _ = a_futures_index(
         "NG", list(zip(NG_CODES, NG_EXPIRIES, strict=True)), [*NG_HOLIDAYS], [("LOT", 10_000.0)]

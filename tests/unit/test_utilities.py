@@ -217,6 +217,7 @@ def an_index(schedule: object, holidays: object = MISSING) -> str:
             seam_key(holidays),
             MISSING,
             seam_calendars(),
+            MISSING,
         ],
     )
     assert isinstance(text, str) and text.startswith(f"{PID}:index:"), text
@@ -1281,6 +1282,7 @@ def test_an_index_spills_one_row_of_what_it_holds() -> None:
             seam_key(holidays),
             MISSING,
             seam_calendars(),
+            MISSING,
         ],
     )
     kinds, slots, joined = read(made)
@@ -1319,6 +1321,7 @@ def test_an_index_spills_one_row_of_what_it_holds() -> None:
                 month,
                 conventions,
                 specifications,
+                MISSING,
                 MISSING,
                 MISSING,
                 MISSING,

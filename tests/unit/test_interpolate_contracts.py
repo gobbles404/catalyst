@@ -593,6 +593,7 @@ def a_published_index(name: str, prints: list[tuple[str, str]]) -> str:
             bridge.MISSING,
             "LOT",
             bridge.MISSING,
+            bridge.MISSING,
         )
     )
 

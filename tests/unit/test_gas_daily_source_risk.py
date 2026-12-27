@@ -835,6 +835,7 @@ def test_a_source_with_no_reporting_lot_is_refused_at_evaluation(sheet: dict[str
             NONE,
             NONE,
             NONE,
+            NONE,
         )
     )
     on = morning(sheet, "2026-12-15")

@@ -1021,6 +1021,7 @@ def sheet() -> dict[str, Any]:
         seam_key(holidays),
         "lots",
         seam_calendars(),
+        bridge.MISSING,
     )
     history = SEAM["_CreateMarketHistory"](
         SEAM["_CreateCalendar"](SEAM["_CreateValuationDate"](serial(AS_OF), 0.5), index),

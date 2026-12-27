@@ -409,6 +409,7 @@ def an_index(schedule: object, holidays: object = MISSING) -> object:
         key,
         MISSING,
         calendars,
+        MISSING,
     )
 
 
@@ -447,6 +448,7 @@ def test_an_index_keeps_one_small_record_and_its_reader_stays_small() -> None:
                 key,
                 MISSING,
                 calendars,
+                MISSING,
             )
         )
         <= 2 * SLACK
@@ -460,6 +462,7 @@ def test_an_index_keeps_one_small_record_and_its_reader_stays_small() -> None:
         key,
         MISSING,
         calendars,
+        MISSING,
     )
     assert least_peak(lambda: ENTRY["util_ReadHandle"](made)) <= 2 * SLACK
 
@@ -1240,6 +1243,7 @@ def test_the_trade_creators_keep_the_batchs_columns_and_the_templates_scalars() 
         key_in(holidays),
         "lot",
         calendars,
+        MISSING,
     )
     names = Cells.from_rows(
         [
