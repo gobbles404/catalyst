@@ -3,6 +3,7 @@
 import datetime
 import re
 from collections.abc import Callable
+from fractions import Fraction
 from typing import Any, cast
 
 import numpy as np
@@ -495,6 +496,7 @@ def test_a_tables_texts_are_its_headings_then_each_rows_texts_whatever_the_colum
     ]
     columns.append(np.arange(rows, dtype=np.float64) + 0.5)
     columns.append(np.array(["2026-05-19"] * rows, dtype="datetime64[D]"))
+    columns.append(np.array(["2026-05-19T06:00"] * rows, dtype="datetime64[m]"))
     columns.append(np.arange(rows) % 2 == 0)
     placed = [columns[i] for i in data.draw(st.permutations(range(len(columns))))]
     headings = [tuple(f"h{r}.{c}" for c in range(len(placed))) for r in range(heading_rows)]
@@ -513,6 +515,9 @@ def test_a_tables_texts_are_its_headings_then_each_rows_texts_whatever_the_colum
         elif column.dtype == np.float64:
             assert kinds == [bridge.Kind.NUMBER] * rows
             assert slots == [r + 0.5 for r in range(rows)]
+        elif column.dtype == np.dtype("datetime64[m]"):
+            assert kinds == [bridge.Kind.NUMBER] * rows
+            assert slots == [46161.25] * rows  # 06:00 that day, a quarter of it gone
         else:
             assert kinds == [bridge.Kind.NUMBER] * rows
             assert slots == [46161.0] * rows  # 19-May-2026 as the sheet's serial
@@ -549,9 +554,18 @@ def test_a_table_whose_pieces_do_not_line_up_is_a_programming_error(
     ("column", "text"),
     [
         (np.array([[1.0], [2.0]]), "column 1 is 2x1 array of numbers, which a table cannot hold"),
+        # A time of day crosses in minutes and in no other unit, issue 364.
         (
-            np.array(["2026-05-22T12:00"], dtype="datetime64[m]"),
+            np.array(["2026-05-22T12:00:00"], dtype="datetime64[s]"),
             "column 1 is list of 1 date with a time, which a table cannot hold",
+        ),
+        (
+            np.array(["2026-05-22T12"], dtype="datetime64[h]"),
+            "column 1 is list of 1 date with a time, which a table cannot hold",
+        ),
+        (
+            np.array(["2026-05"], dtype="datetime64[M]"),
+            "column 1 is list of 1 date in months, which a table cannot hold",
         ),
         (np.array(["x"]), "column 1 is list of 1 text, which a table cannot hold"),
         # A masked array is an ndarray underneath: copying it would drop the mask and spill the
@@ -617,6 +631,68 @@ def test_a_day_outside_the_calendar_in_a_table_names_its_cell_below_the_headings
     dates: NDArray[np.datetime64], text: str
 ) -> None:
     assert out("OutBuiltTable", ([("d",)], [dates])) == text
+
+
+def minutes(*times: str) -> NDArray[np.datetime64]:
+    return np.array(times, dtype="datetime64[m]")
+
+
+# A table column of numpy minutes goes out as serials with the time of day, issue 364: the
+# day's whole serial and the fraction of the day gone, so 05:00 on 7 November 2027 is 46698
+# and five twenty-fourths, a number the sheet formats as mm/dd/yyyy hh:mm. The scalar date
+# and the columns of dates are days still.
+def test_a_table_column_of_minutes_goes_out_with_its_time_of_day() -> None:
+    starts = minutes("2027-11-07T05:00", "2027-11-07T06:00", "2027-03-14T07:30", "2026-05-19T00:00")
+    table = MixedArray.table([("utc_start",), ("datetime64[m]",)], starts)
+    kinds, slots, joined = mixed_out(table)
+    assert kinds == [[1], [1], [0], [0], [0], [0]] and joined == "utc_start\0datetime64[m]"
+    assert [line[0] for line in slots[2:]] == [
+        46698.0 + 5.0 / 24.0,
+        46698.25,
+        46460.0 + 7.5 / 24.0,
+        46161.0,  # midnight is the day's own serial
+    ]
+    assert out("OutDate", minutes("2027-11-07T05:00")[0]) == (
+        "#ERROR OutDate: returned date with a time 2027-11-07T05:00, expected date"
+    )
+    assert out("OutDateColumn", starts) == (
+        "#ERROR OutDateColumn: returned list of 4 dates with a time, expected column of dates"
+    )
+
+
+# Every minute of four days, the two the clock changes on among them, and every hour of 2027:
+# the serial is the nearest number to the day and its fraction, and it is the number Excel
+# itself makes of a date and a time, the day's serial plus the time's fraction of a day, so a
+# cell typed 11/07/2027 05:00 and the spilled one are the same number.
+def test_a_minutes_serial_is_the_number_the_sheet_makes_of_a_date_and_a_time() -> None:
+    for day in ("2027-03-14", "2027-11-07", "2028-02-29", "1900-03-01"):
+        first = np.datetime64(day, "m")
+        stamps = first + np.arange(1_440).astype("timedelta64[m]")
+        table = MixedArray.table([], stamps)
+        whole = float((np.datetime64(day, "D") - bridge.EXCEL_EPOCH).astype(np.int64))
+        sheet = whole + np.arange(1_440) / 1_440.0  # DATE(...) + TIME(...) as Excel adds them
+        np.testing.assert_array_equal(table.numeric_slots[:, 0], sheet)
+        exact = [float(Fraction(int(whole) * 1_440 + minute, 1_440)) for minute in range(1_440)]
+        assert table.numeric_slots[:, 0].tolist() == exact
+    hours = np.arange("2027-01-01T00", "2028-01-01T00", dtype="datetime64[h]")
+    table = MixedArray.table([], hours.astype("datetime64[m]"))
+    days_ = (hours.astype("datetime64[D]") - bridge.EXCEL_EPOCH).astype(np.int64)
+    of_day = (hours - hours.astype("datetime64[D]")).astype(np.int64)
+    np.testing.assert_array_equal(table.numeric_slots[:, 0], days_ + of_day / 24.0)
+    assert (np.diff(table.numeric_slots[:, 0]) > 0.0).all()  # 8,760 hours, each after the last
+
+
+# The calendar is the same for a time as for a day: nothing before 1 March 1900, nothing that
+# is no date, and the last minute of 31 December 9999 the last there is.
+def test_a_minute_outside_the_calendar_in_a_table_names_its_cell() -> None:
+    assert out("OutBuiltTable", ([("t",)], [minutes("2026-05-22T12:00", "NaT")])) == (
+        "#ERROR OutBuiltTable: result cell (3, 1) is not a date"
+    )
+    assert out("OutBuiltTable", ([("t",)], [minutes("1900-03-01T00:00", "1900-02-28T23:59")])) == (
+        "#ERROR OutBuiltTable: result cell (3, 1) is a date outside 1900-03-01 to 9999-12-31"
+    )
+    last = MixedArray.table([], minutes("9999-12-31T23:59", "1900-03-01T00:00"))
+    assert last.numeric_slots[:, 0].tolist() == [2958465.0 + 1_439.0 / 1_440.0, 61.0]
 
 
 def built_from(rows: list[list[object]]) -> MixedArray:

@@ -1157,9 +1157,9 @@ def test_the_hourly_power_report_explains_itself() -> None:
     description, arguments, hidden = SPECS["_ReportPowerExposure"]
     assert not hidden
     assert description == (
-        "Reports the megawatts held in each delivery hour, a column per power index, every "
-        "actual hour from the first of the earliest month still to fix through the last of the "
-        "latest, in the market's local time."
+        "Reports the megawatts held in each hour from the start of the earliest month still to "
+        "fix to the end of the latest: the hour's UTC start, then for each operator its local "
+        "start, its hours from UTC and a column per power index."
     )
     assert arguments == [
         (

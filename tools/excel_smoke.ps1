@@ -3691,31 +3691,42 @@ $formulas = [ordered]@{
     '=_CreateTrades(ALC35,_CreateIndex("EDI","ERCOT North RT 7x16",ALC10,ALC11,ALC30,,"MWH",,ALC3),HSTACK("trade_id","trade_date","start_date","end_date","quantity","fixed_price"),HSTACK(1,DATE(2026,12,15),DATE(2027,3,1),DATE(2027,3,31),10,40),ALC34)' = "#ERROR _CreateTrades: ValueError: H27 of trade 1 at row 1, booked per hour from 2027-03-01 to 2027-03-31, is priced on the print dated 2027-03-05, G27's, expected its own, dated 2027-04-07; a megawatt level's hours and its price are one delivery month's, so book the month by contract_code, or date each print within its delivery month"
     '=INDEX(_ShowInstrument("float_float"),6,16)' = "month, calday, period"
     '=INDEX(_ShowInstrument("fixed_float"),6,16)' = "month, calday, period, hour"
-    # The megawatts held hour by hour, issue 360. ALC41 is ten megawatts of January and
-    # February 2027 on EDI, 7x16, valued on 15 January: two heading rows and the 744 and 672
-    # actual hours of the two months, the first of them midnight on New Year's Day in
-    # Central standard time, ten megawatts from 06:00 and none before it, 9,440 megawatt
-    # hours in all. ALC45 collects it with 4,480 MWh a month sold as a month's energy,
+    # The megawatts held hour by hour, issue 360, in layout C since issue 364: each hour's UTC
+    # start, then the operator's local start and its whole hours from UTC, then its indexes.
+    # ALC41 is ten megawatts of January and February 2027 on EDI, 7x16, valued on 15 January:
+    # two heading rows and the 744 and 672 hours of the two months, the first of them midnight
+    # on New Year's Day in Central standard time, 06:00 UTC, ten megawatts from 06:00 local and
+    # none before it, 9,440 megawatt hours in all, and the last 23:00 on 28 February, 05:00
+    # UTC on 1 March. ALC45 collects it with 4,480 MWh a month sold as a month's energy,
     # ALC44: one column, February flat, and January's 480 MWh left in its 496 hours at
     # thirty thirty-firsts of a megawatt. On 1 February, ALC48, January has fixed and the
     # report is February's 672 hours. A batch on no power index and a basis the report
     # cannot show are refused, and a handle of another kind by the seam.
     "=ROWS(_ReportPowerExposure(ALC41))" = "1418"
-    "=COLUMNS(_ReportPowerExposure(ALC41))" = "5"
-    '=TEXTJOIN(",",TRUE,TAKE(_ReportPowerExposure(ALC41),2))' = "delivery_date,hour_starting,time_zone,utc_offset,EDI [MW],datetime64[D],int64,str,int64,float64"
-    '=TEXTJOIN(",",TRUE,CHOOSEROWS(_ReportPowerExposure(ALC41),3))' = "46388,0,Central prevailing time,-6,0"
-    "=INDEX(_ReportPowerExposure(ALC41),8,5)" = "0"
-    "=INDEX(_ReportPowerExposure(ALC41),9,5)" = "10"
-    '=TEXTJOIN(",",TRUE,CHOOSEROWS(_ReportPowerExposure(ALC41),1418))' = "46446,23,Central prevailing time,-6,0"
-    "=SUM(DROP(CHOOSECOLS(_ReportPowerExposure(ALC41),5),2))" = "9440"
+    "=COLUMNS(_ReportPowerExposure(ALC41))" = "4"
+    '=TEXTJOIN(",",TRUE,TAKE(_ReportPowerExposure(ALC41),2))' = "utc_start,ERCOT_local,ERCOT_offset,EDI [MW],datetime64[m],datetime64[m],int64,float64"
+    '=LET(x,CHOOSEROWS(_ReportPowerExposure(ALC41),3),TEXTJOIN(",",TRUE,TEXT(TAKE(x,,2),"mm/dd/yyyy hh:mm"),DROP(x,,2)))' = "01/01/2027 06:00,01/01/2027 00:00,-6,0"
+    "=INDEX(_ReportPowerExposure(ALC41),8,4)" = "0"
+    "=INDEX(_ReportPowerExposure(ALC41),9,4)" = "10"
+    '=LET(x,CHOOSEROWS(_ReportPowerExposure(ALC41),1418),TEXTJOIN(",",TRUE,TEXT(TAKE(x,,2),"mm/dd/yyyy hh:mm"),DROP(x,,2)))' = "03/01/2027 05:00,02/28/2027 23:00,-6,0"
+    "=SUM(DROP(CHOOSECOLS(_ReportPowerExposure(ALC41),4),2))" = "9440"
     "=ROWS(_ReportPowerExposure(ALC45))" = "1418"
-    "=COLUMNS(_ReportPowerExposure(ALC45))" = "5"
-    "=SUM(DROP(CHOOSECOLS(_ReportPowerExposure(ALC45),5),2))" = "480"
-    "=ROUND(INDEX(_ReportPowerExposure(ALC45),9,5),6)" = "0.967742"
-    "=SUMPRODUCT(--(DROP(CHOOSECOLS(_ReportPowerExposure(ALC45),5),2)<>0))" = "496"
+    "=COLUMNS(_ReportPowerExposure(ALC45))" = "4"
+    "=SUM(DROP(CHOOSECOLS(_ReportPowerExposure(ALC45),4),2))" = "480"
+    "=ROUND(INDEX(_ReportPowerExposure(ALC45),9,4),6)" = "0.967742"
+    "=SUMPRODUCT(--(DROP(CHOOSECOLS(_ReportPowerExposure(ALC45),4),2)<>0))" = "496"
     "=ROWS(_ReportPowerExposure(ALC48))" = "674"
-    "=INDEX(_ReportPowerExposure(ALC48),3,1)" = "46419"
-    "=SUM(DROP(CHOOSECOLS(_ReportPowerExposure(ALC48),5),2))" = "4480"
+    '=TEXT(INDEX(_ReportPowerExposure(ALC48),3,1),"mm/dd/yyyy hh:mm")' = "02/01/2027 06:00"
+    "=SUM(DROP(CHOOSECOLS(_ReportPowerExposure(ALC48),4),2))" = "4480"
+    # The two starts are numbers with their time of day, issue 364, the numbers the sheet
+    # itself makes of a date and a time: the first is DATE plus TIME, a date and a time typed
+    # into a formula finds its row, 17:00 UTC on 14 February the 1,070th of the spill, every
+    # row is an hour after the last, and HOUR reads each start, UTC six hours on from Central
+    # standard time on every row.
+    "=INDEX(_ReportPowerExposure(ALC41),3,1)=DATE(2027,1,1)+TIME(6,0,0)" = "TRUE"
+    "=MATCH(DATE(2027,2,14)+TIME(17,0,0),CHOOSECOLS(_ReportPowerExposure(ALC41),1),0)" = "1070"
+    '=LET(u,DROP(CHOOSECOLS(_ReportPowerExposure(ALC41),1),2),SUMPRODUCT(--(ROUND((DROP(u,1)-DROP(u,-1))*24,6)<>1)))' = "0"
+    '=LET(r,_ReportPowerExposure(ALC41),SUMPRODUCT(--(MOD(HOUR(DROP(CHOOSECOLS(r,1),2))-HOUR(DROP(CHOOSECOLS(r,2),2)),24)<>6)))' = "0"
     "=_ReportPowerExposure(AKC51)" = "#ERROR _ReportPowerExposure: ValueError: results is on index 'W_GDD', which carries no power block, expected a power index; the hours a position is held in are its index's block's"
     '=_ReportPowerExposure(_EvaluateTrades(_PrepareTrades(_CreateTrades(_CreateTradeTemplate("fixed_float",ALK10:ALT10,HSTACK("MWH","calday",ALM11:ALT11)),ALC31,ALK13:ALO13,ALK14:ALO14,ALC34),ALC39),ALC40))' = "#ERROR _ReportPowerExposure: ValueError: quantity_per of trade 1 at row 1 in results is 'calday', expected hour, a megawatt level, or month, a month's energy; the hourly report shows no other basis"
     "=LEFT(_ReportPowerExposure(ALC36),55)" = "#ERROR _ReportPowerExposure: results is trades handle '"
@@ -3725,6 +3736,53 @@ $formulas = [ordered]@{
     # collection of cashflows alone, UF8, is refused, where it was four headings.
     '=_ReportPowerExposure(_EvaluateTrades(_PrepareTrades(_CreateTrades(_CreateTradeTemplate("fixed_float",ALK10:ALT10,HSTACK("MWH","calday",ALM11:ALT11)),ALC31,ALK13:ALO13,HSTACK(3,DATE(2026,12,15),"F27",160,40),ALC34),ALC47),_CreateMarket(ALC47,_CreatePriceVector("EDI",46))))' = "#ERROR _ReportPowerExposure: ValueError: quantity_per of trade 3 at row 1 in results is 'calday', expected hour, a megawatt level, or month, a month's energy; the hourly report shows no other basis"
     "=_ReportPowerExposure(_AggregateResults(UF8))" = "#ERROR _ReportPowerExposure: ValueError: results are batches of cashflows alone, expected at least one batch of trades on a power index; a cashflow holds no megawatt in any hour"
+    # Three operators on one timeline, issue 364. AMC10:AMC12 are fifty megawatts of ECI,
+    # ERCOT's 7x8, and ten of PJM_NIGHT, PJM's, bought and five of CA_OFF, CAISO's offpeak,
+    # sold, each of March 2027 and valued on 15 January; AMC13 collects them. The three
+    # Marches begin at 05:00, 06:00 and 08:00 UTC and end at 04:00, 05:00 and 07:00 on 1
+    # April: 746 hours where each alone has March's 743. AMC20:AMC23 are the same of November,
+    # 724 hours against 721. One formula and one argument, and every row an hour after the last.
+    "=ROWS(_ReportPowerExposure(AMC13))" = "748"
+    "=COLUMNS(_ReportPowerExposure(AMC13))" = "10"
+    '=TEXTJOIN(",",TRUE,TAKE(_ReportPowerExposure(AMC13),2))' = "utc_start,ERCOT_local,ERCOT_offset,ECI [MW],PJM_local,PJM_offset,PJM_NIGHT [MW],CAISO_local,CAISO_offset,CA_OFF [MW],datetime64[m],datetime64[m],int64,float64,datetime64[m],int64,float64,datetime64[m],int64,float64"
+    '=LET(u,CHOOSECOLS(_ReportPowerExposure(AMC13),1),TEXTJOIN(",",TRUE,TEXT(INDEX(u,3),"mm/dd/yyyy hh:mm"),TEXT(TAKE(u,-1),"mm/dd/yyyy hh:mm")))' = "03/01/2027 05:00,04/01/2027 06:00"
+    '=TEXTJOIN(",",TRUE,ROWS(_ReportPowerExposure(AMC10)),ROWS(_ReportPowerExposure(AMC11)),ROWS(_ReportPowerExposure(AMC12)))' = "745,745,745"
+    "=ROWS(_ReportPowerExposure(AMC23))" = "726"
+    '=LET(u,CHOOSECOLS(_ReportPowerExposure(AMC23),1),TEXTJOIN(",",TRUE,TEXT(INDEX(u,3),"mm/dd/yyyy hh:mm"),TEXT(TAKE(u,-1),"mm/dd/yyyy hh:mm")))' = "11/01/2027 04:00,12/01/2027 07:00"
+    '=TEXTJOIN(",",TRUE,ROWS(_ReportPowerExposure(AMC20)),ROWS(_ReportPowerExposure(AMC21)),ROWS(_ReportPowerExposure(AMC22)))' = "723,723,723"
+    '=LET(u,DROP(CHOOSECOLS(_ReportPowerExposure(AMC13),1),2),SUMPRODUCT(--(ROUND((DROP(u,1)-DROP(u,-1))*24,6)<>1)))' = "0"
+    '=LET(u,DROP(CHOOSECOLS(_ReportPowerExposure(AMC23),1),2),SUMPRODUCT(--(ROUND((DROP(u,1)-DROP(u,-1))*24,6)<>1)))' = "0"
+    # Sunday 14 March 2027: each clock skips 02:00 at its own instant, ERCOT at 08:00 UTC, PJM
+    # an hour before and CAISO two hours after, the row found by the UTC start typed as a date
+    # and a time. Each clock has 23 rows that day and none starting at 02:00, as HOUR reads them.
+    '=LET(r,_ReportPowerExposure(AMC13),k,MATCH(DATE(2027,3,14)+TIME(7,0,0),CHOOSECOLS(r,1),0),TEXTJOIN(",",TRUE,TEXT(INDEX(r,k,2),"mm/dd/yyyy hh:mm"),INDEX(r,k,3),TEXT(INDEX(r,k+1,2),"mm/dd/yyyy hh:mm"),INDEX(r,k+1,3)))' = "03/14/2027 01:00,-6,03/14/2027 03:00,-5"
+    '=LET(r,_ReportPowerExposure(AMC13),k,MATCH(DATE(2027,3,14)+TIME(6,0,0),CHOOSECOLS(r,1),0),TEXTJOIN(",",TRUE,TEXT(INDEX(r,k,5),"mm/dd/yyyy hh:mm"),INDEX(r,k,6),TEXT(INDEX(r,k+1,5),"mm/dd/yyyy hh:mm"),INDEX(r,k+1,6)))' = "03/14/2027 01:00,-5,03/14/2027 03:00,-4"
+    '=LET(r,_ReportPowerExposure(AMC13),k,MATCH(DATE(2027,3,14)+TIME(9,0,0),CHOOSECOLS(r,1),0),TEXTJOIN(",",TRUE,TEXT(INDEX(r,k,8),"mm/dd/yyyy hh:mm"),INDEX(r,k,9),TEXT(INDEX(r,k+1,8),"mm/dd/yyyy hh:mm"),INDEX(r,k+1,9)))' = "03/14/2027 01:00,-8,03/14/2027 03:00,-7"
+    '=LET(r,_ReportPowerExposure(AMC13),f,LAMBDA(c,LET(l,DROP(CHOOSECOLS(r,c),2),SUMPRODUCT(--(INT(l)=DATE(2027,3,14)))&"/"&SUMPRODUCT((INT(l)=DATE(2027,3,14))*(HOUR(l)=2)))),TEXTJOIN(",",TRUE,f(2),f(5),f(8)))' = "23/0,23/0,23/0"
+    # Sunday 7 November 2027, the issue's three rows, on ECI and PJM_NIGHT collected, AMC24: at
+    # 05:00 UTC midnight in Texas and 01:00 in Pennsylvania, at 06:00 Pennsylvania's 01:00
+    # again, an hour further from UTC, and at 07:00 Texas's. With ECI alone, AMC20, the spill
+    # is four columns: 25 rows that day, two of them starting at 01:00, a hundred megawatt
+    # hours between them. CAISO's 01:00 comes at 08:00 and at 09:00 UTC. ECI is 12,350 MWh in
+    # March and 12,050 in November.
+    '=LET(r,_ReportPowerExposure(AMC24),k,MATCH(DATE(2027,11,7)+TIME(5,0,0),CHOOSECOLS(r,1),0),f,LAMBDA(i,LET(x,CHOOSEROWS(r,i),TEXTJOIN(",",TRUE,TEXT(TAKE(x,,2),"mm/dd/yyyy hh:mm"),INDEX(x,3),INDEX(x,4),TEXT(INDEX(x,5),"mm/dd/yyyy hh:mm"),INDEX(x,6),INDEX(x,7)))),f(k)&";"&f(k+1)&";"&f(k+2))' = "11/07/2027 05:00,11/07/2027 00:00,-5,50,11/07/2027 01:00,-4,10;11/07/2027 06:00,11/07/2027 01:00,-5,50,11/07/2027 01:00,-5,10;11/07/2027 07:00,11/07/2027 01:00,-6,50,11/07/2027 02:00,-5,10"
+    "=COLUMNS(_ReportPowerExposure(AMC20))" = "4"
+    '=LET(r,_ReportPowerExposure(AMC20),l,DROP(CHOOSECOLS(r,2),2),TEXTJOIN(",",TRUE,SUMPRODUCT(--(INT(l)=DATE(2027,11,7))),SUMPRODUCT((INT(l)=DATE(2027,11,7))*(HOUR(l)=1)),SUMPRODUCT((INT(l)=DATE(2027,11,7))*(HOUR(l)=1)*DROP(CHOOSECOLS(r,4),2))))' = "25,2,100"
+    '=LET(r,_ReportPowerExposure(AMC23),k,MATCH(DATE(2027,11,7)+TIME(8,0,0),CHOOSECOLS(r,1),0),TEXTJOIN(",",TRUE,TEXT(INDEX(r,k,8),"mm/dd/yyyy hh:mm"),INDEX(r,k,9),TEXT(INDEX(r,k+1,8),"mm/dd/yyyy hh:mm"),INDEX(r,k+1,9)))' = "11/07/2027 01:00,-7,11/07/2027 01:00,-8"
+    '=TEXTJOIN(",",TRUE,SUM(DROP(CHOOSECOLS(_ReportPowerExposure(AMC13),4),2)),SUM(DROP(CHOOSECOLS(_ReportPowerExposure(AMC23),4),2)))' = "12350,12050"
+    # The month's end. At 04:00 UTC on 1 April Pennsylvania is in April, where nothing is held,
+    # and Texas at 23:00 on 31 March, fifty megawatts still. The last two rows are California's
+    # alone, 22:00 and 23:00 on the 31st, and only CA_OFF holds anything in them.
+    '=LET(r,_ReportPowerExposure(AMC13),x,CHOOSEROWS(r,MATCH(DATE(2027,4,1)+TIME(4,0,0),CHOOSECOLS(r,1),0)),TEXTJOIN(",",TRUE,TEXT(INDEX(x,2),"mm/dd/yyyy hh:mm"),INDEX(x,4),TEXT(INDEX(x,5),"mm/dd/yyyy hh:mm"),INDEX(x,7)))' = "03/31/2027 23:00,50,04/01/2027 00:00,0"
+    '=TEXTJOIN(",",TRUE,TAKE(CHOOSECOLS(_ReportPowerExposure(AMC13),4,7,10),-2))' = "0,0,-5,0,0,-5"
+    '=TEXTJOIN(",",TRUE,TEXT(TAKE(CHOOSECOLS(_ReportPowerExposure(AMC13),8),-2),"mm/dd/yyyy hh:mm"))' = "03/31/2027 22:00,03/31/2027 23:00"
+    # Each index, summed over its own operator's local delivery month, is its nominal delta
+    # in megawatt hours, the monthly risk report's row of the same collection: 247 night hours
+    # of March on ERCOT and on PJM and CAISO's 311 offpeak hours; 241, 241 and 321 of November.
+    '=LET(r,_ReportPowerExposure(AMC13),f,LAMBDA(c,m,SUMPRODUCT((TEXT(DROP(CHOOSECOLS(r,c),2),"yyyymm")="202703")*DROP(CHOOSECOLS(r,m),2))),TEXTJOIN(",",TRUE,f(2,4),f(5,7),f(8,10)))' = "12350,2470,-1555"
+    '=TEXTJOIN(",",TRUE,DROP(TAKE(_ReportRisk(AMC13,"nominal_delta","month"),-1),,1))' = "12350,2470,-1555"
+    '=LET(r,_ReportPowerExposure(AMC23),f,LAMBDA(c,m,SUMPRODUCT((TEXT(DROP(CHOOSECOLS(r,c),2),"yyyymm")="202711")*DROP(CHOOSECOLS(r,m),2))),TEXTJOIN(",",TRUE,f(2,4),f(5,7),f(8,10)))' = "12050,2410,-1605"
+    '=TEXTJOIN(",",TRUE,DROP(TAKE(_ReportRisk(AMC23,"nominal_delta","month"),-1),,1))' = "12050,2410,-1605"
 }
 
 # Formulas typed as today's Excel takes them from the keyboard, where a range inside IF or
@@ -5995,6 +6053,31 @@ $cells = [ordered]@{
     "ALC46" = "=_CreateCalendar(_CreateValuationDate(DATE(2027,2,1),0),ALC31)"
     "ALC47" = "=_CreateMarketHistory(ALC46,_CreatePublishedFixings(VSTACK(ALL2,ALL1),VSTACK(45,41),ALC31))"
     "ALC48" = '=_EvaluateTrades(_PrepareTrades(ALC36,ALC47),_CreateMarket(ALC47,_CreatePriceVector("EDI",46)))'
+    # Issue 364: three operators on one timeline. The thirteen months from December 2026 in
+    # AMA1:AMB13, each dated its last calendar day, and over them, with the megawatt
+    # specifications of ALC30, ECI on ERCOT's 7x8, PJM_NIGHT on PJM's and CA_OFF on CAISO's
+    # offpeak, AMC2:AMC4. AMC10:AMC12 are fifty megawatts of ECI and ten of PJM_NIGHT bought
+    # and five of CA_OFF sold, each of March 2027, valued on 15 January with December at 41
+    # and the twelve months marked from 45 up; AMC13 collects them. AMC20:AMC22 are the same
+    # of November, AMC23 collects them and AMC24 the first two.
+    "AMA1" = "Z26"; "AMB1" = "31-Dec-2026"; "AMA2" = "F27"; "AMB2" = "31-Jan-2027"; "AMA3" = "G27"; "AMB3" = "28-Feb-2027"
+    "AMA4" = "H27"; "AMB4" = "31-Mar-2027"; "AMA5" = "J27"; "AMB5" = "30-Apr-2027"; "AMA6" = "K27"; "AMB6" = "31-May-2027"
+    "AMA7" = "M27"; "AMB7" = "30-Jun-2027"; "AMA8" = "N27"; "AMB8" = "31-Jul-2027"; "AMA9" = "Q27"; "AMB9" = "31-Aug-2027"
+    "AMA10" = "U27"; "AMB10" = "30-Sep-2027"; "AMA11" = "V27"; "AMB11" = "31-Oct-2027"; "AMA12" = "X27"; "AMB12" = "30-Nov-2027"
+    "AMA13" = "Z27"; "AMB13" = "31-Dec-2027"
+    "AMC1" = "=_CreatePublishedSchedule(AMA1:AMA13,AMB1:AMB13)"
+    "AMC2" = '=_CreateIndex("ECI","ERCOT North RT 7x8",AMC1,ALC11,ALC30,,"MWH",,ALC4)'
+    "AMC3" = '=_CreateIndex("PJM_NIGHT","PJM West RT 7x8",AMC1,ALC11,ALC30,,"MWH",,_CreatePowerBlock("PJM","7x8","NERC",ALC2))'
+    "AMC4" = '=_CreateIndex("CA_OFF","CAISO SP15 RT offpeak",AMC1,ALC11,ALC30,,"MWH",,_CreatePowerBlock("CAISO","offpeak","NERC",ALC2))'
+    "AMC10" = '=LET(h,_CreateMarketHistory(_CreateCalendar(ALC37,AMC2),_CreatePublishedFixings(AMB1,41,AMC2)),_EvaluateTrades(_PrepareTrades(_CreateTrades(ALC35,AMC2,ALK13:ALO13,HSTACK(1,DATE(2026,12,15),"H27",50,40),ALC34),h),_CreateMarket(h,_CreatePriceVector("ECI",SEQUENCE(12,1,45,1)))))'
+    "AMC11" = '=LET(h,_CreateMarketHistory(_CreateCalendar(ALC37,AMC3),_CreatePublishedFixings(AMB1,41,AMC3)),_EvaluateTrades(_PrepareTrades(_CreateTrades(ALC35,AMC3,ALK13:ALO13,HSTACK(1,DATE(2026,12,15),"H27",10,40),ALC34),h),_CreateMarket(h,_CreatePriceVector("PJM_NIGHT",SEQUENCE(12,1,45,1)))))'
+    "AMC12" = '=LET(h,_CreateMarketHistory(_CreateCalendar(ALC37,AMC4),_CreatePublishedFixings(AMB1,41,AMC4)),_EvaluateTrades(_PrepareTrades(_CreateTrades(ALC35,AMC4,ALK13:ALO13,HSTACK(1,DATE(2026,12,15),"H27",-5,40),ALC34),h),_CreateMarket(h,_CreatePriceVector("CA_OFF",SEQUENCE(12,1,45,1)))))'
+    "AMC20" = '=LET(h,_CreateMarketHistory(_CreateCalendar(ALC37,AMC2),_CreatePublishedFixings(AMB1,41,AMC2)),_EvaluateTrades(_PrepareTrades(_CreateTrades(ALC35,AMC2,ALK13:ALO13,HSTACK(1,DATE(2026,12,15),"X27",50,40),ALC34),h),_CreateMarket(h,_CreatePriceVector("ECI",SEQUENCE(12,1,45,1)))))'
+    "AMC21" = '=LET(h,_CreateMarketHistory(_CreateCalendar(ALC37,AMC3),_CreatePublishedFixings(AMB1,41,AMC3)),_EvaluateTrades(_PrepareTrades(_CreateTrades(ALC35,AMC3,ALK13:ALO13,HSTACK(1,DATE(2026,12,15),"X27",10,40),ALC34),h),_CreateMarket(h,_CreatePriceVector("PJM_NIGHT",SEQUENCE(12,1,45,1)))))'
+    "AMC22" = '=LET(h,_CreateMarketHistory(_CreateCalendar(ALC37,AMC4),_CreatePublishedFixings(AMB1,41,AMC4)),_EvaluateTrades(_PrepareTrades(_CreateTrades(ALC35,AMC4,ALK13:ALO13,HSTACK(1,DATE(2026,12,15),"X27",-5,40),ALC34),h),_CreateMarket(h,_CreatePriceVector("CA_OFF",SEQUENCE(12,1,45,1)))))'
+    "AMC13" = "=_AggregateResults(VSTACK(AMC10,AMC11,AMC12))"
+    "AMC23" = "=_AggregateResults(VSTACK(AMC20,AMC21,AMC22))"
+    "AMC24" = "=_AggregateResults(VSTACK(AMC20,AMC21))"
 }
 # The one receivable's paid state, bilateral-excel-integration.md: synthetic fixings generated on the
 # UNIT index's own calendar, a settle of 3 on every business day from 1 January 2027 to 3 January

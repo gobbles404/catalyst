@@ -5447,28 +5447,59 @@ namespace Catalyst.Host.Tests
             var market = (string)Seam.Call("_CreateMarket", history, (string)Seam.Call("_CreatePriceVector", "EDI", Column(45.0, 46.0)));
             var long10 = (string)Seam.Call("_EvaluateTrades", (string)Seam.Call("_PrepareTrades", bought, history), market, ExcelMissing.Value);
             var short4480 = (string)Seam.Call("_EvaluateTrades", (string)Seam.Call("_PrepareTrades", sold, history), market, ExcelMissing.Value);
+            // Layout C, issue 364: the hour's UTC start, then the operator's local start and its whole
+            // hours from UTC, then its indexes. The two starts are numbers with their time of day.
             var report = (object[,])Seam.Call("_ReportPowerExposure", long10);
             Assert.Equal(2 + 744 + 672, report.GetLength(0));
-            Assert.Equal(5, report.GetLength(1));
-            Assert.Equal(new object[] { "delivery_date", "hour_starting", "time_zone", "utc_offset", "EDI [MW]" }, Enumerable.Range(0, 5).Select(j => report[0, j]).ToArray());
-            Assert.Equal(new object[] { "datetime64[D]", "int64", "str", "int64", "float64" }, Enumerable.Range(0, 5).Select(j => report[1, j]).ToArray());
-            // Midnight on New Year's Day, Central standard time: nothing held until 06:00, then ten megawatts.
-            Assert.Equal(new object[] { 46388.0, 0.0, "Central prevailing time", -6.0, 0.0 }, Enumerable.Range(0, 5).Select(j => report[2, j]).ToArray());
-            Assert.Equal(0.0, report[2 + 5, 4]);
-            Assert.Equal(10.0, report[2 + 6, 4]);
-            Assert.Equal(new object[] { 46446.0, 23.0, "Central prevailing time", -6.0, 0.0 }, Enumerable.Range(0, 5).Select(j => report[report.GetLength(0) - 1, j]).ToArray());
-            Assert.Equal(9440.0, Enumerable.Range(2, 744 + 672).Sum(r => (double)report[r, 4]), 9);
+            Assert.Equal(4, report.GetLength(1));
+            Assert.Equal(new object[] { "utc_start", "ERCOT_local", "ERCOT_offset", "EDI [MW]" }, Enumerable.Range(0, 4).Select(j => report[0, j]).ToArray());
+            Assert.Equal(new object[] { "datetime64[m]", "datetime64[m]", "int64", "float64" }, Enumerable.Range(0, 4).Select(j => report[1, j]).ToArray());
+            // Midnight on New Year's Day, Central standard time, 06:00 UTC: nothing held until 06:00 local, then ten megawatts.
+            Assert.Equal(new object[] { 46388.25, 46388.0, -6.0, 0.0 }, Enumerable.Range(0, 4).Select(j => report[2, j]).ToArray());
+            Assert.Equal(0.0, report[2 + 5, 3]);
+            Assert.Equal(new object[] { 46388.5, 46388.25, -6.0, 10.0 }, Enumerable.Range(0, 4).Select(j => report[2 + 6, j]).ToArray());
+            // The last hour: 23:00 on 28 February, 05:00 UTC on 1 March, the numbers Excel makes of DATE+TIME.
+            Assert.Equal(new object[] { 46447.0 + 5.0 / 24.0, 46446.0 + 23.0 / 24.0, -6.0, 0.0 }, Enumerable.Range(0, 4).Select(j => report[report.GetLength(0) - 1, j]).ToArray());
+            // Every row is one hour after the last, in UTC.
+            Assert.Equal(0, Enumerable.Range(3, 744 + 672 - 1).Count(r => System.Math.Round(((double)report[r, 0] - (double)report[r - 1, 0]) * 24.0, 6) != 1.0));
+            Assert.Equal(9440.0, Enumerable.Range(2, 744 + 672).Sum(r => (double)report[r, 3]), 9);
             // The month's energy sold against it, collected: one column, February flat and January's 480 MWh in its 496 hours.
             var both = (object[,])Seam.Call("_ReportPowerExposure", (string)Seam.Call("_AggregateResults", Column(long10, short4480)));
-            Assert.Equal(5, both.GetLength(1));
-            Assert.Equal(30.0 / 31.0, (double)both[2 + 6, 4], 15);
-            Assert.Equal(480.0, Enumerable.Range(2, 744).Sum(r => (double)both[r, 4]), 9);
-            Assert.Equal(0, Enumerable.Range(2 + 744, 672).Count(r => (double)both[r, 4] != 0.0));
+            Assert.Equal(4, both.GetLength(1));
+            Assert.Equal(30.0 / 31.0, (double)both[2 + 6, 3], 15);
+            Assert.Equal(480.0, Enumerable.Range(2, 744).Sum(r => (double)both[r, 3]), 9);
+            Assert.Equal(0, Enumerable.Range(2 + 744, 672).Count(r => (double)both[r, 3] != 0.0));
+            // A second operator on the same collection: ten megawatts of March on a PJM 7x8 index. One
+            // run of UTC hours, from ERCOT's 1 January, 06:00 UTC, to the end of PJM's March, 04:00 UTC on
+            // 1 April; each operator's clock beside its own index, and both clocks on every row.
+            var night = (string)Seam.Call("_CreatePowerBlock", "PJM", "7x8", "NERC", (string)Seam.Call("_CollectHolidayCalendars", Column(nerc)));
+            var eastern = (string)Seam.Call("_CreateIndex", "PJM_NIGHT", "PJM West RT 7x8", (string)Seam.Call("_CreatePublishedSchedule", Column("Z26", "F27", "G27", "H27"), Column(46387.0, 46418.0, 46446.0, 46477.0)), conventions, specifications, ExcelMissing.Value, "MWH", ExcelMissing.Value, night);
+            var easternHistory = (string)Seam.Call("_CreateMarketHistory", (string)Seam.Call("_CreateCalendar", (string)Seam.Call("_CreateValuationDate", 46402.0, 0.0), eastern), (string)Seam.Call("_CreatePublishedFixings", Column(46387.0), Column(41.0), eastern));
+            var easternMarket = (string)Seam.Call("_CreateMarket", easternHistory, (string)Seam.Call("_CreatePriceVector", "PJM_NIGHT", Column(45.0, 46.0, 47.0)));
+            var march = (string)Seam.Call("_CreateTrades", level, eastern, headers, Row(4.0, 46371.0, "H27", 10.0, 40.0), calendars);
+            var long10East = (string)Seam.Call("_EvaluateTrades", (string)Seam.Call("_PrepareTrades", march, easternHistory), easternMarket, ExcelMissing.Value);
+            var two = (object[,])Seam.Call("_ReportPowerExposure", (string)Seam.Call("_AggregateResults", Column(long10, long10East)));
+            Assert.Equal(2 + 90 * 24 - 2, two.GetLength(0));
+            Assert.Equal(new object[] { "utc_start", "ERCOT_local", "ERCOT_offset", "EDI [MW]", "PJM_local", "PJM_offset", "PJM_NIGHT [MW]" }, Enumerable.Range(0, 7).Select(j => two[0, j]).ToArray());
+            Assert.Equal(new object[] { "datetime64[m]", "datetime64[m]", "int64", "float64", "datetime64[m]", "int64", "float64" }, Enumerable.Range(0, 7).Select(j => two[1, j]).ToArray());
+            Assert.Equal(new object[] { 46388.25, 46388.0, -6.0, 0.0, 46388.0 + 1.0 / 24.0, -5.0, 0.0 }, Enumerable.Range(0, 7).Select(j => two[2, j]).ToArray());
+            // Sunday 14 March: PJM skips 02:00 at 07:00 UTC, an hour before ERCOT does. 72 days and an hour into the run.
+            var spring = 2 + 72 * 24 + 1;
+            Assert.Equal(new object[] { 46460.25, 46460.0, -6.0, 0.0, 46460.0 + 1.0 / 24.0, -5.0, 10.0 }, Enumerable.Range(0, 7).Select(j => two[spring - 1, j]).ToArray());
+            Assert.Equal(new object[] { 46460.0 + 7.0 / 24.0, 46460.0 + 1.0 / 24.0, -6.0, 0.0, 46460.125, -4.0, 10.0 }, Enumerable.Range(0, 7).Select(j => two[spring, j]).ToArray());
+            Assert.Equal(new object[] { 46460.0 + 8.0 / 24.0, 46460.125, -5.0, 0.0, 46460.0 + 4.0 / 24.0, -4.0, 10.0 }, Enumerable.Range(0, 7).Select(j => two[spring + 1, j]).ToArray());
+            // The last hour is PJM's 23:00 on 31 March, 03:00 UTC on 1 April; Texas is at 22:00.
+            Assert.Equal(new object[] { 46478.125, 46477.0 + 22.0 / 24.0, -5.0, 0.0, 46477.0 + 23.0 / 24.0, -4.0, 10.0 }, Enumerable.Range(0, 7).Select(j => two[two.GetLength(0) - 1, j]).ToArray());
+            // Each column by its own local month: EDI's 9,440 MWh and PJM's 247 night hours of March.
+            Assert.Equal(9440.0, Enumerable.Range(2, two.GetLength(0) - 2).Sum(r => (double)two[r, 3]), 9);
+            Assert.Equal(2470.0, Enumerable.Range(2, two.GetLength(0) - 2).Sum(r => (double)two[r, 6]), 9);
+            Assert.Equal(0, Enumerable.Range(2, two.GetLength(0) - 2).Count(r => (double)two[r, 6] != 0.0 && System.Math.Floor((double)two[r, 4]) < 46447.0));
             // On 1 February January has fixed, at 45: the report is February's 672 hours.
             var later = (string)Seam.Call("_CreateMarketHistory", (string)Seam.Call("_CreateCalendar", (string)Seam.Call("_CreateValuationDate", 46419.0, 0.0), index), (string)Seam.Call("_CreatePublishedFixings", Column(46418.0, 46387.0), Column(45.0, 41.0), index));
             var rolled = (object[,])Seam.Call("_ReportPowerExposure", (string)Seam.Call("_EvaluateTrades", (string)Seam.Call("_PrepareTrades", bought, later), (string)Seam.Call("_CreateMarket", later, (string)Seam.Call("_CreatePriceVector", "EDI", Column(46.0))), ExcelMissing.Value));
             Assert.Equal(2 + 672, rolled.GetLength(0));
-            Assert.Equal(46419.0, rolled[2, 0]);
+            Assert.Equal(46419.25, rolled[2, 0]);
+            Assert.Equal(46419.0, rolled[2, 1]);
             // A basis the report cannot show, and a handle of another kind.
             var daily = (string)Seam.Call("_CreateTradeTemplate", "fixed_float", fields, Row("MWH", "calday", "monthly", 1.0, "lastday", "cleared", "financial", "ICE Clear Europe", "+6bd", "ICEU"));
             var byDay = (string)Seam.Call("_EvaluateTrades", (string)Seam.Call("_PrepareTrades", (string)Seam.Call("_CreateTrades", daily, index, headers, Row(3.0, 46371.0, "F27", 160.0, 40.0), calendars), history), market, ExcelMissing.Value);

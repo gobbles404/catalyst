@@ -4,7 +4,14 @@ the first of the earliest delivery month still to fix through the last of the la
 signed megawatt column per power index. The issue's desk checks are the cases: the range that
 finds itself and rolls as months fix, a cleared hedge against a bilateral month's energy,
 three overlapping blocks kept apart, both clock changes, the reconciliation to the nominal
-delta by month, and everything the report refuses to show."""
+delta by month, and everything the report refuses to show.
+
+Since issue #364 a row is an hour of UTC and each operator among the sources has its own
+clock beside its own indexes, layout C: utc_start, then per operator its local start, its
+whole hours from UTC and a megawatt column per index. Its acceptance checks are the cases
+at the end: ERCOT, PJM and CAISO on one timeline in March and in November 2027, both clock
+changes on all three clocks, the month's end, and each operator's own report found again in
+its columns of the combined one."""
 
 import itertools
 import math
@@ -47,9 +54,9 @@ SPECIFICATIONS: list[list[object]] = [
     ["LOTS", 1.0, "MW", 0.0, 3.675],
     ["ICE_LOT", 5.0, "MW", 0.0, 3.675],
 ]
-HEADS = ["delivery_date", "hour_starting", "time_zone", "utc_offset"]
-TYPES = ["datetime64[D]", "int64", "str", "int64"]
-CENTRAL = "Central prevailing time"
+# A report of ERCOT indexes alone: the hour's UTC start, then ERCOT's clock.
+HEADS = ["utc_start", "ERCOT_local", "ERCOT_offset"]
+TYPES = ["datetime64[m]", "datetime64[m]", "int64"]
 DAY = serial("2026-12-15")
 NO_PRICES: Mapping[str, float] = {}
 
@@ -158,63 +165,138 @@ def collected(*results: str) -> str:
     return made
 
 
-@dataclass(frozen=True)
-class Shown:
-    """A report as the sheet shows it: the two heading rows, then the columns."""
+def stamp(time: str) -> float:
+    """A date and a time as the sheet holds them, 2027-11-07 05:00: the day's serial and
+    the hours over twenty-four, the number Excel makes of DATE(...)+TIME(...)."""
+    day, _, clock = time.partition(" ")
+    return serial(day) + float(clock[:2]) / 24.0
 
-    heads: list[str]
-    types: list[str]
-    date: NDArray[np.float64]
-    hour: NDArray[np.float64]
-    zone: list[str]
+
+@dataclass(frozen=True)
+class Clock:
+    """One operator's clock as the sheet shows it: each hour's local start, a serial with
+    its time of day, and the whole hours local time stands from UTC in that hour."""
+
+    local: NDArray[np.float64]
     offset: NDArray[np.float64]
-    megawatts: dict[str, NDArray[np.float64]]
 
     @property
-    def rows(self) -> int:
-        return int(self.date.size)
+    def date(self) -> NDArray[np.float64]:
+        """The local day each hour is delivered on, its whole serial."""
+        return np.floor(self.local)
+
+    @property
+    def hour(self) -> NDArray[np.float64]:
+        """The local hour each hour starts at, 0 to 23."""
+        return np.rint((self.local - self.date) * 24.0)
 
     def within(self, month: str) -> NDArray[np.bool_]:
-        """Which rows are that month's, 2027-02."""
+        """Which rows are that month's on this clock, 2027-02."""
         first = np.datetime64(month, "M")
         after = first + np.timedelta64(1, "M")
         return (self.date >= serial(str(first.astype("datetime64[D]")))) & (
             self.date < serial(str(after.astype("datetime64[D]")))
         )
 
-    def at(self, day: str, hour: int) -> list[float]:
-        """Every index's megawatts in the hours starting then, one where the clock keeps
-        its time."""
-        rows_ = (self.date == serial(day)) & (self.hour == hour)
+
+@dataclass(frozen=True)
+class Shown:
+    """A report as the sheet shows it: the two heading rows, then each hour's UTC start,
+    each operator's clock by its name, and each index's megawatts by its heading, with the
+    operator whose clock the index stands beside."""
+
+    heads: list[str]
+    types: list[str]
+    utc: NDArray[np.float64]
+    clocks: dict[str, Clock]
+    megawatts: dict[str, NDArray[np.float64]]
+    operator_of: dict[str, str]
+
+    @property
+    def rows(self) -> int:
+        return int(self.utc.size)
+
+    def clock(self, operator: str | None = None) -> Clock:
+        """An operator's clock, the first shown unless one is named."""
+        return self.clocks[next(iter(self.clocks)) if operator is None else operator]
+
+    @property
+    def date(self) -> NDArray[np.float64]:
+        return self.clock().date
+
+    @property
+    def hour(self) -> NDArray[np.float64]:
+        return self.clock().hour
+
+    @property
+    def offset(self) -> NDArray[np.float64]:
+        return self.clock().offset
+
+    def within(self, month: str, operator: str | None = None) -> NDArray[np.bool_]:
+        """Which rows are that month's on an operator's clock, the first shown unless one
+        is named."""
+        return self.clock(operator).within(month)
+
+    def at(self, day: str, hour: int, operator: str | None = None) -> list[float]:
+        """Every index's megawatts in the hour starting then on an operator's clock, one
+        hour where the clock keeps its time."""
+        clock = self.clock(operator)
+        rows_ = (clock.date == serial(day)) & (clock.hour == hour)
         assert int(rows_.sum()) == 1, (day, hour, int(rows_.sum()))
         return [float(column_[rows_][0]) for column_ in self.megawatts.values()]
 
+    def row(self, utc: str) -> int:
+        """The place of the hour starting then in UTC, 2027-11-07 05:00."""
+        places = np.flatnonzero(self.utc == stamp(utc))
+        assert places.size == 1, (utc, places.size)
+        return int(places[0])
+
+    def local(self, operator: str, utc: str) -> tuple[float, float]:
+        """An operator's local start and offset in the hour starting then in UTC."""
+        clock, place = self.clocks[operator], self.row(utc)
+        return float(clock.local[place]), float(clock.offset[place])
+
 
 def shown(results: object) -> Shown:
-    """=_ReportPowerExposure(results), read by its columns: two rows of text, then a date,
-    two whole numbers and a text beside one number per index."""
+    """=_ReportPowerExposure(results), read by its columns, layout C: two rows of text, then
+    numbers alone, the UTC start, and for each operator its local start, its offset and a
+    column per index. Every report read is held to what any report is: each row an hour
+    after the last, and each clock the UTC start moved by its own offset."""
     out = ENTRY["_ReportPowerExposure"](results)
     assert not isinstance(out, str), out
     kinds, slots, text = cast(tuple[NDArray[np.uint8], NDArray[np.float64], str], out)
     width = kinds.shape[1]
     texts = text.split("\0") if text else []
-    heads, types, zone = texts[:width], texts[width : 2 * width], texts[2 * width :]
-    assert (kinds[:2] == bridge.TEXT_CODE).all()
-    numbers = [j for j in range(width) if j != 2]
-    assert (kinds[2:, numbers] == bridge.NUMBER_CODE).all() and (
-        kinds[2:, 2] == bridge.TEXT_CODE
-    ).all()
+    heads, types = texts[:width], texts[width:]
+    assert len(types) == width  # no text below the two heading rows
+    assert (kinds[:2] == bridge.TEXT_CODE).all() and (kinds[2:] == bridge.NUMBER_CODE).all()
     body = slots[2:]
-    assert heads[:4] == HEADS and types == [*TYPES, *["float64"] * (width - 4)]
-    return Shown(
-        heads,
-        types,
-        body[:, 0],
-        body[:, 1],
-        zone,
-        body[:, 3],
-        {head: body[:, 4 + j] for j, head in enumerate(heads[4:])},
-    )
+    assert (heads[0], types[0]) == ("utc_start", "datetime64[m]")
+    utc = body[:, 0]
+    hours = np.rint(utc * 24.0)
+    assert (np.diff(hours) == 1.0).all()
+    clocks: dict[str, Clock] = {}
+    megawatts: dict[str, NDArray[np.float64]] = {}
+    operator_of: dict[str, str] = {}
+    operator = ""
+    for j in range(1, width):
+        head = heads[j]
+        if head.endswith("_local"):
+            operator = head.removesuffix("_local")
+            assert operator not in clocks, heads  # a clock is shown once
+            assert (heads[j + 1], types[j], types[j + 1]) == (
+                f"{operator}_offset",
+                "datetime64[m]",
+                "int64",
+            )
+            clock = Clock(body[:, j], body[:, j + 1])
+            assert (np.rint(clock.local * 24.0) - clock.offset == hours).all()
+            clocks[operator] = clock
+        elif head != f"{operator}_offset":
+            assert head.endswith(" [MW]") and types[j] == "float64" and operator, heads
+            megawatts[head] = body[:, j]
+            operator_of[head] = operator
+    return Shown(heads, types, utc, clocks, megawatts, operator_of)
 
 
 def refused(results: object) -> str:
@@ -242,9 +324,11 @@ def test_the_report_spans_the_first_live_month_through_the_last(power: dict[str,
     assert report.rows == 672 + 743 == 1_415
     assert (report.date[0], report.hour[0]) == (serial("2027-02-01"), 0.0)
     assert (report.date[-1], report.hour[-1]) == (serial("2027-03-31"), 23.0)
-    assert set(report.zone) == {CENTRAL} and len(report.zone) == 1_415
-    # Central standard time, six hours behind UTC, until 02:00 on Sunday 14 March.
+    # Central standard time, six hours behind UTC, until 02:00 on Sunday 14 March: the
+    # first hour starts at 06:00 UTC on 1 February and the last at 04:00 UTC on 1 April.
     assert report.offset[0] == -6.0 and report.offset[-1] == -5.0
+    assert (report.utc[0], report.utc[-1]) == (stamp("2027-02-01 06"), stamp("2027-04-01 04"))
+    assert [*report.clocks] == ["ERCOT"]
     megawatts = report.megawatts["EDI [MW]"]
     assert set(megawatts.tolist()) == {0.0, 10.0}
     february = report.within("2027-02")
@@ -280,7 +364,7 @@ def test_the_range_rolls_as_months_fix(power: dict[str, Any]) -> None:
 
     over = valued(power, strip, "2027-04-01")
     done = shown(over)
-    assert done.rows == 0 and done.zone == []
+    assert done.rows == 0 and [*done.clocks] == ["ERCOT"]
     assert done.heads == [*HEADS, "EDI [MW]"] and done.types == [*TYPES, "float64"]
     assert len(spilled(ENTRY["_ReportPowerExposure"](over))) == 2
 
@@ -862,33 +946,6 @@ def test_a_booking_that_cannot_be_shown_is_refused_whatever_has_fixed(
     assert shown(valued(power, march, "2027-04-05")).rows == 0
 
 
-# One report has one clock: a collection of an ERCOT index and a PJM one is refused, by the
-# first source that keeps another time. A PJM book alone is laid out in Eastern time.
-def test_one_report_has_one_local_time(power: dict[str, Any]) -> None:
-    power["pjm"] = ENTRY["_CreatePowerBlock"]("PJM", "peak", "NERC", power["holidays"])
-    power["dates"]["PJW"] = MONTH_ENDS
-    power["PJW"] = str(
-        ENTRY["_CreateIndex"](
-            "PJW", "PJM Western Hub RT peak", power["schedule"], power["conventions"],
-            power["specifications"], MISSING, "MWH", MISSING, power["pjm"],
-        )
-    )  # fmt: skip
-    west = valued(
-        power, booked(power, [1.0, DAY, "G27", 10.0, 40.0], name="PJW"), "2027-01-15", "PJW"
-    )
-    north = valued(power, booked(power, [2.0, DAY, "G27", 10.0, 40.0]), "2027-01-15")
-    assert refused(collected(north, west)) == (
-        f"{REFUSAL}results 2 is on index 'PJW', whose power block PJM peak keeps Eastern "
-        "prevailing time, expected Central prevailing time, as index 'EDI' of results 1 keeps; "
-        "one report has one local time"
-    )
-    eastern = shown(west)
-    assert set(eastern.zone) == {"Eastern prevailing time"} and eastern.offset[0] == -5.0
-    megawatts = eastern.megawatts["PJW [MW]"]
-    assert megawatts.sum() == 3_200.0  # 320 peak hours, 07:00 to 23:00 on weekdays
-    assert eastern.at("2027-02-01", 6) == [0.0] and eastern.at("2027-02-01", 22) == [10.0]
-
-
 # A batch of cashflows holds no megawatt on any index: in a collection it is passed over,
 # as it gives the collection no delta, and the trades beside it are shown.
 def test_cashflows_in_a_collection_hold_nothing(power: dict[str, Any]) -> None:
@@ -1023,3 +1080,395 @@ def test_an_overflow_is_its_own_months_and_no_orders(power: dict[str, Any]) -> N
             f"{REFUSAL}the megawatts of index 'EDB' in 2027-03 are past the largest number, "
             "expected a finite sum of its live bookings"
         )
+
+
+# --- several operators on one timeline, issue 364 -------------------------------------------------
+
+# The other two operators' indexes: PJM Western Hub's peak and its 7x8, and CAISO SP-15's
+# offpeak, on the sheet's own schedule, conventions and specifications. The names are the
+# issue's, illustrative.
+ELSEWHERE = {
+    "PJW": ("PJM", "peak"),
+    "PJM_NIGHT": ("PJM", "7x8"),
+    "CA_OFF": ("CAISO", "offpeak"),
+}
+LAYOUT_C = [
+    "utc_start",
+    "ERCOT_local",
+    "ERCOT_offset",
+    "ECI [MW]",
+    "PJM_local",
+    "PJM_offset",
+    "PJM_NIGHT [MW]",
+    "CAISO_local",
+    "CAISO_offset",
+    "CA_OFF [MW]",
+]
+A_CLOCK = ["datetime64[m]", "int64", "float64"]
+
+
+def elsewhere(
+    power: dict[str, Any],
+    name: str,
+    dates: dict[str, str] = MONTH_ENDS,
+    like: str | None = None,
+) -> str:
+    """One of the other operators' indexes, made once, or under a name of its own another
+    with the operator and the block of one of them, on a schedule of its own."""
+    if name not in power:
+        operator, block = ELSEWHERE[name if like is None else like]
+        handle = ENTRY["_CreatePowerBlock"](operator, block, "NERC", power["holidays"])
+        power["dates"][name] = dates
+        power[name] = str(
+            ENTRY["_CreateIndex"](
+                name, f"{operator} {block}", power["schedule"] if dates is MONTH_ENDS else
+                scheduled(dates), power["conventions"], power["specifications"], MISSING, "MWH",
+                MISSING, handle,
+            )
+        )  # fmt: skip
+        assert power[name].startswith(f"{PID}:index:{name}:"), power[name]
+    return cast(str, power[name])
+
+
+def a_position(
+    power: dict[str, Any], name: str, period: str, megawatts: float, as_of: str = "2027-01-15"
+) -> str:
+    """That many megawatts of the period on an index, any operator's, valued that morning."""
+    if name in ELSEWHERE:
+        elsewhere(power, name)
+    trades = booked(power, [1.0, DAY, period, megawatts, 40.0], name=name)
+    return valued(power, trades, as_of, name)
+
+
+def night_book(power: dict[str, Any], contract: str) -> tuple[str, str, str]:
+    """The issue's three positions in one contract month, valued on 15 January 2027: fifty
+    megawatts of ECI, ERCOT's 7x8, and ten of PJM_NIGHT, PJM's, bought, and five of CA_OFF,
+    CAISO's offpeak, sold."""
+    return (
+        a_position(power, "ECI", contract, 50.0),
+        a_position(power, "PJM_NIGHT", contract, 10.0),
+        a_position(power, "CA_OFF", contract, -5.0),
+    )
+
+
+def by_local_month(report: Shown) -> dict[str, dict[float, float]]:
+    """Each index's megawatt hours by its own operator's local delivery month, the month's
+    first day's serial the key, the months it holds nothing in left out."""
+    sums: dict[str, dict[float, float]] = {}
+    for head, megawatts in report.megawatts.items():
+        clock = report.clocks[report.operator_of[head]]
+        days = np.datetime64("1899-12-30", "D") + clock.date.astype(np.int64).astype(
+            "timedelta64[D]"
+        )
+        firsts = days.astype("datetime64[M]").astype("datetime64[D]")
+        sums[head] = {
+            serial(str(first)): float(megawatts[firsts == first].sum())
+            for first in np.unique(firsts)
+            if megawatts[firsts == first].any()
+        }
+    return sums
+
+
+def found_again(alone: Shown, combined: Shown) -> None:
+    """One operator's own report is its columns of the combined one, joined by UTC hour:
+    every hour of its own is in the combined report with the same clock and the same
+    megawatts, and outside those hours its indexes hold nothing."""
+    (operator,) = alone.clocks
+    places = np.searchsorted(combined.utc, alone.utc)
+    np.testing.assert_array_equal(combined.utc[places], alone.utc)
+    np.testing.assert_array_equal(combined.clocks[operator].local[places], alone.clock().local)
+    np.testing.assert_array_equal(combined.clocks[operator].offset[places], alone.offset)
+    outside = np.ones(combined.rows, dtype=np.bool_)
+    outside[places] = False
+    for head, megawatts in alone.megawatts.items():
+        assert combined.operator_of[head] == operator
+        np.testing.assert_array_equal(combined.megawatts[head][places], megawatts)
+        assert not combined.megawatts[head][outside].any()
+
+
+# The issue's table of counts. Three operators' Marches begin at 05:00, 06:00 and 08:00 UTC
+# on the first, PJM's first, and end at 04:00, 05:00 and 07:00 on 1 April, CAISO's last: 744
+# hours and two more, where one operator alone has March's 743. November begins in daylight
+# time and ends in standard: 720 hours and four more, against 721. One formula, one
+# argument, the same collection the monthly risk report takes; each index reconciles, by
+# its own operator's local month, to its nominal megawatt hours.
+@pytest.mark.parametrize(
+    ("contract", "first", "last", "alone", "together", "nights"),
+    [
+        ("H27", "2027-03-01 05", "2027-04-01 06", 743, 746, 247),
+        ("X27", "2027-11-01 04", "2027-12-01 07", 721, 724, 241),
+    ],
+)
+def test_three_operators_share_one_utc_timeline(
+    power: dict[str, Any],
+    contract: str,
+    first: str,
+    last: str,
+    alone: int,
+    together: int,
+    nights: int,
+) -> None:
+    book = night_book(power, contract)
+    combined = collected(*book)
+    report = shown(combined)
+    assert report.heads == LAYOUT_C
+    assert report.types == ["datetime64[m]", *A_CLOCK * 3]
+    assert report.rows == together
+    assert (report.utc[0], report.utc[-1]) == (stamp(first), stamp(last))
+    assert len(spilled(ENTRY["_ReportPowerExposure"](combined))) == 2 + together
+    # ECI: fifty megawatts in each of the month's 7x8 hours, 12,350 MWh in March and 12,050
+    # in November.
+    assert (
+        report.megawatts["ECI [MW]"].sum()
+        == 50.0 * nights
+        == {"H27": 12_350.0}.get(contract, 12_050.0)
+    )
+    for results in book:
+        own = shown(results)
+        assert own.rows == alone and len(own.heads) == 4  # the first four columns of layout C
+        found_again(own, report)
+    assert shown(book[0]).heads == LAYOUT_C[:4]
+    # By local delivery month each index is its nominal delta in megawatt hours, the one
+    # month it is booked in, whatever hours of another operator's month stand beside it.
+    risk = monthly_delta(combined)
+    assert risk[0] == [
+        "period",
+        "ECI nominal_delta [MWH]",
+        "PJM_NIGHT nominal_delta [MWH]",
+        "CA_OFF nominal_delta [MWH]",
+    ]
+    (dated,) = [line for line in risk[3:] if any(line[1:])]
+    sums = by_local_month(report)
+    assert [sums[head] for head in ("ECI [MW]", "PJM_NIGHT [MW]", "CA_OFF [MW]")] == [
+        {dated[0]: megawatt_hours} for megawatt_hours in dated[1:]
+    ]
+    assert dated[1:3] == [50.0 * nights, 10.0 * nights]
+
+
+# Sunday 14 March 2027, on three clocks. Each clock skips 02:00 at its own instant: PJM at
+# 07:00 UTC, ERCOT at 08:00 and CAISO at 10:00, its offset an hour nearer UTC from that
+# hour on. In UTC every row is one hour after the last, which every report read is held to.
+def test_each_clock_springs_forward_at_its_own_hour(power: dict[str, Any]) -> None:
+    report = shown(collected(*night_book(power, "H27")))
+    day = "2027-03-14"
+    assert report.local("ERCOT", f"{day} 07") == (stamp(f"{day} 01"), -6.0)
+    assert report.local("ERCOT", f"{day} 08") == (stamp(f"{day} 03"), -5.0)
+    assert report.local("PJM", f"{day} 06") == (stamp(f"{day} 01"), -5.0)
+    assert report.local("PJM", f"{day} 07") == (stamp(f"{day} 03"), -4.0)
+    assert report.local("CAISO", f"{day} 09") == (stamp(f"{day} 01"), -8.0)
+    assert report.local("CAISO", f"{day} 10") == (stamp(f"{day} 03"), -7.0)
+    for operator, clock in report.clocks.items():
+        short = clock.date == serial(day)
+        assert clock.hour[short].tolist() == [0.0, 1.0, *[float(h) for h in range(3, 24)]], operator
+    # The hour the clock takes is a night hour: each 7x8 column holds one hour fewer.
+    assert report.megawatts["ECI [MW]"].sum() == 50.0 * 247
+    assert report.megawatts["PJM_NIGHT [MW]"].sum() == 10.0 * 247
+
+
+# Sunday 7 November 2027, the issue's three rows. At 05:00 UTC it is midnight in Texas and
+# 01:00 in Pennsylvania, both in daylight time; at 06:00 Pennsylvania's 01:00 comes again,
+# in standard time; at 07:00 Texas's does. CAISO's comes twice at 08:00 and 09:00 UTC. A
+# clock's two 01:00 hours are one local start and two offsets, and both are held: the two
+# ERCOT rows are a hundred megawatt hours of ECI together.
+def test_each_clock_falls_back_at_its_own_hour(power: dict[str, Any]) -> None:
+    book = night_book(power, "X27")
+    report = shown(collected(*book[:2]))
+    assert report.heads == LAYOUT_C[:7]
+    day = "2027-11-07"
+    table = [
+        [
+            *report.local("ERCOT", utc),
+            float(report.megawatts["ECI [MW]"][report.row(utc)]),
+            *report.local("PJM", utc),
+            float(report.megawatts["PJM_NIGHT [MW]"][report.row(utc)]),
+        ]
+        for utc in (f"{day} 05", f"{day} 06", f"{day} 07")
+    ]
+    assert table == [
+        [stamp(f"{day} 00"), -5.0, 50.0, stamp(f"{day} 01"), -4.0, 10.0],
+        [stamp(f"{day} 01"), -5.0, 50.0, stamp(f"{day} 01"), -5.0, 10.0],
+        [stamp(f"{day} 01"), -6.0, 50.0, stamp(f"{day} 02"), -5.0, 10.0],
+    ]
+    # With ECI alone the spill is the first four columns, the same three rows.
+    alone = shown(book[0])
+    assert alone.heads == LAYOUT_C[:4]
+    assert [alone.local("ERCOT", f"{day} {hour}") for hour in ("05", "06", "07")] == [
+        tuple(line[:2]) for line in table
+    ]
+    eci = alone.megawatts["ECI [MW]"]
+    twice = (alone.date == serial(day)) & (alone.hour == 1.0)
+    assert eci[twice].tolist() == [50.0, 50.0] and eci[twice].sum() == 100.0
+    assert eci.sum() == 12_050.0
+    # All three: CAISO's 01:00 at 08:00 UTC, seven hours behind, and at 09:00, eight.
+    three = shown(collected(*book))
+    assert three.local("CAISO", f"{day} 08") == (stamp(f"{day} 01"), -7.0)
+    assert three.local("CAISO", f"{day} 09") == (stamp(f"{day} 01"), -8.0)
+    for operator, clock in three.clocks.items():
+        long = clock.date == serial(day)
+        assert clock.hour[long].tolist() == [0.0, 1.0, 1.0, *[float(h) for h in range(2, 24)]], (
+            operator
+        )
+
+
+# The month's end, 1 April 2027 in UTC. At 04:00 Pennsylvania is in April, where the book
+# holds nothing, and Texas is at 23:00 on 31 March, a night hour still held. The last two
+# rows are California's alone, 22:00 and 23:00 on the 31st: they are in the report, and
+# only CA_OFF holds anything in them.
+def test_a_month_ends_at_each_operators_own_midnight(power: dict[str, Any]) -> None:
+    report = shown(collected(*night_book(power, "H27")))
+    eci, pjm, caiso = (
+        report.megawatts[head] for head in ("ECI [MW]", "PJM_NIGHT [MW]", "CA_OFF [MW]")
+    )
+    at = report.row("2027-04-01 04")
+    assert report.local("PJM", "2027-04-01 04") == (stamp("2027-04-01 00"), -4.0)
+    assert report.local("ERCOT", "2027-04-01 04") == (stamp("2027-03-31 23"), -5.0)
+    # California is at 21:00, a peak hour of a Wednesday, which its offpeak does not hold.
+    assert (eci[at], pjm[at], caiso[at]) == (50.0, 0.0, 0.0)
+    assert at == report.rows - 3
+    assert report.local("CAISO", "2027-04-01 05") == (stamp("2027-03-31 22"), -7.0)
+    assert report.local("CAISO", "2027-04-01 06") == (stamp("2027-03-31 23"), -7.0)
+    assert eci[-2:].tolist() == [0.0, 0.0] and pjm[-2:].tolist() == [0.0, 0.0]
+    assert caiso[-2:].tolist() == [-5.0, -5.0]
+    # And its start: the first hour is Pennsylvania's alone, Texas still in February.
+    assert report.local("PJM", "2027-03-01 05") == (stamp("2027-03-01 00"), -5.0)
+    assert report.local("ERCOT", "2027-03-01 05") == (stamp("2027-02-28 23"), -6.0)
+    assert (eci[0], pjm[0], caiso[0]) == (0.0, 10.0, 0.0)
+
+
+# Operators are shown in the order the sources first name them, and an operator's indexes
+# in theirs: a clock is shown once however the sources interleave, and each column is what
+# it was in any order.
+def test_interleaved_operators_are_gathered_by_operator(power: dict[str, Any]) -> None:
+    edi = a_position(power, "EDI", "H27", 10.0)
+    pjw = a_position(power, "PJW", "H27", 20.0)
+    eci, night, _ = night_book(power, "H27")
+    report = shown(collected(edi, pjw, eci, night, edi))
+    assert report.heads == [
+        "utc_start",
+        "ERCOT_local",
+        "ERCOT_offset",
+        "EDI [MW]",
+        "ECI [MW]",
+        "PJM_local",
+        "PJM_offset",
+        "PJW [MW]",
+        "PJM_NIGHT [MW]",
+    ]
+    assert report.rows == 744  # from PJM's March, 05:00 UTC, to the end of ERCOT's, 05:00
+    assert report.megawatts["EDI [MW]"].sum() == 2 * 4_960.0  # the batch given twice
+    # PJM's peak, 07:00 to 23:00 on its own weekdays: Monday 1 March from 12:00 UTC.
+    assert report.at("2027-03-01", 6, "PJM") == [0.0, 50.0, 0.0, 10.0]
+    assert report.at("2027-03-01", 7, "PJM") == [20.0, 0.0, 20.0, 0.0]
+    turned = shown(collected(night, eci, pjw, edi, edi))
+    assert turned.heads == [
+        "utc_start",
+        "PJM_local",
+        "PJM_offset",
+        "PJM_NIGHT [MW]",
+        "PJW [MW]",
+        "ERCOT_local",
+        "ERCOT_offset",
+        "ECI [MW]",
+        "EDI [MW]",
+    ]
+    np.testing.assert_array_equal(turned.utc, report.utc)
+    for head, megawatts in report.megawatts.items():
+        np.testing.assert_array_equal(turned.megawatts[head], megawatts)
+    for operator, clock in report.clocks.items():
+        np.testing.assert_array_equal(turned.clocks[operator].local, clock.local)
+        np.testing.assert_array_equal(turned.clocks[operator].offset, clock.offset)
+    assert by_local_month(report) == by_local_month(turned)
+
+
+# Each end of the run is the operator's whose live month stands there. ERCOT holds February
+# and March and PJM March and April: the run begins at ERCOT's 1 February, 06:00 UTC, though
+# PJM's February began an hour before, and ends with PJM's April, 04:00 UTC on 1 May, an
+# hour before ERCOT's would. Each index is zero outside its own months on its own clock,
+# and both clocks are shown throughout.
+def test_each_end_of_the_run_is_its_own_operators(power: dict[str, Any]) -> None:
+    texas = a_position(power, "ECI", "G27-H27", 50.0)
+    east = a_position(power, "PJM_NIGHT", "H27-J27", 10.0)
+    report = shown(collected(texas, east))
+    assert (report.utc[0], report.utc[-1]) == (stamp("2027-02-01 06"), stamp("2027-05-01 03"))
+    assert report.rows == (28 + 31 + 30) * 24 - 2  # 89 days of UTC, less 04:00 to 06:00
+    found_again(shown(texas), report)
+    found_again(shown(east), report)
+    assert by_local_month(report) == {
+        "ECI [MW]": {serial("2027-02-01"): 50.0 * 224, serial("2027-03-01"): 50.0 * 247},
+        "PJM_NIGHT [MW]": {serial("2027-03-01"): 10.0 * 247, serial("2027-04-01"): 10.0 * 240},
+    }
+    risk = monthly_delta(collected(texas, east))
+    months = {line[0]: line[1:] for line in risk[3:]}
+    assert months[serial("2027-03-01")] == [12_350.0, 2_470.0]
+    assert months[serial("2027-04-01")] == [0.0, 2_400.0]
+    # A month both hold: a hedged month is in the run and flat, a sale against the purchase.
+    flat = shown(collected(texas, east, a_position(power, "PJM_NIGHT", "H27-J27", -10.0)))
+    assert flat.rows == report.rows and not flat.megawatts["PJM_NIGHT [MW]"].any()
+    np.testing.assert_array_equal(flat.megawatts["ECI [MW]"], report.megawatts["ECI [MW]"])
+    # A hedged month alone at an end still stretches the run: it is booked, though flat.
+    hedged = shown(
+        collected(
+            a_position(power, "ECI", "G27", 50.0),
+            east,
+            a_position(power, "PJM_NIGHT", "H27-J27", -10.0),
+        )
+    )
+    assert (hedged.utc[0], hedged.utc[-1]) == (stamp("2027-02-01 06"), stamp("2027-05-01 03"))
+
+
+# An operator whose every booking has fixed keeps its clock and its index's column, at
+# nothing, and stretches nothing. PJS, a PJM 7x8 index, dates each month's print on the
+# month's first day, so on 15 February its February has fixed while ERCOT's, dated the 28th,
+# has not: the run is ERCOT's February and March, and PJM's clock is read across all of it.
+def test_a_fixed_operator_keeps_its_columns_and_stretches_nothing(power: dict[str, Any]) -> None:
+    starts = {code: f"{end[:8]}01" for code, end in MONTH_ENDS.items()}
+    elsewhere(power, "PJS", starts, like="PJM_NIGHT")
+    texas = a_position(power, "EDI", "G27-H27", 10.0, "2027-02-15")
+    east = a_position(power, "PJS", "G27", 10.0, "2027-02-15")
+    report = shown(collected(east, texas))
+    assert report.heads == [
+        "utc_start",
+        "PJM_local",
+        "PJM_offset",
+        "PJS [MW]",
+        "ERCOT_local",
+        "ERCOT_offset",
+        "EDI [MW]",
+    ]
+    assert report.rows == 1_415
+    assert (report.utc[0], report.utc[-1]) == (stamp("2027-02-01 06"), stamp("2027-04-01 04"))
+    assert not report.megawatts["PJS [MW]"].any()
+    assert report.local("PJM", "2027-02-01 06") == (stamp("2027-02-01 01"), -5.0)
+    assert report.local("PJM", "2027-04-01 04") == (stamp("2027-04-01 00"), -4.0)
+    found_again(shown(texas), report)
+    # On its own the fixed operator's report is its headings and no hour.
+    done = shown(east)
+    assert done.rows == 0 and done.heads == report.heads[:4]
+    # Once every booking of every operator has fixed, the headings and the types are all
+    # there is: each operator's clock and each index's column, and no row.
+    over = collected(
+        a_position(power, "ECI", "G27", 50.0, "2027-04-01"),
+        a_position(power, "PJM_NIGHT", "G27-H27", 10.0, "2027-04-01"),
+        a_position(power, "CA_OFF", "H27", -5.0, "2027-04-01"),
+    )
+    nothing = shown(over)
+    assert nothing.rows == 0 and nothing.heads == LAYOUT_C
+    assert nothing.types == ["datetime64[m]", *A_CLOCK * 3]
+    assert spilled(ENTRY["_ReportPowerExposure"](over)) == [nothing.heads, nothing.types]
+
+
+# A PJM book alone is laid out on PJM's clock: 320 peak hours in February, 07:00 to 23:00
+# on its weekdays, from 05:00 UTC on the first.
+def test_another_operators_book_is_on_its_own_clock(power: dict[str, Any]) -> None:
+    eastern = shown(a_position(power, "PJW", "G27", 10.0))
+    assert eastern.heads == ["utc_start", "PJM_local", "PJM_offset", "PJW [MW]"]
+    assert eastern.utc[0] == stamp("2027-02-01 05") and eastern.offset[0] == -5.0
+    assert eastern.megawatts["PJW [MW]"].sum() == 3_200.0
+    assert eastern.at("2027-02-01", 6) == [0.0] and eastern.at("2027-02-01", 22) == [10.0]
+    western = shown(a_position(power, "CA_OFF", "G27", -5.0))
+    assert western.heads == ["utc_start", "CAISO_local", "CAISO_offset", "CA_OFF [MW]"]
+    assert western.utc[0] == stamp("2027-02-01 08") and western.offset[0] == -8.0
+    # CAISO's offpeak: every hour but 06:00 to 22:00 on Monday to Saturday, 288 of 672.
+    caiso = ENTRY["_CreatePowerBlock"]("CAISO", "offpeak", "NERC", power["holidays"])
+    assert ENTRY["util_HourCount"]("G27", caiso) == 288
+    assert western.megawatts["CA_OFF [MW]"].sum() == -5.0 * 288

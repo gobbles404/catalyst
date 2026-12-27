@@ -198,12 +198,13 @@ class MixedArray:
 
         Each heading row holds one text per column. Each column is a tuple of texts, an array
         of numbers, an array of numpy days, which go out as the serials the sheet formats, an
-        array of booleans, or a DatesOrTexts record, its dates serials and its texts texts by
-        its mask, all of one length. The kinds and the slots are filled a column at a time and
-        the texts gathered in sheet order, so nothing runs per cell; with a column of two kinds
-        the texts are gathered through one object grid of the body, taken where the kinds say
-        text, since a stride no longer finds them. A day outside the calendar fails as a date
-        result fails, naming the cell.
+        array of numpy minutes, which go out as serials with the time of day, since issue 364,
+        an array of booleans, or a DatesOrTexts record, its dates serials and its texts texts
+        by its mask, all of one length. The kinds and the slots are filled a column at a time
+        and the texts gathered in sheet order, so nothing runs per cell; with a column of two
+        kinds the texts are gathered through one object grid of the body, taken where the kinds
+        say text, since a stride no longer finds them. A day outside the calendar fails as a
+        date result fails, naming the cell.
         """
         width = len(columns)
         first = columns[0] if columns else ()
@@ -1179,6 +1180,9 @@ def _unit(dated: object) -> str:
 
 
 _FINER_THAN_A_DAY: Final = frozenset({"h", "m", "s", "ms", "us", "ns", "ps", "fs", "as"})
+# The units of date a table column goes out in: days, as whole serials, and minutes, as serials
+# with the time of day, since issue 364. A scalar date and a column or row of dates are days.
+_TABLE_DATES: Final = frozenset({"D", "m"})
 _COARSER_THAN_A_DAY: Final = {"Y": "years", "M": "months", "W": "weeks"}
 
 
@@ -1239,12 +1243,16 @@ def _boolean_out(value: object) -> bool:
 
 
 def _serials(days: NDArray[Any]) -> tuple[NDArray[np.float64], int | None, str]:
-    """Serials for an array of days, or the flat index and reason of the first that is not one."""
+    """Serials for an array of days, or the flat index and reason of the first that is not one.
+    An array of minutes, a table's one column with a time of day, goes the same road: the
+    minutes since the epoch over the minutes of a day, one division, so the serial is the
+    nearest number to the day and its fraction, the number the sheet itself makes of a date and
+    a time. The calendar ends with its last day, whatever the time on it."""
     missing = np.isnat(days)
     if missing.any():
         return np.empty(0), int(missing.argmax()), "is not a date"
     serials = (days - EXCEL_EPOCH) / np.timedelta64(1, "D")
-    outside = (serials < FIRST_SERIAL) | (serials > LAST_SERIAL)
+    outside = (serials < FIRST_SERIAL) | (serials >= LAST_SERIAL + 1)
     if outside.any():
         return np.empty(0), int(outside.argmax()), f"is a date outside {CALENDAR}"
     return serials, None, ""
@@ -1284,11 +1292,16 @@ def _table_column(column: NDArray[Any], row: int, col: int) -> tuple[int, NDArra
     slots would hide what the rule could no longer see, as the array results check before their
     conversion; a bad cell is named as INDEX counts it, `row` being the first body row. Exactly
     a plain one-dimensional array: a subclass, a masked array say, could hide cells behind the
-    storage the copy would take, as the array results refuse."""
+    storage the copy would take, as the array results refuse.
+
+    A column of numpy days goes out as whole serials. Since issue 364 a column of numpy minutes
+    goes out too, each serial carrying its time of day as the fraction of a day, which the sheet
+    formats as a date and a time: the one place a time of day crosses, for a report whose rows
+    are hours. Any other unit of date is refused as a column a table cannot hold."""
     if type(column) is not np.ndarray or column.ndim != 1:
         raise TypeError(f"column {col} is {describe(column)}, which a table cannot hold")
     kind = column.dtype.kind
-    if kind == "M" and _unit(column) == "D":
+    if kind == "M" and _unit(column) in _TABLE_DATES:
         serials, bad, reason = _serials(column)
         if bad is not None:
             raise _BadResult(f"result cell ({row + bad}, {col}) {reason}")

@@ -1,21 +1,27 @@
 """The megawatts evaluated bookings hold in each delivery hour, issue 360: one batch's
-results or a collection's sources read on request, each power index a column, every actual
-hour a row. Nothing here is valued, discounted or saved: the report is made from what the
-results already keep, the resolved terms, which observations have fixed, and the index's
-power block, and is thrown away when it has been shown. Pricing and aggregation never lay
-out an hour.
+results or a collection's sources read on request, each power index a column, every hour a
+row. Nothing here is valued, discounted or saved: the report is made from what the results
+already keep, the resolved terms, which observations have fixed, and the index's power
+block, and is thrown away when it has been shown. Pricing and aggregation never lay out an
+hour.
 
 A position is a booked delivery month on a power index, still to fix or not. A row booked
 per hour holds a level, its count times one lot's megawatts, in every hour of the month its
 index's block covers; a row booked as a month's energy holds megawatt hours, spread evenly
 over those hours. An index's month is its levels summed and its energy summed, the energy
-divided by the block's hours in the month once, the one count, hours_between. The range is
-the first hour of the earliest month still to fix through the last hour of the latest,
-over every source and before anything is netted, so a month whose bookings cancel is shown
-flat and a gap between booked months is shown empty. A month that has fixed holds nothing
-and stretches nothing. Whether a booking can be shown at all is asked of every month of it,
-fixed or not: fixing decides what is held and where the range ends, and never whether the
-report may be trusted.
+divided by the block's hours in the month once, the one count, hours_between. A month that
+has fixed holds nothing and stretches nothing. Whether a booking can be shown at all is
+asked of every month of it, fixed or not: fixing decides what is held and where the run
+ends, and never whether the report may be trusted.
+
+Since issue 364 the rows are hours of UTC, one run for every operator among the sources. A
+delivery month, its block's hours, its holidays and its clock changes are its operator's
+own, read on that operator's local clock; UTC only lines the clocks up, so that a row is one
+instant in Texas, in Pennsylvania and in California. The run is from the earliest instant a
+month still to fix begins, on its own operator's clock, to the latest instant one ends, over
+every source and before anything is netted, so a month whose bookings cancel is shown flat
+and a gap between booked months is shown empty. Each operator's clock is read over the
+whole run, once, and shared by every index on it.
 
 docs/library/trades/report-power-exposure.md is the page."""
 
@@ -37,8 +43,10 @@ from catalyst.index_definitions.power_block import (
     NO_HOURS,
     ONE_DAY,
     LocalHours,
+    Operator,
     PowerBlock,
     covered_hours,
+    day_starts,
     hours_between,
     local_hours,
     uncounted,
@@ -52,26 +60,40 @@ from catalyst.trades.terms import BASES, BASIS_NAMES, QuantityPer, month_bounds
 
 EXPOSURE_SOURCES_READ = "exposure_sources_read"  # the sources given, a batch of cashflows too
 EXPOSURE_COMPONENTS_READ = "exposure_components_read"  # booked months read, fixed or not
+EXPOSURE_CLOCKS_READ = "exposure_clocks_read"  # one per operator among the sources
 EXPOSURE_COLUMNS_MADE = "exposure_columns_made"  # one per power index among the sources
 
 
 @dataclass(frozen=True, slots=True)
-class PowerExposure:
-    """The report's content, read-only. local_time, the words for the one local time every
-    index's block keeps. hours, every actual
-    hour from the first of the earliest delivery month still to fix through the last of
-    the latest, none where every booking has fixed. indexes, the power indexes of the
-    sources in first-appearance order, each once, an index whose bookings have all fixed
-    among them. megawatts, one column per index, aligned with the hours: the signed
+class OperatorExposure:
+    """One operator's part of the report, read-only and aligned with the report's hours:
+    the operator; local_start, the time each hour starts at on its clock, numpy minutes, the
+    autumn day's two 01:00 hours one time twice; utc_offset, the whole hours that clock
+    stands from UTC in each hour, local less UTC, which tells those two apart; indexes, the
+    power indexes on this operator in first-appearance order, each once, an index whose
+    bookings have all fixed among them; and megawatts, one column per index: the signed
     megawatts its live bookings hold in each hour, zero in an hour its block does not cover
-    and in a month it has no live booking in. A cell of ten covers one hour and is ten
-    megawatt hours, so a column summed over a delivery month is the megawatt hours still
-    to fix there."""
+    and in a month, on this operator's clock, it has no live booking in. A cell of ten
+    covers one hour and is ten megawatt hours, so a column summed over a local delivery
+    month is the megawatt hours still to fix there."""
 
-    local_time: str
-    hours: LocalHours
+    operator: Operator
+    local_start: NDArray[np.datetime64]
+    utc_offset: NDArray[np.int64]
     indexes: tuple[Index, ...]
     megawatts: tuple[NDArray[np.float64], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class PowerExposure:
+    """The report's content, read-only. utc_start, the UTC time each hour starts at, numpy
+    minutes, every hour from the earliest instant a month still to fix begins to the latest
+    instant one ends, each an hour after the last, none where every booking has fixed.
+    operators, the operators of the sources in first-appearance order, each once, with its
+    own clock over those hours and its own indexes: OperatorExposure."""
+
+    utc_start: NDArray[np.datetime64]
+    operators: tuple[OperatorExposure, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,6 +113,10 @@ class _Positions:
     energy: NDArray[np.float64]
 
 
+# An operator's sources by index, in first-appearance order: each list is one index's.
+type _Book = dict[int, list[_Positions]]
+
+
 def power_exposure(
     sources: Sequence[Source],
     named: Callable[[int], str],
@@ -105,15 +131,21 @@ def power_exposure(
     one the report cannot show. A batch of cashflows beside them holds no position on any
     index and is passed over, as it gives a collection no delta; cashflows alone are
     refused, since the review of pull request 363, as a commodity risk of them is: a
-    report of no index would say nothing where it should say why. The blocks keep one
-    local time, or the first source that keeps another is refused: one report has one
-    clock. Then the range, from the live months of every source together, before any
-    netting; the hours, laid out once, local_hours; and per index, what its live months
-    hold, _held_by_month, placed on the hours its block covers.
+    report of no index would say nothing where it should say why.
 
-    Work: the sources, the components read and the columns made, reported to the counter
-    with the block's own counts, the hours laid out once and a range per month an index
-    holds energy in. Nothing per hour but the arrays' own passes, one column at a time.
+    The sources are then gathered by operator and, within an operator, by index, each in
+    first-appearance order, so a clock is shown once however the sources interleave, since
+    issue 364. The run of hours is found in UTC, _the_run, from the live months of every
+    source, each on its own operator's clock and before any netting. Each operator's clock
+    is read over the whole run, local_hours, once and for every index on it; and per index,
+    what its live months hold, _held_by_month, is placed on the hours its block covers, an
+    hour's month being the month that clock is in. An operator, or an index, whose bookings
+    have all fixed keeps its columns and stretches nothing.
+
+    Work: the sources, the components read, the clocks read and the columns made, reported
+    to the counter with the block's own counts, the hours laid out once a clock and a range
+    per month an index holds energy in. Nothing per hour but the arrays' own passes, one
+    column at a time.
     """
     found: list[_Positions] = []
     for place, source in enumerate(sources):
@@ -126,54 +158,107 @@ def power_exposure(
                 assert_never(source)
     counter.hit(EXPOSURE_SOURCES_READ, len(sources))
     counter.hit(EXPOSURE_COMPONENTS_READ, sum([each.month.size for each in found]))
-    groups: dict[int, list[_Positions]] = {}
+    books: dict[Operator, _Book] = {}
     for each in found:
-        groups.setdefault(id(each.index), []).append(each)
-    indexes = tuple([group[0].index for group in groups.values()])
-    counter.hit(EXPOSURE_COLUMNS_MADE, len(indexes))
+        books.setdefault(each.block.operator, {}).setdefault(id(each.index), []).append(each)
+    counter.hit(EXPOSURE_CLOCKS_READ, len(books))
+    counter.hit(EXPOSURE_COLUMNS_MADE, sum([len(book) for book in books.values()]))
     if not found:
         raise ValueError(
             "results are batches of cashflows alone, expected at least one batch of trades on "
             "a power index; a cashflow holds no megawatt in any hour"
         )
-    first = found[0]
-    standard = first.block.convention
-    for each in found:
-        if each.block.operator is not first.block.operator:
-            raise ValueError(
-                f"{named(each.place)} is on index {each.index.name!r}, whose power block "
-                f"{each.block.name} keeps {each.block.convention.local_time}, expected "
-                f"{standard.local_time}, as index {first.index.name!r} of "
-                f"{named(first.place)} keeps; one report has one local time"
-            )
     live_months = np.concatenate([each.month[each.live] for each in found])
     if live_months.size == 0:
         return PowerExposure(
-            standard.local_time, NO_HOURS, indexes, tuple([_NOTHING for _ in indexes])
+            _NO_INSTANTS,
+            tuple([_shown(book, NO_HOURS, [_NOTHING for _ in book]) for book in books.values()]),
         )
-    earliest, latest = int(live_months.min()), int(live_months.max())
-    bounds = np.array([earliest, latest + 1], dtype=np.int64)
-    days: NDArray[np.datetime64] = bounds.astype("datetime64[M]").astype("datetime64[D]")
-    refused = unlaid(days[0])
+    earliest_day: np.datetime64 = _month(int(live_months.min())).astype("datetime64[D]")
+    refused = unlaid(earliest_day)
     if refused is not None:
         raise ValueError(
-            f"the earliest delivery month still to fix is {days[0].astype('datetime64[M]')}, "
+            f"the earliest delivery month still to fix is {earliest_day.astype('datetime64[M]')}, "
             f"which {refused}"
         )
-    hours = local_hours(standard, days[0], days[1], counter)
-    month_of_hour = hours.date.astype("datetime64[M]").astype(np.int64) - earliest
-    months = latest - earliest + 1
+    began, after = _the_run(books)
+    shown = tuple([_the_part(book, began, after, counter) for book in books.values()])
+    # The run itself last, when no clock is being read: one more array an hour long.
+    utc_start: NDArray[np.datetime64] = np.arange(began, after, dtype="datetime64[h]").astype(
+        "datetime64[m]"
+    )
+    utc_start.setflags(write=False)
+    return PowerExposure(utc_start, shown)
+
+
+def _the_part(
+    book: _Book, began: np.datetime64, after: np.datetime64, counter: WorkCounter
+) -> OperatorExposure:
+    """One operator's part of the report over the run: its clock read once, and each of its
+    indexes placed on the hours its block covers, an hour's month being the month this
+    clock is in. The run may begin or end in a month outside the operator's own live
+    months, where another operator stretched it; an index holds nothing there. A function
+    of its own so that one operator's working arrays are gone before the next clock is
+    read."""
+    clock = local_hours(_first(book).block.convention, began, after, counter)
+    month_of_hour = clock.date.astype("datetime64[M]").astype(np.int64)
+    earliest = int(month_of_hour[0])
+    months = int(month_of_hour[-1]) - earliest + 1
+    month_of_hour -= earliest  # each hour's place among the months of the run on this clock
     columns: list[NDArray[np.float64]] = []
-    for group in groups.values():
+    for group in book.values():
         held = _held_by_month(group, earliest, months, counter)
-        column = np.where(covered_hours(group[0].block, hours), held[month_of_hour], 0.0)
+        column = np.where(covered_hours(group[0].block, clock), held[month_of_hour], 0.0)
         column.setflags(write=False)
         columns.append(column)
-    return PowerExposure(standard.local_time, hours, indexes, tuple(columns))
+    return _shown(book, clock, columns)
 
 
 _NOTHING: NDArray[np.float64] = np.empty(0)
 _NOTHING.setflags(write=False)
+_NO_INSTANTS: NDArray[np.datetime64] = np.empty(0, dtype="datetime64[m]")
+_NO_INSTANTS.setflags(write=False)
+
+
+def _first(book: _Book) -> _Positions:
+    """The first source of an operator's book: every source in it follows that operator."""
+    return next(iter(book.values()))[0]
+
+
+def _shown(
+    book: _Book, clock: LocalHours, columns: Sequence[NDArray[np.float64]]
+) -> OperatorExposure:
+    """One operator's part of the report: its clock as the sheet shows a time, to the minute,
+    and its indexes' columns in the book's order."""
+    local_start: NDArray[np.datetime64] = clock.start.astype("datetime64[m]")
+    local_start.setflags(write=False)
+    return OperatorExposure(
+        _first(book).block.operator,
+        local_start,
+        clock.utc_offset,
+        tuple([group[0].index for group in book.values()]),
+        tuple(columns),
+    )
+
+
+def _the_run(books: dict[Operator, _Book]) -> tuple[np.datetime64, np.datetime64]:
+    """The run of hours in UTC, numpy hours: from the earliest instant a live month begins
+    to the latest instant one ends, since issue 364. A month begins at midnight on its own
+    operator's clock and ends where the next begins, day_starts, so three operators' Marches
+    begin at 05:00, 06:00 and 08:00 UTC on the first and the run takes the earliest; an
+    operator with no live booking at an end of the run does not stretch it, and one with
+    none at all stretches nothing. The caller gives books with a live month among them.
+    Once an operator, never per source."""
+    edges: list[NDArray[np.datetime64]] = []
+    for book in books.values():
+        live = np.concatenate([each.month[each.live] for group in book.values() for each in group])
+        if live.size == 0:
+            continue
+        months = np.array([live.min(), live.max() + 1], dtype=np.int64)
+        days: NDArray[np.datetime64] = months.astype("datetime64[M]").astype("datetime64[D]")
+        edges.append(day_starts(_first(book).block.convention, days))
+    bounds = np.stack(edges)
+    return bounds[:, 0].min(), bounds[:, 1].max()
 
 
 def _held_by_month(
