@@ -3791,8 +3791,8 @@ $formulas = [ordered]@{
     # in all, where ALC41 reports 4,960 and 4,480 megawatt hours, with the same value, the
     # same clearing and the same megawatts in each hour. AMC34 is 4,480 MWh a month sold on
     # it, a little over nine lots of January's 496 hours and ten of February's 448, and AMC35
-    # the two collected: thirty thirty-firsts of a lot in January, which times January's
-    # hours is its 480 megawatt hours, and nothing in February. A request's lots are refused
+    # the two collected: thirty thirty-firsts of a lot in January, which times a megawatt
+    # a lot and January's hours is its 480 megawatt hours, and nothing in February. A request's lots are refused
     # on a megawatt lot, and its price is made as it was.
     '=TEXTJOIN(",",TRUE,TAKE(util_ReadHandle(AMC30),1))' = "name,display_name,kind,contracts,specifications,has_holiday_calendar,reporting_lot,lot_size,lot_unit,lot_quote_quantity_per_hour,lot_coefficient_per_hour,power_operator,power_block"
     '=TEXTJOIN(",",TRUE,DROP(TAKE(util_ReadHandle(AMC30),-1),,6))' = "MW,1,MW,1,1,ERCOT,7x16"
@@ -3811,6 +3811,14 @@ $formulas = [ordered]@{
     '=TEXTJOIN(",",TRUE,DROP(CHOOSECOLS(_ReportRisk(ALC45,"nominal_delta","month"),2),3))' = "480,480,0"
     '=_QuoteRisk(_CreateRFQ(_CreateQuoteTemplate("fixed_float",HSTACK(ALK10,ALL10:ALQ10,ALS10:ALT10),HSTACK("MWH","month",ALM11:ALQ11,ALS11:ALT11),ALC34),AMC30,HSTACK("contract_code","quantity"),HSTACK("G27",4480)),ALC37)' = "#ERROR _QuoteRisk: ValueError: index 'EDI' reports its delta in lots of MW (1 MW), a megawatt lot, expected a reporting lot that is one amount in every contract; a megawatt lot is another amount each month, and a request's lots in one are not built"
     '=_Quote(_CreateQuoteTemplate("fixed_float",HSTACK(ALK10,ALL10:ALQ10,ALS10:ALT10),HSTACK("MWH","month",ALM11:ALQ11,ALS11:ALT11),ALC34),AMC32,"G27","flat")' = "46"
+    # The review of pull request 369. A row named MWH and held in megawatts, chosen as the
+    # reporting lot, would head a column of lots `[MWH]`, ten where ALC41's heading shows
+    # megawatt hours: the index refuses the row. And a month the block covers no hour of,
+    # February 2027 with every weekday a holiday of a peak block, has no megawatt hours in a
+    # lot: the batch is refused when it is made, where preparing it divided by nothing.
+    '=_CreateIndex("EDI","ERCOT North RT 7x16",ALC20,ALC11,_CreateContractSpecifications(ALE1:ALI1,HSTACK("MWH",1,"MW",0,0)),,"MWH",,ALC3)' = "#ERROR _CreateIndex: ValueError: specifications row 1 is named 'MWH' with lot_unit 'MW', expected lot_unit 'MWH' under that name, or another name for a row in MW; a quantity booked in 'MWH' and a delta reported in it would be in MW, since the lot_unit alone says what a row holds"
+    '=util_HourCount("G27",_CreatePowerBlock("ERCOT","peak","SHUT",_CollectHolidayCalendars(_CreateHolidayCalendar("SHUT",FILTER(DATE(2027,2,1)+SEQUENCE(28,1,0),WEEKDAY(DATE(2027,2,1)+SEQUENCE(28,1,0),2)<6)))))' = "0"
+    '=_CreateTrades(_CreateTradeTemplate("fixed_float",ALK10:ALT10,HSTACK("MWH","month",ALM11:ALT11)),_CreateIndex("ERS","ERCOT North RT peak",ALC20,ALC11,ALC30,,"MW",,_CreatePowerBlock("ERCOT","peak","SHUT",_CollectHolidayCalendars(_CreateHolidayCalendar("SHUT",FILTER(DATE(2027,2,1)+SEQUENCE(28,1,0),WEEKDAY(DATE(2027,2,1)+SEQUENCE(28,1,0),2)<6))))),ALK13:ALO13,HSTACK(1,DATE(2026,12,15),"G27",4480,40),ALC34)' = "#ERROR _CreateTrades: ValueError: G27 of trade 1 at row 1, whose delta is reported in lots of MW (1 MW), is a delivery month ERCOT peak covers no hour of, expected a month with an hour of the block; one lot there is no megawatt hours, and nothing can be counted in lots of nothing"
 }
 
 # Formulas typed as today's Excel takes them from the keyboard, where a range inside IF or

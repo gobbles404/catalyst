@@ -161,8 +161,12 @@ def index(
     the review of pull request 358: a row of that name in MWH would book a count typed as
     megawatts as that many megawatt hours, 10 where 4,480 were meant, and nothing
     downstream could tell, since every conversion reads the lot unit and never the name;
-    it is refused here by its row, on every index. Then the reporting lot, when one is
-    named: the
+    it is refused here by its row, on every index. And the other way round, since the
+    review of pull request 369: a row named MWH or KWH, in any letter case, is not in MW.
+    As the reporting lot it would head a column of lots `[MWH]`, ten where 4,480 megawatt
+    hours stand under the same heading on another index, and nothing on the sheet would
+    say which; it is refused by its row too. Any other name is the desk's: LOTS, ICE_LOT.
+    Then the reporting lot, when one is named: the
     name is one of the specifications' names, matched exactly, no trimming, no case folding, no
     alias and no first row taken for want of a match, since the delta of every batch on the index
     is a count of that row and a guess would count the wrong thing; its lot is restated in the
@@ -194,6 +198,14 @@ def index(
                     f"specifications row {row} lot_unit is {unit!r} on an index with no "
                     f"power_block, expected {a_unit_of(conventions.quantity_type, measure)}; "
                     f"{POWER} is a rate, and only a block's hours make megawatt hours of it"
+                )
+            said = label.strip().upper()
+            if said in ELECTRICITY:
+                raise ValueError(
+                    f"specifications row {row} is named {label!r} with lot_unit {unit!r}, "
+                    f"expected lot_unit {said!r} under that name, or another name for a row in "
+                    f"{POWER}; a quantity booked in {label!r} and a delta reported in it would "
+                    f"be in {POWER}, since the lot_unit alone says what a row holds"
                 )
             continue
         if unit not in measure:

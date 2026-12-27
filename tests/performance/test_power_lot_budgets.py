@@ -141,11 +141,11 @@ MORE_CALLS = {
 }
 MORE_NUMPY = {
     "ndarray.astype": 11,
-    "ndarray.any": 1,
+    "ndarray.any": 2,  # the block's bounds, and since the review of #369 a month of no hours
     "ndarray.searchsorted": 2,
     "ndarray.setflags": 1,
     "ndarray.sum": 1,
-    "ufunc.reduce": 2,
+    "ufunc.reduce": 3,
 }
 
 

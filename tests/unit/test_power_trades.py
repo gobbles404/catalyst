@@ -268,6 +268,48 @@ def test_a_row_named_megawatts_is_in_megawatts(sheet: dict[str, Any], label: str
     assert str(indexed(sheet, "EDI", "7x16", lower)).startswith(f"{PID}:index:EDI:")
 
 
+# The other way round, the review of pull request 369. A row named MWH or KWH and held in
+# megawatts, chosen as the reporting lot, heads a column of lots `[MWH]`: ten, where the
+# same ten megawatts of February are 4,480 megawatt hours under that heading on an index
+# whose MWH row is megawatt hours. The index refuses the row, in any letter case and with
+# spaces round it; without a block the megawatt row's own rule speaks first. Any other name
+# is the desk's and stands.
+@pytest.mark.parametrize("label", ["MWH", "mwh", " MwH ", "KWH", "kwh", " Kwh"])
+def test_a_row_named_for_megawatt_hours_is_not_in_megawatts(
+    sheet: dict[str, Any], label: str
+) -> None:
+    misnamed = specified([label, 1.0, "MW", 0.0, 3.675])
+    assert str(misnamed).startswith(f"{PID}:contract_specifications:")
+    said = label.strip().upper()
+    for lot in (label, MISSING):
+        assert indexed(sheet, "EDI", "7x16", misnamed, lot=lot) == (
+            f"#ERROR _CreateIndex: ValueError: specifications row 1 is named {label!r} with "
+            f"lot_unit 'MW', expected lot_unit {said!r} under that name, or another name for a "
+            f"row in MW; a quantity booked in {label!r} and a delta reported in it would be in "
+            "MW, since the lot_unit alone says what a row holds"
+        )
+    assert str(indexed(sheet, "EDI", None, misnamed, lot=label)).startswith(
+        "#ERROR _CreateIndex: ValueError: specifications row 1 lot_unit is 'MW' on an index "
+        "with no power_block"
+    )
+    # Beside the megawatt hour row, as a second row, it is refused by its own row.
+    if label != "MWH":
+        second = specified(SPECIFICATIONS[0], [label, 1.0, "MW", 0.0, 3.675])
+        assert str(indexed(sheet, "EDI", "7x16", second)).startswith(
+            f"#ERROR _CreateIndex: ValueError: specifications row 2 is named {label!r} with "
+            "lot_unit 'MW'"
+        )
+
+
+# Any other name over a row of megawatts is the desk's own, the reporting lot or not.
+@pytest.mark.parametrize("label", ["LOTS", "ICE_LOT", "MW", "MWH_LOT", "MW H", "CONTRACT"])
+def test_any_other_name_stands_over_a_row_of_megawatts(sheet: dict[str, Any], label: str) -> None:
+    named = specified(SPECIFICATIONS[0], [label, 5.0, "MW", 0.0, 3.675])
+    for lot in (label, "MWH"):
+        made = indexed(sheet, "EDI", "7x16", named, lot=lot)
+        assert str(made).startswith(f"{PID}:index:EDI:"), made
+
+
 # A specification in megawatts may be the reporting lot, since issue 366, where it was
 # refused: the index is made, and test_power_lots.py holds what its delta is counted in then.
 def test_megawatts_may_be_the_reporting_lot(sheet: dict[str, Any]) -> None:

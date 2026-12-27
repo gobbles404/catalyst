@@ -25,7 +25,7 @@ from test_power_exposure import (
 )
 from test_power_exposure import power as power  # the three indexes reporting in megawatt hours
 from test_power_trades import SERIES, booked, scheduled, specified
-from test_trade_valuation import ENTRY, row, rows, serial, spilled
+from test_trade_valuation import ENTRY, column, row, rows, serial, spilled
 from test_two_index import across, down
 
 from catalyst.excel.bridge import MISSING
@@ -178,9 +178,10 @@ def test_the_hedge_nets_to_nothing_and_thirty_thirty_firsts_of_a_lot(
     assert net[JAN] == [0.0] and net[FEB] == [0.0]
     assert numbers(net[MAR]) == pytest.approx([30.0 / 31.0], rel=1e-14)
     assert numbers(net["Total"]) == pytest.approx([30.0 / 31.0], rel=1e-14)
-    # The lots times the month's hours are its megawatt hours, and the megawatts the hourly
-    # report holds in March's hours sum to the same 480.
-    assert numbers(net[MAR])[0] * 496.0 == pytest.approx(480.0, rel=1e-14)
+    # Megawatt hours are the signed lots times the megawatts of one lot times the month's
+    # hours: 30/31 x 1 x 496, and the megawatts the hourly report holds in March's hours sum
+    # to the same 480.
+    assert numbers(net[MAR])[0] * 1.0 * 496.0 == pytest.approx(480.0, rel=1e-14)
     report = shown(both)
     assert report.megawatts["EDI [MW]"][report.within("2027-03")].sum() == 480.0
     # The same book on the index reporting in megawatt hours, as it always was.
@@ -195,12 +196,16 @@ def test_the_hedge_nets_to_nothing_and_thirty_thirty_firsts_of_a_lot(
 
 
 # Discounting scales the delta and never the nominal lots or the hourly megawatts. And each
-# risk in lots, times its month's hours, is the same risk in megawatt hours: the nominal
-# delta, the discounted delta and each curve's cross-gamma, a batch's and a collection's.
-def test_every_risk_in_lots_is_its_megawatt_hours_over_the_months_hours(
-    power: dict[str, Any],
+# risk in megawatt hours is the same risk in lots times the megawatts of one lot times the
+# month's hours, whatever the lot, one megawatt or five: the nominal delta, the discounted
+# delta and each curve's cross-gamma, a batch's and a collection's.
+#
+#     MWh = signed lots x MW per lot x the block's hours in the month
+@pytest.mark.parametrize(("lot", "megawatts"), [("LOTS", 1.0), ("ICE_LOT", 5.0)])
+def test_megawatt_hours_are_lots_times_megawatts_a_lot_times_the_months_hours(
+    power: dict[str, Any], lot: str, megawatts: float
 ) -> None:
-    lots = reporting_in(power, "LOTS")
+    lots = reporting_in(power, lot)
     near, far = hedge(lots, "2027-01-15", factor=0.98), hedge(lots, "2027-01-15", factor=0.5)
     assert risk(near[1], "nominal_delta") == risk(far[1], "nominal_delta")
     np.testing.assert_array_equal(
@@ -212,23 +217,30 @@ def test_every_risk_in_lots_is_its_megawatt_hours_over_the_months_hours(
     for ours, theirs in ((far[1], in_mwh[1]), (collected(*far), collected(*in_mwh))):
         for measure in ("nominal_delta", "delta", "cross_gamma"):
             in_lots, megawatt_hours = risk(ours, measure), risk(theirs, measure)
-            assert [str(head).replace("LOTS", "MWH") for head in in_lots["period"]] == (
+            assert [str(head).replace(lot, "MWH") for head in in_lots["period"]] == (
                 megawatt_hours["period"]
             )
             for month, hours in HOURS["EDI"].items():
-                scaled = [value * hours for value in numbers(in_lots[month])]
+                scaled = [value * megawatts * hours for value in numbers(in_lots[month])]
                 assert scaled == pytest.approx(numbers(megawatt_hours[month]), rel=1e-13)
             # Total sums the months' signed lots, never megawatt hours over some one size.
             summed = np.sum([numbers(in_lots[month]) for month in (JAN, FEB, MAR)], axis=0)
             assert numbers(in_lots["Total"]) == pytest.approx(summed.tolist(), rel=1e-13)
         everything = risk(ours, "all")
         assert [head for head in everything["period"] if "MWH" in str(head)] == []
+    # The hours alone are not the conversion: the bilateral 4,480 MWh of February are ten
+    # lots of one megawatt and two of five, and two lots of five times February's 448 hours
+    # would be 896.
+    sold = numbers(risk(far[1], "nominal_delta")[FEB])[0]
+    assert sold == -10.0 / megawatts
+    assert sold * megawatts * 448.0 == -4_480.0
 
 
 # A megawatt booking's lots are its megawatts over the lot's, whatever the hours: ten
 # megawatts are ten lots of one and two of five, in every month. A month's megawatt hours
-# are counted over that month's own hours: 2,470 MWh of March on ECI's 247 night hours are
-# ten lots, and the same 2,470 of February's 224 are a little over eleven.
+# are counted over the megawatts of one lot times that month's own hours: 2,470 MWh of
+# March on ECI's 247 night hours are ten lots of one megawatt, and the same 2,470 of
+# February's 224 are a little over eleven.
 def test_a_lot_of_five_megawatts_and_a_months_energy_on_another_block(
     power: dict[str, Any],
 ) -> None:
@@ -377,6 +389,61 @@ def test_a_month_whose_hours_cannot_be_counted_is_refused_when_booked(
     near = energy(desks["LOTS"], [1.0, DAY, "G28", 3_360.0, 40.0])
     held = risk(valued(desks["LOTS"], near, "2027-01-15", "ERL"), "nominal_delta", "year")
     assert held["Total"] == [10.0]
+
+
+# A month the block covers no hour of has no megawatt hours in a lot, the review of pull
+# request 369. A peak block whose holiday calendar lists every weekday of February 2027
+# counts nothing there; the batch was made with a lot of nothing, and preparing it divided
+# by that, an infinity for a live month and no number for one that had fixed. It is refused
+# when the batch is made, by its contract, its trade and the block, whichever way the month
+# is booked and alone or in a strip. March on the same index is booked and counted, and so
+# is February on the same index reporting in megawatt hours, where nothing divides by hours.
+def test_a_month_of_no_hours_is_refused_when_booked(power: dict[str, Any]) -> None:
+    february = np.arange("2027-02-01", "2027-03-01", dtype="datetime64[D]")
+    weekdays = february[np.is_busday(february)]
+    assert weekdays.size == 20
+    shut = ENTRY["_CreateHolidayCalendar"]("SHUT", column([serial(str(day)) for day in weekdays]))
+    closed = ENTRY["_CreatePowerBlock"](
+        "ERCOT", "peak", "SHUT", ENTRY["_CollectHolidayCalendars"](shut)
+    )
+    assert (ENTRY["util_HourCount"]("G27", closed), ENTRY["util_HourCount"]("H27", closed)) == (
+        0,
+        368,
+    )
+    desks: dict[str, dict[str, Any]] = {}
+    for lot in ("LOTS", "MWH"):
+        desk = {**reporting_in(power, lot), "dates": {"ERS": MONTH_ENDS}, "markets": {}}
+        desk["ERS"] = str(
+            ENTRY["_CreateIndex"](
+                "ERS", "ERCOT North RT peak", power["schedule"], power["conventions"],
+                power["specifications"], MISSING, lot, MISSING, closed,
+            )
+        )  # fmt: skip
+        assert desk["ERS"].startswith(f"{PID}:index:ERS:"), desk["ERS"]
+        desks[lot] = desk
+
+    def energy(desk: dict[str, Any], code: str) -> object:
+        ticket = [1.0, DAY, code, 3_200.0, 40.0]
+        return booked(desk, ticket, name="ERS", quantity_unit="MWH", quantity_per="month")
+
+    refusal = (
+        f"#ERROR _CreateTrades: {REFUSAL}G27 of trade 1 at row 1, whose delta is reported in "
+        "lots of LOTS (1 MW), is a delivery month ERCOT peak covers no hour of, expected a "
+        "month with an hour of the block; one lot there is no megawatt hours, and nothing can "
+        "be counted in lots of nothing"
+    )
+    assert energy(desks["LOTS"], "G27") == refusal
+    assert energy(desks["LOTS"], "G27-H27") == refusal
+    assert booked(desks["LOTS"], [1.0, DAY, "G27", 10.0, 40.0], name="ERS") == refusal
+    # March has its hours, and is ten megawatts and ten lots.
+    march = booked(desks["LOTS"], [1.0, DAY, "H27", 10.0, 40.0], name="ERS")
+    held = risk(valued(desks["LOTS"], march, "2027-01-15", "ERS"), "nominal_delta")
+    assert (held[MAR], held["Total"]) == ([10.0], [10.0])
+    # Reporting in megawatt hours the same February is booked and is its 3,200.
+    plain = energy(desks["MWH"], "G27")
+    assert str(plain).startswith(f"{PID}:trades:ERS:"), plain
+    in_mwh = risk(valued(desks["MWH"], plain, "2027-01-15", "ERS"), "nominal_delta")
+    assert (in_mwh[FEB], in_mwh["Total"]) == ([3_200.0], [3_200.0])
 
 
 # A request's lots by contract divide by one lot size, and a megawatt lot has one a month:

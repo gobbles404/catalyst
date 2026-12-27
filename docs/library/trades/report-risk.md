@@ -124,16 +124,17 @@ The same index with `"MWH"` as its reporting lot shows the Net MWh column. With 
 - **Total and year add lots.** Ten lots in each of two months are 20 on Total.
 - **Day, month and year** are the axes they were.
 - **Discounting** scales `delta` and `cross_gamma` by payment group as it does in megawatt hours. `nominal_delta` is untouched by a curve.
-- **A lot of 5 MW** makes the same 10 MW +2 lots a month. 2,470 MWh of H27 on ECI, 7x8 with 247 hours, are +10 lots of 1 MW.
+- **A lot of 5 MW** makes the same 10 MW +2 lots a month, 2 x 5 MW. 2,470 MWh of H27 on ECI, 7x8 with 247 hours, are +10 lots of 1 MW.
 - **One column an index,** in a collection as in a batch. Two indexes never net.
 
-The lots times the month's hours are its megawatt hours, and the megawatts [_ReportPowerExposure](report-power-exposure.md) holds in that month's hours sum to the same: 30/31 x 496 = 480.
+**MWh = signed nominal lots x MW per lot x the block's hours in the month.** The hours alone are not the conversion: two lots of 5 MW in G27 on EDI are 2 x 5 x 448 = 4,480 MWh, not 896. With a lot of 1 MW the middle term is one, 30/31 x 1 x 496 = 480, and the megawatts [_ReportPowerExposure](report-power-exposure.md) holds in that month's hours sum to the same 480.
 
 Valuation, cash, fees, DV01 and the megawatts of `_ReportPowerExposure` do not change with the reporting lot. The lots a [fee](report-reserves.md#a-megawatt-level) is charged on are unsigned and are no position.
 
 | Refused | Message |
 |---|---|
 | a contract whose hours the block cannot count, when the batch is made | `G29 of trade 1 at row 1, whose delta is reported in lots of LOTS (1 MW), ends on 2029-02-28, after 2028-12-31, expected a period within the years holiday calendar 'NERC' lists a day in, 2027 to 2028; a holiday not listed would count as a peak day` |
+| a contract's month the block covers no hour of, a peak block with every weekday of the month a listed holiday, when the batch is made: one lot there is no megawatt hours, and the lots would be a division by nothing | `G27 of trade 1 at row 1, whose delta is reported in lots of LOTS (1 MW), is a delivery month ERCOT peak covers no hour of, expected a month with an hour of the block; one lot there is no megawatt hours, and nothing can be counted in lots of nothing` |
 | a request's lots, [_QuoteRisk](../quoting/quote-risk.md#the-library-checks) | `index 'EDI' reports its delta in lots of LOTS (1 MW), a megawatt lot, expected a reporting lot that is one amount in every contract; a megawatt lot is another amount each month, and a request's lots in one are not built` |
 | a megawatt lot as a source of a [derived market](evaluate-trades.md) | `index 'WAH', which the market of index 'PWR_GDD' is made from, reports its delta in lots of LOTS (1 MW), a megawatt lot, expected a lot that is one amount in every contract; restating lots onto a megawatt lot is not built` |
 

@@ -675,20 +675,39 @@ def _the_lot_coefficients(
     megawatt hours, which kept no hours when they were booked, meet the rule here. The lot's
     coefficient is finite through the longest month, the index's rule, so every product is.
 
+    And a month the block covers no hour of is refused, by its contract, the first trade it
+    prices and the block, since the review of pull request 369: a peak block whose holiday
+    calendar lists every weekday of a month counts nothing there, a lot of that month would
+    be no megawatt hours at all, and the preparation would divide by it, an infinity for a
+    live month and no number for one that has fixed. The batch is not made.
+
     Work: the block's own counts, one range per reference and the days in them."""
     lot = leg.reporting_lot
     block = cast(PowerBlock, leg.index.power_block)  # a row in MW stands only with a block
+
+    def held(place: int) -> str:
+        """The contract at a place among the references, by its code and the first trade it
+        prices, with the lot it is reported in: the subject of a refusal here."""
+        row = int(references[place])
+        k = int(observed.component[int((reference == row).argmax())])
+        return (
+            f"{leg.schedule.codes[row]} of {terms.named(k)}, whose delta is reported in "
+            f"{lot.words},"
+        )
+
     first, last = month_bounds(leg.schedule_month[references])
     after = last + ONE_DAY
     refused = uncounted(block, first, after)
     if refused is not None:
-        row = int(references[refused.at])
-        k = int(observed.component[int((reference == row).argmax())])  # the first it prices
-        raise ValueError(
-            f"{leg.schedule.codes[row]} of {terms.named(k)}, whose delta is reported in "
-            f"{lot.words}, {refused.why}"
-        )
+        raise ValueError(f"{held(refused.at)} {refused.why}")
     hours = hours_between(block, first, after, counter)
+    empty = hours == 0
+    if empty.any():
+        raise ValueError(
+            f"{held(int(empty.argmax()))} is a delivery month {block.name} covers no hour of, "
+            "expected a month with an hour of the block; one lot there is no megawatt hours, "
+            "and nothing can be counted in lots of nothing"
+        )
     coefficient: NDArray[np.float64] = lot.coefficient * hours.astype(np.float64)
     coefficient.setflags(write=False)
     return coefficient
