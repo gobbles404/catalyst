@@ -103,6 +103,41 @@ The middle term is the [vector's](../market/gas-daily-price-vector.md#how-far-a-
 
 The results readback, [`_ReportValues`](report-values.md) and [`_QuoteRisk`](../quoting/quote-risk.md) are as they were: the booked leg on its own index. A batch valued on quotes typed in reads on its own index in every view, as before.
 
+## A megawatt lot
+
+From [issue 366](https://github.com/gobbles404/catalyst/issues/366). On a power index whose [reporting lot is a megawatt row](../index-definitions/index.md#a-megawatt-reporting-lot), every delta and cross-gamma is in lots of that row: signed contract equivalents. The formula, the buckets and the shape of the report are what they are in megawatt hours, and the heading names the lot, `EDI nominal_delta [LOTS]`.
+
+**MWh per lot = megawatts per lot x the block's hours in the contract's whole delivery month.** A contract's megawatt hours are divided by that before anything is summed.
+
+Ten cleared lots of 1 MW bought and 4,480 MWh a month sold to a counterparty on EDI, 7x16, before delivery:
+
+| Contract | Hours | Cleared MWh | Bilateral MWh | Net MWh | Net LOTS |
+|---|---:|---:|---:|---:|---:|
+| G27 | 448 | +4,480 | -4,480 | 0 | 0 |
+| H27 | 496 | +4,960 | -4,480 | +480 | +30/31, about 0.967742 |
+
+The same index with `"MWH"` as its reporting lot shows the Net MWh column. With `"LOTS"` it shows Net LOTS.
+
+- **One divisor for everything on a contract.** A megawatt booking and a month's megawatt hours, which kept no hours of their own, are divided alike. Cleared alone is +10 lots in each month.
+- **The whole month, until it fixes.** A live month keeps its full divisor, whatever has passed of it. A month that has fixed holds no lots, as it holds no megawatt hours.
+- **Fractions and signs are kept.** The 4,480 MWh sold in H27 are -9.032258 lots. Nothing is rounded to a whole contract.
+- **Total and year add lots.** Ten lots in each of two months are 20 on Total.
+- **Day, month and year** are the axes they were.
+- **Discounting** scales `delta` and `cross_gamma` by payment group as it does in megawatt hours. `nominal_delta` is untouched by a curve.
+- **A lot of 5 MW** makes the same 10 MW +2 lots a month, 2 x 5 MW. 2,470 MWh of H27 on ECI, 7x8 with 247 hours, are +10 lots of 1 MW.
+- **One column an index,** in a collection as in a batch. Two indexes never net.
+
+**MWh = signed nominal lots x MW per lot x the block's hours in the month.** The hours alone are not the conversion: two lots of 5 MW in G27 on EDI are 2 x 5 x 448 = 4,480 MWh, not 896. With a lot of 1 MW the middle term is one, 30/31 x 1 x 496 = 480, and the megawatts [_ReportPowerExposure](report-power-exposure.md) holds in that month's hours sum to the same 480.
+
+Valuation, cash, fees, DV01 and the megawatts of `_ReportPowerExposure` do not change with the reporting lot. The lots a [fee](report-reserves.md#a-megawatt-level) is charged on are unsigned and are no position.
+
+| Refused | Message |
+|---|---|
+| a contract whose hours the block cannot count, when the batch is made | `G29 of trade 1 at row 1, whose delta is reported in lots of LOTS (1 MW), ends on 2029-02-28, after 2028-12-31, expected a period within the years holiday calendar 'NERC' lists a day in, 2027 to 2028; a holiday not listed would count as a peak day` |
+| a contract's month the block covers no hour of, a peak block with every weekday of the month a listed holiday, when the batch is made: one lot there is no megawatt hours, and the lots would be a division by nothing | `G27 of trade 1 at row 1, whose delta is reported in lots of LOTS (1 MW), is a delivery month ERCOT peak covers no hour of, expected a month with an hour of the block; one lot there is no megawatt hours, and nothing can be counted in lots of nothing` |
+| a request's lots, [_QuoteRisk](../quoting/quote-risk.md#the-library-checks) | `index 'EDI' reports its delta in lots of LOTS (1 MW), a megawatt lot, expected a reporting lot that is one amount in every contract; a megawatt lot is another amount each month, and a request's lots in one are not built` |
+| a megawatt lot as a source of a [derived market](evaluate-trades.md) | `index 'WAH', which the market of index 'PWR_GDD' is made from, reports its delta in lots of LOTS (1 MW), a megawatt lot, expected a lot that is one amount in every contract; restating lots onto a megawatt lot is not built` |
+
 ## Tests
 
 | Where | What |
@@ -119,4 +154,4 @@ The results readback, [`_ReportValues`](report-values.md) and [`_QuoteRisk`](../
 
 ## Not here
 
-The megawatts held in each delivery hour of a power index: [_ReportPowerExposure](report-power-exposure.md), whose rows are delivery hours where a day here is an observation day. A dense daily calendar: the day view stays the dates that hold something. No cross-gamma to a node or by a bump, and none summed across an index's curves: an index on two curves is two columns. A display start the user chooses, or one from the sheet's clock: the valuation day decides. No grand total across unrelated lots: a collection's report has one column per index, [aggregate-results.md](aggregate-results.md), since #180, and a single result's one; no third kind of results; no quarter or week; no curve identity or currency system, the curve's name a label and its qualifier a place in a listing; no key-rate DV01, no bump, no scenario; no attribution to a trade or a method; no roll-off forecast; no display name on the labels, the index's name as made.
+Lots and megawatt hours side by side in one spill, a hedge rounded to whole contracts and the size of an order: an index reports in one specification, and the desk rounds. The megawatts held in each delivery hour of a power index: [_ReportPowerExposure](report-power-exposure.md), whose rows are delivery hours where a day here is an observation day. A dense daily calendar: the day view stays the dates that hold something. No cross-gamma to a node or by a bump, and none summed across an index's curves: an index on two curves is two columns. A display start the user chooses, or one from the sheet's clock: the valuation day decides. No grand total across unrelated lots: a collection's report has one column per index, [aggregate-results.md](aggregate-results.md), since #180, and a single result's one; no third kind of results; no quarter or week; no curve identity or currency system, the curve's name a label and its qualifier a place in a listing; no key-rate DV01, no bump, no scenario; no attribution to a trade or a method; no roll-off forecast; no display name on the labels, the index's name as made.

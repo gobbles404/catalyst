@@ -109,7 +109,8 @@ def quote_risk(
     """The lots by contract of a saved request on a valuation date, one LegRisk per index in
     the request's leg order, the one date read for every index, the rules in this order, the
     first failure being the message: each index's reporting lot, which its lots are counted
-    in; a bilateral request's own curve, bound when the request was made, starting on the
+    in, a megawatt lot refused since issue 366, being no one amount to count in; a bilateral
+    request's own curve, bound when the request was made, starting on the
     valuation day, the quote's rule; then leg by leg, a futures schedule a calendar can be
     made over, each observation a day that calendar would hold, a physical request's
     contracts not yet expired, and every number of lots finite; and each payment after the
@@ -135,6 +136,15 @@ def quote_risk(
     live price read; nothing is the length of a schedule."""
     saved = request.request
     lots_of = [reporting_lot_of(leg.index) for leg in saved.legs]
+    for leg, lot in zip(saved.legs, lots_of, strict=True):
+        if lot.per_hour:
+            # Issue 366: the sums below divide by one lot size, and a megawatt lot has one a
+            # month. Refused, never counted by the size of an hour; issue 354 is the place.
+            raise ValueError(
+                f"index {leg.index.name!r} reports its delta in {lot.words}, a megawatt lot, "
+                "expected a reporting lot that is one amount in every contract; a megawatt "
+                "lot is another amount each month, and a request's lots in one are not built"
+            )
     as_of = valuation_date.as_of
     curve = request.curve
     if curve is not None:

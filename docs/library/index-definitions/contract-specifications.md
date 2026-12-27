@@ -57,14 +57,14 @@ Nothing else is checked. The names and the lot units are kept as typed, the lot 
 
 ### A row in megawatts
 
-A lot unit may be `MW`, the megawatt, the one unit of power the library knows, from [issue 353](https://github.com/gobbles404/catalyst/issues/353); a kilowatt and a gigawatt are not known. It is in none of the [unit tables](../globals/unit-conversions.md), since a megawatt is a rate and no factor makes megawatt hours of it: a block's hours do. ICE's ERCOT North futures are a megawatt a lot, so a power index's table holds two rows, the megawatt hour its delta is reported in and the megawatt a flat level is booked in, each with its own fees a lot. The clearing rate here is illustrative:
+A lot unit may be `MW`, the megawatt, the one unit of power the library knows, from [issue 353](https://github.com/gobbles404/catalyst/issues/353); a kilowatt and a gigawatt are not known. It is in none of the [unit tables](../globals/unit-conversions.md), since a megawatt is a rate and no factor makes megawatt hours of it: a block's hours do. ICE's ERCOT North futures are a megawatt a lot, so a power index's table holds two rows, the megawatt hour and the megawatt a flat level is booked in, each with its own fees a lot. The index's delta is reported in either, the row its [reporting lot](index.md#a-megawatt-reporting-lot) names. The clearing rate here is illustrative:
 
 | name | lot_size | lot_unit | brokerage_rate_per_lot | clearing_rate_per_lot |
 |---|---|---|---|---|
 | MWH | 1 | MWH | 0 | 0 |
 | MW | 1 | MW | 0 | 3.675 |
 
-What makes a row megawatts is its `lot_unit` and never its name. So that a name cannot mislead, an [index](index.md#the-library-checks) refuses a row named `MW` whose lot unit is anything else. It takes a row in MW only with a power block and never as its reporting lot, and [_CreateTrades](../trades/create-trades.md#a-megawatt-level-on-a-power-index) books one per hour. The word is held in `src/catalyst/index_definitions/index_conventions.py`, `POWER`, beside the units of electricity.
+What makes a row megawatts is its `lot_unit` and never its name. So that a name cannot mislead, an [index](index.md#the-library-checks) refuses a row named `MW` whose lot unit is anything else, and a row named `MWH` or `KWH` whose lot unit is `MW`, in any letter case. It takes a row in MW only with a power block. Such a row may be its [reporting lot](index.md#a-megawatt-reporting-lot), and [_CreateTrades](../trades/create-trades.md#a-megawatt-level-on-a-power-index) books one per hour. The word is held in `src/catalyst/index_definitions/index_conventions.py`, `POWER`, beside the units of electricity.
 
 ## Tests
 

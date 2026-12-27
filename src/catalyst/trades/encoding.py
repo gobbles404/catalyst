@@ -21,7 +21,7 @@ or a roll of the valuation date. docs/library/trades/kernel.md is the page."""
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any, assert_never
+from typing import Any, assert_never, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -41,6 +41,12 @@ from catalyst.index_definitions.index_conventions import (
     listed,
 )
 from catalyst.index_definitions.kind import Kind, with_holiday_calendar
+from catalyst.index_definitions.power_block import (
+    ONE_DAY,
+    PowerBlock,
+    hours_between,
+    uncounted,
+)
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FLOAT_FLOAT
@@ -54,6 +60,7 @@ from catalyst.trades.terms import (
     Route,
     TradeSchedule,
     booked_words,
+    month_bounds,
     named_trade,
     onetime_components,
     payments_after_observations,
@@ -184,7 +191,17 @@ class EncodedLeg:
     reference places beside the trade's group places; and day_in_union, the leg's observation
     days' places on the trade's union of observation and payment days, PaymentAxes.union_days,
     for a bilateral batch and None for the rest, so that a report of every risk by day copies
-    the leg's saved vectors through saved places."""
+    the leg's saved vectors through saved places.
+
+    And lot_coefficient, since issue 366, for a leg whose index reports its delta in a
+    megawatt lot, None for every other: lot_coefficient[r], the settlement currency one fully
+    live lot makes for a move of one unit of quote price in the r-th reference, the lot's
+    coefficient through one hour times the hours of the index's power block in that
+    contract's whole delivery month, 448 for February 2027 on a 7x16 block and 496 for
+    March. It is what the preparation divides that contract's exposure by to count it in
+    lots, whoever booked it and in whatever unit, a month's megawatt hours that kept no
+    hours among them, and the whole month's whatever has passed of it. A lot that is an
+    amount has one coefficient for every contract, the lot's own, and nothing is kept here."""
 
     terms: ResolvedTrades
     leg: LegTerms
@@ -207,6 +224,7 @@ class EncodedLeg:
     contract_year_of_month: NDArray[np.intp]
     curve_axes: CurveAxes | None
     day_in_union: NDArray[np.intp] | None
+    lot_coefficient: NDArray[np.float64] | None
 
     def slot_trade(self, slot: int) -> str:
         """The words for a slot's first trade, as ResolvedTrades.named gives them: `trade
@@ -485,6 +503,13 @@ def encoded(
             slot_reference,
         )
         references, reference_of_slot = np.unique(slot_reference, return_inverse=True)
+        # A megawatt lot is another amount in each contract, issue 366: its coefficient by
+        # reference, the block's hours counted once here. Any other lot makes nothing.
+        lot_coefficient = (
+            _the_lot_coefficients(terms, leg, observed, reference, references, counter)
+            if leg.reporting_lot.per_hour
+            else None
+        )
         days = _the_day_axis(slot_date)
         periods = _the_contract_periods(leg.schedule_month[references])
         if payment_date is not None:
@@ -519,6 +544,7 @@ def encoded(
                 periods[2].size,
                 slot_group,
                 reference_of_slot,
+                lot_coefficient,
             )
         )
     counter.hit(ENCODED_GROUPS, int(groups))
@@ -569,6 +595,7 @@ def encoded(
                 *part.arrays,
                 curve_axes=curve_axes,
                 day_in_union=places,
+                lot_coefficient=part.lot_coefficient,
             )
         )
     offset.setflags(write=False)
@@ -622,6 +649,68 @@ class _LegParts:
     contract_years: int
     slot_group: NDArray[np.intp]
     reference_of_slot: NDArray[np.intp]
+    lot_coefficient: NDArray[np.float64] | None
+
+
+def _the_lot_coefficients(
+    terms: ResolvedTrades,
+    leg: LegTerms,
+    observed: Observations,
+    reference: NDArray[np.intp],
+    references: NDArray[np.intp],
+    counter: WorkCounter,
+) -> NDArray[np.float64]:
+    """One megawatt lot's coefficient in each of a leg's references, since issue 366: the
+    lot's coefficient through one hour times the hours of the index's power block in the
+    contract's whole delivery month, the month its code names, whatever day its price is
+    dated and whatever part of it has passed. One count for the batch, hours_between over
+    the distinct contracts, the count a megawatt booking's megawatt hours were made by, so
+    that ten megawatts booked are ten lots of one megawatt in every month.
+
+    The block is the index's own: a specification in MW stands only on an index that carries
+    one. Its two bounds are held first, uncounted, as a booking's hours are: a block that
+    reads holidays counts a month only in the years its calendar lists a day in, and one
+    that holds the night's changed hour from 2007 on. The first contract outside them is
+    refused by its code and the first trade it prices, in the block's own reason; a month's
+    megawatt hours, which kept no hours when they were booked, meet the rule here. The lot's
+    coefficient is finite through the longest month, the index's rule, so every product is.
+
+    And a month the block covers no hour of is refused, by its contract, the first trade it
+    prices and the block, since the review of pull request 369: a peak block whose holiday
+    calendar lists every weekday of a month counts nothing there, a lot of that month would
+    be no megawatt hours at all, and the preparation would divide by it, an infinity for a
+    live month and no number for one that has fixed. The batch is not made.
+
+    Work: the block's own counts, one range per reference and the days in them."""
+    lot = leg.reporting_lot
+    block = cast(PowerBlock, leg.index.power_block)  # a row in MW stands only with a block
+
+    def held(place: int) -> str:
+        """The contract at a place among the references, by its code and the first trade it
+        prices, with the lot it is reported in: the subject of a refusal here."""
+        row = int(references[place])
+        k = int(observed.component[int((reference == row).argmax())])
+        return (
+            f"{leg.schedule.codes[row]} of {terms.named(k)}, whose delta is reported in "
+            f"{lot.words},"
+        )
+
+    first, last = month_bounds(leg.schedule_month[references])
+    after = last + ONE_DAY
+    refused = uncounted(block, first, after)
+    if refused is not None:
+        raise ValueError(f"{held(refused.at)} {refused.why}")
+    hours = hours_between(block, first, after, counter)
+    empty = hours == 0
+    if empty.any():
+        raise ValueError(
+            f"{held(int(empty.argmax()))} is a delivery month {block.name} covers no hour of, "
+            "expected a month with an hour of the block; one lot there is no megawatt hours, "
+            "and nothing can be counted in lots of nothing"
+        )
+    coefficient: NDArray[np.float64] = lot.coefficient * hours.astype(np.float64)
+    coefficient.setflags(write=False)
+    return coefficient
 
 
 def _the_amounts(

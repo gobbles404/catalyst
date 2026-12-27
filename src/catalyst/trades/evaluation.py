@@ -467,6 +467,15 @@ def _restated(
                 f"index {index.name!r}, which the market of index {leg_terms.index.name!r} is "
                 "made from, has no reporting lot, expected one to count the trades' lots on it in"
             )
+        if source_lot.per_hour:
+            # Issue 366: a megawatt lot is another amount each month, and the one ratio below
+            # would restate every month by the amount of an hour.
+            raise ValueError(
+                f"index {index.name!r}, which the market of index {leg_terms.index.name!r} is "
+                f"made from, reports its delta in {source_lot.words}, a megawatt lot, expected "
+                "a lot that is one amount in every contract; restating lots onto a megawatt "
+                "lot is not built"
+            )
         owner = f"index {index.name!r}"
         weight = np.zeros(references.size)
         weight[priced] = source.weights[at]
@@ -1152,7 +1161,12 @@ def _the_lots_arrays(leg: PreparedLeg, payment_factor: NDArray[np.float64]) -> D
     delta = np.bincount(
         encoded.reference_of_slot, weights=discounted_lots, minlength=encoded.references.size
     )
-    discounted_price_sensitivity = delta * lot.coefficient
+    # Back to the settlement currency by the coefficient the lots were counted with: the
+    # lot's own, or since issue 366 a megawatt lot's one per reference.
+    by_reference = encoded.lot_coefficient
+    discounted_price_sensitivity = delta * (
+        lot.coefficient if by_reference is None else by_reference
+    )
     daily = np.bincount(encoded.day_of_slot, weights=discounted_lots, minlength=encoded.days.size)
     monthly = np.bincount(
         encoded.contract_month_of_reference,

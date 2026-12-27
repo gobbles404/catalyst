@@ -489,7 +489,10 @@ def prepared_trades(
     everything has fixed, and that sensitivity and the live exposure of each slot divided by the
     reporting lot's coefficient, the conversion the index resolved once, so that the delta is
     counted in lots of the index's reporting specification whatever words the rows were entered
-    in, and no specification is looked up and nothing is converted here or on a tick. Every
+    in, and no specification is looked up and nothing is converted here or on a tick. Where the
+    lot is in megawatts, since issue 366, the coefficient is its contract's, the encoding's
+    one per reference, each slot divided by the coefficient of the contract pricing it, so
+    that a month's megawatt hours are counted over that month's own hours before any sum. Every
     number made here is finite, else the first that is not is refused by its operation, the
     fourth rule, the arithmetic running with numpy's flags down and the rules judging in this
     order since #190, reject-nonfinite-trade-arithmetic.md: each fixed slot's set amount, its
@@ -646,12 +649,19 @@ def _the_prepared_leg(
         leg.slot_reference[live_slot], return_inverse=True
     )
     lot = leg.leg.reporting_lot
+    # A megawatt lot's coefficient is one per reference, the encoding's, issue 366; any other
+    # lot's is the lot's own one number, as it was.
+    by_reference = leg.lot_coefficient
     price_sensitivity = _the_sensitivity(leg, dated_live_exposure, conventions)
     # Finite legs may outrun the largest number, each way at once; the overflow and the invalid
     # flags stay down and the rules judge, a sum of opposite infinities among them.
     with np.errstate(over="ignore", invalid="ignore"):
-        dated_live_lots = dated_live_exposure / lot.coefficient
-        nominal_delta = price_sensitivity / lot.coefficient
+        if by_reference is None:
+            dated_live_lots = dated_live_exposure / lot.coefficient
+            nominal_delta = price_sensitivity / lot.coefficient
+        else:
+            dated_live_lots = dated_live_exposure / by_reference[leg.reference_of_slot]
+            nominal_delta = price_sensitivity / by_reference
         nominal_delta_total = float(nominal_delta.sum())
     words = lot.words
     outrun = ~np.isfinite(dated_live_lots)

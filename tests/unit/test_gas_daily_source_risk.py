@@ -12,12 +12,19 @@ from typing import Any, cast
 import numpy as np
 import pytest
 import test_gas_daily_swing as swing
+from gas_daily_fixtures import ICE_HOLIDAYS
 from gas_daily_vector_fixtures import (
     BASIS_FIXED,
     BASIS_PRINTS,
     INDEX_FUTURE_FIXED,
+    LAST_PRICING,
     MONTHS,
+    NG_CODES,
+    NG_EXPIRIES,
+    NG_HOLIDAYS,
 )
+from holiday_fixtures import a_name
+from test_create_trades import seam_calendars, seam_key
 from test_gas_daily_index_swap import (
     TERMS,
     a_published_index,
@@ -31,6 +38,7 @@ from test_gas_daily_price_vector import (
     a_sheet,
 )
 from test_trade_valuation import ENTRY, a_market, by_header, column, row, rows, serial, spilled
+from test_trade_valuation import an_index as a_futures_index
 
 from catalyst.excel import bridge
 from catalyst.excel.bridge import Handle, register
@@ -851,6 +859,86 @@ def test_a_source_with_no_reporting_lot_is_refused_at_evaluation(sheet: dict[str
         "#ERROR _EvaluateTrades: ValueError: index 'WAH_BARE', which the market of index "
         "'WAHA_GDD' is made from, has no reporting lot, expected one to count the trades' lots "
         "on it in"
+    )
+
+
+# A megawatt lot is another amount in every month, since issue 366, and the lots of a swing
+# are restated on a source by one ratio of the two lots. So a source reporting in megawatt
+# lots is refused where the lots would be counted, never restated by the size of an hour.
+# It takes a desk quoted per megawatt hour throughout to meet it: a Gas Daily index, its
+# future and its index future in MWH, and a basis that is a power index with a block.
+def test_a_source_reporting_in_megawatt_lots_is_refused_at_evaluation(
+    sheet: dict[str, Any],
+) -> None:
+    per_mwh = ENTRY["_CreateIndexConventions"]("DOLLAR", "MWH", "DOLLAR", "ENERGY", "MWH")
+    head = row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot")
+    energy = ENTRY["_CreateContractSpecifications"](
+        head, rows(["MWH", 1.0, "MWH", 0.0, 0.0], ["LOT", 2_500.0, "MWH", 0.0, 0.0])
+    )
+    megawatts = ENTRY["_CreateContractSpecifications"](
+        head, rows(["MWH", 1.0, "MWH", 0.0, 0.0], ["LOTS", 1.0, "MW", 0.0, 0.0])
+    )
+    publication = ENTRY["_CreateHolidayCalendar"](
+        a_name(), column([serial(str(day)) for day in ICE_HOLIDAYS])
+    )
+    codes = rows(*[[code] for code in MONTHS])
+    gdd = ENTRY["_CreateIndex"](
+        "PWR_GDD",
+        "A Gas Daily index quoted per megawatt hour",
+        ENTRY["_CreateGasDailySchedule"](codes, column([serial(day) for day in LAST_PRICING])),
+        per_mwh,
+        energy,
+        seam_key(publication),
+        "LOT",
+        seam_calendars(),
+        NONE,
+    )
+    block = ENTRY["_CreatePowerBlock"]("ERCOT", "7x16", seam_key(publication), seam_calendars())
+    basis = ENTRY["_CreateIndex"](
+        "WAH",
+        "A basis that is a power index",
+        ENTRY["_CreatePublishedSchedule"](codes, column([serial(day) for day in BASIS_PRINTS])),
+        per_mwh,
+        megawatts,
+        NONE,
+        "LOTS",
+        NONE,
+        block,
+    )
+    index_future = ENTRY["_CreateIndex"](
+        "WAI",
+        "An index future quoted per megawatt hour",
+        ENTRY["_CreatePublishedSchedule"](codes, column([serial(day) for day in LAST_PRICING])),
+        per_mwh,
+        energy,
+        NONE,
+        "LOT",
+        NONE,
+        NONE,
+    )
+    future, _ = a_futures_index(
+        "NG",
+        list(zip(NG_CODES, NG_EXPIRIES, strict=True)),
+        [*NG_HOLIDAYS],
+        [("LOT", 10_000.0)],
+        measure=("ENERGY", "MWH"),
+    )
+    desk = {
+        "index": str(gdd),
+        "ng": future,
+        "wah": str(basis),
+        "wai": str(index_future),
+        "pays": sheet["pays"],
+    }
+    for made in (desk["index"], desk["wah"], desk["wai"]):
+        assert not made.startswith("#ERROR"), made
+    on = morning(desk, "2026-12-15")
+    assert not on["market"].startswith("#ERROR"), on["market"]
+    prepared = ENTRY["_PrepareTrades"](a_swing(desk, "Z26", quantity_unit="MWH"), on["history"])
+    assert ENTRY["_EvaluateTrades"](prepared, on["market"], NONE) == (
+        "#ERROR _EvaluateTrades: ValueError: index 'WAH', which the market of index 'PWR_GDD' "
+        "is made from, reports its delta in lots of LOTS (1 MW), a megawatt lot, expected a lot "
+        "that is one amount in every contract; restating lots onto a megawatt lot is not built"
     )
 
 

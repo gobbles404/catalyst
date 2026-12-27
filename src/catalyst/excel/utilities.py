@@ -437,7 +437,9 @@ def index_table(obj: Index) -> MixedArray:
     # kind, how many contracts its schedule has,
     # how many the specifications name, whether a holiday calendar was given, and the reporting
     # lot, its name with its size, its unit and the two conversions the index resolved, or the
-    # word unset and nothing after it for an index made without one; and, last, for an index
+    # word unset and nothing after it for an index made without one, the two conversions of a
+    # megawatt lot headed per hour since issue 366, what one lot is through one hour, since
+    # it is another amount in every month and no one number says it; and, last, for an index
     # that carries a power block, the block's operator and its name as its own readback shows
     # them, ERCOT and 7x16, the two columns absent on every other index. The parts spill
     # through their own handles; nothing of them is read here but two lengths.
@@ -462,7 +464,8 @@ def index_table(obj: Index) -> MixedArray:
         ("unset" if lot is None else lot.name,),
     ]
     if lot is not None:
-        headers += ["lot_size", "lot_unit", "lot_quote_quantity", "lot_coefficient"]
+        per = "_per_hour" if lot.per_hour else ""
+        headers += ["lot_size", "lot_unit", f"lot_quote_quantity{per}", f"lot_coefficient{per}"]
         types += ["float64", "str", "float64", "float64"]
         columns += [
             np.array([lot.lot_size]),

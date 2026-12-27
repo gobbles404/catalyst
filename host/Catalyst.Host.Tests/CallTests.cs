@@ -5360,7 +5360,6 @@ namespace Catalyst.Host.Tests
             var index = (string)Seam.Call("_CreateIndex", "EDI", "ERCOT North RT 7x16", schedule, conventions, specifications, ExcelMissing.Value, "MWH", ExcelMissing.Value, block);
             Assert.StartsWith(Pid + ":index:EDI:", index);
             Assert.Equal("#ERROR _CreateIndex: ValueError: specifications row 2 lot_unit is 'MW' on an index with no power_block, expected an ENERGY unit, MMBTU, BTU, THERM, GJ, MWH or KWH; MW is a rate, and only a block's hours make megawatt hours of it", Seam.Call("_CreateIndex", "EDI", "ERCOT North RT 7x16", schedule, conventions, specifications, ExcelMissing.Value, "MWH", ExcelMissing.Value, ExcelMissing.Value));
-            Assert.Equal("#ERROR _CreateIndex: ValueError: reporting_lot is 'MW', a specification in MW, expected one in an ENERGY unit, MMBTU, BTU, THERM, GJ, MWH or KWH; delta is reported as an amount of energy, and a megawatt is a rate", Seam.Call("_CreateIndex", "EDI", "ERCOT North RT 7x16", schedule, conventions, specifications, ExcelMissing.Value, "MW", ExcelMissing.Value, block));
             Assert.Equal("#ERROR _CreateContractSpecifications: ValueError: lot_unit row 1 is 'KW', expected a VOLUME, MASS or ENERGY unit, or MW for power", Seam.Call("_CreateContractSpecifications", heads, new object[,] { { "KW", 1.0, "KW", 0.0, 0.0 } }));
             var pays = (string)Seam.Call("_CreateHolidayCalendar", "ICEU", Column(46388.0));
             var calendars = (string)Seam.Call("_CollectHolidayCalendars", Column(pays));
@@ -5400,6 +5399,50 @@ namespace Catalyst.Host.Tests
             var reserves = (object[,])Seam.Call("_ReportReserves", results);
             Assert.Equal(0.0, (double)reserves[2, 0], 9);  // no broker named
             Assert.Equal(73.5, (double)reserves[2, 1], 9);  // ten lots at 3.675 in each of two months
+            // The megawatt row as the reporting lot, issue 366, where it was refused: the same batch on
+            // the same index is ten lots in each month and twenty in all, 4,960 and 4,480 megawatt hours
+            // over January's 496 hours and February's 448. The readback heads the lot's two conversions
+            // per hour, and the value and the fees are what they were.
+            var inLots = (string)Seam.Call("_CreateIndex", "EDI", "ERCOT North RT 7x16", schedule, conventions, specifications, ExcelMissing.Value, "MW", ExcelMissing.Value, block);
+            Assert.StartsWith(Pid + ":index:EDI:", inLots);
+            var lot = (object[,])Seam.Call("util_ReadHandle", inLots);
+            Assert.Equal("MW", lot[2, Heading(lot, "reporting_lot")]);
+            Assert.Equal("MW", lot[2, Heading(lot, "lot_unit")]);
+            Assert.Equal(1.0, lot[2, Heading(lot, "lot_quote_quantity_per_hour")]);
+            Assert.Equal(1.0, lot[2, Heading(lot, "lot_coefficient_per_hour")]);
+            var plain = (object[,])Seam.Call("util_ReadHandle", index);
+            Assert.Equal(1.0, plain[2, Heading(plain, "lot_quote_quantity")]);
+            var lotHistory = (string)Seam.Call("_CreateMarketHistory", (string)Seam.Call("_CreateCalendar", (string)Seam.Call("_CreateValuationDate", 46402.0, 0.0), inLots), (string)Seam.Call("_CreatePublishedFixings", Column(46387.0), Column(41.0), inLots));
+            var lotMarket = (string)Seam.Call("_CreateMarket", lotHistory, (string)Seam.Call("_CreatePriceVector", "EDI", Column(45.0, 46.0)));
+            var lotResults = (string)Seam.Call("_EvaluateTrades", (string)Seam.Call("_PrepareTrades", (string)Seam.Call("_CreateTrades", template, inLots, headers, ticket, calendars), lotHistory), lotMarket, ExcelMissing.Value);
+            var lots = (object[,])Seam.Call("_ReportRisk", lotResults, "nominal_delta", "month");
+            Assert.Equal("EDI nominal_delta [MW]", lots[1, 1]);
+            Assert.Equal("EDI nominal_delta [MWH]", risk[1, 1]);
+            Assert.Equal(new object[] { 20.0, 10.0, 10.0 }, new[] { lots[3, 1], lots[4, 1], lots[5, 1] });
+            Assert.Equal(51680.0, (double)((object[,])Seam.Call("_ReportValues", lotResults))[2, 0], 9);
+            Assert.Equal(73.5, (double)((object[,])Seam.Call("_ReportReserves", lotResults))[2, 1], 9);
+            // A month's megawatt hours on it are counted over that month's own hours: 4,480 MWh are a
+            // little over nine lots in January's 496 hours and ten in February's 448.
+            var energyTemplate = (string)Seam.Call("_CreateTradeTemplate", "fixed_float", fields, Row("MWH", "month", "monthly", 1.0, "lastday", "cleared", "financial", "ICE Clear Europe", "+6bd", "ICEU"));
+            var sold = (string)Seam.Call("_EvaluateTrades", (string)Seam.Call("_PrepareTrades", (string)Seam.Call("_CreateTrades", energyTemplate, inLots, headers, Row(2.0, 46371.0, "F27-G27", -4480.0, 40.0), calendars), lotHistory), lotMarket, ExcelMissing.Value);
+            var soldLots = (object[,])Seam.Call("_ReportRisk", sold, "nominal_delta", "month");
+            Assert.Equal(-4480.0 / 496.0, soldLots[4, 1]);
+            Assert.Equal(-10.0, soldLots[5, 1]);
+            var netLots = (object[,])Seam.Call("_ReportRisk", (string)Seam.Call("_AggregateResults", Column(lotResults, sold)), "nominal_delta", "month");
+            Assert.Equal(30.0 / 31.0, (double)netLots[4, 1], 14);
+            Assert.Equal(0.0, netLots[5, 1]);
+            // The review of pull request 369. A row named MWH and held in megawatts would head a column
+            // of lots [MWH], ten where another index shows 4,480 megawatt hours: refused by its row. And a
+            // month the block covers no hour of, February with every weekday a holiday of a peak block, has
+            // no megawatt hours in a lot: refused when the batch is made, where preparing it divided by nothing.
+            var energyNamed = (string)Seam.Call("_CreateContractSpecifications", heads, new object[,] { { "MWH", 1.0, "MW", 0.0, 0.0 } });
+            Assert.Equal("#ERROR _CreateIndex: ValueError: specifications row 1 is named 'MWH' with lot_unit 'MW', expected lot_unit 'MWH' under that name, or another name for a row in MW; a quantity booked in 'MWH' and a delta reported in it would be in MW, since the lot_unit alone says what a row holds", Seam.Call("_CreateIndex", "EDI", "ERCOT North RT 7x16", schedule, conventions, energyNamed, ExcelMissing.Value, "MWH", ExcelMissing.Value, block));
+            var shut = (string)Seam.Call("_CreateHolidayCalendar", "SHUT", Column(46419.0, 46420.0, 46421.0, 46422.0, 46423.0, 46426.0, 46427.0, 46428.0, 46429.0, 46430.0, 46433.0, 46434.0, 46435.0, 46436.0, 46437.0, 46440.0, 46441.0, 46442.0, 46443.0, 46444.0));
+            var closed = (string)Seam.Call("_CreatePowerBlock", "ERCOT", "peak", "SHUT", (string)Seam.Call("_CollectHolidayCalendars", Column(shut)));
+            Assert.Equal(0.0, Seam.Call("util_HourCount", "G27", closed));
+            var unhoured = (string)Seam.Call("_CreateIndex", "ERS", "ERCOT North RT peak", schedule, conventions, specifications, ExcelMissing.Value, "MW", ExcelMissing.Value, closed);
+            Assert.StartsWith(Pid + ":index:ERS:", unhoured);
+            Assert.Equal("#ERROR _CreateTrades: ValueError: G27 of trade 1 at row 1, whose delta is reported in lots of MW (1 MW), is a delivery month ERCOT peak covers no hour of, expected a month with an hour of the block; one lot there is no megawatt hours, and nothing can be counted in lots of nothing", Seam.Call("_CreateTrades", energyTemplate, unhoured, headers, Row(1.0, 46371.0, "G27", 4480.0, 40.0), calendars));
             // A megawatt level on another basis, megawatt hours per hour, and a quote of either.
             var monthly = (string)Seam.Call("_CreateTradeTemplate", "fixed_float", fields, Row("MW", "month", "monthly", 1.0, "lastday", "cleared", "financial", "ICE Clear Europe", "+6bd", "ICEU"));
             Assert.Equal("#ERROR _CreateTrades: ValueError: quantity_per of trade 1 at row 1 is 'month', expected 'hour' with quantity_unit 'MW', a specification in MW; a megawatt level is held through every hour of the index's power block", Seam.Call("_CreateTrades", monthly, index, headers, ticket, calendars));
