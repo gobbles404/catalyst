@@ -45,7 +45,7 @@ from catalyst.globals.unit_conversions import UNITS
 from catalyst.globals.valuation_date import ValuationDate, valuation_date
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.futures_schedule import futures_schedule
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FIXED_FLOAT
@@ -85,7 +85,7 @@ def an_index(
     lots: tuple[tuple[str, float], ...],
     reporting_lot: str | None,
     lot_units: tuple[str, ...] | None = None,
-) -> Index:
+) -> CodedIndex:
     """A futures index of those contracts, closed on weekends and New Year's Day 2027, with one
     specification per name given, that many of the measure's unit a lot, or of the units given,
     one per specification."""
@@ -240,7 +240,7 @@ def january(
     template: QuoteTemplate | None = None,
     quantity: float = 100_000.0,
     curves: DiscountCurveSet | None = None,
-    ix: Index = OIL,
+    ix: CodedIndex = OIL,
 ) -> Rfq:
     """The issue's one row: F27, the January month, at that many of the template's unit,
     barrels unless it names another, made beside the curves given."""
@@ -788,7 +788,7 @@ def test_a_schedule_no_calendar_can_be_made_over_shows_no_lots() -> None:
     # request for G27, priced on that day, showed ten live lots on 11 February 2027 all the
     # same, the review of pull request 328. The lots hold a futures schedule to the calendar's
     # own rule, in its words, off the first expiry and the last, and no calendar is made.
-    def gas_ending(last: str) -> Index:
+    def gas_ending(last: str) -> CodedIndex:
         return an_index(
             "NG",
             (("Z26", "2026-11-25"), ("F27", "2026-12-29"), ("G27", last)),
@@ -798,7 +798,7 @@ def test_a_schedule_no_calendar_can_be_made_over_shows_no_lots() -> None:
             "LOT",
         )
 
-    def ten_lots(code: str, ix: Index) -> Rfq:
+    def ten_lots(code: str, ix: CodedIndex) -> Rfq:
         return request((code,), (100_000.0,), cleared("lastday", unit="MMBTU"), ix=ix)
 
     mistyped = gas_ending("5027-01-26")

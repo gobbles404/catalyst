@@ -11,7 +11,7 @@ from numpy.typing import NDArray
 
 from catalyst.globals.unit_conversions import UNITS
 from catalyst.index_definitions.contract_specifications import contract_specifications
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex, CodedSchedule
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.published_schedule import published_schedule
 from catalyst.market_data.published_fixings import published_fixings
@@ -33,7 +33,7 @@ SPECIFICATIONS = contract_specifications(
 )
 
 
-def an_index(schedule: object, name: str = "DOE Diesel") -> Index:
+def an_index(schedule: CodedSchedule, name: str = "DOE Diesel") -> CodedIndex:
     return index_on(name, f"{name} index", schedule, CONVENTIONS, SPECIFICATIONS, None, None, UNITS)
 
 

@@ -16,14 +16,14 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 from numpy.typing import NDArray
 
-from catalyst.calendar.calendar import Calendar, calendar, fixed_days, pricing_days
+from catalyst.calendar.calendar import CodedCalendar, calendar, fixed_days, pricing_days
 from catalyst.globals.unit_conversions import UNITS
 from catalyst.globals.valuation_date import ValuationDate, valuation_date
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.futures_schedule import FuturesSchedule, futures_schedule
 from catalyst.index_definitions.gas_daily_schedule import gas_daily_schedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex, CodedSchedule
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.kind import Kind
 from catalyst.index_definitions.published_schedule import PublishedSchedule, published_schedule
@@ -42,7 +42,7 @@ def a_schedule(*contracts: tuple[str, str]) -> FuturesSchedule:
     return futures_schedule(codes, dates(*(expiry for _, expiry in contracts)), None)
 
 
-def codes_of(made: Calendar) -> list[str]:
+def codes_of(made: CodedCalendar) -> list[str]:
     return [made.index.schedule.codes[row] for row in made.contract.tolist()]
 
 
@@ -61,8 +61,8 @@ SPECIFICATIONS = contract_specifications(
 
 
 def an_index(
-    schedule: object = SCHEDULE, holidays: HolidayCalendar | None = CLOSED_MAY_25
-) -> Index:
+    schedule: CodedSchedule = SCHEDULE, holidays: HolidayCalendar | None = CLOSED_MAY_25
+) -> CodedIndex:
     """The index of that schedule and holiday calendar, with one set of conventions and
     specifications throughout, since nothing here reads either."""
     return index_on(
@@ -81,7 +81,7 @@ def a_calendar(
     valuation: ValuationDate = MAY_25,
     schedule: FuturesSchedule = SCHEDULE,
     holidays: HolidayCalendar | None = CLOSED_MAY_25,
-) -> Calendar:
+) -> CodedCalendar:
     return calendar(valuation, an_index(schedule, holidays))
 
 
@@ -278,7 +278,7 @@ def test_every_calendar_day_between_the_expiries_is_a_row(
 # --- the business-day flag ----------------------------------------------------
 
 
-def flags(made: Calendar) -> dict[str, tuple[bool, bool]]:
+def flags(made: CodedCalendar) -> dict[str, tuple[bool, bool]]:
     return {
         str(date): (bool(open_), bool(past))
         for date, open_, past in zip(made.dates, made.is_priced, made.is_fixed, strict=True)
@@ -582,7 +582,7 @@ def test_the_longest_gas_daily_schedule_is_a_calendar() -> None:
 # --- which flow days have fixed: the publishing day before, or the month's last pricing date --
 
 
-def flow_calendar(as_of: str) -> Calendar:
+def flow_calendar(as_of: str) -> CodedCalendar:
     """The sample's months and December on ICE's calendar, valued that morning."""
     return calendar(
         valuation_date(day(as_of), 0.0), an_index(ice_months("U26", "V26", "X26", "Z26"), GDD)
@@ -943,7 +943,7 @@ def test_every_published_print_is_one_row_on_its_month_dated_by_its_publication_
     ],
 )
 def test_the_prompt_code_is_the_contract_of_the_first_unfixed_period(
-    schedule: object, holidays: HolidayCalendar | None, as_of: str, code: str
+    schedule: CodedSchedule, holidays: HolidayCalendar | None, as_of: str, code: str
 ) -> None:
     made = calendar(valuation_date(day(as_of), 0.5), an_index(schedule, holidays))
     assert made.prompt_code() == code
@@ -982,7 +982,7 @@ def test_the_fraction_of_the_valuation_day_changes_the_prompt_code_of_no_kind() 
     ],
 )
 def test_a_calendar_whose_every_period_has_fixed_has_no_prompt_code(
-    schedule: object, holidays: HolidayCalendar | None, as_of: str
+    schedule: CodedSchedule, holidays: HolidayCalendar | None, as_of: str
 ) -> None:
     made = calendar(valuation_date(day(as_of), 0.5), an_index(schedule, holidays))
     assert made.first_unfixed == made.dates.size

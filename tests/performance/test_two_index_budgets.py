@@ -26,7 +26,7 @@ from catalyst.index_definitions.contract_specifications import contract_specific
 from catalyst.index_definitions.futures_schedule import FuturesSchedule, futures_schedule
 from catalyst.index_definitions.holiday_calendar import holiday_calendar
 from catalyst.index_definitions.holiday_calendars import collect_holiday_calendars
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.published_schedule import published_schedule
 from catalyst.instrumentation.work_counts import WorkCounter, WorkCounts
@@ -56,7 +56,7 @@ def numbers(*values: float) -> NDArray[np.float64]:
     return np.array(values, dtype=np.float64)
 
 
-def futures_index() -> Index:
+def futures_index() -> CodedIndex:
     contracts = (
         ("X26", "2026-10-28"),
         ("Z26", "2026-11-25"),
@@ -80,7 +80,7 @@ def futures_index() -> Index:
     )
 
 
-def monthly_index() -> Index:
+def monthly_index() -> CodedIndex:
     sizes = numbers(2_500.0, 1.0)
     return index_on(
         "B",

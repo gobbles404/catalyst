@@ -47,7 +47,7 @@ from test_two_index import valued as valued_on_a_and_b
 from catalyst.excel import bridge
 from catalyst.globals.discount_curve import DiscountCurve, bump_discount_curve
 from catalyst.globals.unit_conversions import UNITS
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FIXED_FLOAT, FLOAT_FLOAT
 from catalyst.market.market import Market
@@ -90,7 +90,7 @@ QUOTES_NTO, QUOTES_PAN = (-0.23, -0.25, -0.27), (-0.38, -0.40, -0.42)  # from F2
 def booked(
     template: Mapping[str, object] = BILATERAL,
     ticket: Mapping[str, list[object]] = TICKET,
-    indexes: Sequence[Index] = (NTO, PAN),
+    indexes: Sequence[CodedIndex] = (NTO, PAN),
 ) -> Trades:
     return trades(
         indexes,
@@ -105,7 +105,7 @@ def booked(
 def refused(
     template: Mapping[str, object] = BILATERAL,
     ticket: Mapping[str, list[object]] = TICKET,
-    indexes: Sequence[Index] = (NTO, PAN),
+    indexes: Sequence[CodedIndex] = (NTO, PAN),
 ) -> str:
     with pytest.raises(ValueError) as refusal:
         booked(template, ticket, indexes)
@@ -137,13 +137,13 @@ def valued(
     return trade_results(prepared, [markets[k] for k in mine], WorkCounter(), curve_set(curve))
 
 
-def leg_on(results: TradeResults, ix: Index) -> Any:
+def leg_on(results: TradeResults, ix: CodedIndex) -> Any:
     """The results' leg on that index, wherever it stands among the legs."""
     (leg,) = [leg for leg in results.legs if leg.prepared.encoded.leg.index is ix]
     return leg
 
 
-def alone(ix: Index, quantity: float, fixed_price: float) -> Trades:
+def alone(ix: CodedIndex, quantity: float, fixed_price: float) -> Trades:
     """A fixed_float on one of the two indexes, the hand table's row at its own fixed price."""
     rows: dict[str, list[object]] = {
         "trade_id": [1],

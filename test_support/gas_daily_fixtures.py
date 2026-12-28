@@ -8,7 +8,7 @@ import numpy as np
 from holiday_fixtures import closed_on
 from numpy.typing import NDArray
 
-from catalyst.calendar.calendar import Calendar
+from catalyst.calendar.calendar import CodedCalendar
 from catalyst.index_definitions.contract_codes import first_day_of, next_contract
 from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule, gas_daily_schedule
 
@@ -58,7 +58,7 @@ ICE_HOLIDAYS = np.array(
 )
 
 
-def last_known_flow_day(made: Calendar) -> np.datetime64:
+def last_known_flow_day(made: CodedCalendar) -> np.datetime64:
     """The last flow day whose price is set on a Gas Daily calendar's valuation date, so that
     a series of prints through it is the longest a history over the calendar takes: the
     calendar's last fixed day while it has a day left to fix; before the calendar, or past

@@ -16,14 +16,14 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 from numpy.typing import NDArray
 
-from catalyst.calendar.calendar import Calendar, calendar
+from catalyst.calendar.calendar import CodedCalendar, calendar
 from catalyst.globals.unit_conversions import UNITS
 from catalyst.globals.valuation_date import valuation_date
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.futures_schedule import FuturesSchedule, futures_schedule
 from catalyst.index_definitions.gas_daily_schedule import gas_daily_schedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex, CodedSchedule
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.published_schedule import published_schedule
 from catalyst.market.market_history import MarketHistory, market_history
@@ -61,10 +61,10 @@ SPECIFICATIONS = contract_specifications(
 
 
 def an_index(
-    schedule: object = SCHEDULE,
+    schedule: CodedSchedule = SCHEDULE,
     holidays: HolidayCalendar | None = CLOSED_MAY_25,
     name: str = "WTI NYMEX",
-) -> Index:
+) -> CodedIndex:
     """The index of that schedule and holiday calendar, with one set of conventions and
     specifications throughout, since nothing here reads either. Each call is a new index, as
     every call of the library's builder is; a calendar and the fixings it binds must share one."""
@@ -77,7 +77,9 @@ INDEX = an_index()
 CALENDAR = calendar(MAY_26, INDEX)
 
 
-def fixings_on(*days: str, prices: tuple[float, ...] = (), over: Index = INDEX) -> FuturesFixings:
+def fixings_on(
+    *days: str, prices: tuple[float, ...] = (), over: CodedIndex = INDEX
+) -> FuturesFixings:
     """Fixings on those days, named here oldest first, the order a history reads them in, each
     with the settle at its own place, 70 on the first named and one more each day unless given.
     They are handed to the builder as the sheet gives a series: the newest day in the first
@@ -89,7 +91,7 @@ def fixings_on(*days: str, prices: tuple[float, ...] = (), over: Index = INDEX) 
 FIXINGS = fixings_on("2026-05-20", "2026-05-21", "2026-05-22", prices=(70.85, 71.10, 71.25))
 
 
-def a_history(made: Calendar = CALENDAR, fixings: FuturesFixings = FIXINGS) -> MarketHistory:
+def a_history(made: CodedCalendar = CALENDAR, fixings: FuturesFixings = FIXINGS) -> MarketHistory:
     return market_history(made, fixings)
 
 
@@ -105,7 +107,7 @@ def business_days(first: str, last: str, holidays: HolidayCalendar) -> NDArray[n
     return days[np.is_busday(days, holidays=holidays.holiday)]
 
 
-def whole_fixings(first: str, last: str, over: Index = INDEX) -> FuturesFixings:
+def whole_fixings(first: str, last: str, over: CodedIndex = INDEX) -> FuturesFixings:
     """A fixing on every business day of the index's market from the first day to the last,
     60 on the first and one more each day, handed to the builder newest first."""
     assert over.holiday_calendar is not None
@@ -284,7 +286,7 @@ SHORT = an_index(a_schedule(("m26", "2026-05-19"), ("n26", "2026-05-22")))
     ],
 )
 def test_a_history_that_cannot_be_made_says_why(
-    made: Calendar, fixings: FuturesFixings, message: str
+    made: CodedCalendar, fixings: FuturesFixings, message: str
 ) -> None:
     with pytest.raises(ValueError) as failure:
         market_history(made, fixings)
@@ -334,7 +336,7 @@ def test_a_calendar_whose_past_days_are_all_closed_is_a_history_without_a_price(
 # --- the general rule ---------------------------------------------------------
 
 
-def any_calendar(data: st.DataObject) -> Calendar:
+def any_calendar(data: st.DataObject) -> CodedCalendar:
     """A calendar of two to eight contracts up to 45 days apart from any year, any holidays
     around it, and a valuation date from ten days before its first day to ten after its last."""
     count = data.draw(st.integers(2, 8))
@@ -452,12 +454,12 @@ GAS_DAILY_INDEX = an_index(
 )
 
 
-def a_gas_daily_calendar(as_of: str = "2026-09-25", fraction: float = 0.5) -> Calendar:
+def a_gas_daily_calendar(as_of: str = "2026-09-25", fraction: float = 0.5) -> CodedCalendar:
     """The Gas Daily index's calendar, valued on the given day."""
     return calendar(valuation_date(day(as_of), fraction), GAS_DAILY_INDEX)
 
 
-def prints_on(first: str, last: str, over: Index = GAS_DAILY_INDEX) -> GasDailyFixings:
+def prints_on(first: str, last: str, over: CodedIndex = GAS_DAILY_INDEX) -> GasDailyFixings:
     """A print on every flow day from the first to the last, 2.80 on the first rising by a
     cent a day, handed to the builder newest first, each print beside its own flow day."""
     days = np.arange(day(first), day(last) + np.timedelta64(1, "D"), dtype="datetime64[D]")
@@ -692,11 +694,11 @@ PUBLISHED_INDEX = an_index(
 )
 
 
-def a_published_calendar(as_of: str = "2026-09-16", fraction: float = 0.5) -> Calendar:
+def a_published_calendar(as_of: str = "2026-09-16", fraction: float = 0.5) -> CodedCalendar:
     return calendar(valuation_date(day(as_of), fraction), PUBLISHED_INDEX)
 
 
-def priced_on(*pairs: tuple[str, float], over: Index = PUBLISHED_INDEX) -> PublishedFixings:
+def priced_on(*pairs: tuple[str, float], over: CodedIndex = PUBLISHED_INDEX) -> PublishedFixings:
     """Published fixings from date and price pairs as the desk keeps them, the newest first."""
     dated = dates(*(date for date, _ in pairs))
     return published_fixings(dated, np.array([price for _, price in pairs]), over)

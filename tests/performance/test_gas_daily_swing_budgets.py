@@ -30,7 +30,7 @@ from catalyst.index_definitions.contract_specifications import contract_specific
 from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
 from catalyst.index_definitions.holiday_calendars import collect_holiday_calendars
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FIXED_FLOAT
@@ -52,7 +52,9 @@ CallProfile = Callable[[Callable[[], object]], dict[str, int]]
 PUBLISHES = closed_on(ICE_HOLIDAYS)
 
 
-def waha(name: str, schedule: GasDailySchedule, publishes: HolidayCalendar = PUBLISHES) -> Index:
+def waha(
+    name: str, schedule: GasDailySchedule, publishes: HolidayCalendar = PUBLISHES
+) -> CodedIndex:
     """A Gas Daily index over those months, in MMBTU with a reporting lot of 10,000,
     publishing on ICE's days unless another calendar is given."""
     return index_on(
@@ -83,7 +85,7 @@ LONG = waha("LONG WAHA", flow_months(*codes_from("F26", 888)), EVERY_WEEKDAY)
 THE_14TH = valuation_date(np.datetime64("2026-10-14", "D"), 0.5)
 
 
-def on_the_14th(ix: Index = WAHA) -> Market:
+def on_the_14th(ix: CodedIndex = WAHA) -> Market:
     """The index valued that morning: 3.00 on every fixed flow day, and a quote a month from
     October's balance on."""
     cal = calendar(THE_14TH, ix)
@@ -129,7 +131,9 @@ PERIODS = [(FIVE_DAYS, 5, 3), (A_MONTH, 31, 14)]
 IDS = ["five days", "a month"]
 
 
-def asked(columns: dict[str, object], ix: Index = WAHA, counter: WorkCounter | None = None) -> Rfq:
+def asked(
+    columns: dict[str, object], ix: CodedIndex = WAHA, counter: WorkCounter | None = None
+) -> Rfq:
     """The request of one row over those columns, cleared, 10,000 MMBTU a calendar day."""
     ticket = FieldValues(FIXED_FLOAT, 1, tuple(columns), columns)
     return rfq((ix,), ticket, REQUESTED, None, UNITS, counter or WorkCounter())

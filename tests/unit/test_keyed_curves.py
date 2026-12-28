@@ -33,7 +33,7 @@ from catalyst.globals.discount_curve import DiscountCurve, bump_discount_curve, 
 from catalyst.globals.discount_curve_set import DiscountCurveSet
 from catalyst.globals.unit_conversions import UNITS
 from catalyst.globals.valuation_date import valuation_date
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market import Market
 from catalyst.market.market_history import MarketHistory, market_history
@@ -601,7 +601,7 @@ def eth_curves(as_of: str) -> DiscountCurveSet:
     )
 
 
-def history_with(ix: Index, as_of: str, settles: dict[str, float]) -> MarketHistory:
+def history_with(ix: CodedIndex, as_of: str, settles: dict[str, float]) -> MarketHistory:
     """The index's history valued that day: a settle of 3.00 on every fixed pricing day but the
     ones given, the fixings creator taking them newest first; the fixture's own arithmetic."""
     cal = calendar(valuation_date(day(as_of), 0.5), ix)

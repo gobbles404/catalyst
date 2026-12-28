@@ -15,7 +15,7 @@ from typing import Literal
 import numpy as np
 from numpy.typing import NDArray
 
-from catalyst.index_definitions.index import Index, ReportingLot
+from catalyst.index_definitions.index import CodedIndex, ReportingLot
 
 
 class Bucket(Enum):
@@ -73,7 +73,7 @@ def placed(size: int, places: NDArray[np.intp], vector: NDArray[np.float64]) -> 
     return column
 
 
-def delta_labels(index: Index, reporting_lot: ReportingLot) -> tuple[str, str]:
+def delta_labels(index: CodedIndex, reporting_lot: ReportingLot) -> tuple[str, str]:
     """The two delta columns' headings, the nominal delta's then the delta's: the index's short
     name as the desk typed it and the reporting lot's, `HNG nominal_delta [LOT]` and
     `HNG delta [LOT]`, read off the two records and nothing resolved or converted here."""
@@ -93,7 +93,7 @@ def dv01_label(group: str, currency: str, currency_unit: str) -> str:
     return f"{group} {currency} dv01 [{currency_unit} per basis point]"
 
 
-def cross_gamma_label(index: Index, group: str, reporting_lot: ReportingLot) -> str:
+def cross_gamma_label(index: CodedIndex, group: str, reporting_lot: ReportingLot) -> str:
     """The cross-gamma column's heading, since #197: the index's short name as the desk typed it,
     the group its caller named, the curve's word or `cleared` where no curve values, the risk
     and the reporting lot's name per basis point in brackets, `HNG SOFR cross_gamma [LOT per

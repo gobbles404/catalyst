@@ -21,7 +21,7 @@ from catalyst.index_definitions.contract_specifications import contract_specific
 from catalyst.index_definitions.futures_schedule import futures_schedule
 from catalyst.index_definitions.holiday_calendar import holiday_calendar
 from catalyst.index_definitions.holiday_calendars import collect_holiday_calendars
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FIXED_FLOAT
@@ -53,7 +53,7 @@ PAYS = holiday_calendar("PAYS", np.array(["2030-01-01"], dtype="datetime64[D]"))
 CALENDARS = collect_holiday_calendars((PAYS,), WorkCounter())
 
 
-def an_index(name: str, expiries: tuple[str, ...]) -> Index:
+def an_index(name: str, expiries: tuple[str, ...]) -> CodedIndex:
     """A futures index of the six contracts after X26's bound, a barrel its one lot, closed on
     Christmas Day and New Year's Day."""
     return index_on(
@@ -108,7 +108,7 @@ def a_ticket(rows: int) -> FieldValues:
     )
 
 
-def making(on: Index, method: str, rows: int) -> Callable[[], Trades]:
+def making(on: CodedIndex, method: str, rows: int) -> Callable[[], Trades]:
     """The making of that many December rows under a method, to be run and measured."""
     ticket, template = a_ticket(rows), a_template(method)
 
@@ -118,7 +118,7 @@ def making(on: Index, method: str, rows: int) -> Callable[[], Trades]:
     return make
 
 
-def a_morning(on: Index = BRENT) -> Market:
+def a_morning(on: CodedIndex = BRENT) -> Market:
     cal = calendar(valuation_date(AS_OF, 0.5), on)
     priced = cal.dates[cal.is_fixed & cal.is_priced]
     grid = np.tile(np.array([60.0, 61.0]), (priced.size, 1))

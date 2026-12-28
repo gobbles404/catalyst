@@ -16,7 +16,7 @@ from catalyst.calendar.calendar import calendar
 from catalyst.globals.unit_conversions import UNITS
 from catalyst.globals.valuation_date import valuation_date
 from catalyst.index_definitions.contract_specifications import contract_specifications
-from catalyst.index_definitions.index import Index, index
+from catalyst.index_definitions.index import CodedIndex, index
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.power_block import DELIVERY_DAYS_COUNTED, HOUR_RANGES_COUNTED
 from catalyst.index_definitions.published_schedule import published_schedule
@@ -41,7 +41,7 @@ AS_OF = np.datetime64("2027-02-10", "D")
 DAYS = {5: 31 + 28, 2_000: 365 + 366}
 
 
-def an_index(lot: str) -> Index:
+def an_index(lot: str) -> CodedIndex:
     """The megawatt budgets' peak index, its megawatt hour row and its megawatt row, with
     its delta reported in the row of that name."""
     return index(
@@ -69,7 +69,7 @@ def an_index(lot: str) -> Index:
 IN_MEGAWATT_HOURS, IN_MEGAWATTS = an_index("MWH"), an_index("MW")
 
 
-def a_morning(on: Index) -> tuple[MarketHistory, Market]:
+def a_morning(on: CodedIndex) -> tuple[MarketHistory, Market]:
     history = market_history(
         calendar(valuation_date(AS_OF, 0.5), on),
         published_fixings(booking.MONTH_ENDS[:1].copy(), np.array([41.0]), on),
@@ -77,7 +77,9 @@ def a_morning(on: Index) -> tuple[MarketHistory, Market]:
     return history, market(history, price_vector("ERN", np.full(booking.MONTHS - 1, 45.0)))
 
 
-def created(on: Index, rows: int, contracts: int, unit: str, basis: str) -> Callable[[], Trades]:
+def created(
+    on: CodedIndex, rows: int, contracts: int, unit: str, basis: str
+) -> Callable[[], Trades]:
     """The making of that many single-month rows on an index, to be run and measured."""
     ticket, _ = booking.a_ticket(rows, contracts)
     template = booking.a_template(unit, basis)

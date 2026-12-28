@@ -16,7 +16,7 @@ from catalyst.globals.unit_conversions import UNITS
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.holiday_calendar import holiday_calendar
 from catalyst.index_definitions.holiday_calendars import collect_holiday_calendars
-from catalyst.index_definitions.index import Index, index
+from catalyst.index_definitions.index import CodedIndex, index
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.power_block import (
     DELIVERY_DAYS_COUNTED,
@@ -49,7 +49,7 @@ PEAK = power_block(
 )
 
 
-def a_power_index() -> Index:
+def a_power_index() -> CodedIndex:
     """ERCOT North's peak block, the one whose hours read the holidays, on a schedule of 24
     months dated at their last calendar days, with a megawatt hour row and a megawatt row."""
     return index(

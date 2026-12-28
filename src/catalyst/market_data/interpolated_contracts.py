@@ -24,6 +24,7 @@ from catalyst.index_definitions.futures_schedule import FuturesSchedule
 from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.index import Index
 from catalyst.index_definitions.kind import described
+from catalyst.index_definitions.lme_schedule import LmeSchedule
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.instrumentation.work_counts import WorkCounter
 
@@ -52,12 +53,14 @@ class InterpolatedContracts:
 @dataclass(frozen=True, slots=True)
 class _Dated:
     """The dates an index's schedule weights its months by, one per row of its codes: the
-    column, its name on the schedule, and the words a refusal names one date and several by."""
+    column, its name on the schedule, the words a refusal names one date and several by, and
+    the codes themselves, read where the schedule's kind is known."""
 
     column: str
     one: str
     many: str
     dates: NDArray[np.datetime64]
+    codes: tuple[str, ...]
 
 
 def interpolate_contracts(
@@ -106,7 +109,7 @@ def interpolate_contracts(
         )
     months = _anchor_months(anchor_contracts, anchor_prices)
     counter.hit(ANCHORS_READ, anchors)
-    codes = index.schedule.codes
+    codes = dated.codes
     month_of_row = schedule_months(codes)
     counter.hit(SCHEDULE_ROWS_READ, len(codes))
     first, last = int(months[0]), int(months[-1])
@@ -169,12 +172,19 @@ def _the_dates(index: Index) -> _Dated:
     code saying which month it is of and never the date, and where any month of the schedule has
     more, inside the anchors or out, the first such month is refused with the number of its
     prints, there being no one date to weight it by. A Gas Daily schedule dates flow days and
-    has no date for a month: refused by kind. One length compared; the prints are counted only
-    to name the month refused."""
+    has no date for a month, and an LME schedule lists dated prompts and no month by code,
+    issue 332: each refused by kind, before a code is read. One length compared; the prints
+    are counted only to name the month refused."""
     schedule = index.schedule
     match schedule:
         case FuturesSchedule():
-            return _Dated("future_expiry", "futures expiry", "expiries", schedule.future_expiry)
+            return _Dated(
+                "future_expiry",
+                "futures expiry",
+                "expiries",
+                schedule.future_expiry,
+                schedule.codes,
+            )
         case PublishedSchedule():
             months = len(schedule.codes)
             if schedule.contract.size != months:
@@ -190,8 +200,9 @@ def _the_dates(index: Index) -> _Dated:
                 "publication date",
                 "publication dates",
                 schedule.publication_date,
+                schedule.codes,
             )
-        case GasDailySchedule():
+        case GasDailySchedule() | LmeSchedule():
             raise ValueError(
                 f"index is {described(index.kind, 'index')}, expected a futures index, whose "
                 "schedule has a futures expiry per contract, or a published index with one print "

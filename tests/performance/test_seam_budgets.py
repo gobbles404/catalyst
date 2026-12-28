@@ -1767,7 +1767,8 @@ def test_reading_a_calendar_back_rebuilds_nothing(
         "_text": 1,
         "_resolve": 1,
         "util_ReadHandle": 1,
-        "calendar_table": 1,
+        "calendar_table": 1,  # the calendar's kind read once, issue 332
+        "coded_calendar_table": 1,  # and the table of a calendar whose schedule has codes
         "MixedArray.table": 1,
         "_table_column": 3,  # the days, then the two flags; the codes are a tuple of text
         "_unit": 1,
@@ -1807,6 +1808,7 @@ def test_reading_the_prompt_is_three_reads_and_no_array(
         "_text": 1,
         "_resolve": 1,
         "util_ReadPrompt": 1,
+        "calendar_with_codes": 1,  # the calendar held to a schedule with codes, issue 332
         "Calendar.prompt_code": 1,
         "_text_out": 1,  # the way out for text
         "_scalar": 1,
@@ -1949,6 +1951,7 @@ def test_a_market_history_is_two_handles_in_and_the_calendar_kept(
         "_resolve": 2,  # and its one lookup
         "_CreateMarketHistory": 1,
         "market_history": 1,
+        "calendar_with_codes": 1,  # the calendar held to a schedule with codes, issue 332
         "futures_history": 1,
         "_over_the_calendars_index": 1,
         "_every_fixed_day": 1,
@@ -2010,6 +2013,7 @@ def test_a_gas_daily_history_is_two_handles_in_and_the_calendar_kept(
         "_resolve": 2,
         "_CreateMarketHistory": 1,
         "market_history": 1,
+        "calendar_with_codes": 1,  # the calendar held to a schedule with codes, issue 332
         "gas_daily_history": 1,
         "_over_the_calendars_index": 1,
         "flow_days_known": 1,  # the last print's flow day alone
@@ -2070,6 +2074,7 @@ def test_a_published_history_is_two_handles_in_and_one_look(
         "_resolve": 2,
         "_CreateMarketHistory": 1,
         "market_history": 1,
+        "calendar_with_codes": 1,  # the calendar held to a schedule with codes, issue 332
         "published_history": 1,
         "_over_the_calendars_index": 1,
         "_frozen": 1,
@@ -2100,7 +2105,7 @@ def test_reading_a_market_history_back_rebuilds_nothing(
         "util_ReadHandle": 1,
         "market_history_table": 1,
         "_priced_columns": 1,  # the fifth column, through the helper the market's reader shares
-        "calendar_table": 1,  # the calendar's own table, as the calendar shows
+        "coded_calendar_table": 1,  # the calendar's own table, as the calendar shows
         "MixedArray.table": 1,
         "_table_column": 3,
         "_unit": 1,
@@ -2302,7 +2307,7 @@ def test_reading_a_market_back_rebuilds_nothing(
         "Market.last_contract": 1,  # where the coverage ends, read off the vector's length
         "Market.live_prices": 1,  # the quotes of the live rows' contracts, the coverage checked
         "_priced_columns": 1,
-        "calendar_table": 1,  # the calendar's own table, cut at the last row covered
+        "coded_calendar_table": 1,  # the calendar's own table, cut at the last row covered
         "MixedArray.table": 1,
         "_table_column": 3,
         "_unit": 1,

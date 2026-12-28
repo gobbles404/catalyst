@@ -13,7 +13,7 @@ from numpy.typing import NDArray
 from catalyst.globals.unit_conversions import UNITS
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.futures_schedule import futures_schedule
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.published_schedule import published_schedule
 from catalyst.market_data.futures_fixings import futures_fixings
@@ -63,7 +63,7 @@ SPECIFICATIONS = contract_specifications(
 )
 
 
-def an_index(holidays: NDArray[np.datetime64]) -> Index:
+def an_index(holidays: NDArray[np.datetime64]) -> CodedIndex:
     """A futures index whose holiday calendar lists those days."""
     return index_on(
         "sample",

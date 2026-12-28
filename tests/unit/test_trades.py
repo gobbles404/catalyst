@@ -27,7 +27,7 @@ from catalyst.index_definitions.contract_codes import schedule_months
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.futures_schedule import FuturesSchedule, futures_schedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex, CodedSchedule
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.kind import Kind
 from catalyst.index_definitions.published_schedule import published_schedule
@@ -84,13 +84,13 @@ def numbers(*values: float) -> NDArray[np.float64]:
     return np.array(values, dtype=np.float64)
 
 
-def months_of(ix: Index) -> NDArray[np.int64]:
+def months_of(ix: CodedIndex) -> NDArray[np.int64]:
     """The schedule's months as the resolution reads them once, for the observations builder."""
     return schedule_months(ix.schedule.codes)
 
 
 def bounds_of(
-    ix: Index, contract: NDArray[np.intp]
+    ix: CodedIndex, contract: NDArray[np.intp]
 ) -> tuple[NDArray[np.datetime64], NDArray[np.datetime64]]:
     """The first and the last day of each component's contract month, the days a whole-month
     component covers, as the resolution hands the kernel."""
@@ -150,7 +150,7 @@ def an_index(
     measure: tuple[str, str] = ("ENERGY", "MMBTU"),
     lot: tuple[str, float, str] = ("NYMEX NG", 10_000.0, "MMBTU"),
     reporting_lot: str | None = "",
-) -> Index:
+) -> CodedIndex:
     # The one specification is the reporting lot unless another name is given; None makes
     # an index without one, as an index that only builds markets is made.
     codes = tuple(code for code, _ in contracts)
@@ -213,7 +213,7 @@ def day_contracts(enc: Encoded) -> list[str]:
 
 
 def terms_of(
-    ix: Index = NG,
+    ix: CodedIndex = NG,
     settlement: Settlement = Settlement.PHYSICAL,
     pays: NDArray[np.datetime64] | None = None,
     keep: slice = slice(None),
@@ -245,7 +245,7 @@ def terms_of(
     )
 
 
-def history_on(ix: Index, as_of: str, finals: dict[str, float]) -> MarketHistory:
+def history_on(ix: CodedIndex, as_of: str, finals: dict[str, float]) -> MarketHistory:
     """The index's history valued on that day: a settle of 3.00 on every fixed business day of
     its calendar, the final prices given standing on their contracts' expiry days, given newest
     first as the fixings creator takes them."""
@@ -263,7 +263,7 @@ def quoted(history: MarketHistory, *quotes: float) -> Market:
 
 
 def evaluated(
-    ix: Index,
+    ix: CodedIndex,
     as_of: str,
     finals: dict[str, float],
     quotes: tuple[float, ...],
@@ -1201,7 +1201,7 @@ def pen_terms(
     )
 
 
-def history_by_day(ix: Index, as_of: str, settles: dict[str, float]) -> MarketHistory:
+def history_by_day(ix: CodedIndex, as_of: str, settles: dict[str, float]) -> MarketHistory:
     """The index's history valued on that day: a settle of 3.00 on every fixed business day of
     its calendar, the settles given standing on their days, newest first as the creator takes
     them."""
@@ -2274,7 +2274,7 @@ def l3d_terms(
     prices: tuple[float, ...] = (70.0, 72.0),
     contracts: tuple[int, ...] = (1, 1),
     settlement: Settlement = Settlement.FINANCIAL,
-    ix: Index = SYN,
+    ix: CodedIndex = SYN,
 ) -> ResolvedTrades:
     """Trades on the synthetic index under last3day, A and B of Z26 unless said, each paying two
     weekdays after its contract's last observation, the dates the resolution would make."""
@@ -2595,7 +2595,7 @@ def asian_terms(
     prices: tuple[float, ...] = (0.25, 0.26),
     contracts: tuple[int, ...] = (1, 1),
     settlement: Settlement = Settlement.FINANCIAL,
-    ix: Index = ETHANE,
+    ix: CodedIndex = ETHANE,
     pays: dict[int, str] = ASIAN_PAYS,
 ) -> ResolvedTrades:
     """Trades on the ethane index under asian, A and B of Z26 unless said, each paying two
@@ -2892,7 +2892,7 @@ LEAP = an_index(
 
 
 def basis_terms(
-    ix: Index,
+    ix: CodedIndex,
     contracts: tuple[int, ...],
     quantities: tuple[float, ...],
     basis: QuantityPer = QuantityPer.CALDAY,
@@ -3706,7 +3706,7 @@ MIXED_ROWS = (
 def mixed_terms(
     entries: tuple[Mixed, ...] = MIXED_ROWS,
     price: float = 10.0,
-    ix: Index = MIXED,
+    ix: CodedIndex = MIXED,
     settlement: Settlement = Settlement.FINANCIAL,
     lags: tuple[int, ...] | None = None,
     market_closed: tuple[str, ...] = ("2026-12-25",),
@@ -4347,7 +4347,7 @@ MID_JANUARY = ("2027-01-15", "2027-01-15")  # a payment day after both have fixe
 
 
 def extreme_terms(
-    ix: Index,
+    ix: CodedIndex,
     quantities: tuple[float, ...],
     prices: tuple[float, ...],
     contracts: tuple[int, ...] | None = None,
@@ -4581,7 +4581,7 @@ WTI_CONTRACTS = (
 )
 
 
-def wti_like(name: str, contracts: tuple[tuple[str, str], ...]) -> Index:
+def wti_like(name: str, contracts: tuple[tuple[str, str], ...]) -> CodedIndex:
     """An index of those contracts with the WTI-like conventions, the barrel and the lot."""
     return index_on(
         name,
@@ -4621,7 +4621,7 @@ def wti_terms(
     contracts: tuple[int, ...] = (0,),
     pays: tuple[str, ...] = ("2026-12-30",),
     methods: tuple[ScheduleMethod, ...] | None = None,
-    ix: Index = WTI,
+    ix: CodedIndex = WTI,
     price: float = 70.0,
     units: tuple[int, ...] | None = None,
     bases: tuple[QuantityPer, ...] | None = None,
@@ -4675,7 +4675,7 @@ def wti_terms(
 
 
 def wti_history(
-    as_of: str, settles: dict[str, float] = WTI_SETTLES, ix: Index = WTI, default: float = 60.0
+    as_of: str, settles: dict[str, float] = WTI_SETTLES, ix: CodedIndex = WTI, default: float = 60.0
 ) -> MarketHistory:
     """The index's history valued on that day: the default settle, 60, on every fixed pricing day
     from the day after the first contract expires, Saturday 21 November, so from Monday the 23rd,
@@ -5534,7 +5534,7 @@ def waha_terms(
     )
 
 
-def waha_history(as_of: str, indices: dict[str, float], ix: Index = WAHA) -> MarketHistory:
+def waha_history(as_of: str, indices: dict[str, float], ix: CodedIndex = WAHA) -> MarketHistory:
     """The index's history valued on that day with the months' indices given, newest first as the
     desk keeps them; every month published before the day is among them, the history's own rule."""
     cal = calendar(valuation_date(day(as_of), 0.5), ix)
@@ -5916,8 +5916,8 @@ def a_fee_index(
     brokerage: tuple[float, float] = (10.0, 0.01),
     clearing: tuple[float, float] = (4.0, 0.004),
     reporting_lot: str = "LOT",
-    schedule: object = NG.schedule,
-) -> Index:
+    schedule: CodedSchedule = NG.schedule,
+) -> CodedIndex:
     return index_on(
         "FEES",
         "Dollars a barrel with the ticket's two specifications",
@@ -5938,7 +5938,7 @@ def a_fee_index(
 
 
 def fee_terms(
-    ix: Index,
+    ix: CodedIndex,
     quantities: tuple[float, ...] = (2.0, -2.0, 1000.0, 0.0),
     specs: tuple[int, ...] = (0, 0, 1, 0),
     trade_ids: tuple[int, ...] = (101, 102, 103, 104),
@@ -6088,7 +6088,7 @@ def test_reserves_that_sum_past_the_largest_number_are_refused_for_the_batch() -
 
 
 def booked(
-    ix: Index,
+    ix: CodedIndex,
     route: Route,
     broker: str | None,
     quantities: tuple[float, ...] = (10.0,),
@@ -6175,7 +6175,7 @@ def test_a_rate_a_fee_does_not_charge_is_never_read() -> None:
 
 
 def marketed_terms(
-    ix: Index,
+    ix: CodedIndex,
     amounts: tuple[float, ...] | None,
     occurrence: tuple[int, ...] = (0, 1, 2, 2, 3),
     contract: tuple[int, ...] = (1, 1, 1, 2, 1),

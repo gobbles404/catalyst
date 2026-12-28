@@ -55,7 +55,7 @@ from catalyst.calendar.calendar import calendar
 from catalyst.excel import bridge
 from catalyst.excel.bridge import Cells
 from catalyst.globals.valuation_date import valuation_date
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market import Market
 from catalyst.quoting.rfq import Rfq, quote_rfq
@@ -102,7 +102,7 @@ def share_of(leg: LegRisk, code: str, column: int) -> float:
     return float(rows[leg.codes.index(code)]) / leg.request[column]
 
 
-def beside(risk: LegRisk, leg: Any, index: Index) -> None:
+def beside(risk: LegRisk, leg: Any, index: CodedIndex) -> None:
     """A leg's lots are the booked leg's, by contract and in total."""
     codes = np.array(index.schedule.codes, dtype=object)[leg.prepared.encoded.references]
     assert risk.codes == tuple(codes)

@@ -32,7 +32,7 @@ from catalyst.excel.bridge import MISSING, Cells
 from catalyst.index_definitions.contract_codes import first_day_of
 from catalyst.index_definitions.futures_schedule import FuturesSchedule, futures_schedule
 from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule, gas_daily_schedule
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.published_schedule import PublishedSchedule, published_schedule
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.gas_daily_price_vector import gas_daily_market, gas_daily_price_vector
@@ -220,7 +220,7 @@ def serials(days: np.ndarray) -> list[float]:
     return (days - EPOCH).astype(np.float64).tolist()
 
 
-def index_on_the_sheet(index: Index) -> object:
+def index_on_the_sheet(index: CodedIndex) -> object:
     """The index made again through the seam, from its own schedule and holiday calendar."""
     schedule = index.schedule
     codes = column(list(schedule.codes))

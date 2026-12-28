@@ -22,7 +22,7 @@ from catalyst.globals.valuation_date import valuation_date
 from catalyst.index_definitions.contract_codes import schedule_months
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.futures_schedule import FuturesSchedule, futures_schedule
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FIXED_FLOAT
@@ -83,7 +83,7 @@ LOT, MMBTU = 0, 1  # rows of the specifications
 OPEN = "a physical position open past its expiry is a delivery, which is not modeled"
 
 
-def an_index() -> Index:
+def an_index() -> CodedIndex:
     schedule = futures_schedule(
         tuple(code for code, _ in CONTRACTS), dates(*(expiry for _, expiry in CONTRACTS)), None
     )

@@ -30,7 +30,7 @@ from catalyst.excel import bridge
 from catalyst.excel.bridge import Cells
 from catalyst.globals.discount_curve_set import DiscountCurveSet
 from catalyst.globals.unit_conversions import UNITS
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FLOAT_FLOAT
 from catalyst.market.market import Market
@@ -87,8 +87,8 @@ def spread(
 
 
 def on(
-    first: Index,
-    second: Index,
+    first: CodedIndex,
+    second: CodedIndex,
     quotes_first: tuple[float, ...],
     quotes_second: tuple[float, ...],
     as_of: str = AS_OF,

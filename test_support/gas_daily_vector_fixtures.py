@@ -21,7 +21,7 @@ from catalyst.index_definitions.contract_specifications import contract_specific
 from catalyst.index_definitions.futures_schedule import futures_schedule
 from catalyst.index_definitions.gas_daily_schedule import gas_daily_schedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex, CodedSchedule
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.published_schedule import published_schedule
 from catalyst.market.market import Market, market
@@ -54,11 +54,11 @@ def days(*texts: str) -> NDArray[np.datetime64]:
 
 def an_index(
     name: str,
-    schedule: object,
+    schedule: CodedSchedule,
     closed: HolidayCalendar | None = None,
     lot: float = 2_500.0,
     quoted_in: str = "DOLLAR",
-) -> Index:
+) -> CodedIndex:
     """An index over that schedule, quoted in that currency unit per MMBTU, with a reporting
     lot of that many MMBTU, on a holiday calendar where its kind takes one."""
     return index_on(
@@ -125,7 +125,7 @@ def gdd_print(day: np.datetime64) -> float:
 
 
 def gdd_history(
-    as_of: str, index: Index = GDD, prints: dict[str, float] | None = None
+    as_of: str, index: CodedIndex = GDD, prints: dict[str, float] | None = None
 ) -> MarketHistory:
     """Gas Daily's history that morning: every flow day whose price is set at its print, the
     prints given standing on their days."""
@@ -140,7 +140,7 @@ def gdd_history(
 def futures_market(
     as_of: str,
     quotes: Sequence[float],
-    index: Index = NG,
+    index: CodedIndex = NG,
     settles: dict[str, float] | None = None,
 ) -> Market:
     """A futures market that morning: 3.00 on every business day from the calendar's first to
@@ -158,7 +158,7 @@ def futures_market(
 
 
 def published_market(
-    as_of: str, quotes: Sequence[float], index: Index, fixed: dict[str, float]
+    as_of: str, quotes: Sequence[float], index: CodedIndex, fixed: dict[str, float]
 ) -> Market:
     """A published market that morning: each print dated before it at the price given for its
     date, and the quotes from the first month still to publish on."""

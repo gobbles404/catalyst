@@ -7,7 +7,7 @@ dated by its publication date, on the month it counts toward.
 docs/library/calendar/calendar.md is the page."""
 
 from dataclasses import dataclass
-from typing import assert_never, cast
+from typing import Generic, TypeVar, assert_never, cast, overload
 
 import numpy as np
 from numpy.typing import NDArray
@@ -17,13 +17,37 @@ from catalyst.globals.valuation_date import ValuationDate
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
 from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
-from catalyst.index_definitions.index import Index
-from catalyst.index_definitions.kind import Kind, with_holiday_calendar
+from catalyst.index_definitions.index import (
+    CodedIndex,
+    CodedSchedule,
+    Index,
+    LmeIndex,
+    Schedule,
+)
+from catalyst.index_definitions.kind import (
+    CODED,
+    CodedKind,
+    Kind,
+    LmeKind,
+    described,
+    with_holiday_calendar,
+)
+from catalyst.index_definitions.lme_schedule import LmeSchedule
 from catalyst.index_definitions.published_schedule import PublishedSchedule
+
+# The schedule and the kind of the index a calendar is over, the index's own two type
+# parameters declared again here, since a calendar is typed by its index's.
+S_co = TypeVar(
+    "S_co",
+    bound=FuturesSchedule | GasDailySchedule | PublishedSchedule | LmeSchedule,
+    covariant=True,
+    default=Schedule,
+)
+K_co = TypeVar("K_co", bound=Kind, covariant=True, default=Kind)
 
 
 @dataclass(frozen=True, slots=True)
-class Calendar:
+class Calendar(Generic[S_co, K_co]):
     """The valuation date and the index the calendar was built from, kept by reference, and
     four columns aligned by position, all read-only: dates[i] is one period's day, the calendar
     day itself on a futures or a Gas Daily calendar, and a
@@ -38,17 +62,22 @@ class Calendar:
     the row. And one number, first_unfixed: the row of the first period not yet fixed, which is
     the count of the fixed periods, since the periods are in date order and the fixed side is
     the earlier one, and the calendar's length when every period has fixed; the market reads
-    it, so that a market is made with no look along the calendar."""
+    it, so that a market is made with no look along the calendar.
+
+    Written `Calendar` it is a calendar over an index of any kind, what a handle resolves to;
+    `CodedCalendar` is one over an index whose schedule lists its contracts by code, the
+    index's own two type parameters carried through, and calendar_with_codes the one step
+    from the first to the second."""
 
     valuation_date: ValuationDate
-    index: Index
+    index: Index[S_co, K_co]
     dates: NDArray[np.datetime64]
     contract: NDArray[np.intp]
     is_priced: NDArray[np.bool_]
     is_fixed: NDArray[np.bool_]
     first_unfixed: int
 
-    def prompt_code(self) -> str:
+    def prompt_code(self: "CodedCalendar") -> str:
         """The code of the contract on the first unfixed period: the contract the first price
         of a market over this calendar is for, as the schedule spells it. Three reads and no
         array made, whatever the calendar's length: the row counted when the calendar was
@@ -69,6 +98,34 @@ class Calendar:
         return self.index.schedule.codes[int(self.contract[self.first_unfixed])]
 
 
+type CodedCalendar = Calendar[CodedSchedule, CodedKind]
+type LmeCalendar = Calendar[LmeSchedule, LmeKind]
+
+
+def calendar_with_codes(calendar: Calendar, why: str) -> CodedCalendar:
+    """The calendar as one over an index whose schedule lists its contracts by code, or
+    refused: the one step from a calendar of any kind, what a handle resolves to, to one a
+    contract code may be read off, taken once by whoever is about to read one, the market
+    history and the prompt's reader, so that no reader after it checks again. A calendar over
+    an LME index is refused in the words of what it was asked for, `why`, before any code is
+    looked up: its contracts are prompt dates, index.py's with_codes."""
+    match calendar.index.kind:
+        case Kind.FUTURES | Kind.GAS_DAILY | Kind.PUBLISHED:
+            return cast(CodedCalendar, calendar)  # what the kind just said
+        case Kind.LME:
+            raise ValueError(
+                f"calendar is {described(calendar.index.kind)}, expected {CODED} calendar; {why}"
+            )
+        case _:
+            assert_never(calendar.index.kind)
+
+
+@overload
+def calendar(valuation_date: ValuationDate, index: CodedIndex) -> CodedCalendar: ...
+@overload
+def calendar(valuation_date: ValuationDate, index: LmeIndex) -> LmeCalendar: ...
+@overload
+def calendar(valuation_date: ValuationDate, index: Index) -> Calendar: ...
 def calendar(valuation_date: ValuationDate, index: Index) -> Calendar:
     """The one way to make a Calendar: the index's kind chooses which calendar is made, then that
     kind's rules on the index's schedule run, in order, the first failure being the message,
@@ -93,6 +150,11 @@ def calendar(valuation_date: ValuationDate, index: Index) -> Calendar:
         case Kind.PUBLISHED:
             return _published_calendar(
                 valuation_date, index, cast(PublishedSchedule, index.schedule)
+            )
+        case Kind.LME:
+            raise ValueError(
+                f"index is {described(index.kind, 'index')}, expected {CODED} index; "
+                "a calendar is not supported on an LME index"
             )
         case _:
             assert_never(index.kind)

@@ -27,7 +27,7 @@ from catalyst.index_definitions.contract_codes import schedule_months
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
 from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
-from catalyst.index_definitions.index import Index, ReportingLot
+from catalyst.index_definitions.index import CodedIndex, ReportingLot
 from catalyst.index_definitions.index_conventions import (
     CURRENCY,
     ELECTRICITY,
@@ -164,7 +164,7 @@ class LegInputs:
     as the resolution read them, or None to read them in the builder. No price: since
     two-index-one-price.md the one fixed price is the trade's."""
 
-    index: Index
+    index: CodedIndex
     specification: NDArray[np.intp]
     schedule_method: NDArray[np.intp]
     contract: NDArray[np.intp]
@@ -193,7 +193,7 @@ class LegTerms:
     floating price is paid, not received, by a positive quantity, the second leg of a float_float
     and no other, read once by the encoding, which signs the leg's amounts with it."""
 
-    index: Index
+    index: CodedIndex
     schedule: TradeSchedule
     reporting_lot: ReportingLot
     specification: NDArray[np.intp]
@@ -330,7 +330,7 @@ def named_trade(trade_ids: NDArray[np.int64] | None, row: int) -> str:
 
 def resolved_trades(
     instrument: Instrument,
-    index: Index,
+    index: CodedIndex,
     specification: NDArray[np.intp],
     route: Route,
     settlement: Settlement,
@@ -656,7 +656,7 @@ def spread_unit(spread: bool, price_units: tuple[PriceUnit, ...] | None) -> None
 
 
 def _the_price_units(
-    index: Index,
+    index: CodedIndex,
     price_units: tuple[PriceUnit, ...] | None,
     price_unit: NDArray[np.intp] | None,
     occurrences: int,
@@ -695,7 +695,7 @@ def _the_price_units(
     return price_units, _frozen_rows(price_unit)
 
 
-def spread_pair(first: Index, second: Index) -> None:
+def spread_pair(first: CodedIndex, second: CodedIndex) -> None:
     """A float_float's rules over its two indexes' conventions, since float-float-units.md,
     where a fixed_float pair is held to one unit: one quantity type, since a spread across two
     measures needs a density or a heat content the unit tables do not carry; one settlement
@@ -773,7 +773,7 @@ def _the_prices(
 
 
 def _the_leg(
-    index: Index,
+    index: CodedIndex,
     schedule: TradeSchedule,
     lot: ReportingLot,
     specification: NDArray[np.intp],
@@ -804,7 +804,7 @@ def _the_leg(
 
 
 def _the_second_leg(
-    first: Index,
+    first: CodedIndex,
     second: LegInputs,
     settlement: Settlement,
     settlement_frequency: NDArray[np.intp],
@@ -852,7 +852,7 @@ def _the_second_leg(
     )
 
 
-def gas_daily_pair(first: Index, second: Index, spread: bool) -> None:
+def gas_daily_pair(first: CodedIndex, second: CodedIndex, spread: bool) -> None:
     """A Gas Daily index beside another index, the kernel's rule, which the resolution of a
     batch and a quote's or a request's the_pair each apply as soon as they hold two indexes,
     before any other rule is read: a template's fields are then never refused for a pair
@@ -885,7 +885,9 @@ def gas_daily_pair(first: Index, second: Index, spread: bool) -> None:
             )
 
 
-def pair_rules(first: Index, second: Index, settlement: Settlement, subtracted: bool) -> None:
+def pair_rules(
+    first: CodedIndex, second: CodedIndex, settlement: Settlement, subtracted: bool
+) -> None:
     """The rules over a pair of indexes, the kernel's one copy, since two-index-fixed-float.md a
     batch's on two indexes and since issue 294 a quote's on two markets, in this order, the
     first failure being the message: another
@@ -925,7 +927,7 @@ def pair_rules(first: Index, second: Index, settlement: Settlement, subtracted: 
         )
 
 
-def trade_schedule_of(index: Index) -> TradeSchedule:
+def trade_schedule_of(index: CodedIndex) -> TradeSchedule:
     """The schedule of an index a fixed_float is booked on, typed as the kind rule found it: a
     futures schedule, whose rows' expiry days settle the contracts, a published
     schedule, whose prints a month averages, the one print of a monthly index such as
@@ -943,7 +945,7 @@ def trade_schedule_of(index: Index) -> TradeSchedule:
             assert_never(index.kind)
 
 
-def reporting_lot_of(index: Index) -> ReportingLot:
+def reporting_lot_of(index: CodedIndex) -> ReportingLot:
     """The specification the index reports delta in lots of, named when the index was made: a
     batch's delta is a count of it, so an index made without one is refused, in the resolution
     of a batch and in the kernel alike, before any row is read, and since issue 305 by a
@@ -958,7 +960,7 @@ def reporting_lot_of(index: Index) -> ReportingLot:
 
 
 def _the_selections(
-    index: Index,
+    index: CodedIndex,
     specification: NDArray[np.intp],
     schedule_method: NDArray[np.intp],
     quantity_per: NDArray[np.intp],
@@ -1062,7 +1064,7 @@ def frequency_rules(
 
 
 def hourly_rules(
-    index: Index,
+    index: CodedIndex,
     specification: NDArray[np.intp],
     quantity_per: NDArray[np.intp],
     paired: bool,
@@ -1113,7 +1115,7 @@ def hourly_rules(
 
 
 def _no_megawatts(
-    index: Index, specification: NDArray[np.intp], named: Callable[[int], str]
+    index: CodedIndex, specification: NDArray[np.intp], named: Callable[[int], str]
 ) -> None:
     """A second leg's quantity is in no specification in MW, since issue 353: a megawatt level
     is booked on one power index, and a count of megawatts on a pair's second index would be
@@ -1155,7 +1157,7 @@ def whole_delivery_months(
 
 
 def _the_hourly_components(
-    index: Index,
+    index: CodedIndex,
     specification: NDArray[np.intp],
     hourly: NDArray[np.bool_] | None,
     occurrence: NDArray[np.intp],
@@ -1300,7 +1302,7 @@ def nearby_rules(
 
 
 def _the_leg_selections(
-    index: Index,
+    index: CodedIndex,
     specification: NDArray[np.intp],
     schedule_method: NDArray[np.intp],
     occurrences: int,

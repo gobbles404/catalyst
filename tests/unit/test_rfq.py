@@ -59,7 +59,7 @@ from catalyst.excel.utilities import shown
 from catalyst.globals.discount_curve_set import DiscountCurveSet
 from catalyst.globals.payments import factors_on
 from catalyst.globals.unit_conversions import UNITS
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FIXED_FLOAT
 from catalyst.instruments.fields import DatesOrTexts
@@ -144,7 +144,7 @@ def request(
     quantities: Sequence[float] = QUANTITIES,
     template: QuoteTemplate | None = None,
     pays: Sequence[str] | None = None,
-    ix: Index = STRIP,
+    ix: CodedIndex = STRIP,
     counter: WorkCounter | None = None,
     starts: Sequence[str | None] | None = None,
     ends: Sequence[str | None] | None = None,

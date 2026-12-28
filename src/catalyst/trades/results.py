@@ -15,7 +15,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from catalyst.globals.discount_curve import DiscountCurve
-from catalyst.index_definitions.index import Index, ReportingLot
+from catalyst.index_definitions.index import CodedIndex, ReportingLot
 from catalyst.market.market import Market
 from catalyst.trades.contributions import (
     CLEARED,
@@ -547,7 +547,7 @@ class _Side:
     the bucket with their totals, the facts refusing each, and the cross-gamma by curve: one
     of a result's period risks, read for the bucket asked for."""
 
-    index: Index
+    index: CodedIndex
     reporting_lot: ReportingLot
     axis: PeriodAxis
     nominal: NDArray[np.float64]

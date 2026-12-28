@@ -28,7 +28,7 @@ from catalyst.index_definitions.contract_specifications import contract_specific
 from catalyst.index_definitions.futures_schedule import FuturesSchedule, futures_schedule
 from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex, CodedSchedule
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.published_schedule import PublishedSchedule, published_schedule
 from catalyst.market.market import Market, market
@@ -71,8 +71,8 @@ SPECIFICATIONS = contract_specifications(
 
 
 def an_index(
-    schedule: object = SCHEDULE, holidays: HolidayCalendar | None = CLOSED_MAY_25
-) -> Index:
+    schedule: CodedSchedule = SCHEDULE, holidays: HolidayCalendar | None = CLOSED_MAY_25
+) -> CodedIndex:
     """The index of that schedule and holiday calendar, with one set of conventions and
     specifications throughout, since nothing here reads either."""
     return index_on(

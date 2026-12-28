@@ -32,7 +32,7 @@ from catalyst.index_definitions.holiday_calendars import (
     calendar_of,
     collect_holiday_calendars,
 )
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.published_schedule import published_schedule
 from catalyst.instrumentation.work_counts import WorkCounter
@@ -166,7 +166,7 @@ def an_index(
     lots: tuple[tuple[str, float, str], ...] = (("NYMEX NG", 10_000.0, "MMBTU"),),
     measure: tuple[str, str] = ("ENERGY", "MMBTU"),
     reporting_lot: str | None = "",
-) -> Index:
+) -> CodedIndex:
     # The first lot given is the reporting lot unless another name is given; None makes an
     # index without one.
     codes = tuple(code for code, _ in contracts)
@@ -267,7 +267,7 @@ def a_template(fields: Mapping[str, object], definition: Instrument = FIXED_FLOA
 
 
 def created(
-    ix: Index = NG,
+    ix: CodedIndex = NG,
     ticket: Mapping[str, list[object]] = NG_TICKET,
     template: Mapping[str, object] = NG_TEMPLATE,
 ) -> tuple[Trades, WorkCounter]:
@@ -277,7 +277,7 @@ def created(
 
 
 def refused(
-    ix: Index = NG,
+    ix: CodedIndex = NG,
     ticket: Mapping[str, list[object]] = NG_TICKET,
     template: Mapping[str, object] = NG_TEMPLATE,
 ) -> str:
@@ -648,7 +648,7 @@ CL_2026 = an_index(
 
 
 def pen_days(
-    ix: Index, codes: list[str], template: Mapping[str, object] = PEN_TEMPLATE
+    ix: CodedIndex, codes: list[str], template: Mapping[str, object] = PEN_TEMPLATE
 ) -> tuple[list[str], list[str]]:
     """One lot of each code under the template: each component's observation day and payment day
     as the batch retains them."""
@@ -776,7 +776,7 @@ L3D_TICKET: dict[str, list[object]] = {
 def l3d_days(
     ticket: Mapping[str, list[object]] = L3D_TICKET,
     template: Mapping[str, object] = L3D_TEMPLATE,
-    ix: Index = SYN,
+    ix: CodedIndex = SYN,
 ) -> tuple[list[int], list[str], list[float], list[str]]:
     """The batch's observations as it retains them, the component and the day of each and its
     weight, and each component's payment day."""
@@ -924,7 +924,7 @@ JANUARY_DAYS = ethane_days("2027-01-01", "2027-02-01")
 def asian_days(
     ticket: Mapping[str, list[object]] = ASIAN_TICKET,
     template: Mapping[str, object] = ASIAN_TEMPLATE,
-    ix: Index = ETHANE,
+    ix: CodedIndex = ETHANE,
 ) -> tuple[list[int], list[str], list[float], list[str]]:
     """The batch's observations as it retains them, the component and the day of each and its
     weight, and each component's payment day."""
@@ -1049,7 +1049,7 @@ CALDAY_TEMPLATE: dict[str, object] = {**NG_TEMPLATE, "quantity_per": "calday"}
 
 
 def quantity_columns(
-    ticket: Mapping[str, list[object]], template: Mapping[str, object], ix: Index = NG
+    ticket: Mapping[str, list[object]], template: Mapping[str, object], ix: CodedIndex = NG
 ) -> tuple[list[int], list[float], list[float], list[float]]:
     """A batch's quantity columns as it retains them: the covered days, the component
     quantities, the entered quantities and the encoding's quote quantities."""
@@ -1495,7 +1495,7 @@ def one_row(
 WITHOUT_UNIT = {name: value for name, value in NG_TEMPLATE.items() if name != "quantity_unit"}
 
 
-def quote_quantity(ix: Index, unit: str, quantity: float = 2.0, code: str = "Z26") -> float:
+def quote_quantity(ix: CodedIndex, unit: str, quantity: float = 2.0, code: str = "Z26") -> float:
     batch, _ = created(ix, one_row(quantity, code), {**NG_TEMPLATE, "quantity_unit": unit})
     assert batch.resolved.legs[0].specification.tolist() == [ix.specifications.names.index(unit)]
     return float(batch.encoded.legs[0].quote_quantity.sum())

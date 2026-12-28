@@ -24,7 +24,7 @@ from catalyst.globals.valuation_date import valuation_date
 from catalyst.index_definitions.contract_codes import schedule_months
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.futures_schedule import futures_schedule
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.published_schedule import published_schedule
 from catalyst.instrumentation.work_counts import WorkCounter
@@ -188,7 +188,7 @@ def daily_fixed_slots(components: int, contracts: int, days: int, as_of: str = A
     return int((np.unique(daily_days(components, contracts, days)) < np.datetime64(as_of)).sum())
 
 
-def a_history(as_of: str = AS_OF, ix: Index = GAS) -> MarketHistory:
+def a_history(as_of: str = AS_OF, ix: CodedIndex = GAS) -> MarketHistory:
     cal = calendar(valuation_date(np.datetime64(as_of, "D"), 0.5), ix)
     priced = cal.dates[cal.is_fixed & cal.is_priced]
     settles = 3.0 + (np.arange(priced.size) % 11) / 100

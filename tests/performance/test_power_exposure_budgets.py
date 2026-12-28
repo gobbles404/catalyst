@@ -26,7 +26,7 @@ from catalyst.globals.unit_conversions import UNITS
 from catalyst.globals.valuation_date import valuation_date
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.holiday_calendars import collect_holiday_calendars
-from catalyst.index_definitions.index import Index, index
+from catalyst.index_definitions.index import CodedIndex, index
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.power_block import (
     DELIVERY_DAYS_COUNTED,
@@ -61,7 +61,7 @@ AS_OF = np.datetime64("2027-02-10", "D")
 HOLIDAYS = collect_holiday_calendars((booking.NERC,), WorkCounter())
 
 
-def an_index(name: str, operator: str, block: str) -> Index:
+def an_index(name: str, operator: str, block: str) -> CodedIndex:
     """A power index of that operator's block on the megawatt budgets' schedule of 24 months,
     with their megawatt hour row and megawatt row."""
     return index(
@@ -102,7 +102,7 @@ BASIS_IDS = ["a megawatt level", "a month's energy"]
 
 
 def a_result(
-    rows: int, contracts: int, unit: str, basis: str, on: Index = booking.ERN
+    rows: int, contracts: int, unit: str, basis: str, on: CodedIndex = booking.ERN
 ) -> TradeResults:
     """That many single-month rows on an index, the peak index unless another is given,
     booked, prepared and valued on 10 February 2027."""
@@ -124,7 +124,7 @@ def reported(result: TradeResults, counter: WorkCounter) -> PowerExposure:
 
 
 def several(
-    indexes: tuple[Index, ...], rows: int, contracts: int, unit: str, basis: str
+    indexes: tuple[CodedIndex, ...], rows: int, contracts: int, unit: str, basis: str
 ) -> tuple[TradeResults, ...]:
     """The same rows on each of those indexes, a result each."""
     return tuple([a_result(rows, contracts, unit, basis, on) for on in indexes])
@@ -321,7 +321,7 @@ def test_the_report_runs_the_same_calls_at_any_size(
 def test_several_indexes_run_the_same_calls_at_any_size(
     call_profile: CallProfile,
     numpy_calls: CallProfile,
-    indexes: tuple[Index, ...],
+    indexes: tuple[CodedIndex, ...],
     calls: dict[str, int],
 ) -> None:
     profiles: list[dict[str, int]] = []
@@ -364,7 +364,7 @@ def test_the_report_allocates_by_the_hour(rows: int, contracts: int, unit: str, 
 )
 @pytest.mark.parametrize(("rows", "contracts"), SIZES, ids=IDS)
 def test_several_indexes_allocate_by_the_hour(
-    rows: int, contracts: int, indexes: tuple[Index, ...], kept: int, ceiling: int
+    rows: int, contracts: int, indexes: tuple[CodedIndex, ...], kept: int, ceiling: int
 ) -> None:
     results = several(indexes, rows, contracts, "MW", "hour")
     hours = collected(results, WorkCounter()).utc_start.size

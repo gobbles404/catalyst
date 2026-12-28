@@ -24,7 +24,7 @@ from catalyst.globals.valuation_date import valuation_date
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar, holiday_calendar
 from catalyst.index_definitions.holiday_calendars import collect_holiday_calendars
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex, CodedSchedule
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.published_schedule import published_schedule
 from catalyst.instrumentation.work_counts import WorkCounter
@@ -52,7 +52,9 @@ def days(*texts: str) -> np.ndarray:
     return np.array(texts, dtype="datetime64[D]")
 
 
-def an_index(name: str, schedule: object, publishes: HolidayCalendar | None = None) -> Index:
+def an_index(
+    name: str, schedule: CodedSchedule, publishes: HolidayCalendar | None = None
+) -> CodedIndex:
     """An index over that schedule in MMBTU, a specification of one MMBTU and a reporting lot
     of 2,500, on a publication calendar where its kind takes one."""
     return index_on(

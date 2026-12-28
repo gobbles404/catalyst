@@ -7,9 +7,10 @@ here; and for a monthly power index the block of hours its price is for, since i
 docs/library/index-definitions/index.md is the page."""
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import singledispatch
-from typing import Final, assert_never, cast
+from typing import Final, Generic, TypeVar, assert_never, cast, overload
 
 import numpy as np
 
@@ -31,17 +32,32 @@ from catalyst.index_definitions.index_conventions import (
     measures_of,
 )
 from catalyst.index_definitions.kind import (
+    CODED,
+    CodedKind,
     Kind,
+    LmeKind,
     described,
     named,
     with_holiday_calendar,
     without_holiday_key,
 )
+from catalyst.index_definitions.lme_schedule import LmeSchedule
 from catalyst.index_definitions.power_block import PowerBlock
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.instrumentation.work_counts import WorkCounter
 
-type Schedule = FuturesSchedule | GasDailySchedule | PublishedSchedule
+# A schedule that lists its contracts by code, a futures, a Gas Daily or a published one, and
+# any schedule an index may be defined by, the LME schedule among them, which lists none: its
+# contracts are prompt dates, issue 332. `schedule.codes` is read off the first alone.
+type CodedSchedule = FuturesSchedule | GasDailySchedule | PublishedSchedule
+type Schedule = CodedSchedule | LmeSchedule
+S_co = TypeVar(
+    "S_co",
+    bound=FuturesSchedule | GasDailySchedule | PublishedSchedule | LmeSchedule,
+    covariant=True,
+    default=Schedule,
+)
+K_co = TypeVar("K_co", bound=Kind, covariant=True, default=Kind)
 # Codes of a power index's schedule read for the delivery months they name, each once.
 SCHEDULE_CODES_READ: Final = "schedule_codes_read"
 # The most hours a delivery month holds: 31 days and the hour an autumn clock change gives.
@@ -88,7 +104,7 @@ class ReportingLot:
 
 
 @dataclass(frozen=True, slots=True)
-class Index:
+class Index(Generic[S_co, K_co]):
     """The name as the desk typed it, a label and nothing more, and since #169 the display name, a
     description a reader who does not know the desk's short names would understand, kept as
     typed and read for nothing but the readback; the kind, read off the schedule;
@@ -102,12 +118,18 @@ class Index:
     again. And power_block, since issue 351: the block of delivery hours a power index's
     monthly price is for, by reference, and None on every other index. It is the market's
     own fact, as its name is: two indexes alike in everything but their blocks are two
-    markets with two prices, and one block may stand on the indexes of several hubs."""
+    markets with two prices, and one block may stand on the indexes of several hubs.
+
+    Written `Index` it is an index of any kind, what a handle resolves to. `CodedIndex` is one
+    whose schedule lists its contracts by code, and `LmeIndex` one whose contracts are prompt
+    dates, issue 332: the two type parameters say which schedule and which kind the record
+    holds, so that a contract code is read only where the type says the schedule has codes,
+    and with_codes is the one step from the first to the second."""
 
     name: str
     display_name: str
-    kind: Kind
-    schedule: Schedule
+    kind: K_co
+    schedule: S_co
     holiday_calendar: HolidayCalendar | None
     conventions: IndexConventions
     specifications: ContractSpecifications
@@ -115,6 +137,85 @@ class Index:
     power_block: PowerBlock | None
 
 
+type CodedIndex = Index[CodedSchedule, CodedKind]
+type LmeIndex = Index[LmeSchedule, LmeKind]
+
+
+def with_codes(index: Index, where: str, why: str) -> CodedIndex:
+    """The index as one whose schedule lists its contracts by code, or refused: the one step
+    from an index of any kind, what a handle resolves to, to an index a contract code may be
+    read off, taken once by whoever is about to read one, a batch of trades or a request,
+    so that no reader after it checks again. An LME index is refused in the words of where
+    it stands, `where`, and of what it was asked for, `why`, before any code is looked up:
+    its contracts are prompt dates, and nothing here stands in for a code."""
+    match index.kind:
+        case Kind.FUTURES | Kind.GAS_DAILY | Kind.PUBLISHED:
+            return cast(CodedIndex, index)  # what the kind just said
+        case Kind.LME:
+            raise ValueError(
+                f"{where} {index.name!r} is {described(index.kind, 'index')}, expected {CODED} "
+                f"index; {why}"
+            )
+        case _:
+            assert_never(index.kind)
+
+
+def all_with_codes(indexes: Sequence[Index], why: str) -> tuple[CodedIndex, ...]:
+    """The indexes of a batch of trades or a request, each as one with codes, with_codes on
+    each in the order given, the first that has none refused by its place where there are
+    several, `index 2 'LME Lead'`, as the pair rules name an index, and as `index` alone
+    where there is one."""
+    several = len(indexes) > 1
+    return tuple(
+        [
+            with_codes(index, f"index {place}" if several else "index", why)
+            for place, index in enumerate(indexes, start=1)
+        ]
+    )
+
+
+@overload
+def index(
+    name: str,
+    display_name: str,
+    schedule: CodedSchedule,
+    conventions: IndexConventions,
+    specifications: ContractSpecifications,
+    holiday_key: str | None,
+    reporting_lot: str | None,
+    units: UnitConversions,
+    holiday_calendars: HolidayCalendars | None,
+    power_block: PowerBlock | None,
+    counter: WorkCounter,
+) -> CodedIndex: ...
+@overload
+def index(
+    name: str,
+    display_name: str,
+    schedule: LmeSchedule,
+    conventions: IndexConventions,
+    specifications: ContractSpecifications,
+    holiday_key: str | None,
+    reporting_lot: str | None,
+    units: UnitConversions,
+    holiday_calendars: HolidayCalendars | None,
+    power_block: PowerBlock | None,
+    counter: WorkCounter,
+) -> LmeIndex: ...
+@overload
+def index(
+    name: str,
+    display_name: str,
+    schedule: object,
+    conventions: IndexConventions,
+    specifications: ContractSpecifications,
+    holiday_key: str | None,
+    reporting_lot: str | None,
+    units: UnitConversions,
+    holiday_calendars: HolidayCalendars | None,
+    power_block: PowerBlock | None,
+    counter: WorkCounter,
+) -> Index: ...
 def index(
     name: str,
     display_name: str,
@@ -136,7 +237,9 @@ def index(
 
     The kind is read off the object the seam hands over, the one way the library tells kinds
     apart, as the market history reads its fixings'; an object of no schedule kind is refused
-    here in the library's words, since the seam names no kind for it. A futures index names
+    here in the library's words, since the seam names no kind for it. A caller that holds a
+    schedule of a known kind gets the index of that kind back, the overloads above, and one
+    that holds any object, the seam, an index of any. A futures index names
     its holiday calendar by key, one name of the collection or several joined by a plus sign,
     bound here once by the step every reader of a key shares, calendar_of, and held by
     reference, so nothing later looks a name up; a Gas Daily index names its publication
@@ -144,7 +247,8 @@ def index(
     pricing dates is a day that calendar publishes, Monday to Friday and no holiday of it,
     the one fact that lives across the schedule and the calendar and so is checked where they
     meet, the first that is not refused by its row; a published index leaves the key out, and
-    one given is refused before it is looked up. Then the power block, since issue 351,
+    one given is refused before it is looked up; and so does an LME index, issue 332, whose
+    schedule holds the two calendars its dates are read by. Then the power block, since issue 351,
     where one is given: it stands on a published schedule with one print per contract month
     and no other, on an index quoted per a unit of electricity, each code naming a delivery
     month of its own, _the_power_block's rule, and is kept by reference; left out, the index
@@ -283,7 +387,7 @@ def _the_reporting_lot(
 @singledispatch
 def _of(schedule: object) -> Kind:
     raise ValueError(
-        f"schedule is {named(schedule)}, expected a futures, Gas Daily or published schedule"
+        f"schedule is {named(schedule)}, expected a futures, Gas Daily, published or LME schedule"
     )
 
 
@@ -302,6 +406,11 @@ def published_index(schedule: PublishedSchedule) -> Kind:
     return Kind.PUBLISHED
 
 
+@_of.register
+def lme_index(schedule: LmeSchedule) -> Kind:
+    return Kind.LME
+
+
 def _the_calendar(
     kind: Kind,
     schedule: object,
@@ -312,7 +421,8 @@ def _the_calendar(
     """The holiday calendar the kind takes, holiday-keys.md: a futures index's market's or a
     Gas Daily index's publication calendar, the one its key selects from the collection, the
     key required, and a Gas Daily schedule's last pricing dates held to it; none for a
-    published index, a key given refused before anything is looked up."""
+    published index, a key given refused before anything is looked up, and none of its own
+    for an LME index, whose schedule was made with the two its dates are read by."""
     match kind:
         case Kind.FUTURES:
             return with_holiday_calendar(
@@ -324,7 +434,7 @@ def _the_calendar(
             )
             _priced_on_publishing_days(cast(GasDailySchedule, schedule), publication)
             return publication
-        case Kind.PUBLISHED:
+        case Kind.PUBLISHED | Kind.LME:
             without_holiday_key(holiday_key, kind)
             return None
         case _:
@@ -343,9 +453,10 @@ def _the_power_block(
     the kind. One given stands on a published schedule with one print per contract month: a
     delivery month of power has one price, the month's average over the block's hours, set
     after the month has delivered, and the block says which hours those are and how many. A
-    futures schedule and a Gas Daily schedule price by the day and are refused by their
-    kind; a published schedule with two prints in a month is refused by the first such
-    month. Then the index's price is quoted per a unit of electricity, ELECTRICITY, the
+    futures schedule and a Gas Daily schedule price by the day, and an LME schedule lists
+    dated prompts, issue 332: each is refused by its kind; a published schedule with two
+    prints in a month is refused by the first such month. Then the index's price is quoted
+    per a unit of electricity, ELECTRICITY, the
     fact the trades already read to tell power from fuel: a block's hours make megawatt
     hours, and on an index quoted per MMBTU the tables would restate them as heat at
     3.412, the conversion a price of power against fuel is never made by. The unit is
@@ -363,7 +474,7 @@ def _the_power_block(
         "of power having one price"
     )
     match kind:
-        case Kind.FUTURES | Kind.GAS_DAILY:
+        case Kind.FUTURES | Kind.GAS_DAILY | Kind.LME:
             raise ValueError(f"power_block is given with {described(kind, 'schedule')}, {wanted}")
         case Kind.PUBLISHED:
             published = cast(PublishedSchedule, schedule)

@@ -31,7 +31,7 @@ from catalyst.globals.unit_conversions import UNITS
 from catalyst.globals.valuation_date import valuation_date
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.futures_schedule import FuturesSchedule, futures_schedule
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market_history import MarketHistory, market_history
@@ -88,7 +88,7 @@ def spread(template: dict[str, object], n: int, counter: WorkCounter) -> Trades:
     return trades((A, C), ticket, made, UNITS, counter, CALENDARS)
 
 
-def history_of(index: Index) -> MarketHistory:
+def history_of(index: CodedIndex) -> MarketHistory:
     """The index's history on 4 January 2027: 3.00 on every fixed business day."""
     cal = calendar(valuation_date(np.datetime64(AS_OF, "D"), 0.5), index)
     assert isinstance(index.schedule, FuturesSchedule)

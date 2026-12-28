@@ -38,7 +38,7 @@ from catalyst.globals.payments import curve_starts_on
 from catalyst.globals.unit_conversions import UnitConversions
 from catalyst.index_definitions.contract_codes import schedule_months
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex, Index, all_with_codes
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.fields import FieldValues
 from catalyst.market.market import Market
@@ -188,6 +188,9 @@ def rfq(
     _the_fields(ticket)
     rowed = ticket.has("payment_day")  # the request's rows hold the payment days, issue 317
     terms = the_terms(template, counter, rowed)
+    # The one place a request's indexes are held to schedules with contract codes: an LME index,
+    # whose contracts are prompt dates, is refused here, before any code is read.
+    indexes = all_with_codes(indexes, "a request for quote is not supported on an LME index")
     paired = the_pair(indexes, terms, "indexes")
     index = indexes[0]
     the_frequency(terms, index.kind, "the request", indexes[1].kind if paired else None)
@@ -311,7 +314,7 @@ def rfq(
 
 
 def _the_unit(
-    indexes: tuple[Index, ...], terms: Terms, units: UnitConversions, counter: WorkCounter
+    indexes: tuple[CodedIndex, ...], terms: Terms, units: UnitConversions, counter: WorkCounter
 ) -> tuple[str, tuple[float, ...]]:
     """The unit a request's quantities are in and what one of it is on each index, issue 321,
     resolved once by a booking's rules, the first failure being the message: the template's
@@ -362,7 +365,7 @@ def _the_unit(
 
 def _the_quote_quantities(
     component_quantity: NDArray[np.float64],
-    indexes: tuple[Index, ...],
+    indexes: tuple[CodedIndex, ...],
     unit: str,
     sizes: tuple[float, ...],
     component: Callable[[int], str],

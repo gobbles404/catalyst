@@ -33,7 +33,7 @@ from catalyst.index_definitions.holiday_calendars import (
     calendar_key,
     collect_holiday_calendars,
 )
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FIXED_FLOAT, FLOAT_FLOAT, Instrument
 from catalyst.quoting.quote import quote, quote_by_dates
@@ -85,7 +85,7 @@ def booked(
     template: Mapping[str, object] = TEMPLATE,
     calendars: HolidayCalendars | None = CALENDARS,
     counter: WorkCounter | None = None,
-    indexes: tuple[Index, ...] = (TOY,),
+    indexes: tuple[CodedIndex, ...] = (TOY,),
     definition: Instrument = FIXED_FLOAT,
 ) -> Trades:
     return trades(

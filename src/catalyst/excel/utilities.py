@@ -14,7 +14,7 @@ from typing import Annotated, Any, assert_never, cast
 import numpy as np
 from numpy.typing import NDArray
 
-from catalyst.calendar.calendar import Calendar
+from catalyst.calendar.calendar import Calendar, CodedCalendar, calendar_with_codes
 from catalyst.cashflows.booking import Cashflows
 from catalyst.cashflows.valuation import CashflowResults
 from catalyst.excel.bridge import (
@@ -43,8 +43,9 @@ from catalyst.index_definitions.futures_schedule import FuturesSchedule
 from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
 from catalyst.index_definitions.holiday_calendars import HolidayCalendars
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedSchedule, Index
 from catalyst.index_definitions.index_conventions import IndexConventions
+from catalyst.index_definitions.kind import Kind
 from catalyst.index_definitions.periods import day_count, end_date, start_date
 from catalyst.index_definitions.power_block import PowerBlock, block_words, hour_count
 from catalyst.index_definitions.published_schedule import PublishedSchedule
@@ -177,7 +178,21 @@ def published_schedule_table(obj: PublishedSchedule) -> MixedArray:
 
 
 @shown.register
-def calendar_table(obj: Calendar, rows: int | None = None) -> MixedArray:
+def calendar_table(obj: Calendar) -> MixedArray:
+    # A calendar of any kind, what a handle resolves to: one over a schedule with contract
+    # codes shows the code of each period's contract.
+    match obj.index.kind:
+        case Kind.FUTURES | Kind.GAS_DAILY | Kind.PUBLISHED:
+            return coded_calendar_table(cast(CodedCalendar, obj))  # what the kind just said
+        case Kind.LME:
+            return coded_calendar_table(
+                calendar_with_codes(obj, "a readback is not supported on an LME calendar")
+            )
+        case _:
+            assert_never(obj.index.kind)
+
+
+def coded_calendar_table(obj: CodedCalendar, rows: int | None = None) -> MixedArray:
     # The dates and the flags were made when the calendar was; the prompt contract's code is
     # read from the schedule of the index the calendar keeps, one take over the rows, and
     # nothing is rebuilt. A market asks for the first rows alone, those its quotes cover: each
@@ -271,7 +286,7 @@ def market_history_table(obj: MarketHistory) -> MixedArray:
         columns.append(
             (f"nearby_{n + 1}_fixing_price", "float64", words, ((obj.fixed_rows, prices[:, n]),))
         )
-    return _priced_columns(calendar_table(calendar), columns)
+    return _priced_columns(coded_calendar_table(calendar), columns)
 
 
 @shown.register
@@ -294,7 +309,7 @@ def market_table(obj: Market) -> MixedArray:
     fixed = (history.fixed_rows, history.fixing_prices[:, 0])
     quoted = (live, obj.live_prices(calendar.contract[live]))
     return _priced_columns(
-        calendar_table(calendar, rows), [("price", "float64", "closed", (fixed, quoted))]
+        coded_calendar_table(calendar, rows), [("price", "float64", "closed", (fixed, quoted))]
     )
 
 
@@ -434,7 +449,8 @@ def index_conventions_table(obj: IndexConventions) -> MixedArray:
 @shown.register
 def index_table(obj: Index) -> MixedArray:
     # What the index holds, one row: its name and, since #169, the display name beside it, its
-    # kind, how many contracts its schedule has,
+    # kind, how many contracts its schedule has, a count an LME index leaves out since issue
+    # 332, its schedule listing no contract of its own and its calendar the prompts of a day,
     # how many the specifications name, whether a holiday calendar was given, and the reporting
     # lot, its name with its size, its unit and the two conversions the index resolved, or the
     # word unset and nothing after it for an index made without one, the two conversions of a
@@ -443,22 +459,27 @@ def index_table(obj: Index) -> MixedArray:
     # that carries a power block, the block's operator and its name as its own readback shows
     # them, ERCOT and 7x16, the two columns absent on every other index. The parts spill
     # through their own handles; nothing of them is read here but two lengths.
-    headers = [
-        "name",
-        "display_name",
-        "kind",
-        "contracts",
-        "specifications",
-        "has_holiday_calendar",
-        "reporting_lot",
-    ]
-    types = ["str", "str", "str", "int64", "int64", "bool", "str"]
+    headers = ["name", "display_name", "kind"]
+    types = ["str", "str", "str"]
     lot = obj.reporting_lot
     columns: list[NDArray[Any] | tuple[str, ...]] = [
         (obj.name,),
         (obj.display_name,),
         (obj.kind.value,),
-        np.array([len(obj.schedule.codes)], dtype=np.int64),
+    ]
+    match obj.kind:
+        case Kind.FUTURES | Kind.GAS_DAILY | Kind.PUBLISHED:
+            codes = cast(CodedSchedule, obj.schedule).codes  # what the kind just said
+            headers += ["contracts"]
+            types += ["int64"]
+            columns += [np.array([len(codes)], dtype=np.int64)]
+        case Kind.LME:
+            pass
+        case _:
+            assert_never(obj.kind)
+    headers += ["specifications", "has_holiday_calendar", "reporting_lot"]
+    types += ["int64", "bool", "str"]
+    columns += [
         np.array([len(obj.specifications.names)], dtype=np.int64),
         np.array([obj.holiday_calendar is not None], dtype=bool),
         ("unset" if lot is None else lot.name,),
@@ -1439,7 +1460,10 @@ def util_ReadPrompt(
     """Reads the contract code for the first price expected in the calendar's market price
     vector."""
     # The calendar's own reading of its first unfixed period: text in the cell, no object kept.
-    return calendar.prompt_code()
+    # An LME calendar is refused first: its contracts are prompt dates and have no code.
+    return calendar_with_codes(
+        calendar, "an LME contract is a prompt date and has no code"
+    ).prompt_code()
 
 
 @excel_function

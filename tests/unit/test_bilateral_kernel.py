@@ -41,7 +41,7 @@ from catalyst.globals.discount_curve_set import DiscountCurveSet, collect_discou
 from catalyst.globals.unit_conversions import UNITS
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.futures_schedule import futures_schedule
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FIXED_FLOAT
@@ -148,7 +148,7 @@ def terms_of(
     settlement: Settlement = Settlement.FINANCIAL,
     contracts: tuple[int, ...] | None = None,
     fixed: float = 70.0,
-    ix: Index = UNIT,
+    ix: CodedIndex = UNIT,
     key: str = "SOFR",
 ) -> ResolvedTrades:
     """One lastday trade per quantity, each its own payment group, at 70 on F27 of UNIT unless

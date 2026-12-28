@@ -25,7 +25,7 @@ from catalyst.globals.valuation_date import valuation_date
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.futures_schedule import futures_schedule
 from catalyst.index_definitions.holiday_calendar import holiday_calendar
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FIXED_FLOAT, FLOAT_FLOAT
@@ -175,7 +175,7 @@ def a_template(route: str) -> QuoteTemplate:
     return QuoteTemplate(FIXED_FLOAT, tuple(values), MappingProxyType(values), WEEKENDS_ONLY)
 
 
-def in_june(ix: Index = CAL) -> Market:
+def in_june(ix: CodedIndex = CAL) -> Market:
     cal = calendar(valuation_date(JUNE_16, 0.5), ix)
     priced = cal.dates[cal.is_fixed & cal.is_priced]
     settles = np.where(priced >= np.datetime64("2027-06-01", "D"), 38.0, 30.0)

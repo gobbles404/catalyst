@@ -44,7 +44,7 @@ from catalyst.globals.unit_conversions import UNITS
 from catalyst.globals.valuation_date import valuation_date
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar, holiday_calendar
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.periods import end_date, start_date
 from catalyst.index_definitions.published_schedule import published_schedule
@@ -182,7 +182,7 @@ def physical(method: str = "lastday", per: str = "month") -> QuoteTemplate:
 Settle = Callable[[np.datetime64], float] | float
 
 
-def a_history(ix: Index, as_of: str, settle: Settle) -> MarketHistory:
+def a_history(ix: CodedIndex, as_of: str, settle: Settle) -> MarketHistory:
     """The index's history valued on that day: a settle on every fixed business day of its
     calendar, the number given or the number a function gives each day, newest first as the
     fixings creator takes them."""
@@ -194,7 +194,7 @@ def a_history(ix: Index, as_of: str, settle: Settle) -> MarketHistory:
     return market_history(cal, futures_fixings(priced[::-1].copy(), settles[::-1, None].copy(), ix))
 
 
-def priced(ix: Index, as_of: str, settle: Settle, *quotes: float) -> Market:
+def priced(ix: CodedIndex, as_of: str, settle: Settle, *quotes: float) -> Market:
     """The index's market on that day: the history and the quotes from the prompt contract on."""
     return quoted(a_history(ix, as_of, settle), *quotes)
 
