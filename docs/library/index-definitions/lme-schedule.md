@@ -20,14 +20,16 @@ def _CreateLMESchedule(
 ) -> Handle[LmeSchedule]: ...
 ```
 
+A label in column A has its value beside it in B, and a formula is the cell it is shown in, so every reference below is the cell that holds the thing:
+
 | | A | B | C | D | E |
 |---|---|---|---|---|---|
-| 1 | `=_CreateHolidayCalendar("LME", …)` | shows `30512:holiday_calendar:LME:2` | | retained prompt | settlement |
-| 2 | `=_CreateHolidayCalendar("NYFED", …)` | shows `30512:holiday_calendar:NYFED:3` | | 06/19/2030 | unresolved |
-| 3 | `=_CollectHolidayCalendars(B1:B2)` | shows `30512:holiday_calendars:4` | | | |
-| 4 | first date | 11/02/2026 | | | |
-| 5 | `=_CreateLMESchedule("lead", "LME", "NYFED", B3, B4, D2, E2)` | shows `30512:lme_schedule:5` | | | |
-| 6 | `=_CreateIndex("LME Lead", "LME lead, USD", B5, B10, B11)` | shows `30512:index:LME Lead:8`, B10 and B11 holding the conventions and the specifications | | | |
+| 1 | holiday calendars | `30512:holiday_calendars:4`, the [collection](collect-holiday-calendars.md) holding the calendars named LME and NYFED | | retained prompt | settlement |
+| 2 | first date | 11/02/2026 | | 06/19/2030 | unresolved |
+| 3 | `=_CreateLMESchedule("lead", "LME", "NYFED", B1, B2, D2, E2)` | shows `30512:lme_schedule:5` | | | |
+| 4 | conventions | `30512:index_conventions:6`, DOLLAR per MT with quantities in MT | | | |
+| 5 | specifications | `30512:contract_specifications:7`, one row named `LOT`, lead's lot of 25 MT | | | |
+| 6 | `=_CreateIndex("LME Lead", "LME lead, USD", A3, B4, B5, , "LOT")` | shows `30512:index:LME Lead:8` | | | |
 
 - **`metal`** is one of five words, exact and lower case: `aluminium`, `copper`, `lead`, `zinc`, `nickel`. It selects the two limits in [the table below](#the-prompts-listed-on-a-day), which the library holds. No limit and no exchange or vendor code is taken from the sheet.
 - **`trading_holiday_key`** names the calendar of the days the LME does not trade, and **`settlement_holiday_key`** the calendar of the days dollars do not settle. Each is a [holiday key](collect-holiday-calendars.md), one calendar's name or several joined by `+`, selecting from `holiday_calendars`. The two are kept apart because the Cash rule counts its first step on one and its second on the other, and they select different calendars: [one selection for both](#the-two-calendars) is refused.
@@ -36,7 +38,7 @@ def _CreateLMESchedule(
 
 The index takes the schedule in its schedule slot and reads its kind, `LME`, off it. It takes no holiday key and no power block: the schedule already holds both calendars. [index.md](index.md#an-lme-index) has the rest.
 
-`=util_ReadHandle(B5)` shows what the schedule holds, the rules on every row and a row per retained prompt:
+`=util_ReadHandle(A3)` shows what the schedule holds, the rules on every row and a row per retained prompt:
 
 | metal | third_wednesday_months | second_business_day_months | trading_holiday_key | settlement_holiday_key | first_date | retained_prompt | retained_settlement |
 |---|---|---|---|---|---|---|---|
@@ -71,8 +73,6 @@ The exchange's rulebook has two kinds of day, and the rules below use both.
 
 The desk gives the two lists apart, and the library makes the settlement days itself, so the LME's own holidays cannot be left out of the second. A US bank holiday the LME trades through, Veterans Day or Juneteenth, is an LME business day and no settlement day.
 
-## The Cash prompt of a day
-
 So the two keys are two selections, and one selection given for both is refused. It is the one input typed in two places, and it would make every LME business day a settlement day:
 
 | `trading_holiday_key` | `settlement_holiday_key` | Cash prompt of Mon 11/09/2026 |
@@ -83,6 +83,8 @@ So the two keys are two selections, and one selection given for both is refused.
 | `LME+NYFED` | `NYFED+LME` | refused, the same names in another order |
 
 The check reads the names the two keys select and never the days the calendars list: two calendars of different names that list the same days are taken as they are.
+
+## The Cash prompt of a day
 
 The exchange's definition, in two steps:
 
@@ -172,9 +174,9 @@ In this order, the first failure being the message. Rows count as the sheet coun
 |---|---|
 | the metal is one of the five | `metal is 'tin', expected aluminium, copper, lead, zinc or nickel` |
 | each key names calendars of the collection | `trading_holiday_key is 'LSE', expected names of the collection's calendars, 'LME' and 'NYFED'; it holds no 'LSE'` |
+| the two keys select different calendars | `settlement_holiday_key is 'LME', the same calendars as trading_holiday_key 'LME', expected the days dollars do not settle, a selection of its own; one selection for both would make every LME business day a settlement day` |
 | the two retained columns come together | `retained_settlement is missing, expected one per retained_prompt, a date or the word unresolved` |
 | one settlement per prompt | `retained_settlement has 1 row, expected 2, one per retained_prompt` |
-| the two keys select different calendars | `settlement_holiday_key is 'LME', the same calendars as trading_holiday_key 'LME', expected the days dollars do not settle, a selection of its own; one selection for both would make every LME business day a settlement day` |
 | a settlement is a date or the word `unresolved`, exactly; a date typed as text is text | `retained_settlement row 1 is '06/20/2030', expected a date or the word unresolved` |
 | each prompt once | `retained_prompt row 3 is 2030-06-19, already given at row 1` |
 | a retained prompt is a day that does not settle | `retained_prompt row 2 is 2030-06-20, a settlement day by the two calendars, expected a day that is not one; an ordinary prompt settles on its date and needs no row` |

@@ -10,12 +10,15 @@ It reads the calendar [`_CreateCalendar`](../calendar/calendar.md#an-lme-calenda
 def util_ReadLMEPrompts(calendar: Handle[Calendar]) -> MixedArray: ...
 ```
 
+The sheet of [lme-schedule.md](../index-definitions/lme-schedule.md#worksheet-contract)'s example, carried on under its six rows, where A6 is the lead index:
+
 | | A | B |
 |---|---|---|
-| 1 | as_of | 12/24/2026 |
-| 2 | `=_CreateValuationDate(B1, 0)` | shows `30512:valuation_date:1` |
-| 3 | `=_CreateCalendar(A2, B8)` | shows `30512:calendar:LME Lead:9`, B8 the lead index of [lme-schedule.md](../index-definitions/lme-schedule.md#worksheet-contract) |
-| 5 | `=util_ReadLMEPrompts(A3)` | spills 139 prompts under two heading rows |
+| 6 | `=_CreateIndex("LME Lead", "LME lead, USD", A3, B4, B5, , "LOT")` | shows `30512:index:LME Lead:8` |
+| 7 | as_of | 12/24/2026 |
+| 8 | `=_CreateValuationDate(B7, 0)` | shows `30512:valuation_date:9` |
+| 9 | `=_CreateCalendar(A8, A6)` | shows `30512:calendar:LME Lead:10` |
+| 11 | `=util_ReadLMEPrompts(A9)` | spills A11:B151, the two heading rows and 139 prompts, under every cell it reads |
 
 | prompt_date | settlement_date |
 |---|---|
