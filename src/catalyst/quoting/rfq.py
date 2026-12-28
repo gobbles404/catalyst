@@ -279,6 +279,7 @@ def rfq(
             method,
             np.full(components, terms.nearby, dtype=np.intp),
             component,
+            lambda held=schedules[k][0]: held,  # the months the periods were resolved by
         )
         references.setflags(write=False)
         legs.append(Leg(leg_index, schedule, contract, observations, references, coefficients[k]))

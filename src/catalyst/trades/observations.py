@@ -155,8 +155,10 @@ def observed(
     component covers the index's market is open on, an equal share each, the whole month from a
     contract code and a booked period's share of it from dates: one business-day count over the
     components for the days of each, and one business-day offset over the observations, the first
-    day covered rolled forward and counted on. An expiry the index's market is closed on is
-    refused by its contract and no trade under penultimate and last3day, the schedule's day being
+    day covered rolled forward and counted on; and icenearby, issue 361, the same days and
+    shares by the same rule, its one difference the contract a day is read on. An expiry the
+    index's market is closed on is refused by its contract and no trade under penultimate and
+    last3day, the schedule's day being
     every row's, since the days before a closed expiry are not the last days the market priced
     the contract, and rolling the expiry would change the schedule the desk gave; under lastday
     the encoding refuses the observation itself; under asian a closed day is simply no
@@ -382,7 +384,9 @@ def _the_days(
                 days.ravel(),
                 np.full(count * LAST3DAY_OFFSETS.size, 1 / LAST3DAY_OFFSETS.size),
             )
-        case ScheduleMethod.ASIAN:
+        case ScheduleMethod.ASIAN | ScheduleMethod.ICENEARBY:
+            # One rule for both, issue 361: icenearby is asian's days and shares, and
+            # differs in the contract one day is read on, the encoding's to choose.
             days = np.busday_count(start, end + np.timedelta64(1, "D"), holidays=holidays.holiday)
             if (days == 0).any():
                 k = int((days == 0).argmax())
@@ -395,8 +399,8 @@ def _the_days(
                 raise ValueError(
                     f"{label} of {named(component)} has no pricing day from {start[k]} to "
                     f"{end[k]}, expected a Monday to Friday of the days it covers the index's "
-                    "market is open on; the asian method averages the pricing days a component "
-                    "covers"
+                    f"market is open on; the {kind.value} method averages the pricing days a "
+                    "component covers"
                 )
             total = int(days.sum())
             component = np.repeat(on, days)
@@ -410,7 +414,8 @@ def _the_days(
 
 
 FUTURES_WHOLE = (
-    "the expiry-based methods take the contract's month entire, and a part of it prices under asian"
+    "the expiry-based methods take the contract's month entire, and a part of it prices under "
+    "asian or icenearby"
 )
 PUBLISHED_LASTDAY = "under lastday a month's one print is the price of the whole month"
 
@@ -493,7 +498,7 @@ def _with_expiries_priced(
                     "the last3day method takes an expiry the market prices and the two business "
                     "days before it"
                 )
-            case ScheduleMethod.LASTDAY | ScheduleMethod.ASIAN:
+            case ScheduleMethod.LASTDAY | ScheduleMethod.ASIAN | ScheduleMethod.ICENEARBY:
                 rule = "the expiry-based methods take an expiry the market prices"
             case _:
                 assert_never(METHODS[int(method[k])])

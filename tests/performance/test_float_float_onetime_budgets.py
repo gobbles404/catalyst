@@ -140,6 +140,7 @@ WINDOW_FUNCTIONS = {
     "contract_days": 2,  # each leg's own, made where a row is a window
     "window_rows": 2,  # and searched once for the contract pricing the windows' first day
     "_the_averaged": 4,  # the method asian, each leg, in the resolution and in the kernel
+    "averages_pricing_days": 4,  # the fact it reads
     "month_bounds": 1,  # the windows' last months' ends
 }
 

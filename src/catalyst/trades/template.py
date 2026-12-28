@@ -173,7 +173,7 @@ def settlement_of(where: str, text: str) -> Settlement:
 
 
 def schedule_method_of(where: str, text: str) -> ScheduleMethod:
-    return choice(where, text, ScheduleMethod, "lastday, penultimate, last3day or asian")
+    return choice(where, text, ScheduleMethod, "lastday, penultimate, last3day, asian or icenearby")
 
 
 def quantity_per_of(where: str, text: str) -> QuantityPer:

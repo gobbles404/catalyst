@@ -365,9 +365,9 @@ def test_a_window_whose_month_fragment_has_no_pricing_day_is_one_period_or_refus
     assert batch.resolved.payment is not None
     assert [str(d) for d in batch.resolved.payment.date] == ["2027-02-12"]
     assert refused(CL, ticket, {**template, "schedule_method": "lastday"}) == (
-        "schedule_method of trade 1 at row 1 is 'lastday', expected 'asian' under "
-        "settlement_frequency = onetime; a onetime period averages every pricing day it covers, "
-        "and the expiry-based methods take their contract's month"
+        "schedule_method of trade 1 at row 1 is 'lastday', expected 'asian' or "
+        "'icenearby' under settlement_frequency = onetime; a onetime period averages every "
+        "pricing day it covers, and the expiry-based methods take their contract's month"
     )
     assert refused(CL, ticket, {**template, "settlement_frequency": "monthly"}) == (
         "F27 of trade 1 at row 1 has no pricing day from 2027-01-30 to 2027-01-31, expected a "
@@ -598,7 +598,8 @@ def test_the_window_crosses_the_seam_and_reads_back_its_dates_as_the_booked_peri
         )
     ) == (
         "#ERROR _CreateTrades: ValueError: schedule_method of trade 1 at row 1 is 'lastday', "
-        "expected 'asian' under settlement_frequency = onetime; a onetime period averages every "
+        "expected 'asian' or 'icenearby' under settlement_frequency = onetime; a onetime period "
+        "averages every "
         "pricing day it covers, and the expiry-based methods take their contract's month"
     )
 

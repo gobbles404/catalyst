@@ -301,7 +301,8 @@ def test_a_window_is_found_on_each_legs_own_schedule() -> None:
 # --- the rules ------------------------------------------------------------------------------------
 
 AVERAGED = (
-    "expected 'asian' under settlement_frequency = onetime; a onetime period averages every "
+    "expected 'asian' or 'icenearby' under settlement_frequency = onetime; a onetime period "
+    "averages every "
     "pricing day it covers, and the expiry-based methods take their contract's month"
 )
 

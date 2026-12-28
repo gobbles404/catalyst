@@ -385,7 +385,8 @@ def test_a_window_is_two_futures_legs_both_averaged() -> None:
         ("second_schedule_method", a_window(second_schedule_method="lastday")),
     ):
         assert refused_dates(pair, *window, template) == (
-            f"{field} of the quote is 'lastday', expected 'asian' under settlement_frequency = "
+            f"{field} of the quote is 'lastday', expected 'asian' or 'icenearby' under "
+            "settlement_frequency = "
             "onetime; a onetime period averages every pricing day it covers, and the "
             "expiry-based methods take their contract's month"
         )

@@ -409,7 +409,7 @@ def test_two_dates_quote_the_pair_by_the_month_and_a_part_of_a_printed_month_is_
     assert str(refusal.value) == (
         "F27 of the quote is covered from 2027-01-11 to 2027-01-31, part of its month, expected "
         "the whole month under lastday; the expiry-based methods take the contract's month "
-        "entire, and a part of it prices under asian"
+        "entire, and a part of it prices under asian or icenearby"
     )
     printed = (
         "F27 of the quote is covered from 2027-01-11 to 2027-01-31, part of its month, expected "
@@ -459,7 +459,8 @@ def test_the_template_holds_the_second_method_exactly_when_the_markets_are_two()
     )
     # A method no index takes is refused where the template is read, whatever the markets.
     assert refused((a,), "F27", terms(second="first")) == (
-        "second_schedule_method is 'first', expected lastday, penultimate, last3day or asian"
+        "second_schedule_method is 'first', expected lastday, penultimate, last3day, asian or "
+        "icenearby"
     )
 
 
@@ -826,7 +827,7 @@ def test_the_sheet_refuses_a_pairs_markets_in_the_seams_words_and_the_librarys(
         "fixed_float", across("route", "second_schedule_method"), across("cleared", "first")
     ) == (
         "#ERROR _CreateQuoteTemplate: ValueError: second_schedule_method is 'first', expected "
-        "lastday, penultimate, last3day or asian"
+        "lastday, penultimate, last3day, asian or icenearby"
     )
     shown = spilled(ENTRY["util_ReadHandle"](pair))
     assert shown[2][shown[0].index("second_schedule_method")] == "lastday"

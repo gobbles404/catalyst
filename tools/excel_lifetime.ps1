@@ -1922,7 +1922,7 @@ $pairs = {
     Put $state $sheet "L15" "lastday"
     Check "another second method gives the template a new handle" ((Text $state $sheet "J46") -ne $template -and (Text $state $sheet "J46").StartsWith("${id}:trade_template:")) (Text $state $sheet "J46")
     $failed = Text $state $sheet "J47"
-    Check "and fails the window in the rule's words, by its field and trade" ($failed -eq "#ERROR _CreateTrades: ValueError: second_schedule_method of trade 1 at row 1 is 'lastday', expected 'asian' under settlement_frequency = onetime; a onetime period averages every pricing day it covers, and the expiry-based methods take their contract's month") $failed
+    Check "and fails the window in the rule's words, by its field and trade" ($failed -eq "#ERROR _CreateTrades: ValueError: second_schedule_method of trade 1 at row 1 is 'lastday', expected 'asian' or 'icenearby' under settlement_frequency = onetime; a onetime period averages every pricing day it covers, and the expiry-based methods take their contract's month") $failed
     Check "the preparation fails as its consumer, the creator's text carried once" ((Text $state $sheet "J48") -eq "#ERROR _PrepareTrades: trades is the creator's failure, expected trades handle: $failed") (Text $state $sheet "J48")
     Check "and the reads show #REF!, no number" ((Text $state $sheet "J50") -eq "#REF!" -and (Text $state $sheet "J51") -eq "#REF!") ((Text $state $sheet "J50") + " " + (Text $state $sheet "J51"))
     $c = Settle $state $sheet { param($c) $c.Live -eq 36 }

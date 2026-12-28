@@ -323,6 +323,7 @@ LEDGER = {
     "open_days": 1,
     "contract_on": 1,
     "requires_booked_reference": 1,
+    "rolls_on_the_last_trading_day": 1,  # issue 361: whether a day rolls, once
     "calendar_rows": 1,
     "_the_prices": 1,
     "averaged": 1,  # a month of one price is that price
@@ -492,6 +493,7 @@ def test_two_dates_run_the_quotes_functions_once_but_the_labels(call_profile: Ca
     assert window == {
         **shared,
         "_the_averaged": 1,  # the method's look under onetime, a step of its own since #279
+        "averages_pricing_days": 1,  # the fact it reads
         "quote_by_dates": 1,
         "quote_by_dates.<locals>.<lambda>": 1,
         "_the_dates": 1,
@@ -588,6 +590,7 @@ PER_LEG = (
     "open_days",
     "contract_on",
     "requires_booked_reference",
+    "rolls_on_the_last_trading_day",
     "calendar_rows",
     "_the_prices",
     "averaged",

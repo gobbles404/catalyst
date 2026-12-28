@@ -813,6 +813,7 @@ def test_the_creator_binds_once_per_column_resolves_once_and_publishes_once(
         "_the_references": 1,
         "observation_references": 1,  # the reader shared with a quote, template-based-quoting.md
         "requires_booked_reference": 1,  # the methods' fact the references read, once
+        "rolls_on_the_last_trading_day": 1,  # issue 361: whether a day rolls, once
         "with_holiday_calendar": 2,  # the observations' and the encoding's
         "open_days": 1,
         "contract_on": 1,
@@ -1136,6 +1137,7 @@ def test_a_onetime_window_is_one_component_across_its_month_end_and_nothing_runs
         "contract_days": 1,  # the days the schedule's contracts price on, a window's search
         # key, made since #279 where a row is a window and for no batch of months
         "_the_averaged": 2,  # since #279 the method's look under onetime is a step of its own,
+        "averages_pricing_days": 2,  # the fact it reads
         # shared with a second leg's, once in each of the rule's two runs; the look itself is
         # the one it was
     }

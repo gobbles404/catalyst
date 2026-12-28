@@ -1266,7 +1266,7 @@ def test_the_expiry_based_methods_take_whole_months_from_dates_and_refuse_a_part
         ) == (
             "Z26 of trade 16 at row 1 is covered from 2026-12-15 to 2026-12-31, part of its "
             f"month, expected the whole month under {method}; the expiry-based methods take the "
-            "contract's month entire, and a part of it prices under asian"
+            "contract's month entire, and a part of it prices under asian or icenearby"
         )
     # Two rows, the second a part of its month: the refusal names the second, not the first.
     two_rows: dict[str, list[object]] = {
@@ -1280,7 +1280,7 @@ def test_the_expiry_based_methods_take_whole_months_from_dates_and_refuse_a_part
     assert refused(NG, two_rows, NG_TEMPLATE) == (
         "Z26 of trade 17 at row 2 is covered from 2026-12-15 to 2026-12-31, part of its month, "
         "expected the whole month under lastday; the expiry-based methods take the contract's "
-        "month entire, and a part of it prices under asian"
+        "month entire, and a part of it prices under asian or icenearby"
     )
 
 
@@ -1705,7 +1705,8 @@ def test_a_zero_row_counts_the_selected_unit_whatever_its_row_or_size() -> None:
         (
             NG_TICKET,
             {**NG_TEMPLATE, "schedule_method": "Asian"},
-            "schedule_method is 'Asian', expected lastday, penultimate, last3day or asian",
+            "schedule_method is 'Asian', expected lastday, penultimate, last3day, asian or "
+            "icenearby",
         ),
         (
             NG_TICKET,
@@ -1944,7 +1945,8 @@ def test_a_batch_field_the_ticket_supplies_is_named_with_its_row() -> None:
         "schedule_method": ["Asian"] * 5,
     }
     assert refused(NG, asian, without) == (
-        "schedule_method row 1 is 'Asian', expected lastday, penultimate, last3day or asian"
+        "schedule_method row 1 is 'Asian', expected lastday, penultimate, last3day, asian or "
+        "icenearby"
     )
     assert refused(NG, NG_TICKET, {**NG_TEMPLATE, "route": "Cleared"}) == (
         "route is 'Cleared', expected cleared or bilateral"
@@ -1976,7 +1978,8 @@ def test_the_batch_fields_are_read_in_the_pages_order_the_unit_first() -> None:
         (
             "schedule_method",
             "lastday",
-            "schedule_method row 1 is 'Asian', expected lastday, penultimate, last3day or asian",
+            "schedule_method row 1 is 'Asian', expected lastday, penultimate, last3day, asian or "
+            "icenearby",
         ),
         ("route", "cleared", "route row 1 is 'Cleared', expected cleared or bilateral"),
         (
@@ -2560,7 +2563,7 @@ def test_a_dated_ticket_crosses_the_seam_and_spills_the_days_each_component_cove
         "#ERROR _CreateTrades: ValueError: Z26 of trade 1001 at row 1 is covered from "
         "2026-12-15 to 2026-12-31, part of its month, expected the whole month under lastday; "
         "the expiry-based methods take the contract's month entire, and a part of it prices "
-        "under asian"
+        "under asian or icenearby"
     )
     three = row(
         "trade_id",
@@ -2743,7 +2746,8 @@ def test_a_mixed_tickets_refusals_name_the_first_offending_row() -> None:
             {**MIXED_TICKET, "schedule_method": ["lastday", "Asian", "x", "asian"]},
             MIXED_TEMPLATE,
         )
-        == "schedule_method row 2 is 'Asian', expected lastday, penultimate, last3day or asian"
+        == "schedule_method row 2 is 'Asian', expected lastday, penultimate, last3day, "
+        "asian or icenearby"
     )
     assert refused(
         MIXED, {**MIXED_TICKET, "quantity_per": ["month", "day", "calday", "x"]}, MIXED_TEMPLATE
@@ -2803,9 +2807,9 @@ def test_the_frequency_is_required_read_from_its_list_and_its_rules_name_the_row
         NG_TICKET,
         {**TOY_TEMPLATE, "quantity_unit": "NYMEX NG", "settlement_frequency": "onetime"},
     ) == (
-        "schedule_method of trade 1001 at row 1 is 'lastday', expected 'asian' under "
-        "settlement_frequency = onetime; a onetime period averages every pricing day it covers, "
-        "and the expiry-based methods take their contract's month"
+        "schedule_method of trade 1001 at row 1 is 'lastday', expected 'asian' or "
+        "'icenearby' under settlement_frequency = onetime; a onetime period averages every "
+        "pricing day it covers, and the expiry-based methods take their contract's month"
     )
     assert refused(NG, NG_TICKET, {**NG_TEMPLATE, "quantity_per": "period"}) == (
         "quantity_per of trade 1001 at row 1 is 'period', expected 'month' or 'calday' under "

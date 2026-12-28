@@ -419,6 +419,20 @@ $formulas = [ordered]@{
     '=_QuoteByDates(XV51,XV17,XS34,XT34,"flat",VN6)' = "82.5"
     '=_Quote(XV53,XV17,"N26","flat")'          = "#ERROR _Quote: ValueError: nearby of the quote is 2, expected 1 under schedule_method = lastday; the expiry-based methods take their own contract's days, and a later nearby is priced under asian"
     '=_QuoteByDates(XV52,XV17,XS34,XT34,"flat")' = "80.5"
+    # icenearby, issue 361, on the same two days: Monday 15 June 2026 is M26's last trading day,
+    # so under icenearby it is read on N26, that day's second settle, 82, and the 16th on N26,
+    # by then prompt, 81: the window quotes 81.5 where asian quotes 80.5, off the same history
+    # and the same market. Booked, both days read N26, the readback shows the code as typed and
+    # 2,000 barrels against 80 mark 3,000. A later nearby is refused by name, and so is a
+    # history of the prompt alone, which holds no settle of N26 on a day M26 is prompt. The
+    # catalog offers the code beside the other four.
+    '=_QuoteByDates(_CreateQuoteTemplate("fixed_float",XQ47:XX47,HSTACK(XQ49:XR49,"icenearby",XT49:XX49),ZU1),XV17,XS34,XT34,"flat")' = "81.5"
+    '=TEXTJOIN(" ",TRUE,DROP(TAKE(util_ReadHandle(_PrepareTrades(_CreateTrades(_CreateTradeTemplate("fixed_float",HSTACK(XQ30:XY30,"nearby"),HSTACK(XQ31:XS31,"icenearby",XU31:XY31,1)),XV5,XQ33:XV33,XQ34:XV34,ZU1),XV9)),,1),2))' = "N26 N26"
+    '=INDEX(_ReportValues(_EvaluateTrades(_PrepareTrades(_CreateTrades(_CreateTradeTemplate("fixed_float",HSTACK(XQ30:XY30,"nearby"),HSTACK(XQ31:XS31,"icenearby",XU31:XY31,1)),XV5,XQ33:XV33,XQ34:XV34,ZU1),XV9),XV17)),3,1)' = "3000"
+    '=INDEX(util_ReadHandle(_CreateTrades(_CreateTradeTemplate("fixed_float",HSTACK(XQ30:XY30,"nearby"),HSTACK(XQ31:XS31,"icenearby",XU31:XY31,1)),XV5,XQ33:XV33,XQ34:XV34,ZU1)),3,MATCH("schedule_method",INDEX(util_ReadHandle(_CreateTrades(_CreateTradeTemplate("fixed_float",HSTACK(XQ30:XY30,"nearby"),HSTACK(XQ31:XS31,"icenearby",XU31:XY31,1)),XV5,XQ33:XV33,XQ34:XV34,ZU1)),1,),0))' = "icenearby"
+    '=_QuoteByDates(_CreateQuoteTemplate("fixed_float",XQ47:XX47,HSTACK(XQ48:XR48,"icenearby",XT48:XX48),ZU1),XV17,XS34,XT34,"flat")' = "#ERROR _QuoteByDates: ValueError: nearby of the quote is 2, expected 1 under schedule_method = icenearby; icenearby is the prompt contract with its one roll, the next contract read on the prompt's last trading day, and a later nearby is priced under asian"
+    '=_QuoteByDates(_CreateQuoteTemplate("fixed_float",XQ47:XX47,HSTACK(XQ49:XR49,"icenearby",XT49:XX49),ZU1),XV21,XS34,XT34,"flat")' = "#ERROR _QuoteByDates: ValueError: requested fixing of 'N26' on 2026-06-15 is the 2nd nearby's, 'M26' being prompt that day, beyond the 1 settle a day the history holds; expected fixings with a settle column for it"
+    '=INDEX(_ShowInstrument("fixed_float"),MATCH("options",INDEX(_ShowInstrument("fixed_float"),,1),0),7)' = "asian, icenearby, lastday, penultimate, last3day"
     # The calendar: a creator over the valuation date in AA2, the futures schedule in AI1 and the
     # holiday calendar in AM1, read back through util_ReadHandle, every day from 20 May to 20
     # October 2026 with the contract on it, whether it prices and whether it has fixed; one over
@@ -850,7 +864,7 @@ $formulas = [ordered]@{
     "=ROWS(util_ReadHandle(EW13))"       = "4"
     "=COLUMNS(util_ReadHandle(EW13))"    = "26"
     '=_CreateTradeTemplate("Future",EW1:FC1,EW2:FC2)' = "#ERROR _CreateTradeTemplate: ValueError: instrument is 'Future', expected one of: 'fixed_float', 'float_float', 'cashflow'"
-    '=_CreateTradeTemplate("fixed_float",EY1,EX2)'         = "#ERROR _CreateTradeTemplate: ValueError: schedule_method is 'month', expected lastday, penultimate, last3day or asian"
+    '=_CreateTradeTemplate("fixed_float",EY1,EX2)'         = "#ERROR _CreateTradeTemplate: ValueError: schedule_method is 'month', expected lastday, penultimate, last3day, asian or icenearby"
     '=_CreateTradeTemplate("fixed_float",HSTACK(FA1,EZ4),HSTACK(FA2,EZ15))' = "#ERROR _CreateTradeTemplate: ValueError: quantity is 2.5, expected a whole number"
     # fractional-quantities.md: a quantity's rule follows the settlement method. The fraction the
     # physical template and batch refuse is held by a template that names no method, in EW16, and
@@ -1584,7 +1598,7 @@ $formulas = [ordered]@{
     "=_CreateTrades(OJ12,EB1,EW4:FA4,OJ2:ON3,ZU1)" = "#ERROR _CreateTrades: ValueError: trade_id is supplied by the template and by the ticket, expected by one of them"
     "=_CreateTrades(KN6,KD6,KU1:LA1,KU2:LA5,ZU1)" = "#ERROR _CreateTrades: ValueError: schedule_method is supplied by the template and by the ticket, expected by one of them"
     '=_CreateTrades(KN3,KD6,KU1:LA1,{5,"Z26",1,"ICE","month","lastday","Clearer A"},ZU1)' = "#ERROR _CreateTrades: ValueError: quantity_unit row 1 is 'ICE', expected one of the index's specifications: 'GAL', 'BBL'"
-    "=_CreateTrades(IJ12,IA6,IS17:IX17,IS18:IX18,ZU1)" = "#ERROR _CreateTrades: ValueError: Z26 of trade 16 at row 1 is covered from 2026-12-15 to 2026-12-31, part of its month, expected the whole month under lastday; the expiry-based methods take the contract's month entire, and a part of it prices under asian"
+    "=_CreateTrades(IJ12,IA6,IS17:IX17,IS18:IX18,ZU1)" = "#ERROR _CreateTrades: ValueError: Z26 of trade 16 at row 1 is covered from 2026-12-15 to 2026-12-31, part of its month, expected the whole month under lastday; the expiry-based methods take the contract's month entire, and a part of it prices under asian or icenearby"
     '=_CreateTrades(IJ3,IA6,{"trade_date","contract_code","start_date","quantity","fixed_price"},{46345,"Z26",46371,2000,0.25},ZU1)' = "#ERROR _CreateTrades: ValueError: start_date row 1 is 2026-12-15 without end_date row 1, expected both dates, the period's first and last day, or neither and a contract_code"
     '=_CreateTrades(IJ3,IA6,{"trade_date","start_date","quantity","fixed_price"},{46345,46371,2000,0.25},ZU1)' = "#ERROR _CreateTrades: ValueError: start_date row 1 is 2026-12-15 without end_date row 1, expected both dates, the period's first and last day, or neither and a contract_code"
     '=_CreateTradeTemplate("fixed_float",IK1,IL2)' = "#ERROR _CreateTradeTemplate: ValueError: quantity_per is 'asian', expected month, calday, period or hour"
@@ -2930,8 +2944,8 @@ $formulas = [ordered]@{
     "=INDEX(util_ReadHandle(ACB14),3,13)" = "calday"
     "=INDEX(util_ReadHandle(ACB14),3,23)" = "2200"
     "=INDEX(util_ReadHandle(ACB14),3,26)" = "-33000"
-    "=_CreateTrades(ACB15,VSTACK(YJ7,ACB2),ACD1:ACI1,ACD2:ACI2,ZU1)" = "#ERROR _CreateTrades: ValueError: second_schedule_method of trade 1 at row 1 is 'lastday', expected 'asian' under settlement_frequency = onetime; a onetime period averages every pricing day it covers, and the expiry-based methods take their contract's month"
-    "=_CreateTrades(ACB16,VSTACK(YJ7,ACB2),ACD1:ACI1,ACD2:ACI2,ZU1)" = "#ERROR _CreateTrades: ValueError: schedule_method of trade 1 at row 1 is 'last3day', expected 'asian' under settlement_frequency = onetime; a onetime period averages every pricing day it covers, and the expiry-based methods take their contract's month"
+    "=_CreateTrades(ACB15,VSTACK(YJ7,ACB2),ACD1:ACI1,ACD2:ACI2,ZU1)" = "#ERROR _CreateTrades: ValueError: second_schedule_method of trade 1 at row 1 is 'lastday', expected 'asian' or 'icenearby' under settlement_frequency = onetime; a onetime period averages every pricing day it covers, and the expiry-based methods take their contract's month"
+    "=_CreateTrades(ACB16,VSTACK(YJ7,ACB2),ACD1:ACI1,ACD2:ACI2,ZU1)" = "#ERROR _CreateTrades: ValueError: schedule_method of trade 1 at row 1 is 'last3day', expected 'asian' or 'icenearby' under settlement_frequency = onetime; a onetime period averages every pricing day it covers, and the expiry-based methods take their contract's month"
     "=_CreateTrades(ACB17,VSTACK(YJ7,ACB2),ACD1:ACI1,ACD2:ACI2,ZU1)" = "#ERROR _CreateTrades: ValueError: quantity_per of trade 1 at row 1 is 'month', expected 'period' or 'calday' under settlement_frequency = onetime; month says nothing of a window, period is its total and calday its days"
     '=_CreateTrades(ACB18,VSTACK(YJ7,ACB2),HSTACK(ACD1:ACH1,"fixed_price"),ACD2:ACI2,ZU1)' = "#ERROR _CreateTrades: ValueError: settlement_frequency of trade 1 at row 1 is 'onetime', expected 'monthly' with two indexes on a fixed_float; a onetime period on two indexes is built for a float_float alone"
     '=_CreateTradeTemplate("fixed_float",HSTACK("route","spread_price_currency_unit"),HSTACK("bilateral","DOLLAR"))' = "#ERROR _CreateTradeTemplate: fields cell (1, 2) is text 'spread_price_currency_unit', expected a field of fixed_float: trade_id, trade_date, contract_code, start_date, end_date, schedule_method, route, settlement_method, clearing_house, counterparty, discount_curve_key, broker, quantity, quantity_unit, quantity_per, fixed_price, second_schedule_method, payment_day, payment_holiday_key, marketing_reserve, cva_reserve, settlement_frequency, nearby, fixed_price_currency_unit, fixed_price_quantity_unit"

@@ -27,6 +27,7 @@ import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
+from functools import partial
 from typing import Final, assert_never, cast
 
 import numpy as np
@@ -389,13 +390,14 @@ def the_frequency(terms: Terms, kind: Kind, who: str, second: Kind | None = None
     """The template's frequency with the terms it stands under, since dated-quotes.md the
     kernel's one rule, frequency_rules, over the template's one set of terms, named as the
     quote or the request in a refusal: a onetime period on a futures or a Gas Daily index,
-    financially settled, under the asian method and in a quantity of period or calday; under
+    financially settled, under the asian method or since issue 361 icenearby and in a
+    quantity of period or calday; under
     monthly a
     quantity of month or calday, period being a window's total. `second` is the second index's
     kind, None on one index: with two, since issue 294, the frequency is monthly, a onetime
     period on a fixed_float's pair not being built, the batch's rule. A spread, since issue
     280, takes a onetime period as a booked one does: two futures indexes and both
-    methods asian, the second's by second_frequency_rules."""
+    methods asian or icenearby, the second's by second_frequency_rules."""
     frequency = np.array([FREQUENCIES.index(terms.frequency)], dtype=np.intp)
     frequency_rules(
         frequency,
@@ -649,18 +651,17 @@ def the_method(
             match method:
                 case ScheduleMethod.LASTDAY:
                     return
-                case ScheduleMethod.ASIAN:
-                    settled = "the average of its month's pricing days"
+                case ScheduleMethod.ASIAN | ScheduleMethod.ICENEARBY:
+                    a, settled = "an", "the average of its month's pricing days"
                 case ScheduleMethod.LAST3DAY:
-                    settled = "the average of its last three pricing days"
+                    a, settled = "a", "the average of its last three pricing days"
                 case ScheduleMethod.PENULTIMATE:
-                    settled = "the business day before its contract's expiry"
+                    a, settled = "a", "the business day before its contract's expiry"
                 case _:
                     assert_never(method)
             raise ValueError(
                 f"settlement_method is 'physical', expected 'financial' with the {method.value} "
-                f"method; {'an' if method is ScheduleMethod.ASIAN else 'a'} {method.value} future "
-                f"is cash settled on {settled}"
+                f"method; {a} {method.value} future is cash settled on {settled}"
             )
         case _:
             assert_never(schedule)
@@ -709,10 +710,14 @@ def the_period(
     sides: tuple[Side, ...],
     period_of: Callable[[], str],
     counter: WorkCounter,
-) -> tuple[Period, tuple[NDArray[np.intp], ...]]:
+) -> tuple[Period, tuple[NDArray[np.intp], ...], tuple[NDArray[np.int64] | None, ...]]:
     """The components of the days from first_day to last_day under the frequency, since
     dated-quotes.md the one resolution a quote's label and a quote's two dates share, and each
     component's row on each leg's schedule, the days found once and the rows once per schedule.
+    With them, since the review of pull request 372, each schedule's months as the monthly
+    split read them, and None for a window, which reads none: the reference rule asks for a
+    schedule's months when a day rolls under icenearby, issue 361, and takes these, so a
+    month's codes are read once.
     Under monthly the span is split at month ends, the first and the last month clipped to the
     days the span covers and a month between them whole, as the resolution splits a dated row;
     every schedule code is read for its month, and a month a schedule lacks is refused by name
@@ -727,9 +732,11 @@ def the_period(
             last_month = int(last_day.astype("datetime64[M]").astype(np.int64))
             month = np.arange(first_month, last_month + 1, dtype=np.int64)
             rows: list[NDArray[np.intp]] = []
+            held: list[NDArray[np.int64] | None] = []
             for _, schedule, words, _, _ in sides:
                 months = schedule_months(schedule.codes)
                 counter.hit(SCHEDULE_CODES_READ, len(schedule.codes))
+                held.append(months)
                 rows.append(
                     schedule_rows(
                         months,
@@ -743,7 +750,11 @@ def the_period(
             first, last = month_bounds(month)
             first[0] = max(first[0], first_day)
             last[-1] = min(last[-1], last_day)
-            return Period(first, last, np.zeros(month.size, dtype=np.bool_)), tuple(rows)
+            return (
+                Period(first, last, np.zeros(month.size, dtype=np.bool_)),
+                tuple(rows),
+                tuple(held),
+            )
         case SettlementFrequency.ONETIME:
             opens = np.array([first_day], dtype="datetime64[D]")
             rows = []
@@ -753,7 +764,8 @@ def the_period(
                 )
                 counter.hit(WINDOWS_RESOLVED, 1)
             closes = np.array([last_day], dtype="datetime64[D]")
-            return Period(opens, closes, np.ones(1, dtype=np.bool_)), tuple(rows)
+            unread: tuple[NDArray[np.int64] | None, ...] = (None,) * len(sides)
+            return Period(opens, closes, np.ones(1, dtype=np.bool_)), tuple(rows), unread
         case _:
             assert_never(frequency)
 
@@ -793,6 +805,7 @@ def the_request(
     period: Period,
     counter: WorkCounter,
     dated: bool,
+    months: tuple[NDArray[np.int64] | None, ...],
 ) -> Request:
     """A quote's request from its resolved period, the steps a label and two dates share, each
     leg made the same way on its own index: the observations by the leg's method over each
@@ -800,7 +813,8 @@ def the_request(
     window of dates, two dates or the balance of a label, or the months a label names, which a
     published index selects its prints by, the quote named in a refusal and a component by what
     it is booked under, its code on the leg's schedule or `the window`; each observation's
-    pricing reference by the pipeline's rules, a component named by its code or its two dates.
+    pricing reference by the pipeline's rules, a component named by its code or its two dates,
+    `months` each leg's schedule months as the_period held them, None where it read none.
     Then what the legs share: each component's quantity, one or its calendar days; and a
     financial quote's payment days from the template, after each component's last observation
     on every leg, or on it with a bilateral route. Work: the observations made, and the
@@ -812,8 +826,8 @@ def the_request(
         return component_words(naming, first_contract, period, k)
 
     legs: list[Leg] = []
-    for (index, schedule, _, chosen, field), contract, coefficient in zip(
-        sides, contracts, coefficients, strict=True
+    for (index, schedule, _, chosen, field), contract, coefficient, held in zip(
+        sides, contracts, coefficients, months, strict=True
     ):
         codes = schedule.codes
 
@@ -843,6 +857,7 @@ def the_request(
             method,
             np.full(n, terms.nearby, dtype=np.intp),
             component,
+            partial(_the_months, schedule, held, counter),
         )
         legs.append(Leg(index, schedule, contract, observations, references, coefficient))
     return Request(
@@ -852,6 +867,21 @@ def the_request(
         _the_quantities(terms.quantity_per, period.first, period.last),
         the_payments(terms, tuple([leg.observations for leg in legs]), n, component, counter),
     )
+
+
+def _the_months(
+    schedule: TradeSchedule, held: NDArray[np.int64] | None, counter: WorkCounter
+) -> NDArray[np.int64]:
+    """The month of each row of a leg's schedule, handed over when the reference rule asks
+    for it, issue 361: an icenearby quote whose days hold a last trading day, which checks
+    the contract it rolls to is the following delivery month's. The months the period was
+    split by are given as held, read once, since the review of pull request 372; a window
+    resolves no month, so its schedule's codes are read here, and only when a day of it
+    rolls. Work: the codes read, none where they were held."""
+    if held is not None:
+        return held
+    counter.hit(SCHEDULE_CODES_READ, len(schedule.codes))
+    return schedule_months(schedule.codes)
 
 
 def _the_quantities(

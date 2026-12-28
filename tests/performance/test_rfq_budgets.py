@@ -379,6 +379,7 @@ def test_creation_runs_the_resolution_once_and_nothing_of_the_pricing(
         "open_days": 1,
         "contract_on": 1,
         "requires_booked_reference": 1,
+        "rolls_on_the_last_trading_day": 1,  # issue 361: whether a day rolls, once
         "the_payments": 1,
         "the_anchors": 1,  # the day each payment counts from
         "last_days": 1,
@@ -679,6 +680,7 @@ def test_a_request_of_windows_resolves_each_row_once_and_reprices_resolving_noth
     assert by_dates == {
         **{name: count for name, count in by_code.items() if name not in BY_CODE},
         "_the_averaged": 1,  # the method's look under onetime, a step of its own since #279
+        "averages_pricing_days": 1,  # the fact it reads
         "contract_days": 1,  # a window's search key, made since #279 for windows alone
         "FieldValues.dates": 2,
         "FieldValues.supplied_rows": 2,

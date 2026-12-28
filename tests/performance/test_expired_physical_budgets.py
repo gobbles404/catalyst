@@ -100,7 +100,7 @@ PHYSICAL_ENCODING_LEDGER = {
 # and unit; one setflags, the flags frozen; and one error state. The two bincounts are C
 # functions no ledger sees.
 PHYSICAL_ENCODING_NUMPY = {
-    "ndarray.any": 14,  # 12 before
+    "ndarray.any": 15,  # 12 before, and since issue 361 whether a day rolls
     "ndarray.argsort": 4,
     "ndarray.astype": 7,
     "ndarray.cumsum": 6,
@@ -115,7 +115,7 @@ PHYSICAL_ENCODING_NUMPY = {
     "numpy.asanyarray": 10,
     "numpy.empty": 12,
     "numpy.zeros": 1,
-    "ufunc.reduce": 15,  # 13 before
+    "ufunc.reduce": 16,  # 13 before, and the roll's look reduced
 }
 
 

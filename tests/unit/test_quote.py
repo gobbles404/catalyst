@@ -928,7 +928,8 @@ def test_an_equivalent_trade_booked_at_the_quote_marks_zero_with_every_payment_a
 JAN_11 = "2027-01-11"
 RATES_JAN = curve_set(curve_of((JAN_11, 1.0), ("2027-02-01", 0.99), ("2027-03-01", 0.98)))
 WHOLE = (
-    "the expiry-based methods take the contract's month entire, and a part of it prices under asian"
+    "the expiry-based methods take the contract's month entire, and a part of it prices "
+    "under asian or icenearby"
 )
 
 

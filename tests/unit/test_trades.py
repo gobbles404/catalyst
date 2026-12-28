@@ -402,8 +402,8 @@ PUBLISHED = index_on(
             "specification has 4 rows, expected 5, one per occurrence",
         ),
         (
-            {"schedule_method": np.full(5, 4, dtype=np.intp)},
-            "schedule_method row 1 is 4, expected a method, its position among METHODS, 0 to 3",
+            {"schedule_method": np.full(5, 5, dtype=np.intp)},
+            "schedule_method row 1 is 5, expected a method, its position among METHODS, 0 to 4",
         ),
         (
             {"quantity_per": one_choice(BASES, QuantityPer.MONTH, 2)},
@@ -3235,7 +3235,7 @@ def test_the_expiry_based_methods_refuse_a_part_of_a_month_and_asian_a_part_with
         assert str(refused.value) == (
             "Z26 of trade at row 1 is covered from 2026-12-15 to 2026-12-31, part of its month, "
             f"expected the whole month under {method.value}; the expiry-based methods take the "
-            "contract's month entire, and a part of it prices under asian"
+            "contract's month entire, and a part of it prices under asian or icenearby"
         )
     with pytest.raises(ValueError) as refused:
         observed(
@@ -4112,7 +4112,7 @@ def test_a_partial_asian_row_stands_beside_whole_months_under_other_methods() ->
     assert str(refused.value) == (
         "Z26 of trade 2 at row 2 is covered from 2026-12-01 to 2026-12-15, part of its month, "
         "expected the whole month under penultimate; the expiry-based methods take the contract's "
-        "month entire, and a part of it prices under asian"
+        "month entire, and a part of it prices under asian or icenearby"
     )
 
 
@@ -4975,9 +4975,9 @@ def test_the_frequency_is_kept_and_its_rules_name_the_first_row_that_breaks_them
             frequencies=(SettlementFrequency.ONETIME,),
         )
     assert str(refused.value) == (
-        "schedule_method of trade 1 at row 1 is 'lastday', expected 'asian' under "
-        "settlement_frequency = onetime; a onetime period averages every pricing day it covers, "
-        "and the expiry-based methods take their contract's month"
+        "schedule_method of trade 1 at row 1 is 'lastday', expected 'asian' or "
+        "'icenearby' under settlement_frequency = onetime; a onetime period averages every "
+        "pricing day it covers, and the expiry-based methods take their contract's month"
     )
     onetime = one_choice(FREQUENCIES, SettlementFrequency.ONETIME, 1)
     period = one_choice(BASES, QuantityPer.PERIOD, 1)
