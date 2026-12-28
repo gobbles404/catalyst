@@ -108,6 +108,52 @@ The first flow day still to fix is the first row of the readback whose flag is `
 
 The rule reads the flow day, the index's publication calendar and the schedule, and nothing else: no price, no fixing and no trade. A publication calendar must list every weekday on which no price is set, named a holiday by the exchange or not. ICE's page shows the Friday after Thanksgiving by a five-day package on the Wednesday and does not name it; left off the calendar, the Friday would price that weekend.
 
+## An LME calendar
+
+From [issue 332](https://github.com/gobbles404/catalyst/issues/332). On an index of a London Metal Exchange metal a contract is a prompt date, and which prompts are listed depends on the day. The [LME schedule](../index-definitions/lme-schedule.md) holds the rules, and this is where the dates are made, so the valuation day is given once. The calendar holds two lists.
+
+**The days.** One row per LME trading day, from the schedule's first date, each with its Cash prompt. These are the four columns every calendar has, the contract a date:
+
+`=util_ReadHandle(A7)` on an aluminium calendar valued 11/10/2026, its schedule's first date 11/02/2026:
+
+| date | contract | is_priced | is_fixed |
+|---|---|---|---|
+| datetime64[D] | datetime64[D] | bool | bool |
+| 11/02/2026 | 11/04/2026 | TRUE | TRUE |
+| … | … | … | … |
+| 11/09/2026 | 11/12/2026 | TRUE | TRUE |
+| 11/10/2026 | 11/12/2026 | TRUE | FALSE |
+| 11/11/2026 | 11/13/2026 | TRUE | FALSE |
+| … | … | … | … |
+| 02/16/2037 | 02/18/2037 | TRUE | FALSE |
+
+- **`date`** is an LME trading day. A day the exchange is closed is no row, so every row prices.
+- **`contract`** is the day's Cash prompt, by [the exchange's two-step rule](../index-definitions/lme-schedule.md#the-cash-prompt-of-a-day). 11/11/2026 is a US holiday the LME trades through, so the 9th and the 10th share the 12th: one has fixed and one has not.
+- **`is_fixed`** is true of a day before the valuation day, as on a futures calendar. The valuation day itself has not fixed, whatever fraction of it has elapsed.
+- The rows run through the last day whose Cash prompt is the last prompt listed. A later day has no listed contract to be priced by.
+
+**The prompts.** Every prompt the calendar knows of, in date order, each once: each day's Cash prompt, and every prompt the exchange lists on the valuation day, from Cash on. A date is usually both. [util_ReadLMEPrompts](../utilities/read-lme-prompts.md) spills the listed ones with the date each settles; the two readbacks read the one calendar and date nothing again.
+
+| A prompt that is | In the days' readback | In the listed prompts |
+|---|---|---|
+| a day's Cash and listed today, 11/12/2026 | yes, beside its day | yes |
+| a day's Cash, its listing passed, 11/04/2026 | yes | no |
+| a day's Cash between two listed prompts: valued 10/30/2026, 06/10/2027, the 06/08/2027 observation's | yes | no |
+| listed and no day's Cash, a [retained prompt](../index-definitions/lme-schedule.md#a-prompt-the-exchange-retains) | no | yes |
+
+**The trade day.** The listing counts from the valuation day, or from the next LME trading day where the exchange is closed on it. Valued Saturday 10/31/2026, the prompts are Monday's and nothing fixes over the weekend.
+
+Two rules of its own, in this order:
+
+| Rule | Message |
+|---|---|
+| the valuation day is on or after the schedule's first date | `valuation date 2026-11-10 is before the schedule's first_date 2026-11-11, expected a valuation date on or after it` |
+| the calendar's span is within a sheet's rows, the bound every calendar holds | `first_date is 1900-03-01, expected within 1048574 days of 5005-04-17, the last prompt listed on 5000-01-03` |
+
+The work it reports: `lme_days_mapped`, the days given to the Cash rule; `lme_candidates_named`, the dates the weekly, monthly and extra rules named; `lme_prompts_listed`; and `calendar_periods_made`, its rows. Aluminium's ten years of days and lead's five take the same calls.
+
+[util_ReadPrompt](../utilities/read-prompt.md) and the [market history](../market/market-history.md) read a contract by its code and refuse an LME calendar by name. Its fixings and its history are [issue 334](https://github.com/gobbles404/catalyst/issues/334)'s.
+
 ## Excel help
 
 Quoted from the declaration in `src/catalyst/excel/calendar.py`, which `tests/unit/test_help.py` pins; Excel shows it while typing and in the `fx` dialog.

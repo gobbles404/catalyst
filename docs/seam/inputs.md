@@ -354,7 +354,7 @@ Decision 4 stands: only an argument left out takes a default, and a blank cell f
 
 Decided 2026-12-28, by the owner, as issue [#332](https://github.com/gobbles404/catalyst/issues/332). Its own rule, under its own name: the numbered decisions above keep their numbers.
 
-A column whose cells each hold a date or a text is declared `DateOrTextColumn`. Until now only an instrument's field could hold the two, decision 42's `date or text`, the trades' `payment_day`; this is the same column as a plain argument, for a list where most rows have a date and some have a word in its place.
+A column whose cells each hold a date or a text is declared `DateOrTextColumn`. Until now only an instrument's field could hold the two, decision 42's `date or text`, the trades' `payment_day`; this is the same column as a plain argument, for a list where most rows have a date and some have a word in its place. `_CreateLMESchedule` is the first to take one, the settlement of each retained prompt, a date or the word `unresolved`, [lme-schedule.md](../library/index-definitions/lme-schedule.md).
 
 | What a cell holds | What happens |
 |---|---|

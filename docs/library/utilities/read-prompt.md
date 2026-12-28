@@ -30,10 +30,11 @@ Quoted from the declaration in `src/catalyst/excel/utilities.py`, which `tests/u
 
 ## The library checks
 
-One rule: the calendar has an unfixed period, since a calendar whose every period has fixed has no first price to name, as it has no market. The market says the same of its history, in its own words, `market_history has no unfixed period, expected at least one to quote`; this message names the calendar, the argument given here.
+Two rules. The calendar is over a schedule with contract codes: an [LME calendar](../calendar/calendar.md#an-lme-calendar)'s contracts are prompt dates, which [util_ReadLMEPrompts](read-lme-prompts.md) lists. And the calendar has an unfixed period, since a calendar whose every period has fixed has no first price to name, as it has no market. The market says the same of its history, in its own words, `market_history has no unfixed period, expected at least one to quote`; this message names the calendar, the argument given here.
 
 | Rule | Message |
 |---|---|
+| the calendar is not an LME one | `calendar is an LME calendar, expected a futures, Gas Daily or published calendar; an LME contract is a prompt date and has no code, and util_ReadLMEPrompts lists them` |
 | the calendar has an unfixed period | `calendar has no unfixed period, expected at least one to quote` |
 
 The worksheet shows `#ERROR util_ReadPrompt: ValueError: calendar has no unfixed period, expected at least one to quote`.
