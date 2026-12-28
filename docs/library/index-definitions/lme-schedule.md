@@ -190,7 +190,7 @@ The schedule reports two keys bound, the union of the two calendars, and one `re
 
 ## Not here
 
-- **Prices.** A price for a prompt is [issue 333](https://github.com/gobbles404/catalyst/issues/333)'s, the fixings [issue 334](https://github.com/gobbles404/catalyst/issues/334)'s and the market [issue 335](https://github.com/gobbles404/catalyst/issues/335)'s.
+- **Prices.** A price for a prompt is [`_CreateLMEPriceVector`](../market/lme-price-vector.md)'s, made over the calendar; the fixings are [issue 334](https://github.com/gobbles404/catalyst/issues/334)'s and the market [issue 335](https://github.com/gobbles404/catalyst/issues/335)'s.
 - **Trades and quotes.** A batch of trades, a request for quote and `util_InterpolateContracts` read a contract by its code and refuse an LME index by name.
 - **Other metals and currencies.** Tin, the alloys and the minor metals have limits of their own, and the settlement calendar is the dollar's.
 - **Cash Today**, and the time of day a prompt stops trading.
