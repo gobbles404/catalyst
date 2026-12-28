@@ -150,7 +150,7 @@ def seam_schedule(
 ) -> object:
     """The schedule's handle, an argument the formula leaves out handed as MISSING."""
     return bridge.entry("_CreateLMESchedule")(
-        metal, "LME", "NYFED", collection, serial(first), prompt, settlement
+        metal, trading, dollars, collection, serial(first), prompt, settlement
     )
 
 
@@ -160,6 +160,8 @@ def on_the_sheet(
     metal: str,
     first: str,
     prompt: object = MISSING,
+    trading: str = "LME",
+    dollars: str = "NYFED",
     settlement: object = MISSING,
 ) -> tuple[object, object]:
     """The index and the calendar over it, made as the sheet makes them: the handles."""

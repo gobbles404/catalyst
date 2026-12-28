@@ -96,7 +96,12 @@ def lme_schedule(
     second the days dollars do not settle. They are two calendars with two jobs, and the
     settlement days are made here, once, as the days neither closes, the union the keys'
     own step makes, so that the desk gives the two lists apart and cannot leave the LME's
-    days out of the second.
+    days out of the second. The two keys select different calendars: the same selection for
+    both, one name twice or the same names joined in another order, is the one input typed
+    in two places, and would make every LME business day a settlement day, so Monday 9
+    November 2026 would take Wednesday the 11th, Veterans Day, as its Cash prompt. It is
+    refused by the names the keys bound, once both are bound; `LME` beside `LME+NYFED` is
+    two selections and is taken. What the calendars list is not read for this.
 
     The retained prompts are two columns given together or not at all, one settlement per
     prompt. A settlement is a date or the word unresolved, exactly, any other text refused by
@@ -129,6 +134,13 @@ def lme_schedule(
         holiday_calendars, {}, counter, "settlement_holiday_key", settlement_holiday_key
     )
     counter.hit(KEYS_BOUND, 2)
+    if unsettled.name == closed.name:  # a union is named by its members' names, sorted
+        raise ValueError(
+            f"settlement_holiday_key is {settlement_holiday_key!r}, the same calendars as "
+            f"trading_holiday_key {trading_holiday_key!r}, expected the days dollars do not "
+            "settle, a selection of its own; one selection for both would make every LME "
+            "business day a settlement day"
+        )
     either = combine_holiday_calendars((closed, unsettled), counter)
     trading = np.busdaycalendar(holidays=closed.holiday)
     settlement = np.busdaycalendar(holidays=either.holiday)

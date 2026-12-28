@@ -3837,7 +3837,8 @@ $formulas = [ordered]@{
     # 2026 on, the LME's down ANA and the dollar's down ANB, a calendar begun 2 November 2026
     # and the retained prompt of 19 June 2030 in ANE1 with its settlement in ANF1, unresolved.
     # The schedules are ANC10 to ANC14, their indexes ANC20 to ANC24 and their calendars,
-    # valued 24 December 2026, ANC30 to ANC34; ANC36 is aluminium valued 10 November 2026.
+    # valued 24 December 2026, ANC30 to ANC34; ANC36 is aluminium valued 10 November 2026, and
+    # ANC39 lead valued that day on the keys LME and LME+NYFED, two selections.
     '=MID(ANC12,FIND(":",ANC12)+1,13)' = "lme_schedule:"
     '=MID(ANC32,FIND(":",ANC32)+1,18)' = "calendar:LME Lead:"
     '=TEXTJOIN(",",TRUE,util_ReadHandle(ANC12))' = "metal,third_wednesday_months,second_business_day_months,trading_holiday_key,settlement_holiday_key,first_date,retained_prompt,retained_settlement,str,int64,int64,str,str,datetime64[D],datetime64[D],date or text,lead,63,15,LME,NYFED,46328,47653,unresolved"
@@ -3888,6 +3889,11 @@ $formulas = [ordered]@{
     '=_CreateIndex("LME Lead","LME lead",ANC12,ANC4,ANC5,"LME",,ANC3)' = "#ERROR _CreateIndex: ValueError: holiday_key is 'LME', expected none with an LME schedule"
     '=util_ReadPrompt(ANC32)' = "#ERROR util_ReadPrompt: ValueError: calendar is an LME calendar, expected a futures, Gas Daily or published calendar; an LME contract is a prompt date and has no code, and util_ReadLMEPrompts lists them"
     '=util_ReadLMEPrompts(_CreateCalendar(ALC37,AMC30))' = "#ERROR util_ReadLMEPrompts: ValueError: calendar is a published calendar, expected an LME calendar, whose contracts are prompt dates"
+    # One selection for both calendars, the one input typed twice, in either order of its names;
+    # LME beside LME+NYFED is two selections and gives the exchange's Cash prompt.
+    '=_CreateLMESchedule("lead","LME","LME",ANC3,DATE(2026,11,2))' = "#ERROR _CreateLMESchedule: ValueError: settlement_holiday_key is 'LME', the same calendars as trading_holiday_key 'LME', expected the days dollars do not settle, a selection of its own; one selection for both would make every LME business day a settlement day"
+    '=_CreateLMESchedule("lead","LME+NYFED","NYFED+LME",ANC3,DATE(2026,11,2))' = "#ERROR _CreateLMESchedule: ValueError: settlement_holiday_key is 'NYFED+LME', the same calendars as trading_holiday_key 'LME+NYFED', expected the days dollars do not settle, a selection of its own; one selection for both would make every LME business day a settlement day"
+    '=TEXT(INDEX(util_ReadHandle(ANC39),MATCH(DATE(2026,11,9),INDEX(util_ReadHandle(ANC39),0,1),0),2),"mm/dd/yyyy")' = "11/12/2026"
     '=_CreateMarketHistory(ANC32,ANC12)' = "#ERROR _CreateMarketHistory: ValueError: calendar is an LME calendar, expected a futures, Gas Daily or published calendar; a market history is not supported on an LME calendar"
     '=_CreateTrades(ALC35,ANC22,ALK13:ALO13,ALK14:ALO14,ALC34)' = "#ERROR _CreateTrades: ValueError: index 'LME Lead' is an LME index, expected a futures, Gas Daily or published index; trades are not supported on an LME index"
     '=util_InterpolateContracts(ANC22,VSTACK("J27","M27"),VSTACK(70,76))' = "#ERROR util_InterpolateContracts: ValueError: index is an LME index, expected a futures index, whose schedule has a futures expiry per contract, or a published index with one print per contract month"
@@ -6244,6 +6250,9 @@ $cells = [ordered]@{
 # 2028, closed on 27 December 2027, F27's final 82 standing on 4 January 2027, newest first down RO
 # and RP, and the fixings creator in RN4 over them.
 $fixingDay = [datetime]"2028-01-03"
+    "ANC16" = '=_CreateLMESchedule("lead","LME","LME+NYFED",ANC3,DATE(2026,11,2))'
+    "ANC26" = '=_CreateIndex("LME Lead","LME lead",ANC16,ANC4,ANC5)'
+    "ANC39" = "=_CreateCalendar(ANC8,ANC26)"
 $fixingRow = 1
 while ($fixingDay -ge [datetime]"2027-01-01") {
     if ($fixingDay.DayOfWeek -ne "Saturday" -and $fixingDay.DayOfWeek -ne "Sunday" -and $fixingDay -ne [datetime]"2027-12-27") {
