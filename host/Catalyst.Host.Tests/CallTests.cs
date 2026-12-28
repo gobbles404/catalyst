@@ -5633,5 +5633,97 @@ namespace Catalyst.Host.Tests
             var fixedByDay = (string)Seam.Call("_EvaluateTrades", (string)Seam.Call("_PrepareTrades", (string)Seam.Call("_CreateTrades", daily, index, headers, Row(3.0, 46371.0, "F27", 160.0, 40.0), calendars), later), (string)Seam.Call("_CreateMarket", later, (string)Seam.Call("_CreatePriceVector", "EDI", Column(46.0))), ExcelMissing.Value);
             Assert.Equal("#ERROR _ReportPowerExposure: ValueError: quantity_per of trade 3 at row 1 in results is 'calday', expected hour, a megawatt level, or month, a month's energy; the hourly report shows no other basis", Seam.Call("_ReportPowerExposure", fixedByDay));
         }
+
+        // Issue 332: the LME schedule, its calendar and the calendar's two readbacks. Five
+        // metals on the exchange's two calendars from November 2026 on, the LME's own and the
+        // days dollars do not settle though the LME trades, a calendar begun 2 November 2026
+        // and the prompt of 19 June 2030 retained with its settlement unresolved. Valued 24
+        // December 2026, from Cash on without Tomorrow, aluminium and copper list 208
+        // prompts, lead 139, zinc and nickel 148, lead alone lacking 4 April 2028. Valued 10
+        // November, the 11th a US holiday the LME trades through, the 9th has fixed and the
+        // 10th has not, and both are on the 12th. A blank and an empty text are refused by
+        // their field and row, and every reader of a contract code refuses the index.
+        [Fact]
+        public void an_lme_schedule_lists_its_prompts_and_its_calendar_maps_each_day_to_cash()
+        {
+            var lme = (string)Seam.Call("_CreateHolidayCalendar", "LME", Column(46381.0, 46384.0, 46388.0, 46472.0, 46475.0, 46510.0, 46538.0, 46629.0, 46748.0, 46749.0, 46755.0, 46857.0, 46860.0, 46874.0, 46902.0, 46993.0, 47112.0, 47113.0, 47119.0, 47207.0, 47210.0, 47245.0, 47266.0, 47357.0, 47477.0, 47478.0, 47484.0, 47592.0, 47595.0, 47609.0, 47630.0, 47721.0, 47842.0, 47843.0));
+            var nyfed = (string)Seam.Call("_CreateHolidayCalendar", "NYFED", Column(46337.0, 46352.0, 46405.0, 46433.0, 46573.0, 46636.0, 46671.0, 46702.0, 46716.0, 46769.0, 46804.0, 46923.0, 46938.0, 47000.0, 47035.0, 47080.0, 47133.0, 47168.0, 47288.0, 47303.0, 47364.0, 47399.0, 47434.0, 47444.0, 47504.0, 47532.0, 47653.0, 47668.0, 47728.0, 47770.0, 47798.0, 47815.0));
+            var holidays = (string)Seam.Call("_CollectHolidayCalendars", Column(lme, nyfed));
+            var conventions = (string)Seam.Call("_CreateIndexConventions", "DOLLAR", "MT", "DOLLAR", "MASS", "MT");
+            var specifications = (string)Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), Row("LOT", 25.0, "MT", 0.0, 0.0));
+            var christmasEve = (string)Seam.Call("_CreateValuationDate", 46380.0, 0.0);
+            var metals = new[] { "aluminium", "copper", "lead", "zinc", "nickel" };
+            var counts = new[] { 208, 208, 139, 148, 148 };
+            var finals = new[] { 50117.0, 50117.0, 48290.0, 48290.0, 48290.0 };
+            for (var i = 0; i < 5; i++)
+            {
+                var schedule = (string)Seam.Call("_CreateLMESchedule", metals[i], "LME", "NYFED", holidays, 46328.0, 47653.0, "unresolved");
+                Assert.StartsWith(Pid + ":lme_schedule:", schedule);
+                var index = (string)Seam.Call("_CreateIndex", "LME " + metals[i], "LME " + metals[i] + ", USD", schedule, conventions, specifications, ExcelMissing.Value, "LOT", ExcelMissing.Value, ExcelMissing.Value);
+                var calendar = (string)Seam.Call("_CreateCalendar", christmasEve, index);
+                Assert.StartsWith(Pid + ":calendar:LME " + metals[i] + ":", calendar);
+                var prompts = (object[,])Seam.Call("util_ReadLMEPrompts", calendar);
+                Assert.Equal(counts[i] + 2, prompts.GetLength(0));
+                Assert.Equal(2, prompts.GetLength(1));
+                Assert.Equal(new object[] { "prompt_date", "settlement_date" }, new[] { prompts[0, 0], prompts[0, 1] });
+                Assert.Equal(new object[] { "datetime64[D]", "date or text" }, new[] { prompts[1, 0], prompts[1, 1] });
+                // Cash on 30 December, settling on its own date, and the metal's last third Wednesday.
+                Assert.Equal(new object[] { 46386.0, 46386.0 }, new[] { prompts[2, 0], prompts[2, 1] });
+                Assert.Equal(finals[i], prompts[counts[i] + 1, 0]);
+                var listed = Enumerable.Range(2, counts[i]).Select(r => (double)prompts[r, 0]).ToArray();
+                Assert.Equal(listed.OrderBy(d => d).Distinct().ToArray(), listed);
+                // 4 April 2028, month 16's second business day, and 19 April, its third Wednesday.
+                Assert.Equal(metals[i] != "lead", listed.Contains(46847.0));
+                Assert.Contains(46862.0, listed);
+                // The retained prompt once, the word where its settlement will go, and no 20 June.
+                var retained = Enumerable.Range(2, counts[i]).Single(r => (double)prompts[r, 0] == 47653.0);
+                Assert.Equal("unresolved", prompts[retained, 1]);
+                Assert.DoesNotContain(47654.0, listed);
+            }
+            // The schedule and the index read back: the rules, the retained row, and no count of contracts.
+            var lead = (string)Seam.Call("_CreateLMESchedule", "lead", "LME", "NYFED", holidays, 46328.0, 47653.0, 47654.0);
+            var rules = (object[,])Seam.Call("util_ReadHandle", lead);
+            Assert.Equal(3, rules.GetLength(0));
+            Assert.Equal(new object[] { "metal", "third_wednesday_months", "second_business_day_months", "trading_holiday_key", "settlement_holiday_key", "first_date", "retained_prompt", "retained_settlement" }, Enumerable.Range(0, 8).Select(j => rules[0, j]).ToArray());
+            Assert.Equal(new object[] { "str", "int64", "int64", "str", "str", "datetime64[D]", "datetime64[D]", "date or text" }, Enumerable.Range(0, 8).Select(j => rules[1, j]).ToArray());
+            Assert.Equal(new object[] { "lead", 63.0, 15.0, "LME", "NYFED", 46328.0, 47653.0, 47654.0 }, Enumerable.Range(0, 8).Select(j => rules[2, j]).ToArray());
+            var leadIndex = (string)Seam.Call("_CreateIndex", "LME Lead", "LME lead, USD", lead, conventions, specifications, ExcelMissing.Value, "LOT", ExcelMissing.Value, ExcelMissing.Value);
+            var summary = (object[,])Seam.Call("util_ReadHandle", leadIndex);
+            Assert.Equal(new object[] { "name", "display_name", "kind", "specifications", "has_holiday_calendar", "reporting_lot", "lot_size", "lot_unit", "lot_quote_quantity", "lot_coefficient" }, Enumerable.Range(0, 10).Select(j => summary[0, j]).ToArray());
+            Assert.Equal(new object[] { "LME Lead", "LME lead, USD", "LME", 1.0, false, "LOT", 25.0, "MT", 25.0, 25.0 }, Enumerable.Range(0, 10).Select(j => summary[2, j]).ToArray());
+            // The word replaced by a date: that cell shows the date, and the prompts are as they were.
+            var settled = (object[,])Seam.Call("util_ReadLMEPrompts", (string)Seam.Call("_CreateCalendar", christmasEve, leadIndex));
+            Assert.Equal(141, settled.GetLength(0));
+            Assert.Equal(47654.0, settled[Enumerable.Range(2, 139).Single(r => (double)settled[r, 0] == 47653.0), 1]);
+            // The days, valued 10 November 2026: one row per LME trading day from 2 November.
+            var november = (string)Seam.Call("_CreateCalendar", (string)Seam.Call("_CreateValuationDate", 46336.0, 0.0), (string)Seam.Call("_CreateIndex", "LME Aluminium", "LME aluminium, USD", (string)Seam.Call("_CreateLMESchedule", "aluminium", "LME", "NYFED", holidays, 46328.0, ExcelMissing.Value, ExcelMissing.Value), conventions, specifications, ExcelMissing.Value, "LOT", ExcelMissing.Value, ExcelMissing.Value));
+            var days = (object[,])Seam.Call("util_ReadHandle", november);
+            Assert.Equal(2654, days.GetLength(0));
+            Assert.Equal(new object[] { "date", "contract", "is_priced", "is_fixed" }, Enumerable.Range(0, 4).Select(j => days[0, j]).ToArray());
+            Assert.Equal(new object[] { "datetime64[D]", "datetime64[D]", "bool", "bool" }, Enumerable.Range(0, 4).Select(j => days[1, j]).ToArray());
+            Assert.Equal(new object[] { 46328.0, 46330.0, true, true }, Enumerable.Range(0, 4).Select(j => days[2, j]).ToArray());
+            Assert.Equal(new object[] { 46335.0, 46338.0, true, true }, Enumerable.Range(0, 4).Select(j => days[7, j]).ToArray());
+            Assert.Equal(new object[] { 46336.0, 46338.0, true, false }, Enumerable.Range(0, 4).Select(j => days[8, j]).ToArray());
+            Assert.Equal(new object[] { 46337.0, 46339.0, true, false }, Enumerable.Range(0, 4).Select(j => days[9, j]).ToArray());
+            var novemberPrompts = (object[,])Seam.Call("util_ReadLMEPrompts", november);
+            Assert.Equal(214, novemberPrompts.GetLength(0));
+            Assert.Equal(46338.0, novemberPrompts[2, 0]);
+            Assert.Equal(46339.0, novemberPrompts[3, 0]);
+            // What is refused, the seam's by field and cell and the library's by row.
+            Assert.Equal("#ERROR _CreateLMESchedule: ValueError: metal is 'tin', expected aluminium, copper, lead, zinc or nickel", Seam.Call("_CreateLMESchedule", "tin", "LME", "NYFED", holidays, 46328.0, ExcelMissing.Value, ExcelMissing.Value));
+            Assert.Equal("#ERROR _CreateLMESchedule: retained_settlement is blank, expected column of dates or text", Seam.Call("_CreateLMESchedule", "lead", "LME", "NYFED", holidays, 46328.0, 47653.0, ExcelEmpty.Value));
+            Assert.Equal("#ERROR _CreateLMESchedule: retained_settlement is empty text, expected column of dates or text", Seam.Call("_CreateLMESchedule", "lead", "LME", "NYFED", holidays, 46328.0, 47653.0, ""));
+            Assert.Equal("#ERROR _CreateLMESchedule: retained_settlement cell (2, 1) is blank, expected date or text", Seam.Call("_CreateLMESchedule", "lead", "LME", "NYFED", holidays, 46328.0, Column(47653.0, 46337.0), Column("unresolved", ExcelEmpty.Value)));
+            Assert.Equal("#ERROR _CreateLMESchedule: retained_prompt cell (2, 1) is blank, expected date", Seam.Call("_CreateLMESchedule", "lead", "LME", "NYFED", holidays, 46328.0, Column(47653.0, ExcelEmpty.Value), Column("unresolved", 46338.0)));
+            Assert.Equal("#ERROR _CreateLMESchedule: ValueError: retained_settlement row 1 is 'pending', expected a date or the word unresolved", Seam.Call("_CreateLMESchedule", "lead", "LME", "NYFED", holidays, 46328.0, 47653.0, "pending"));
+            Assert.Equal("#ERROR _CreateLMESchedule: ValueError: retained_settlement is missing, expected one per retained_prompt, a date or the word unresolved", Seam.Call("_CreateLMESchedule", "lead", "LME", "NYFED", holidays, 46328.0, 47653.0, ExcelMissing.Value));
+            Assert.Equal("#ERROR _CreateCalendar: ValueError: valuation date 2026-10-30 is before the schedule's first_date 2026-11-02, expected a valuation date on or after it", Seam.Call("_CreateCalendar", (string)Seam.Call("_CreateValuationDate", 46325.0, 0.0), leadIndex));
+            Assert.Equal("#ERROR _CreateIndex: ValueError: holiday_key is 'LME', expected none with an LME schedule", Seam.Call("_CreateIndex", "LME Lead", "LME lead, USD", lead, conventions, specifications, "LME", ExcelMissing.Value, holidays, ExcelMissing.Value));
+            Assert.Equal("#ERROR util_ReadPrompt: ValueError: calendar is an LME calendar, expected a futures, Gas Daily or published calendar; an LME contract is a prompt date and has no code, and util_ReadLMEPrompts lists them", Seam.Call("util_ReadPrompt", november));
+            Assert.Equal("#ERROR _CreateMarketHistory: ValueError: calendar is an LME calendar, expected a futures, Gas Daily or published calendar; a market history is not supported on an LME calendar", Seam.Call("_CreateMarketHistory", november, lead));
+            Assert.Equal("#ERROR util_ReadLMEPrompts: calendar is index handle '" + leadIndex + "', expected calendar handle", Seam.Call("util_ReadLMEPrompts", leadIndex));
+            Assert.Equal("#ERROR _CreateFuturesFixings: ValueError: index is an LME index, expected a futures index", Seam.Call("_CreateFuturesFixings", 46335.0, 100.0, leadIndex));
+            Assert.Equal("#ERROR util_InterpolateContracts: ValueError: index is an LME index, expected a futures index, whose schedule has a futures expiry per contract, or a published index with one print per contract month", Seam.Call("util_InterpolateContracts", leadIndex, Column("J27", "M27"), Column(70.0, 76.0)));
+        }
     }
 }
