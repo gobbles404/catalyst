@@ -26,7 +26,6 @@ whole run, once, and shared by every index on it.
 docs/library/trades/report-power-exposure.md is the page."""
 
 import itertools
-import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
@@ -36,6 +35,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from catalyst.cashflows.valuation import CashflowResults
+from catalyst.globals.sums import exact_sums
 from catalyst.globals.unit_conversions import UnitConversions
 from catalyst.index_definitions.index import Index
 from catalyst.index_definitions.index_conventions import POWER_HOUR
@@ -314,27 +314,6 @@ def _held_by_month(
         except OverflowError:
             raise _past(index, earliest + m) from None
     return np.array(held)
-
-
-def exact_sums(values: list[float], spans: Sequence[tuple[int, int]]) -> list[float]:
-    """The nearest number to the true sum of each span of the values, whatever order they
-    stand in. math.fsum gives it, but gives up where its running total outruns the largest
-    number though the sum itself does not, as 1e308 and 1e308 and their negative do taken
-    in that order; such a span, and no other, is summed again in whole fractions, which
-    never round and so never outrun anything, since the review of pull request 363. A sum
-    that is itself past the largest number is an infinity of its sign, its own span's, for
-    the caller to refuse by that span and by no other."""
-    sums: list[float] = []
-    for first, after in spans:
-        try:
-            sums.append(math.fsum(values[first:after]))
-        except OverflowError:
-            total = sum(map(Fraction, values[first:after]), Fraction(0))
-            try:
-                sums.append(float(total))
-            except OverflowError:
-                sums.append(math.inf if total > 0 else -math.inf)
-    return sums
 
 
 def _past(index: Index, month: int) -> ValueError:

@@ -128,7 +128,7 @@ namespace Catalyst.Host.Tests
                 // Issue 293: a fixed_float booked on one index and settled financially states how
                 // its floating price is rounded. A fact whose template says financial, names no
                 // second leg and leaves the rounding out is given floating_price_decimals as
-                // none, full precision, here; a fact about the rounding names the field itself,
+                // unrounded, full precision, here; a fact about the rounding names the field itself,
                 // and one whose settlement or second leg the ticket supplies is given or spared
                 // the field by its own cells.
                 if (creator == "_CreateTradeTemplate" && Equals(instrument, "fixed_float") && Unrounded(names, cells))
@@ -142,7 +142,7 @@ namespace Catalyst.Host.Tests
                         widerCells[0, j] = cells[0, j];
                     }
                     widerNames[0, width] = "floating_price_decimals";
-                    widerCells[0, width] = "none";
+                    widerCells[0, width] = "unrounded";
                     fields = widerNames;
                     values = widerCells;
                 }
@@ -1701,7 +1701,7 @@ namespace Catalyst.Host.Tests
             Assert.Equal(false, shown[2, 26]);  // required on one index settled financially, a condition and no flag
             Assert.Equal("settlement_method = financial with one index", shown[3, 26]);
             Assert.Equal("number or text", shown[4, 26]);
-            Assert.Equal("a whole number from 0 to 15, or none", shown[5, 26]);
+            Assert.Equal("a whole number from 0 to 15, or unrounded", shown[5, 26]);
             Assert.Equal(false, shown[7, 26]);  // a booking's alone: no quote template holds it
             Assert.Equal("fixed_price_currency_unit", shown[0, 24]);
             Assert.Equal("fixed_price_quantity_unit", shown[0, 25]);
@@ -3695,9 +3695,9 @@ namespace Catalyst.Host.Tests
         // Issue 293: a period's floating price is rounded once, after its last fixing, to the count
         // of decimal places its row typed. 24,000 units received against 100.08 over three days
         // that settle 100.08, 100.09 and 100.09 average 100.0866...: 160 at full precision, the
-        // word none, and at three places 100.087 and 168. No places at all make 100, a loss of
+        // word unrounded, and at three places 100.087 and 168. No places at all make 100, a loss of
         // 1,920. The count stands in the template's cell or in the ticket's column, a number on
-        // one row and none on the next, never in both, and a booking on one index settled
+        // one row and unrounded on the next, never in both, and a booking on one index settled
         // financially must state it. A cell that is neither a number nor a text fails in the
         // seam's words, and a number that is no count in the library's.
         [Fact]
@@ -3729,26 +3729,26 @@ namespace Catalyst.Host.Tests
             var headers = Row("trade_id", "trade_date", "start_date", "end_date", "quantity", "fixed_price");
             var row = Row(1.0, 46357.0, 46385.0, 46387.0, 2.4, 100.08);
             System.Func<object, object> under = decimals => Trades(index, headers, row, (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("NYMEX NG", "period", "onetime", "asian", 1.0, "cleared", "financial", "ICE Clear Europe", "+2bd", holidays, decimals)));
-            Assert.Equal(160.0, mark(under("none")), 6);
+            Assert.Equal(160.0, mark(under("unrounded")), 6);
             Assert.Equal(168.0, mark(under(3.0)), 6);
             Assert.Equal(-1920.0, mark(under(0.0)), 6);
-            // The count in the ticket's column: three places on one row and none on the next.
+            // The count in the ticket's column: three places on one row and unrounded on the next.
             var open = (string)Template("_CreateTradeTemplate", "fixed_float", Row("quantity_unit", "quantity_per", "settlement_frequency", "schedule_method", "nearby", "route", "clearing_house", "payment_day", "payment_holiday_key"), Row("NYMEX NG", "period", "onetime", "asian", 1.0, "cleared", "ICE Clear Europe", "+2bd", holidays));
             var columns = Row("trade_id", "trade_date", "start_date", "end_date", "quantity", "fixed_price", "settlement_method", "floating_price_decimals");
-            var both = Trades(index, columns, new object[,] { { 1.0, 46357.0, 46385.0, 46387.0, 2.4, 100.08, "financial", 3.0 }, { 2.0, 46357.0, 46385.0, 46387.0, 2.4, 100.08, "financial", "none" } }, open);
+            var both = Trades(index, columns, new object[,] { { 1.0, 46357.0, 46385.0, 46387.0, 2.4, 100.08, "financial", 3.0 }, { 2.0, 46357.0, 46385.0, 46387.0, 2.4, 100.08, "financial", "unrounded" } }, open);
             Assert.StartsWith(Pid + ":trades:RND:", (string)both);
             Assert.Equal(328.0, mark(both), 6);
             var template = (object[,])Seam.Call("util_ReadHandle", (string)Template("_CreateTradeTemplate", "fixed_float", Row("floating_price_decimals"), Row(3.0)));
             Assert.Equal(3.0, template[2, Heading(template, "floating_price_decimals")]);
-            template = (object[,])Seam.Call("util_ReadHandle", (string)Template("_CreateTradeTemplate", "fixed_float", Row("floating_price_decimals"), Row("none")));
-            Assert.Equal("none", template[2, Heading(template, "floating_price_decimals")]);
+            template = (object[,])Seam.Call("util_ReadHandle", (string)Template("_CreateTradeTemplate", "fixed_float", Row("floating_price_decimals"), Row("unrounded")));
+            Assert.Equal("unrounded", template[2, Heading(template, "floating_price_decimals")]);
             // Required, from one source, a count or the word, and a booking's alone.
             var unsaid = Row(1.0, 46357.0, 46385.0, 46387.0, 2.4, 100.08, "financial");
             Assert.Equal("#ERROR _CreateTrades: ValueError: floating_price_decimals is missing, expected it when settlement_method = financial with one index", Trades(index, Row("trade_id", "trade_date", "start_date", "end_date", "quantity", "fixed_price", "settlement_method"), unsaid, open));
             var counted = Row("trade_id", "trade_date", "start_date", "end_date", "quantity", "fixed_price", "floating_price_decimals");
             var said = (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("NYMEX NG", "period", "onetime", "asian", 1.0, "cleared", "financial", "ICE Clear Europe", "+2bd", holidays, 3.0));
             Assert.Equal("#ERROR _CreateTrades: ValueError: floating_price_decimals is supplied by the template and by the ticket, expected by one of them", Trades(index, counted, Row(1.0, 46357.0, 46385.0, 46387.0, 2.4, 100.08, 3.0), said));
-            const string expected = "expected a whole number of decimal places from 0 to 15, or the text 'none' for full precision";
+            const string expected = "expected a whole number of decimal places from 0 to 15, or the text 'unrounded' for full precision";
             Assert.Equal("#ERROR _CreateTrades: ValueError: floating_price_decimals row 1 is 2.5, " + expected, Trades(index, columns, Row(1.0, 46357.0, 46385.0, 46387.0, 2.4, 100.08, "financial", 2.5), open));
             Assert.Equal("#ERROR _CreateTrades: ValueError: floating_price_decimals row 1 is '4', " + expected, Trades(index, columns, Row(1.0, 46357.0, 46385.0, 46387.0, 2.4, 100.08, "financial", "4"), open));
             Assert.Equal("#ERROR _CreateTrades: ValueError: floating_price_decimals row 1 is 'None', " + expected, Trades(index, columns, Row(1.0, 46357.0, 46385.0, 46387.0, 2.4, 100.08, "financial", "None"), open));
@@ -3758,7 +3758,7 @@ namespace Catalyst.Host.Tests
             Assert.Equal("#ERROR _CreateTradeTemplate: ValueError: floating_price_decimals is -1, " + expected, Template("_CreateTradeTemplate", "fixed_float", Row("floating_price_decimals"), Row(-1.0)));
             Assert.StartsWith("#ERROR _CreateTradeTemplate: fields cell (1, 1) is text 'floating_price_decimals', expected a field of float_float: ", (string)Template("_CreateTradeTemplate", "float_float", Row("floating_price_decimals"), Row(3.0)));
             Assert.StartsWith("#ERROR _CreateQuoteTemplate: ValueError: floating_price_decimals is a field of booking alone, expected one a quote template holds: ", (string)Template("_CreateQuoteTemplate", "fixed_float", Row("floating_price_decimals"), Row(3.0)));
-            Assert.Equal("#ERROR _CreateTrades: ValueError: floating_price_decimals is 'none', expected none unless settlement_method = financial with one index", Trades(index, Row("trade_id", "trade_date", "contract_code", "quantity", "fixed_price", "settlement_method", "floating_price_decimals"), Row(1.0, 46357.0, "G27", 1.0, 100.0, "physical", "none"), (string)Template("_CreateTradeTemplate", "fixed_float", Row("quantity_unit", "quantity_per", "settlement_frequency", "schedule_method", "nearby", "route", "clearing_house"), Row("NYMEX NG", "month", "monthly", "lastday", 1.0, "cleared", "ICE Clear Europe"))));
+            Assert.Equal("#ERROR _CreateTrades: ValueError: floating_price_decimals is 'unrounded', expected it omitted unless settlement_method = financial with one index", Trades(index, Row("trade_id", "trade_date", "contract_code", "quantity", "fixed_price", "settlement_method", "floating_price_decimals"), Row(1.0, 46357.0, "G27", 1.0, 100.0, "physical", "unrounded"), (string)Template("_CreateTradeTemplate", "fixed_float", Row("quantity_unit", "quantity_per", "settlement_frequency", "schedule_method", "nearby", "route", "clearing_house"), Row("NYMEX NG", "month", "monthly", "lastday", 1.0, "cleared", "ICE Clear Europe"))));
         }
 
         // The calendar: the valuation date and the index of a three-contract schedule with a one-day

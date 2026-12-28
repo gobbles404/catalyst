@@ -125,7 +125,7 @@ BILATERAL: dict[str, object] = {
     "nearby": 1.0,
     "schedule_method": "lastday",
     "settlement_method": "financial",
-    "floating_price_decimals": "none",
+    "floating_price_decimals": "unrounded",
     "payment_holiday_key": key_of(PAYS),
     "route": "bilateral",
     "counterparty": "ACME Trading",
@@ -1050,7 +1050,7 @@ def sheet() -> dict[str, Any]:
         "cleared",
         "financial",
         "CME Clearing",
-        "none",
+        "unrounded",
         "+2bd",
     )
     names = ("trade_id", "trade_date", "contract_code", "quantity", "quantity_unit", "fixed_price")

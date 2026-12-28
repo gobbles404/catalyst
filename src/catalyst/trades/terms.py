@@ -267,9 +267,9 @@ class ResolvedTrades:
     component shared by every leg, and None for a physical one, which pays on no day. And
     floating_price_decimals[i], issue 293, how the row's floating price is rounded before it
     settles: the count of decimal places, 0 to 15, or FULL_PRECISION, the place of the word
-    none, which rounds nothing; one per occurrence for a fixed_float on one index settled
+    unrounded, which rounds nothing; one per occurrence for a fixed_float on one index settled
     financially some row of which rounds, and None as a whole where no row does, every row
-    typed none on the sheet, and for every other batch, which takes none.
+    typed unrounded on the sheet, and for every other batch, which takes none.
 
     Then legs, since two-index-fixed-float.md: the LegTerms of each leg in leg order, one today,
     each the index a leg prices on with its schedule, reporting lot, specification rows, methods
@@ -1788,18 +1788,19 @@ def whole_nearbys(values: NDArray[np.float64], where: Callable[[int], str]) -> N
 
 
 ROUNDING: Final = "floating_price_decimals"  # the field, issue 293
-UNROUNDED: Final = "none"  # its word for full precision, exactly as typed
+UNROUNDED: Final = "unrounded"  # its word for full precision, exactly as typed
 FULL_PRECISION: Final = -1  # that word's place among the counts, which are 0 and up
 
 
 def price_decimals(entered: NumbersOrTexts, where: Callable[[int], str]) -> NDArray[np.intp]:
     """Each row's floating_price_decimals read for its meaning, issue 293: a number is a count
-    of decimal places, finite, whole and from 0 to MOST_DECIMALS, the digits a number holds;
-    a text is the word none, exactly, never trimmed or re-cased, and no other, a count typed
-    as text among them. The first row that is neither is refused in the caller's words for
-    its position, the row in a ticket and the field in a template. Then the places, one per
-    row: the count, or FULL_PRECISION for none, the one form every later reader takes. The
-    seam told a number from a text by type; nothing here reads a cell again."""
+    of decimal places, finite, whole and from 0 to MOST_DECIMALS, the range this library
+    takes, globals/rounding.py; a text is the word unrounded, exactly, never trimmed or
+    re-cased, and no other, a count typed as text among them. The first row that is neither
+    is refused in the caller's words for its position, the row in a ticket and the field in
+    a template. Then the places, one per row: the count, or FULL_PRECISION for unrounded,
+    the one form every later reader takes. The seam told a number from a text by type;
+    nothing here reads a cell again."""
     numbers = entered.numbers
     with np.errstate(invalid="ignore"):
         counted = (
@@ -1847,7 +1848,7 @@ def rounding_rules(
     that takes one holds one place per occurrence, each a count from 0 to MOST_DECIMALS or
     FULL_PRECISION; a batch that takes none is refused one, by what makes it so, since a
     rounding nothing applies would say something false. The places come back frozen. None
-    given is none back, every row at full precision: that the desk types its choice, none
+    given is none back, every row at full precision: that the desk types its choice, unrounded
     included, is the creator's rule, _the_decimals, where the sheet's two sources of a
     field are known, and no rule of the arithmetic here."""
     if decimals is None:
@@ -1859,7 +1860,7 @@ def rounding_rules(
             why = "with two indexes; rounding the price of a pair is not built"
         else:
             why = "under a physical settlement, which settles on no floating price"
-        raise ValueError(f"{ROUNDING} is supplied, expected none {why}")
+        raise ValueError(f"{ROUNDING} is supplied, expected it omitted {why}")
     if decimals.size != occurrences:
         raise ValueError(
             f"{ROUNDING} has {decimals.size} rows, expected {occurrences}, one per occurrence"

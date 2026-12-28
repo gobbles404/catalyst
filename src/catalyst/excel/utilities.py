@@ -646,7 +646,7 @@ def template_table(
                 else:
                     types.append("str")
                     columns.append((cast(str, entered.rule),))
-            case FieldType.NUMBER_OR_TEXT:  # a count or the word none, issue 293
+            case FieldType.NUMBER_OR_TEXT:  # a count or the word unrounded, issue 293
                 held = cast(NumberOrText, value)
                 if held.number is not None:
                     types.append("float64")

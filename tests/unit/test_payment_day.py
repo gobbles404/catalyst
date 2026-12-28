@@ -149,7 +149,7 @@ BILATERAL: dict[str, object] = {
     "schedule_method": "lastday",
     "route": "bilateral",
     "settlement_method": "financial",
-    "floating_price_decimals": "none",
+    "floating_price_decimals": "unrounded",
     "counterparty": "ACME Trading",
     "discount_curve_key": "SOFR",
     "payment_holiday_key": key_of(WEEKENDS),

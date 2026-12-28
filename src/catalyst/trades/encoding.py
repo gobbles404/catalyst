@@ -266,7 +266,7 @@ class PeriodRounding:
     """The trade periods whose floating price is rounded before it settles, issue 293, static
     for the batch and read-only: a period is a component, one month of a row or its one
     window, and these are the components whose row typed a count of decimal places, the rows
-    that typed none having no part here.
+    that typed unrounded having no part here.
 
     component[p], the p-th such component, increasing; decimals[p], its count, 0 to 15;
     to_price_unit[p], the number that restates a price in the index's quote unit as one in
@@ -496,7 +496,7 @@ def encoded(
     its count, the factor that restates the index's price in its fixed price's unit, the
     coefficient that price multiplies and its run of observations, kept for the preparation,
     which rounds a period once its last observation has fixed. Nothing is rounded here and no
-    exposure moves: a row that typed none, and every other batch, makes nothing.
+    exposure moves: a row that typed unrounded, and every other batch, makes nothing.
 
     Work: one component per component, one group per payment group, one observation per
     observation and one slot per slot, reported to the counter; one conversion per distinct
@@ -704,7 +704,7 @@ def _the_rounding(
     counter: WorkCounter,
 ) -> PeriodRounding | None:
     """The trade periods whose floating price is rounded, issue 293: the components whose row
-    typed a count of decimal places, none of them where every row typed none. Each keeps its
+    typed a count of decimal places, none of them where every row typed unrounded. Each keeps its
     count; the factor from the index's quote unit to its row's fixed price's unit, the
     currency units' factor times the quantity units', made once per distinct unit those
     components are priced in, the unit's two codes read for their meaning by

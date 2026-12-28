@@ -689,7 +689,7 @@ def test_the_sheet_refuses_an_open_contract_and_a_second_clearing_house(
     financial = {
         **houses,
         "settlement_method": "financial",
-        "floating_price_decimals": "none",
+        "floating_price_decimals": "unrounded",
         "payment_day": "+2bd",
         "payment_holiday_key": seam_key(sheet["holidays"]),
     }

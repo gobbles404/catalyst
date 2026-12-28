@@ -17,6 +17,7 @@ from numpy.typing import NDArray
 from catalyst.calendar.calendar import Calendar, begins_on, within_a_sheet
 from catalyst.globals.payments import compensated, time_fractions
 from catalyst.globals.rounding import rounded
+from catalyst.globals.sums import exact_sums
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
 from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.index_conventions import IndexConventions
@@ -418,12 +419,16 @@ def _the_rounded_periods(
     adjustment each makes to its payment; None where none has.
 
     A period has fixed whole when its last observation has, the fixed days of a calendar
-    coming first. Its price is its settles added in date order and divided by their count,
-    the sum Excel's AVERAGE makes, each settle the one its slot was fixed at and none read
-    again, made once for each distinct run of slots the encoding found and taken by every
-    period of that run; then restated in the row's fixed price's unit, one multiplication by
-    the encoding's factor at full precision; then rounded once at the row's count,
-    globals/rounding.py. The adjustment is the encoding's coefficient times the settled
+    coming first. Its price is the true sum of its settles, to the nearest number and so the
+    same whatever day each fell on, globals/sums.py, divided by their count, each settle the
+    one its slot was fixed at and none read again, made once for each distinct run of slots
+    the encoding found and taken by every period of that run. A sum made one settle after
+    another drops a digit by the order of the days, and the rounding turns that digit into a
+    tick: nineteen settles at 93.11 and one at 93.14 average 93.1115, and at three places
+    settled on 93.111 with the odd day early in the month and on 93.112 with it late, the
+    review of pull request 373. Then the price is restated in the row's fixed price's unit,
+    one multiplication by the encoding's factor at full precision; then rounded once at the
+    row's count, globals/rounding.py. The adjustment is the encoding's coefficient times the settled
     price less the converted one, per period, before anything is netted, so that two
     periods of one payment group rounded to different counts keep each its own; then one
     bincount onto the groups.
@@ -435,8 +440,9 @@ def _the_rounded_periods(
 
     Work: one price rounded per period that has fixed whole and one fixing averaged per
     observation of each distinct run that has, reported to the counter, so a fixing is
-    averaged once however many periods share it; nothing for a period still pricing, and
-    nothing on a tick."""
+    averaged once however many periods share it, the exact sum taking one step of Python's
+    per distinct run and none per fixing or per period; nothing for a period still pricing,
+    and nothing on a tick."""
     terms = encoded.terms
     slots = leg.encoded.slot_of_observation
     whole = leg.is_fixed[slots[rounding.first + rounding.count - 1]]  # by distinct run
@@ -445,8 +451,9 @@ def _the_rounded_periods(
         return None
     fixed_runs = np.flatnonzero(whole)
     count = rounding.count[fixed_runs]
-    observation = np.repeat(rounding.first[fixed_runs] - (np.cumsum(count) - count), count)
-    observation += np.arange(int(count.sum()))
+    after = np.cumsum(count)  # where each fixed run's observations end, gathered run by run
+    observation = np.repeat(rounding.first[fixed_runs] - (after - count), count)
+    observation += np.arange(int(after[-1]))
     settle_of_slot = np.zeros(leg.is_fixed.size)
     settle_of_slot[leg.is_fixed] = leg.settle
     conventions = leg.encoded.leg.index.conventions
@@ -457,16 +464,13 @@ def _the_rounded_periods(
         k = int(rounding.component[done[c]])
         return f"{booked_words(terms, leg.encoded.leg, np.array([k]))[0]} of {terms.named(k)}"
 
+    sums = exact_sums(
+        settle_of_slot[slots[observation]].tolist(),
+        list(zip((after - count).tolist(), after.tolist(), strict=True)),
+    )
     with np.errstate(over="ignore", invalid="ignore"):
         price_of_run = np.zeros(whole.size)
-        price_of_run[fixed_runs] = (
-            np.bincount(
-                np.repeat(np.arange(fixed_runs.size), count),
-                weights=settle_of_slot[slots[observation]],
-                minlength=fixed_runs.size,
-            )
-            / count
-        )
+        price_of_run[fixed_runs] = np.array(sums) / count
         price = price_of_run[rounding.run[done]]
         converted = price * rounding.to_price_unit[done]
     for values, what in ((price, "floating price"), (converted, "converted floating price")):

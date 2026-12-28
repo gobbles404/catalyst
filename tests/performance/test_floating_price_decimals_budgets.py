@@ -1,4 +1,4 @@
-"""What rounding a floating price costs, issue 293, against the same rows that typed none, at
+"""What rounding a floating price costs, issue 293, against the same rows that typed unrounded, at
 five rows and at two thousand of one December average, twenty-two pricing days a row.
 
 A batch that rounds nothing makes nothing, keeps nothing and runs what it ran. A batch that
@@ -75,7 +75,7 @@ PRICING, FIXED = np.datetime64("2026-11-02", "D"), np.datetime64("2027-01-04", "
 A_YEAR_ON = np.datetime64("2028-01-04", "D")
 
 
-NONE = NumbersOrTexts.of_texts(("none",))
+NONE = NumbersOrTexts.of_texts(("unrounded",))
 THREE = NumbersOrTexts.of_numbers(np.array([3.0]))
 
 
@@ -83,7 +83,8 @@ def making(
     decimals: NumbersOrTexts, rows: int, bilateral: bool = False
 ) -> Callable[[WorkCounter], Trades]:
     """The making of that many December rows, each rounding its average to that count, or
-    none, cleared and paid two business days after the month or bilateral and paid a year on."""
+    unrounded, cleared and paid two business days after the month or bilateral and paid a year
+    on."""
     route: dict[str, object] = (
         {
             "route": ("bilateral",),
@@ -181,7 +182,7 @@ def test_a_batch_that_typed_none_makes_nothing_and_counts_nothing(rows: int) -> 
 
 # --- making a batch that rounds -------------------------------------------------------------------
 # Function by function, what making a batch runs more when its template types a count where
-# it typed none: the count repeated over the rows, held to its range and frozen by the kernel,
+# it typed unrounded: the count repeated over the rows, held to its range and frozen by the kernel,
 # which asks once more whether the batch takes a rounding, and the encoding's one step, which
 # finds the rows that round and keeps their numbers. The same at five rows and at two thousand.
 MORE_MAKING = {
@@ -235,10 +236,12 @@ MORE_PRICING = {"_the_rounded_periods": 1}
 # look for the periods whose last observation has fixed, which finds none.
 NUMPY_PRICING = {"ndarray.nonzero": 1, "ndarray.ravel": 1, "numpy.asanyarray": 1}
 # Fixed: that look, and the one for the distinct runs that have; the observations of those
-# runs, a cumulative count, two repeats and two ranges; the settles laid out by slot and the
-# prices by run; the rounding's search of the decades and its four clips; the finite looks,
-# each a reduction, the prices, the converted prices, the adjustments and the groups'; the
-# unsettled total; and six columns frozen.
+# runs, a cumulative count, a repeat and a range; the settles laid out by slot, handed to the
+# exact sum as a list with each run's two ends, and the sums made an array again; the prices
+# by run; the rounding's search of the decades and its four clips; the finite looks, each a
+# reduction, the prices, the converted prices, the adjustments and the groups'; the unsettled
+# total; and six columns frozen. 40 calls, as many as the sum made one settle after another
+# took: a repeat, a range, a count and its reduction fewer, three lists and an array more.
 NUMPY_FIXED = {
     "ndarray.any": 4,
     "ndarray.astype": 1,
@@ -246,18 +249,21 @@ NUMPY_FIXED = {
     "ndarray.cumsum": 1,
     "ndarray.nonzero": 2,
     "ndarray.ravel": 2,
-    "ndarray.repeat": 2,
+    "ndarray.repeat": 1,
     "ndarray.searchsorted": 1,
     "ndarray.setflags": 6,
-    "ndarray.sum": 2,
+    "ndarray.sum": 1,
+    "ndarray.tolist": 3,
     "numpy._make_extobj": 3,
-    "numpy.arange": 2,
+    "numpy.arange": 1,
+    "numpy.array": 1,
     "numpy.asanyarray": 2,
     "numpy.zeros": 2,
-    "ufunc.reduce": 6,
+    "ufunc.reduce": 5,
 }
 MORE_FIXED = {
     "_the_rounded_periods": 1,
+    "exact_sums": 1,  # the one distinct run's fixings summed exactly, whatever the rows
     "rounded": 1,
     "_halves": 2,
     "WorkCounter.hit": 2,  # the prices rounded and the fixings averaged, reported
@@ -293,8 +299,8 @@ def test_preparing_rounds_each_period_once_when_it_has_fixed_and_nothing_before(
             assert work[PRICES_ROUNDED] == rows and work[FIXINGS_AVERAGED] == DAYS
             # In bytes: one pass over the one run's fixings, and five columns kept, a number
             # a period each, with the rounding's own temporaries, some twenty arrays of a
-            # number a period, and one number a group: 480,944 bytes at two thousand rows
-            # against 7,509 for the rows that typed none, measured on 2026-12-27, about 237 a
+            # number a period, and one number a group: 481,105 bytes at two thousand rows
+            # against 7,462 for the rows that typed unrounded, measured on 2026-12-27, about 237 a
             # row, nothing of it per fixing.
             assert least_peak(rounding) <= least_peak(unrounded) + 250 * rows + 8 * SLACK
     # The numpy calls are a fixed few, whatever the rows; pinned as measured below.

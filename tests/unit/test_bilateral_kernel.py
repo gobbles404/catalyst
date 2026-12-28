@@ -512,13 +512,13 @@ def test_the_two_trades_made_through_the_creators_value_the_same() -> None:
         "schedule_method": "lastday",
         "route": "bilateral",
         "settlement_method": "financial",
-        "floating_price_decimals": "none",
+        "floating_price_decimals": "unrounded",
         "counterparty": "ACME Trading",
         "discount_curve_key": "SOFR",
         "payment_holiday_key": key_of(PAY_DAYS),
     }
     typed: dict[str, object] = {k: (v,) for k, v in fields.items()}
-    typed["floating_price_decimals"] = NumbersOrTexts.of_texts(("none",))
+    typed["floating_price_decimals"] = NumbersOrTexts.of_texts(("unrounded",))
     template = trade_template(FieldValues(FIXED_FLOAT, 1, tuple(fields), typed))
     columns: dict[str, Any] = {
         "trade_id": numbers(1001.0, 1002.0),

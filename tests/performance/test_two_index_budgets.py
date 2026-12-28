@@ -176,7 +176,7 @@ def pair(n: int, counter: WorkCounter) -> Trades:
 def single(n: int, counter: WorkCounter) -> Trades:
     alone = {k: [v] for k, v in TEMPLATE.items() if k != "second_schedule_method"}
     template = trade_template(
-        a_ticket({**alone, "floating_price_decimals": ["none"]})  # stated on one index
+        a_ticket({**alone, "floating_price_decimals": ["unrounded"]})  # stated on one index
     )
     return trades((A,), a_ticket(rows_of(n)), template, UNITS, counter, CALENDARS)
 

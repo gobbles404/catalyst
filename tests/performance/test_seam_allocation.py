@@ -1278,7 +1278,7 @@ def test_the_trade_creators_keep_the_batchs_columns_and_the_templates_scalars() 
                 "PAYS",
                 "monthly",
                 1.0,
-                "none",
+                "unrounded",
             ]
         ]
     )

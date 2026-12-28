@@ -17,7 +17,13 @@ from typing import Final
 import numpy as np
 from numpy.typing import NDArray
 
-MOST_DECIMALS: Final = 15  # a number holds fifteen significant digits, and a count past them none
+# The largest count of decimal places this library takes, a stated range and the one its
+# answers were checked against Excel over; no limit of Excel's and none of a number's. Decimal
+# places count from the point and significant digits from the first digit that is not zero,
+# so below one a sixteenth place is still a digit Excel rounds at:
+# =ROUND(0.000123456789012345,15) is 0.000123456789012 and at 16, 0.0001234567890123. A count
+# past 15 is refused where a trade is booked, trades/terms.py, and never guessed here.
+MOST_DECIMALS: Final = 15
 _DIGITS: Final = 15
 _EXACT: Final = 22  # ten to this power is the largest a number holds exactly
 _SPLITTER: Final = 134217729.0  # 2**27 + 1, which halves a number's bits for an exact product

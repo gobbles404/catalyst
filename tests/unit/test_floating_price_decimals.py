@@ -1,7 +1,7 @@
 """floating_price_decimals, issue 293: how a trade period's floating price is rounded before it
 settles. A count of decimal places rounds the period's price once, after its last observation
 has fixed: the average of its fixings, restated in the fixed price's unit at full precision,
-then rounded as Excel's ROUND rounds. The word none carries full precision. The field is
+then rounded as Excel's ROUND rounds. The word unrounded carries full precision. The field is
 required of every booking on one index settled financially, and refused elsewhere.
 
 The issue's examples by hand: a WTI average rounded to three places, 168 dollars where full
@@ -14,12 +14,17 @@ whose periods finish on different days and round differently; an icenearby windo
 expiry; and every refusal. Each expected number is hand arithmetic here; the production code
 is never asked for one."""
 
+import functools
+import math
 from collections.abc import Mapping, Sequence
+from fractions import Fraction
 from typing import Any
 
 import numpy as np
 import pytest
 from holiday_fixtures import closed_on, index_on
+from hypothesis import given
+from hypothesis import strategies as st
 from test_bilateral_kernel import curve_of, curve_set
 from test_create_trades import a_template, created, key_of, refused, seam_key
 from test_icenearby import BRENT
@@ -143,7 +148,7 @@ def rounding(batch: Trades, history: MarketHistory) -> RoundedPeriods:
     return held
 
 
-def window(ix: Index, decimals: object = "none", **changed: object) -> dict[str, object]:
+def window(ix: Index, decimals: object = "unrounded", **changed: object) -> dict[str, object]:
     """A cleared window's terms on the index, in its first unit: one average over the row's
     days, paid two business days after the last of them, its floating price rounded to that
     count, or the field left out at None for a ticket that supplies it."""
@@ -196,17 +201,17 @@ def wti(decimals: object) -> Trades:
 
 def test_the_wti_average_pays_168_at_three_places_and_160_at_full_precision() -> None:
     fixings = fixed(CRUDE, DEC_4, WTI_SETTLES)
-    full, three = valued(wti("none"), fixings), valued(wti(3.0), fixings)
+    full, three = valued(wti("unrounded"), fixings), valued(wti(3.0), fixings)
     assert (full.mark, full.cash) == (pytest.approx(160.0, **CLOSE), 0.0)
     assert (three.mark, three.cash) == (pytest.approx(168.0, **CLOSE), 0.0)
     paid = fixed(CRUDE, DEC_7, WTI_SETTLES)
-    full, three = valued(wti("none"), paid), valued(wti(3.0), paid)
+    full, three = valued(wti("unrounded"), paid), valued(wti(3.0), paid)
     assert (full.mark, full.cash) == (0.0, pytest.approx(160.0, **CLOSE))
     assert (three.mark, three.cash) == (0.0, pytest.approx(168.0, **CLOSE))
     # The issue's second check: 30,000 BBL against 70.00 over 70.00, 70.01 and 70.01 pays 200
     # at full precision and 210 at three places, 70.007.
     settles = dict(zip(WTI_SETTLES, (70.00, 70.01, 70.01), strict=True))
-    for decimals, pays in (("none", 200.0), (3.0, 210.0)):
+    for decimals, pays in (("unrounded", 200.0), (3.0, 210.0)):
         batch = created(CRUDE, across(*THREE, 30_000.0, 70.00), window(CRUDE, decimals))[0]
         assert valued(batch, fixed(CRUDE, DEC_4, settles)).mark == pytest.approx(pays, **CLOSE)
 
@@ -218,13 +223,13 @@ def test_the_rounding_is_kept_beside_the_fixings_and_explains_itself() -> None:
     fixings = fixed(CRUDE, DEC_4, WTI_SETTLES)
     held = rounding(wti(3.0), fixings)
     assert held.period.tolist() == [0]
-    assert held.price.tolist() == [(100.08 + 100.09 + 100.09) / 3]  # added in order, then divided
+    assert held.price.tolist() == [math.fsum([100.08, 100.09, 100.09]) / 3]  # the true sum, divided
     assert held.converted.tolist() == held.price.tolist()  # the fixed price is in the index's unit
     assert held.settled.tolist() == [100.087]
     assert held.adjustment.tolist() == pytest.approx([8.0], **CLOSE)
     assert held.by_group.tolist() == held.adjustment.tolist() and held.unsettled == held.by_group[0]
-    plain, rounds = prepared(wti("none"), fixings), prepared(wti(3.0), fixings)
-    assert plain.rounding is None  # a row that typed none rounds nothing and keeps nothing
+    plain, rounds = prepared(wti("unrounded"), fixings), prepared(wti(3.0), fixings)
+    assert plain.rounding is None  # a row that typed unrounded keeps nothing
     assert rounds.legs[0].set_amount.tolist() == plain.legs[0].set_amount.tolist()
     assert rounds.legs[0].settle.tolist() == [100.08, 100.09, 100.09]
     assert rounds.set_unsettled == plain.set_unsettled
@@ -239,7 +244,7 @@ def test_a_period_still_pricing_is_valued_at_full_precision_and_its_risk_is_unto
     for as_of in (DEC_2, DEC_3):
         fixings = fixed(CRUDE, as_of, WTI_SETTLES)
         assert prepared(wti(3.0), fixings).rounding is None
-        full, three = valued(wti("none"), fixings, 100.20), valued(wti(3.0), fixings, 100.20)
+        full, three = valued(wti("unrounded"), fixings, 100.20), valued(wti(3.0), fixings, 100.20)
         assert three.mark == full.mark and three.cash == full.cash == 0.0
         for mine, theirs in zip(three.legs, full.legs, strict=True):
             assert mine.nominal_delta.tolist() == theirs.nominal_delta.tolist()
@@ -287,12 +292,59 @@ def twenty_days(odd_one: float, others: float, decimals: object, price: float) -
 
 def test_a_midpoint_goes_away_from_zero_and_a_hair_either_side_goes_where_it_points() -> None:
     assert twenty_days(70.01, 70.00, 3.0, 70.00).mark == pytest.approx(1.0, **CLOSE)
-    assert twenty_days(70.01, 70.00, "none", 70.00).mark == pytest.approx(0.5, **CLOSE)
+    assert twenty_days(70.01, 70.00, "unrounded", 70.00).mark == pytest.approx(0.5, **CLOSE)
     assert twenty_days(-70.01, -70.00, 3.0, -70.00).mark == pytest.approx(-1.0, **CLOSE)
     # 70.008 on the odd day averages 70.0004, which three places take down to 70.000, and
     # 70.012 averages 70.0006, up to 70.001.
     assert twenty_days(70.008, 70.00, 3.0, 70.00).mark == pytest.approx(0.0, abs=1e-7)
     assert twenty_days(70.012, 70.00, 3.0, 70.00).mark == pytest.approx(1.0, **CLOSE)
+
+
+# --- the order of the fixings ---------------------------------------------------------------------
+# The review of pull request 373: 30,000 BBL against 93.11 over the same twenty days, nineteen
+# settles at 93.11 and one at 93.14. On paper the average is 93.1115, a midpoint at three
+# places, which settles on 93.112 and pays 30,000 x 0.002 = 60 whichever day the 93.14 fell
+# on; full precision pays 30,000 x 0.0015 = 45. Added one settle after another the twenty came
+# to a hair under 93.1115, by an amount that depended on the day, and the first build settled
+# on 93.111 and paid 30 with the odd day among the first eleven. The price is now the settles'
+# true sum, to the nearest number, over their count: one price for one month's settles.
+def test_a_settled_price_is_the_same_whichever_day_the_odd_fixing_fell_on() -> None:
+    batch = created(CRUDE, across(*TWENTY, 30_000.0, 93.11), window(CRUDE, 3.0))[0]
+    plain = created(CRUDE, across(*TWENTY, 30_000.0, 93.11), window(CRUDE, "unrounded"))[0]
+    days = [str(each) for each in batch.encoded.legs[0].observations.date]
+    assert len(days) == 20 and (days[0], days[-1]) == TWENTY
+    for odd_day in days:
+        fixings = fixed(CRUDE, DEC_30, {odd_day: 93.14}, 93.11)
+        held = rounding(batch, fixings)
+        assert (held.price.tolist(), held.settled.tolist()) == ([93.1115], [93.112])
+        assert valued(batch, fixings).mark == pytest.approx(60.0, **CLOSE)
+        assert valued(plain, fixings).mark == pytest.approx(45.0, **CLOSE)
+
+
+@functools.cache
+def twenty_day_batch(places: int) -> Trades:
+    return created(CRUDE, across(*TWENTY, 1_000.0, 50.0), window(CRUDE, float(places)))[0]
+
+
+# The general rule, for settles of one sign typed to the cent: the price a month settles on is
+# what exact decimal arithmetic gives, the settles summed as the hundredths they are, divided
+# by twenty and rounded half away from zero, and it is that in every order of the days.
+@given(
+    st.lists(st.integers(1, 400_000), min_size=20, max_size=20),  # 0.01 to 4,000.00
+    st.permutations(range(20)),
+    st.integers(2, 5),
+)
+def test_a_months_settles_settle_on_the_exact_decimal_price_in_every_order(
+    cents: list[int], order: list[int], places: int
+) -> None:
+    batch = twenty_day_batch(places)
+    days = [str(each) for each in batch.encoded.legs[0].observations.date]
+    scaled = Fraction(sum(cents), 2_000) * 10**places
+    exact = Fraction((2 * scaled.numerator + scaled.denominator) // (2 * scaled.denominator))
+    settles = [cent / 100 for cent in cents]
+    for arranged in (settles, [settles[i] for i in order]):
+        fixings = fixed(CRUDE, DEC_30, dict(zip(days, arranged, strict=True)))
+        assert rounding(batch, fixings).settled.tolist() == [float(exact / 10**places)]
 
 
 # --- aluminium, quoted a tonne and paid a pound ---------------------------------------------------
@@ -335,7 +387,9 @@ def test_aluminium_is_averaged_a_tonne_converted_whole_and_rounded_a_pound() -> 
     assert held.converted.tolist() == pytest.approx([1.4861850913875], rel=1e-14)
     assert held.settled.tolist() == [1.48619]  # and not 1.48618, the tonne price rounded first
     assert valued(batch, fixings, 3_300.0).mark == pytest.approx(6_190.0, **CLOSE)
-    assert valued(aluminium("none"), fixings, 3_300.0).mark == pytest.approx(6_185.0913875, **CLOSE)
+    assert valued(aluminium("unrounded"), fixings, 3_300.0).mark == pytest.approx(
+        6_185.0913875, **CLOSE
+    )
     # The factor is the unit tables' own: a pound's kilograms over a tonne's.
     assert batch.encoded.rounding is not None
     assert batch.encoded.rounding.to_price_unit.tolist() == [0.45359237 / 1000.0]
@@ -423,7 +477,7 @@ def test_a_single_settlement_already_that_short_is_left_as_it_is() -> None:
 
 
 # --- periods that finish on different days --------------------------------------------------------
-# Three rows of copper in one ticket column, 4, 5 and none: the first over two days, the others
+# Three rows of copper in one ticket column, 4, 5 and unrounded: the first over two days, the others
 # over three, settling 4.123455, 4.123457 and 4.123459. On the 3rd the first row's period has
 # fixed whole and is rounded, 4.123456 to 4.1235; the second, 4.123457 to 4.12346, waits for the
 # 3rd's own fixing; the third is never rounded.
@@ -434,7 +488,7 @@ MIXED_ROWS: dict[str, list[object]] = {
     "end_date": ["2026-12-02", "2026-12-03", "2026-12-03"],
     "quantity": [1_000_000.0] * 3,
     "fixed_price": [4.10] * 3,
-    "floating_price_decimals": [4, 5, "none"],
+    "floating_price_decimals": [4, 5, "unrounded"],
 }
 MIXED_SETTLES = {**COPPER_SETTLES, "2026-12-03": 4.123459}
 
@@ -523,7 +577,10 @@ def test_one_payment_group_holds_a_rounded_period_and_one_still_pricing() -> Non
     }
     del terms["schedule_method"]
     counted: dict[str, list[object]] = {**two_rows, "floating_price_decimals": [2, 3]}
-    unrounded: dict[str, list[object]] = {**two_rows, "floating_price_decimals": ["none", "none"]}
+    unrounded: dict[str, list[object]] = {
+        **two_rows,
+        "floating_price_decimals": ["unrounded", "unrounded"],
+    }
     batch = created(GAS, counted, terms)[0]
     plain = created(GAS, unrounded, terms)[0]
     assert batch.encoded.offset_of_group.size == 1
@@ -532,7 +589,7 @@ def test_one_payment_group_holds_a_rounded_period_and_one_still_pricing() -> Non
     assert held.period.tolist() == [0] and held.settled.tolist() == [3.13]
     assert valued(batch, fixings, 3.40).mark == pytest.approx(5_300.0, **CLOSE)
     assert valued(plain, fixings, 3.40).mark == pytest.approx(5_260.0, **CLOSE)
-    assert plain.resolved.floating_price_decimals is None  # every row none: no column kept
+    assert plain.resolved.floating_price_decimals is None  # every row unrounded: no column
 
 
 def test_an_icenearby_window_across_an_expiry_rounds_the_average_of_the_contracts_it_reads() -> (
@@ -555,7 +612,7 @@ def test_an_icenearby_window_across_an_expiry_rounds_the_average_of_the_contract
         "fixed_price": [70.0],
     }
     history = two_settles(BRENT, JAN_4, settles)
-    for decimals, pays in ((2.0, 6_060.0), ("none", 6_050.0)):
+    for decimals, pays in ((2.0, 6_060.0), ("unrounded", 6_050.0)):
         terms = window(
             BRENT, decimals, schedule_method="icenearby", clearing_house="ICE Clear Europe"
         )
@@ -567,7 +624,8 @@ def test_an_icenearby_window_across_an_expiry_rounds_the_average_of_the_contract
 
 # --- the refusals ---------------------------------------------------------------------------------
 EXPECTED = (
-    "expected a whole number of decimal places from 0 to 15, or the text 'none' for full precision"
+    "expected a whole number of decimal places from 0 to 15, or the text 'unrounded' for full "
+    "precision"
 )
 
 
@@ -582,7 +640,7 @@ def test_the_field_is_required_on_one_index_settled_financially_and_from_one_sou
         "floating_price_decimals is supplied by the template and by the ticket, expected by one "
         "of them"
     )
-    assert refused(CRUDE, both, window(CRUDE, "none")) == (
+    assert refused(CRUDE, both, window(CRUDE, "unrounded")) == (
         "floating_price_decimals is supplied by the template and by the ticket, expected by one "
         "of them"
     )
@@ -607,9 +665,10 @@ def test_the_field_is_required_on_one_index_settled_financially_and_from_one_sou
         (float("nan"), "nan"),
         (float("inf"), "inf"),
         ("4", "'4'"),  # a count typed as text is text
-        ("None", "'None'"),  # the word exactly, never re-cased
-        ("none ", "'none '"),  # or trimmed
+        ("Unrounded", "'Unrounded'"),  # the word exactly, never re-cased
+        ("unrounded ", "'unrounded '"),  # or trimmed
         ("full", "'full'"),
+        ("none", "'none'"),  # the first build's word, and no word since the review of #373
     ],
 )
 def test_a_value_that_is_no_count_and_not_the_word_is_refused_by_its_field(
@@ -624,7 +683,7 @@ def test_a_value_that_is_no_count_and_not_the_word_is_refused_by_its_field(
     assert str(in_a_template.value) == f"floating_price_decimals is {shown}, {EXPECTED}"
 
 
-def test_every_count_from_none_to_fifteen_is_taken() -> None:
+def test_every_count_from_zero_to_fifteen_is_taken() -> None:
     for count in range(16):
         batch = created(CRUDE, WTI_ROW, window(CRUDE, float(count)))[0]
         assert batch.resolved.floating_price_decimals is not None
@@ -632,10 +691,10 @@ def test_every_count_from_none_to_fifteen_is_taken() -> None:
 
 
 def test_two_indexes_and_a_physical_settlement_take_no_rounding() -> None:
-    unless = "expected none unless settlement_method = financial with one index"
+    unless = "expected it omitted unless settlement_method = financial with one index"
     with pytest.raises(ValueError) as on_a_pair:
-        booked_pair({**PAIR, "floating_price_decimals": "none"}, indexes=(A, B))
-    assert str(on_a_pair.value) == f"floating_price_decimals is 'none', {unless}"
+        booked_pair({**PAIR, "floating_price_decimals": "unrounded"}, indexes=(A, B))
+    assert str(on_a_pair.value) == f"floating_price_decimals is 'unrounded', {unless}"
     with pytest.raises(ValueError) as counted:
         booked_pair({**PAIR, "floating_price_decimals": 3.0}, indexes=(A, B))
     assert str(counted.value) == f"floating_price_decimals is 3.0, {unless}"
@@ -690,7 +749,9 @@ def test_the_kernel_refuses_a_rounding_where_none_applies_and_holds_the_places_t
     ):
         with pytest.raises(ValueError) as refusal:
             rounding_rules(instrument, paired, settlement, places, 2)
-        assert str(refusal.value) == f"floating_price_decimals is supplied, expected none {why}"
+        assert (
+            str(refusal.value) == f"floating_price_decimals is supplied, expected it omitted {why}"
+        )
     with pytest.raises(ValueError) as short:
         rounding_rules(FIXED_FLOAT, False, financial, places, 3)
     assert str(short.value) == "floating_price_decimals has 2 rows, expected 3, one per occurrence"
@@ -698,7 +759,7 @@ def test_the_kernel_refuses_a_rounding_where_none_applies_and_holds_the_places_t
         rounding_rules(FIXED_FLOAT, False, financial, np.array([3, 16], dtype=np.intp), 2)
     assert str(outside.value) == (
         "floating_price_decimals row 2 is 16, expected a count of decimal places, 0 to 15, or -1 "
-        "for none"
+        "for unrounded"
     )
 
 
@@ -715,7 +776,7 @@ def test_a_rounded_period_is_a_mean_so_unequal_shares_are_refused() -> None:
         "expected an equal share each with floating_price_decimals; a rounded floating price is "
         "the mean of its observations"
     )
-    plain = wti("none")
+    plain = wti("unrounded")
     encoded(plain.resolved, (uneven,), UNITS, WorkCounter())  # unrounded, any shares price
 
 
@@ -797,20 +858,20 @@ def test_the_sheet_books_the_rounding_in_the_template_or_the_ticket_and_pays_168
             ENTRY["_PrepareTrades"](booking, history), market, bridge.MISSING
         )
         assert reported(str(results))[:2] == (pytest.approx(168.0, **CLOSE), 0.0)
-    plain = on_the_sheet(sheet, template=["none"])
+    plain = on_the_sheet(sheet, template=["unrounded"])
     results = ENTRY["_EvaluateTrades"](
         ENTRY["_PrepareTrades"](plain, history), market, bridge.MISSING
     )
     assert reported(str(results))[:2] == (pytest.approx(160.0, **CLOSE), 0.0)
     # A column of a count and the word on two rows is one booking; a template reads back the
     # cell it was given, a number a number and the word the word.
-    assert not str(on_the_sheet(sheet, ticket=[3.0, "none"])).startswith("#ERROR")
+    assert not str(on_the_sheet(sheet, ticket=[3.0, "unrounded"])).startswith("#ERROR")
     made = templated(["settlement_method", "floating_price_decimals"], ["financial", 3.0])
     table = spilled(ENTRY["util_ReadHandle"](made))
     assert table[2][table[0].index("floating_price_decimals")] == 3.0
-    made = templated(["settlement_method", "floating_price_decimals"], ["financial", "none"])
+    made = templated(["settlement_method", "floating_price_decimals"], ["financial", "unrounded"])
     table = spilled(ENTRY["util_ReadHandle"](made))
-    assert table[2][table[0].index("floating_price_decimals")] == "none"
+    assert table[2][table[0].index("floating_price_decimals")] == "unrounded"
 
 
 def test_the_sheet_refuses_a_cell_that_is_neither_a_number_nor_a_text_and_a_missing_field(

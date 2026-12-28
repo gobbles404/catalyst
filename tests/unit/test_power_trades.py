@@ -63,7 +63,7 @@ CLEARED: dict[str, object] = {
     "schedule_method": "lastday",
     "route": "cleared",
     "settlement_method": "financial",
-    "floating_price_decimals": "none",
+    "floating_price_decimals": "unrounded",
     "clearing_house": "ICE Clear Europe",
     "payment_day": "+6bd",
 }

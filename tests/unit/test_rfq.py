@@ -792,7 +792,7 @@ def test_windows_weigh_by_quantity_and_factor_and_match_the_booked_portfolio() -
         "nearby": 1.0,
         "schedule_method": "asian",
         "settlement_method": "financial",
-        "floating_price_decimals": "none",
+        "floating_price_decimals": "unrounded",
         "payment_holiday_key": key_of(WEEKENDS_ONLY),
     }
     ticket: dict[str, list[object]] = {

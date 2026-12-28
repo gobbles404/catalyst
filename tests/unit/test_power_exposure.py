@@ -14,7 +14,6 @@ changes on all three clocks, the month's end, and each operator's own report fou
 its columns of the combined one."""
 
 import itertools
-import math
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -34,7 +33,6 @@ from test_two_index import PAY, across, down, the_sheet
 
 from catalyst.excel import bridge
 from catalyst.excel.bridge import MISSING
-from catalyst.trades.power_exposure import exact_sums
 
 PID = os.getpid()
 LETTERS = "FGHJKMNQUVXZ"
@@ -1015,25 +1013,6 @@ def test_a_month_before_the_clock_rule_is_refused(power: dict[str, Any]) -> None
     # From January 2007 the same index is laid out.
     january = booked(power, [1.0, serial("2006-11-01"), "F07", 10.0, 40.0], name="EDO")
     assert shown(valued(power, january, "2006-11-15", "EDO")).megawatts["EDO [MW]"].sum() == 4_960.0
-
-
-# --- sums near the largest number ----------------------------------------------------------------
-
-
-# A month's sum is the nearest number to the true sum whatever order its parts stand in, the
-# review of pull request 363. math.fsum gives up where its running total outruns the largest
-# number though the sum does not; such a span is summed in whole fractions. A sum that is
-# itself past the largest number is an infinity of its sign, its own span's and no other's.
-def test_a_sum_is_the_same_in_any_order() -> None:
-    huge = 1e308
-    for parts in itertools.permutations([huge, huge, -huge]):
-        assert exact_sums([*parts], [(0, 3)]) == [huge]
-    for parts in itertools.permutations([huge, huge, -huge, 0.1, 0.2, -0.3]):
-        assert exact_sums([*parts], [(0, 6)]) == [huge]
-    # Two spans, the second past the largest number: the first is its own sum still.
-    assert exact_sums([1.0, 2.0, huge, huge], [(0, 2), (2, 4)]) == [3.0, math.inf]
-    assert exact_sums([-huge, -huge, 5.0], [(0, 2), (2, 3)]) == [-math.inf, 5.0]
-    assert exact_sums([0.1, 0.2, -0.3], [(0, 3), (3, 3)]) == [math.fsum([0.1, 0.2, -0.3]), 0.0]
 
 
 # Through the seam, on an index whose reporting lot is a thousand megawatt hours, so that a

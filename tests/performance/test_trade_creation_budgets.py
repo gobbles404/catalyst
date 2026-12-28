@@ -123,7 +123,7 @@ TEMPLATE_FIELDS: dict[str, object] = {
     "schedule_method": "lastday",
     "route": "cleared",
     "settlement_method": "financial",
-    "floating_price_decimals": "none",
+    "floating_price_decimals": "unrounded",
     "clearing_house": "TEST_CLEARER",
     "payment_day": "+2bd",
     "payment_holiday_key": "PAYS",
@@ -138,7 +138,7 @@ def one_row(fields: dict[str, object]) -> FieldValues:
         for name, value in fields.items()
     }
     if "floating_price_decimals" in fields:
-        columns["floating_price_decimals"] = NumbersOrTexts.of_texts(("none",))
+        columns["floating_price_decimals"] = NumbersOrTexts.of_texts(("unrounded",))
     return FieldValues(FIXED_FLOAT, 1, tuple(fields), columns)
 
 
@@ -332,7 +332,7 @@ def resolution_ledger(distinct: int) -> dict[str, int]:
         # and since issue 293 the floating price's rounding looked for once
         "_the_fixed_units": 1,  # that look, which hands the kernel nothing here
         # Issue 293: the rounding present exactly where a batch takes one, asked once, and
-        # the template's one word read: none, so no column is made and the kernel's rule
+        # the template's one word read: unrounded, so no column is made and the kernel's rule
         # answers in a line.
         "_the_decimals": 1,
         "takes_rounding": 1,

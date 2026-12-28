@@ -81,7 +81,7 @@ def test_the_catalog_holds_the_fixed_float_with_its_twenty_six_fields_in_order()
     )
     by_name = {field.name: field for field in FIXED_FLOAT.fields}
     # Issue 293: how a floating price is rounded before it settles, last so that no field
-    # before it moves: a number or a text, a count or the word none, conditional on the
+    # before it moves: a number or a text, a count or the word unrounded, conditional on the
     # settlement and the count of indexes together, a booking's alone, every cell holding one.
     rounding = by_name["floating_price_decimals"]
     assert (rounding.required, rounding.required_when, rounding.type) == (
@@ -89,7 +89,7 @@ def test_the_catalog_holds_the_fixed_float_with_its_twenty_six_fields_in_order()
         "settlement_method = financial with one index",
         FieldType.NUMBER_OR_TEXT,
     )
-    assert rounding.options == "a whole number from 0 to 15, or none"
+    assert rounding.options == "a whole number from 0 to 15, or unrounded"
     assert not rounding.quote_allowed and not rounding.may_be_unsupplied
     # Since #273 the unit of the fixed price, last so that no field before it moves, two fields
     # as a spread price's is: each optional, a code, a booking's alone, and no cell of either
@@ -145,7 +145,7 @@ def test_the_catalog_holds_the_fixed_float_with_its_twenty_six_fields_in_order()
         FieldType.DATE,
         FieldType.CODE,
         FieldType.DATE_OR_TEXT,
-        FieldType.NUMBER_OR_TEXT,  # a count of decimal places or the word none, issue 293
+        FieldType.NUMBER_OR_TEXT,  # a count of decimal places or the word unrounded, issue 293
     }
     assert by_name["payment_day"].type is FieldType.DATE_OR_TEXT  # a date or a rule
     assert {field.name for field in FIXED_FLOAT.fields if field.type is FieldType.CODE} == {

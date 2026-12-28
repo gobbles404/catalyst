@@ -86,13 +86,13 @@ def a_template(unit: str, basis: str) -> TradeTemplate:
         "schedule_method": "lastday",
         "route": "cleared",
         "settlement_method": "financial",
-        "floating_price_decimals": "none",
+        "floating_price_decimals": "unrounded",
         "clearing_house": "TEST_CLEARER",
         "payment_holiday_key": "PAYS",
     }
     columns: dict[str, object] = {name: (value,) for name, value in fields.items()}
     columns["payment_day"] = DatesOrTexts.of_texts(("+6bd",))
-    columns["floating_price_decimals"] = NumbersOrTexts.of_texts(("none",))
+    columns["floating_price_decimals"] = NumbersOrTexts.of_texts(("unrounded",))
     return trade_template(FieldValues(FIXED_FLOAT, 1, (*fields, "payment_day"), columns))
 
 

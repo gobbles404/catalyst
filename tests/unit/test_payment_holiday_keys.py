@@ -60,7 +60,7 @@ TEMPLATE: dict[str, object] = {
     "schedule_method": "lastday",
     "route": "cleared",
     "settlement_method": "financial",
-    "floating_price_decimals": "none",
+    "floating_price_decimals": "unrounded",
     "clearing_house": "TEST_CLEARER",
     "payment_day": "+2bd",
 }
@@ -433,7 +433,7 @@ def sheet() -> dict[str, Any]:
         "schedule_method": "lastday",
         "route": "cleared",
         "settlement_method": "financial",
-        "floating_price_decimals": "none",
+        "floating_price_decimals": "unrounded",
         "clearing_house": "TEST_CLEARER",
         "payment_day": "+2bd",
     }

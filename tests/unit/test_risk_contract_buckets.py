@@ -80,7 +80,7 @@ def a_template(
         calendar,
         "monthly",
         1.0,
-        "none",
+        "unrounded",
     ]
     if lag is None:
         k = fields.index("payment_day")

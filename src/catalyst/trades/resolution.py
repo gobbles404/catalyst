@@ -707,11 +707,11 @@ class _Fields:
 
     def decimals(self, name: str) -> NDArray[np.intp] | None:
         """The decimal places each row's floating price is rounded to, issue 293, a count or
-        the kernel's place for the word none: the template's one value, read for the rule
+        the kernel's place for the word unrounded: the template's one value, read for the rule
         when the template was made and repeated here, or the ticket's column read for it
         now, a number and a word on different rows alike, the first bad row named by the
         field and the row. One of the two holds it, the caller's rule. Where every row says
-        none, the template's one word or a column of it, nothing rounds and nothing is
+        unrounded, the template's one word or a column of it, nothing rounds and nothing is
         handed on: the kernel takes no column for full precision, so a batch that rounds
         nothing holds no array for saying so."""
         if name in self.template.defaults:
@@ -1181,11 +1181,13 @@ def _the_decimals(fields: _Fields, paired: bool, settlement: Settlement) -> NDAr
     """The floating price's rounding, floating_price_decimals, present exactly where a batch
     takes one, issue 293, on one index settled financially, the count the creator alone
     knows beside the settlement: refused by its name, missing where it is taken, since full
-    precision is typed as none and never assumed, and present where it is not, with two
+    precision is typed as unrounded and never assumed, and present where it is not, with two
     indexes or under a physical settlement. A float_float's definition holds no such field,
     so its header is refused before this by the seam. Then each row's place, a count or the
-    kernel's place for none, and nothing for a batch that takes none or whose every row says
-    none."""
+    kernel's place for unrounded, and nothing for a batch that takes none or whose every row
+    says unrounded. Present where it is not taken, it is refused by what was typed and
+    `expected it omitted`, the review of pull request 373: `expected none`, the words other
+    fields are refused in, read here as a value of the field."""
     taken = takes_rounding(fields.template.instrument, paired, settlement)
     if not fields.has(ROUNDING):
         if taken:
@@ -1193,7 +1195,8 @@ def _the_decimals(fields: _Fields, paired: bool, settlement: Settlement) -> NDAr
         return None
     if not taken:
         raise ValueError(
-            f"{ROUNDING} is {fields.shown(ROUNDING)}, expected none unless {ONE_INDEX_FINANCIAL}"
+            f"{ROUNDING} is {fields.shown(ROUNDING)}, expected it omitted unless "
+            f"{ONE_INDEX_FINANCIAL}"
         )
     return fields.decimals(ROUNDING)
 

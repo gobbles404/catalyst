@@ -184,9 +184,9 @@ TICKET: dict[str, list[object]] = {
 
 def on_one_index(template: Mapping[str, object]) -> dict[str, object]:
     """A pair's template as one index books it: no second leg's method, and its floating
-    price's rounding stated, none, which a booking on one index must say since issue 293."""
+    price's rounding stated, unrounded, which a booking on one index must say since issue 293."""
     one = {k: v for k, v in template.items() if k != "second_schedule_method"}
-    return {**one, "floating_price_decimals": "none"}
+    return {**one, "floating_price_decimals": "unrounded"}
 
 
 def booked(
@@ -1536,7 +1536,7 @@ def test_the_sheet_prepares_and_values_a_pair_from_ranges_in_either_order(
                 "lastday",
                 "bilateral",
                 "financial",
-                "none",
+                "unrounded",
                 "ACME Trading",
                 "SOFR",
                 serial(PAY),

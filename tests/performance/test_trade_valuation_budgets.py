@@ -102,7 +102,7 @@ def sheet() -> dict[str, Any]:
                     "PAYS",
                     "monthly",
                     1.0,
-                    "none",
+                    "unrounded",
                 ]
             ]
         ),
@@ -184,7 +184,7 @@ def bilateral(sheet: dict[str, Any]) -> dict[str, Any]:
                     "PAYS",
                     "monthly",
                     1.0,
-                    "none",
+                    "unrounded",
                 ]
             ]
         ),
@@ -734,7 +734,7 @@ def test_a_combined_payment_calendar_adds_no_work_after_creation(
                     "PAYS+TWIN",
                     "monthly",
                     1.0,
-                    "none",
+                    "unrounded",
                 ]
             ]
         ),

@@ -441,15 +441,16 @@ FIXED_FLOAT = Instrument(
         # column a sheet already reads off the definition moves.
         Field(
             "floating_price_decimals",
-            "The decimal places a period's floating price is rounded to before it settles, or none",
+            "The decimal places a period's floating price is rounded to before it settles, or "
+            "unrounded",
             False,
             ONE_INDEX_FINANCIAL,
             FieldType.NUMBER_OR_TEXT,
-            "a whole number from 0 to 15, or none",
+            "a whole number from 0 to 15, or unrounded",
             "A count rounds each period's floating price once, after its last observation "
             "fixes: the average of its fixings restated in the fixed price's unit, then rounded "
-            "as Excel's ROUND does, a midpoint away from zero; none keeps full precision. Each "
-            "row its own, from the template or a ticket column; required on one index settled "
+            "as Excel's ROUND does, a midpoint away from zero; unrounded keeps full precision. "
+            "Each row its own, from the template or a ticket column; required on one index settled "
             "financially, refused with two indexes or a physical settlement",
         ),
     ),
