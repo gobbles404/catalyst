@@ -49,7 +49,7 @@ NAMES = "'fixed_float', 'float_float', 'cashflow'"
 # --- the definitions ------------------------------------------------------------------------
 
 
-def test_the_catalog_holds_the_fixed_float_with_its_twenty_five_fields_in_order() -> None:
+def test_the_catalog_holds_the_fixed_float_with_its_twenty_six_fields_in_order() -> None:
     assert [each.name for each in CATALOG] == ["fixed_float", "float_float", "cashflow"]
     assert FIELDS == (
         "trade_id",
@@ -77,12 +77,24 @@ def test_the_catalog_holds_the_fixed_float_with_its_twenty_five_fields_in_order(
         "nearby",
         "fixed_price_currency_unit",
         "fixed_price_quantity_unit",
+        "floating_price_decimals",
     )
     by_name = {field.name: field for field in FIXED_FLOAT.fields}
+    # Issue 293: how a floating price is rounded before it settles, last so that no field
+    # before it moves: a number or a text, a count or the word none, conditional on the
+    # settlement and the count of indexes together, a booking's alone, every cell holding one.
+    rounding = by_name["floating_price_decimals"]
+    assert (rounding.required, rounding.required_when, rounding.type) == (
+        False,
+        "settlement_method = financial with one index",
+        FieldType.NUMBER_OR_TEXT,
+    )
+    assert rounding.options == "a whole number from 0 to 15, or none"
+    assert not rounding.quote_allowed and not rounding.may_be_unsupplied
     # Since #273 the unit of the fixed price, last so that no field before it moves, two fields
     # as a spread price's is: each optional, a code, a booking's alone, and no cell of either
     # may be left unsupplied, so a ticket column holds a code on every row.
-    for name in FIELDS[-2:]:
+    for name in FIELDS[-3:-1]:
         unit = by_name[name]
         assert (unit.required, unit.required_when, unit.type) == (False, NONE, FieldType.CODE)
         assert not unit.quote_allowed and not unit.may_be_unsupplied
@@ -133,6 +145,7 @@ def test_the_catalog_holds_the_fixed_float_with_its_twenty_five_fields_in_order(
         FieldType.DATE,
         FieldType.CODE,
         FieldType.DATE_OR_TEXT,
+        FieldType.NUMBER_OR_TEXT,  # a count of decimal places or the word none, issue 293
     }
     assert by_name["payment_day"].type is FieldType.DATE_OR_TEXT  # a date or a rule
     assert {field.name for field in FIXED_FLOAT.fields if field.type is FieldType.CODE} == {
@@ -160,7 +173,7 @@ def test_the_float_float_is_the_fixed_float_with_a_spread_price_and_both_methods
     assert names == tuple(
         [
             mine
-            for name in FIELDS[:-2]
+            for name in FIELDS[:-3]
             for mine in (("spread_price", *units) if name == "fixed_price" else (name,))
         ]
     )
@@ -464,10 +477,10 @@ def test_a_one_field_definition_shows_ten_rows_and_two_columns() -> None:
 
 def test_the_show_spills_ten_rows_and_a_column_per_field() -> None:
     shown = _ShowInstrument("fixed_float")
-    assert shown.shape == (10, 26)
-    labels = (0, 26, 52, 53, 79, 105, 131, 157, 158, 159)  # column one, among the texts
+    assert shown.shape == (10, 27)
+    labels = (0, 27, 54, 55, 82, 109, 136, 163, 164, 165)  # column one, among the texts
     assert tuple([shown.texts[i] for i in labels]) == ROWS
-    assert shown.texts[:26] == ("field", *FIELDS)
+    assert shown.texts[:27] == ("field", *FIELDS)
     # The required row and, since template-based-quoting.md, the two quote rows of booleans
     # after their labels: what a quote template may hold and what a quote always requires.
     for row, fact in ((2, "required"), (7, "quote_allowed"), (8, "quote_required")):
@@ -479,12 +492,12 @@ def test_the_show_spills_ten_rows_and_a_column_per_field() -> None:
         )
     other_rows = np.delete(shown.kinds, (2, 7, 8), axis=0)
     assert (other_rows == TEXT_CODE).all()
-    assert len(shown.texts) == 10 * 26 - 3 * 25
+    assert len(shown.texts) == 10 * 27 - 3 * 26
     assert "" not in shown.texts
 
 
 @pytest.mark.parametrize(
-    ("definition", "columns"), [(FIXED_FLOAT, 26), (FLOAT_FLOAT, 26), (CASHFLOW, 9)]
+    ("definition", "columns"), [(FIXED_FLOAT, 27), (FLOAT_FLOAT, 26), (CASHFLOW, 9)]
 )
 def test_the_show_page_shows_the_same_cells_as_the_spill(
     definition: Instrument, columns: int
@@ -513,7 +526,7 @@ def test_the_two_functions_through_the_seam_and_their_errors() -> None:
     assert kinds.shape == (4, 2)
     assert text.split("\0")[2::2] == ["fixed_float", "float_float", "cashflow"]
     kinds, slots, text = spilled(ENTRY["_ShowInstrument"]("fixed_float"))
-    assert kinds.shape == (10, 26) and slots[2, 1] == 0.0 and slots[2, 2] == 1.0
+    assert kinds.shape == (10, 27) and slots[2, 1] == 0.0 and slots[2, 2] == 1.0
     assert slots[7, 6] == 1.0 and slots[8, 6] == 1.0 and slots[7, 1] == 0.0
     assert ENTRY["_ShowInstrument"]("Future") == (
         "#ERROR _ShowInstrument: ValueError: instrument is 'Future', expected one of: "

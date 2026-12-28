@@ -38,6 +38,7 @@ FIELDS = (
     "payment_holiday_key",
     "settlement_frequency",
     "nearby",
+    "floating_price_decimals",
 )
 # An NG-like index, one lot a unit: V26 the boundary, X26 observing 28 October, Z26 25 November and
 # F27 29 December, each its month's last trading day under lastday.
@@ -79,6 +80,7 @@ def a_template(
         calendar,
         "monthly",
         1.0,
+        "none",
     ]
     if lag is None:
         k = fields.index("payment_day")

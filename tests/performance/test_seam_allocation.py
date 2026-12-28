@@ -1148,12 +1148,13 @@ def test_a_futures_calendar_keeps_its_four_columns_and_release_frees_them() -> N
 # fixed price's unit the last, 250 cells: 35,549 bytes measured on 2026-11-26, about 142 a
 # cell. Since issue 361 the method fields offer icenearby and say its rule: 40,087 bytes
 # measured on 2026-12-27, about 160 a cell, past 155 a cell and the slack by 313 bytes, so
-# 160 a cell.
+# 160 a cell. Since issue 293 twenty-six columns, the floating price's decimals the last, 260
+# cells, within the same 160 a cell.
 # Neither publishes.
 def test_the_instrument_catalog_spills_within_its_cells_and_publishes_nothing() -> None:
     live = bridge.live_handles()
     assert least_peak(lambda: ENTRY["_ListInstruments"]()) <= 2 * SLACK
-    cells = 10 * 25
+    cells = 10 * 26
     assert least_peak(lambda: ENTRY["_ShowInstrument"]("fixed_float")) <= 160 * cells + SLACK
     assert bridge.live_handles() == live
 
@@ -1260,6 +1261,7 @@ def test_the_trade_creators_keep_the_batchs_columns_and_the_templates_scalars() 
                 "payment_holiday_key",
                 "settlement_frequency",
                 "nearby",
+                "floating_price_decimals",
             ]
         ]
     )
@@ -1276,13 +1278,17 @@ def test_the_trade_creators_keep_the_batchs_columns_and_the_templates_scalars() 
                 "PAYS",
                 "monthly",
                 1.0,
+                "none",
             ]
         ]
     )
     # Since payment-day-date-or-rule.md the payment day's column is typed cell by cell, its two
-    # masks, its dates and its record beside the texts: within six slacks, four before.
+    # masks, its dates and its record beside the texts: within six slacks, four before. Since
+    # issue 293 a second column of two kinds, the floating price's decimals, a number or a
+    # text, typed the same way with its own masks and record: 6,489 bytes measured on
+    # 2026-12-27, within seven slacks.
     assert (
-        least_peak(lambda: ENTRY["_CreateTradeTemplate"]("fixed_float", names, values)) <= 6 * SLACK
+        least_peak(lambda: ENTRY["_CreateTradeTemplate"]("fixed_float", names, values)) <= 7 * SLACK
     )
     # A quote template of the ticket's eight fields, since template-based-quoting.md, the same
     # readers over one fewer field and no mask of supplied cells: within the same six slacks.

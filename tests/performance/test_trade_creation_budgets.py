@@ -25,7 +25,7 @@ from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.published_schedule import published_schedule
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FIXED_FLOAT
-from catalyst.instruments.fields import DatesOrTexts, FieldValues
+from catalyst.instruments.fields import DatesOrTexts, FieldValues, NumbersOrTexts
 from catalyst.trades.encoding import encoded
 from catalyst.trades.resolution import resolved, trades
 from catalyst.trades.schedule_methods import METHODS, ScheduleMethod
@@ -123,6 +123,7 @@ TEMPLATE_FIELDS: dict[str, object] = {
     "schedule_method": "lastday",
     "route": "cleared",
     "settlement_method": "financial",
+    "floating_price_decimals": "none",
     "clearing_house": "TEST_CLEARER",
     "payment_day": "+2bd",
     "payment_holiday_key": "PAYS",
@@ -130,11 +131,14 @@ TEMPLATE_FIELDS: dict[str, object] = {
 
 
 def one_row(fields: dict[str, object]) -> FieldValues:
-    """A template's row as the seam hands it over, the payment day as its typed column."""
+    """A template's row as the seam hands it over, the payment day and the floating price's
+    decimals as their typed columns."""
     columns: dict[str, object] = {
         name: _payment_day(value) if name == "payment_day" else (value,)
         for name, value in fields.items()
     }
+    if "floating_price_decimals" in fields:
+        columns["floating_price_decimals"] = NumbersOrTexts.of_texts(("none",))
     return FieldValues(FIXED_FLOAT, 1, tuple(fields), columns)
 
 
@@ -319,13 +323,21 @@ def resolution_ledger(distinct: int) -> dict[str, int]:
         "_the_hourly_components": 1,
         "choice": 5,
         "_Fields.one_text": 2,  # the route and the settlement, one each for the batch
-        "_Fields.has": 27,  # the required fields, the nearby among them since
+        "_Fields.has": 28,  # the required fields, the nearby among them since
         # nearby-selection.md, the code the first period field found, and
         # since #175 the counterparty's condition and the marketing reserve looked for, since
         # slice 3 the key's condition and the key itself, since two-index-one-price.md the
         # second leg's one field and no second price, since cva-reserve.md the CVA reserve,
-        # since #273 the fixed price's two unit fields looked for, neither in this ticket
+        # since #273 the fixed price's two unit fields looked for, neither in this ticket,
+        # and since issue 293 the floating price's rounding looked for once
         "_the_fixed_units": 1,  # that look, which hands the kernel nothing here
+        # Issue 293: the rounding present exactly where a batch takes one, asked once, and
+        # the template's one word read: none, so no column is made and the kernel's rule
+        # answers in a line.
+        "_the_decimals": 1,
+        "takes_rounding": 1,
+        "_Fields.decimals": 1,
+        "rounding_rules": 1,
         "_Fields.rows": 12,  # the template's nearby repeated over the rows, nearby-selection.md;
         # the rows asked once less: the periods count their own since
         # dated-quotes.md, a request's rows resolving through the same rule
@@ -520,7 +532,11 @@ def test_the_quantity_rule_is_one_look_chosen_by_the_settlement_and_nothing_per_
     physical = trade_template(
         one_row(
             {
-                **{k: v for k, v in TEMPLATE_FIELDS.items() if not k.startswith("payment_")},
+                **{
+                    k: v
+                    for k, v in TEMPLATE_FIELDS.items()
+                    if not k.startswith("payment_") and k != "floating_price_decimals"
+                },
                 "settlement_method": "physical",
             }
         )
@@ -869,12 +885,17 @@ def test_the_template_creator_reads_each_value_once_and_publishes_once(
         "_not_dates": 1,
         "_as_days": 1,
         "_field_numbers": 1,  # the nearby, the template's one number, nearby-selection.md
+        # Issue 293: the floating price's decimals, a number or a text, typed once at the
+        # seam and read once for its rule when the template is made.
+        "_field_numbers_or_texts": 1,
+        "FieldValues.numbers_or_texts": 1,
+        "price_decimals": 1,
         "_CreateTradeTemplate": 1,
         "trade_template": 1,
-        "_holds": 10,  # whether the row supplied each field's value, since #172
-        "field_value": 10,  # one per field, the nearby the tenth
-        "FieldValues.field": 10,
-        "FieldValues.field.<locals>.<genexpr>": 20,
+        "_holds": 11,  # whether the row supplied each field's value, since #172
+        "field_value": 11,  # one per field, the nearby the tenth, the decimals the eleventh
+        "FieldValues.field": 11,
+        "FieldValues.field.<locals>.<genexpr>": 22,
         "FieldValues.texts": 8,
         "FieldValues.numbers": 1,
         "nearby_of": 1,  # the nearby read for its rule when the template is made
@@ -966,7 +987,7 @@ def dated_ledger(contracts: int) -> dict[str, int]:
     return {
         **ledger,
         "_Fields.where": 8,  # the lag and the six batch fields, no code named
-        "_Fields.has": 28,  # the three period fields looked for, the two dates found; the
+        "_Fields.has": 29,  # the three period fields looked for, the two dates found; the
         # second leg's one field since two-index-one-price.md, the CVA reserve since
         # cva-reserve.md, the fixed price's two unit fields since #273
         "_the_required.<locals>.<genexpr>": 3,

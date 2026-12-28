@@ -47,7 +47,12 @@ def templated(fields: list[object], values: list[object]) -> object:
     appended as monthly where the test's fields leave it out, since onetime-averaging.md's
     second slice made the field one every template or ticket must carry, and nearby as 1 the
     same way since nearby-selection.md's: the tests' field tuples and the slices over them stand
-    as they were, neither field being a test's subject here. And since
+    as they were, neither field being a test's subject here. And since issue 293
+    floating_price_decimals as none, full precision, where the fields say the template
+    settles financially, name no second leg and leave the rounding out, the choice every
+    such booking on one index must state; a test of the rounding names the field itself, and
+    a template whose settlement or second leg the ticket supplies is given or spared the
+    field by its test. And since
     payment-calendar-keys.md a calendar's handle among the values, where the payment
     calendar key goes, is given as its key, seam_keyed, the batch naming the tests'
     collection: the tests still say which calendar a template pays on."""
@@ -56,6 +61,10 @@ def templated(fields: list[object], values: list[object]) -> object:
         fields, values = [*fields, "settlement_frequency"], [*values, "monthly"]
     if "nearby" not in fields:
         fields, values = [*fields, "nearby"], [*values, 1.0]
+    financial = dict(zip(fields, values, strict=True)).get("settlement_method") == "financial"
+    stated = "floating_price_decimals" in fields or "second_schedule_method" in fields
+    if financial and not stated:
+        fields, values = [*fields, "floating_price_decimals"], [*values, "none"]
     return ENTRY["_CreateTradeTemplate"]("fixed_float", row(*fields), row(*values))
 
 
@@ -397,6 +406,7 @@ def toy() -> dict[str, Any]:
         **NG_TEMPLATE,
         "quantity_unit": "TOY",
         "settlement_method": "financial",
+        "floating_price_decimals": "none",
         "clearing_house": "TEST_CLEARER",
         "payment_day": "+2bd",
         "payment_holiday_key": calendar,
@@ -612,6 +622,7 @@ def test_a_lag_past_the_sheets_calendar_fails_the_template_or_the_batch_in_the_l
         **NG_TEMPLATE,
         "quantity_unit": "TOY",
         "settlement_method": "financial",
+        "floating_price_decimals": "none",
         "clearing_house": "TEST_CLEARER",
         "payment_holiday_key": ENTRY["_CreateHolidayCalendar"](
             a_name(), column([serial("2026-01-01")])
@@ -3593,6 +3604,7 @@ def waha() -> dict[str, Any]:
         "schedule_method": "lastday",
         "route": "cleared",
         "settlement_method": "financial",
+        "floating_price_decimals": "none",
         "clearing_house": "ICE Clear Europe",
         "payment_day": "+2bd",
         "payment_holiday_key": pays,
@@ -3720,7 +3732,7 @@ def test_a_monthly_batch_takes_a_financial_asian_or_lastday_row_and_refuses_the_
         **{
             key: value
             for key, value in waha["fields"].items()
-            if key not in ("payment_day", "payment_holiday_key")
+            if key not in ("payment_day", "payment_holiday_key", "floating_price_decimals")
         },
         "settlement_method": "physical",
     }
@@ -5369,6 +5381,7 @@ def test_a_half_year_values_as_its_six_months_do() -> None:
         **NG_TEMPLATE,
         "quantity_unit": "LOT",
         "settlement_method": "financial",
+        "floating_price_decimals": "none",
         "clearing_house": "TEST_CLEARER",
         "payment_day": "+2bd",
         "payment_holiday_key": ENTRY["_CreateHolidayCalendar"](

@@ -84,6 +84,7 @@ SWAP: dict[str, object] = {
     "schedule_method": "lastday",
     "route": "bilateral",
     "settlement_method": "financial",
+    "floating_price_decimals": "none",
     "counterparty": "ACME Trading",
     "discount_curve_key": "SOFR",
     "payment_day": day(PAY),
@@ -331,6 +332,7 @@ def test_the_fees_follow_the_size_of_the_quantity_and_the_entered_reserves_do_no
         "clearing_house": "ICE Clear Europe",
         "broker": "ICAP",
         "quantity_unit": "LOT",
+        "floating_price_decimals": "none",
     }
     for quantity, brokerage, clearing in (
         (1.0, 100.0, 50.0),

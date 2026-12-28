@@ -32,6 +32,7 @@ from test_two_index import (
     grid,
     iferc,
     on,
+    on_one_index,
     read,
     serial,
     spilled,
@@ -83,7 +84,7 @@ TICKET: dict[str, list[object]] = {
     "quantity": [10_000],
     "spread_price": [0.10],  # the one price of the deal, against NTO less PAN
 }
-ONE_INDEX = {k: v for k, v in PAIR_BILATERAL.items() if k != "second_schedule_method"}
+ONE_INDEX = on_one_index(PAIR_BILATERAL)
 QUOTES_NTO, QUOTES_PAN = (-0.23, -0.25, -0.27), (-0.38, -0.40, -0.42)  # from F27 on
 
 
@@ -783,9 +784,11 @@ FIELDS = (
 SPREAD_FIELDS = FIELDS.format(
     price="spread_price, spread_price_currency_unit, spread_price_quantity_unit"
 )
-# A fixed_float's own list: its fixed price, and last, since #273, that price's two units.
+# A fixed_float's own list: its fixed price, and last, since #273, that price's two units
+# and, since issue 293, how its floating price is rounded.
 FIXED_FIELDS = (
-    FIELDS.format(price="fixed_price") + ", fixed_price_currency_unit, fixed_price_quantity_unit"
+    FIELDS.format(price="fixed_price")
+    + ", fixed_price_currency_unit, fixed_price_quantity_unit, floating_price_decimals"
 )
 TEMPLATE_FIELDS = (
     "spread_price_currency_unit",

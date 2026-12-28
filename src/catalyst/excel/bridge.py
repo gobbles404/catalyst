@@ -64,7 +64,7 @@ from catalyst.index_definitions.holiday_calendar import HolidayCalendar
 from catalyst.index_definitions.index import Index
 from catalyst.index_definitions.power_block import PowerBlock
 from catalyst.instruments.definitions import FieldType, Instrument
-from catalyst.instruments.fields import DatesOrTexts, FieldValues, selected
+from catalyst.instruments.fields import DatesOrTexts, FieldValues, NumbersOrTexts, selected
 from catalyst.market.gas_daily_price_vector import GasDailyPriceVector
 from catalyst.market.market import Market
 from catalyst.market.market_history import MarketHistory
@@ -1084,8 +1084,37 @@ def _field_dates_or_texts(body: _FieldBody, j: int, rows: NDArray[np.bool_] | No
     return DatesOrTexts(is_date, dates, tuple(body.texts[body.places[is_text, j]]))
 
 
+def _field_numbers_or_texts(
+    body: _FieldBody, j: int, rows: NDArray[np.bool_] | None
+) -> NumbersOrTexts:
+    """A column whose cells hold a number or a text, issue 293, told apart by type and
+    nothing else: a number is a number, whole or not and of either sign, a nonempty text is
+    a text, and any other cell, a boolean, a blank or an empty text, is named as the first
+    bad one down the column, `expected number or text`. What a number or a text means is the
+    field's own rule, the library's. Two looks at the column, one per kind, the typed values
+    of each kind taken once in row order, and the mask that says which rows hold a number,
+    read-only, beside them."""
+    kinds = body.cells.kinds[:, j]
+    is_number = kinds == NUMBER_CODE
+    is_text = kinds == TEXT_CODE
+    if body.empty is not None:
+        is_text &= ~body.empty[:, j]
+    bad = ~(is_number | is_text)
+    if rows is not None:
+        bad &= rows
+        is_number &= rows
+        is_text &= rows
+    if bad.any():
+        raise _field_bad(body, j, bad, "number or text")
+    numbers = body.cells.numbers[is_number, j]
+    is_number.setflags(write=False)
+    numbers.setflags(write=False)
+    return NumbersOrTexts(is_number, numbers, tuple(body.texts[body.places[is_text, j]]))
+
+
 # Each field type's words for a cell and its column rule: text for a code, a handle column
-# for a field that holds one, and a date or a text for the payment day.
+# for a field that holds one, a date or a text for the payment day, and a number or a text
+# for the decimal places of a floating price.
 _FIELD_COLUMNS: Final[
     dict[FieldType, tuple[str, Callable[[_FieldBody, int, NDArray[np.bool_] | None], object]]]
 ] = {
@@ -1094,6 +1123,7 @@ _FIELD_COLUMNS: Final[
     FieldType.NUMBER: ("number", _field_numbers),
     FieldType.DATE: ("date", _field_dates),
     FieldType.DATE_OR_TEXT: ("date or text", _field_dates_or_texts),
+    FieldType.NUMBER_OR_TEXT: ("number or text", _field_numbers_or_texts),
 }
 
 

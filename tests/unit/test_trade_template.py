@@ -132,7 +132,10 @@ def test_a_field_the_ticket_must_supply_is_not_required_of_a_template() -> None:
     # Nothing of trade_date, contract_code, quantity or fixed_price, and no payment fields with a
     # financial settlement: the ticket completes it, and resolution checks the whole.
     template = a_template(settlement_method="financial", route="bilateral")
-    assert dict(template.defaults) == {"settlement_method": "financial", "route": "bilateral"}
+    assert dict(template.defaults) == {
+        "settlement_method": "financial",
+        "route": "bilateral",
+    }
 
 
 # A lag of 4,301 digits fits a cell and would fail Python's own conversion, which refuses more
@@ -200,7 +203,10 @@ LONG_LAG = "+" + "9" * 4301 + "bd"
         ({"quantity": float("inf")}, "quantity is inf, expected a finite quantity"),
         ({"quantity": float("nan")}, "quantity is nan, expected a finite quantity"),
         (
-            {"settlement_method": "financial", "quantity": float("-inf")},
+            {
+                "settlement_method": "financial",
+                "quantity": float("-inf"),
+            },
             "quantity is -inf, expected a finite quantity",
         ),
         (  # its own field's rule first: the method is refused before the quantity is read

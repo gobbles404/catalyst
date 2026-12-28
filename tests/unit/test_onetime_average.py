@@ -64,6 +64,7 @@ TMA_TEMPLATE: dict[str, object] = {
     "schedule_method": "asian",
     "route": "cleared",
     "settlement_method": "financial",
+    "floating_price_decimals": "none",
     "clearing_house": "CME Clearing",
     "payment_day": day("2026-06-29"),
     "payment_holiday_key": key_of(CL.holiday_calendar),
@@ -381,7 +382,11 @@ def test_the_combinations_the_kernel_does_not_average_are_refused_by_name() -> N
     # settlement, a quantity per month under onetime, a quantity per period under monthly, and a
     # payment on the window's last observation, the row's own day refused by its row; the
     # encoding's refusal of a group names it by its two dates, in test_trades.
-    unpaid = {name: value for name, value in TMA_TEMPLATE.items() if not name.startswith("payment")}
+    unpaid = {
+        name: value
+        for name, value in TMA_TEMPLATE.items()
+        if not name.startswith("payment") and name != "floating_price_decimals"
+    }
     assert refused(CL, TMA_TICKET, {**unpaid, "settlement_method": "physical"}) == (
         "settlement_method is 'physical', expected 'financial' with settlement_frequency = "
         "onetime of trade 1 at row 1; a onetime period is cash settled on its average"
@@ -433,6 +438,7 @@ STRIP_TEMPLATE: dict[str, object] = {
     "schedule_method": "lastday",
     "route": "cleared",
     "settlement_method": "financial",
+    "floating_price_decimals": "none",
     "clearing_house": "CME Clearing",
     "payment_day": day("2027-04-07"),
     "payment_holiday_key": key_of(NG.holiday_calendar),
@@ -542,6 +548,7 @@ def test_the_window_crosses_the_seam_and_reads_back_its_dates_as_the_booked_peri
         "schedule_method": "asian",
         "route": "cleared",
         "settlement_method": "financial",
+        "floating_price_decimals": "none",
         "clearing_house": "CME Clearing",
         "payment_day": serial("2026-06-29"),
         "payment_holiday_key": calendar,

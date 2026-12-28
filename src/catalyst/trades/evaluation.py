@@ -181,7 +181,11 @@ def trade_results(
             f"{currency_unit}; the live slots' contributions, each finite, sum past the largest "
             "number"
         )
-    mark = float(compensated([prepared.offset_unsettled, *prepared.set_unsettled, *live_amounts]))
+    # The unsettled periods' rounding, issue 293, one more term where a price was rounded.
+    rounding = () if prepared.rounding is None else (prepared.rounding.unsettled,)
+    mark = float(
+        compensated([prepared.offset_unsettled, *prepared.set_unsettled, *live_amounts, *rounding])
+    )
     if not np.isfinite(mark):
         raise ValueError(
             f"the batch has {mark!r} of mark in all, expected a finite amount of "
@@ -977,6 +981,10 @@ def _discounted(
                     leg.encoded.slot_group[leg.live_slot], weights=contribution, minlength=groups
                 )
             )
+        if prepared.rounding is not None:
+            # What a rounded floating price adds to its group's payment, issue 293, made
+            # when the batch was prepared: one more term, discounted with the rest.
+            sides.append(prepared.rounding.by_group)
         amount = compensated(sides)
         payment_factor = np.ones(groups)  # a paid group's policy factor, read for nothing
         for curve, keyed in zip(curves, pays.by_key, strict=True):

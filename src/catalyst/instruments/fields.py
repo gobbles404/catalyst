@@ -40,6 +40,29 @@ class DatesOrTexts:
         return cls(np.ones(dates.size, dtype=bool), dates, ())
 
 
+@dataclass(frozen=True, slots=True)
+class NumbersOrTexts:
+    """A column whose cells hold a number or a text, each told apart by type once and never
+    by reading, issue 293: is_number, over the rows in row order, True where the row holds a
+    number; numbers, the numbers of those rows in row order; texts, the texts of the other
+    rows in row order. The seam's typed column for a field of that type; what a number or a
+    text means there is the field's own rule, the creator's to read."""
+
+    is_number: NDArray[np.bool_]
+    numbers: NDArray[np.float64]
+    texts: tuple[str, ...]
+
+    @classmethod
+    def of_texts(cls, texts: tuple[str, ...]) -> "NumbersOrTexts":
+        """Every row a text."""
+        return cls(np.zeros(len(texts), dtype=bool), np.empty(0), texts)
+
+    @classmethod
+    def of_numbers(cls, numbers: NDArray[np.float64]) -> "NumbersOrTexts":
+        """Every row a number."""
+        return cls(np.ones(numbers.size, dtype=bool), numbers, ())
+
+
 # No field with cells left unsupplied: the record of a body whose every cell holds a value, and
 # the default a Python caller takes when it builds the record with full columns.
 NO_MASKS: Final[Mapping[str, NDArray[np.bool_]]] = MappingProxyType({})
@@ -53,8 +76,9 @@ class FieldValues:
     order, each once, every one a field of the instrument; columns, by field name, each the
     seam's typed column, numbers as a float64 array, dates as a datetime64[D] array, text and
     codes as a tuple of text,
-    one per row, and a field of a date or a text as the DatesOrTexts record above, since
-    payment-day-date-or-rule.md; and supplied, since #172, by the name of each present field
+    one per row, a field of a date or a text as the DatesOrTexts record above, since
+    payment-day-date-or-rule.md, and a field of a number or a text as the NumbersOrTexts
+    record, issue 293; and supplied, since #172, by the name of each present field
     whose definition lets a cell go unsupplied, a read-only mask over the rows, True where the
     row holds a value,
     the field's column then holding the values of those rows alone, in row order, so that a
@@ -94,6 +118,9 @@ class FieldValues:
 
     def dates_or_texts(self, name: str) -> DatesOrTexts:
         return cast(DatesOrTexts, self.columns[name])
+
+    def numbers_or_texts(self, name: str) -> NumbersOrTexts:
+        return cast(NumbersOrTexts, self.columns[name])
 
 
 @singledispatch

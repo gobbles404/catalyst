@@ -84,6 +84,7 @@ def sheet() -> dict[str, Any]:
         "payment_holiday_key",
         "settlement_frequency",
         "nearby",
+        "floating_price_decimals",
     ]
     template = PATH["_CreateTradeTemplate"](
         "fixed_float",
@@ -101,6 +102,7 @@ def sheet() -> dict[str, Any]:
                     "PAYS",
                     "monthly",
                     1.0,
+                    "none",
                 ]
             ]
         ),
@@ -163,6 +165,7 @@ def bilateral(sheet: dict[str, Any]) -> dict[str, Any]:
         "payment_holiday_key",
         "settlement_frequency",
         "nearby",
+        "floating_price_decimals",
     ]
     template = PATH["_CreateTradeTemplate"](
         "fixed_float",
@@ -181,6 +184,7 @@ def bilateral(sheet: dict[str, Any]) -> dict[str, Any]:
                     "PAYS",
                     "monthly",
                     1.0,
+                    "none",
                 ]
             ]
         ),
@@ -710,6 +714,7 @@ def test_a_combined_payment_calendar_adds_no_work_after_creation(
                 "payment_holiday_key",
                 "settlement_frequency",
                 "nearby",
+                "floating_price_decimals",
             ]
         ]
     )
@@ -729,6 +734,7 @@ def test_a_combined_payment_calendar_adds_no_work_after_creation(
                     "PAYS+TWIN",
                     "monthly",
                     1.0,
+                    "none",
                 ]
             ]
         ),

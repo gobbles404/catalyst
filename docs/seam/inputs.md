@@ -247,7 +247,11 @@ handle texts the field path resolved cell by cell; and a field of a date or a te
 is a column told apart cell by cell by type, a whole-day serial inside the calendar a date and a
 nonempty text a text, any other cell refused as the first bad one down the column, `expected
 date or text`, and handed over as the dates, the texts and which rows hold which, read for no
-meaning; a blank
+meaning; and a field of a number or a text, `number or text`,
+[issue 293](https://github.com/gobbles404/catalyst/issues/293), is told apart the same way, a number a number, whole or not and of either
+sign, and a nonempty text a text, any other cell, a boolean among them, refused as the first bad one
+down the column, `expected number or text`, and handed over as the numbers, the texts and which rows
+hold which; what a number or a text means there is the field's own rule, the library's; a blank
 cell failed as the mixed range refuses it, and leaving a field out was the only way not to
 supply it, until decision 43. A row of field values is held to its one row before any cell is looked at, since
 #151, as decision 15 holds every row type: a range one row too tall fails by its shape, whatever

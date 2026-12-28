@@ -182,6 +182,13 @@ TICKET: dict[str, list[object]] = {
 }
 
 
+def on_one_index(template: Mapping[str, object]) -> dict[str, object]:
+    """A pair's template as one index books it: no second leg's method, and its floating
+    price's rounding stated, none, which a booking on one index must say since issue 293."""
+    one = {k: v for k, v in template.items() if k != "second_schedule_method"}
+    return {**one, "floating_price_decimals": "none"}
+
+
 def booked(
     template: Mapping[str, object] = BILATERAL,
     ticket: Mapping[str, list[object]] = TICKET,
@@ -678,15 +685,12 @@ def test_reversing_the_indexes_with_their_prices_keeps_the_values_and_moves_the_
     # on B; the second index's rates are never read.
     assert forward.encoded.reserves.brokerage == pytest.approx(100.0, **CLOSE)
     assert backward.encoded.reserves.brokerage == pytest.approx(5000.0, **CLOSE)
-    alone = booked(
-        {k: v for k, v in brokered.items() if k != "second_schedule_method"}, TICKET, (A,)
-    )
+    alone = booked(on_one_index(brokered), TICKET, (A,))
     assert alone.encoded.reserves == forward.encoded.reserves
 
 
 def test_a_single_index_batch_is_as_it_was() -> None:
-    one = {k: v for k, v in BILATERAL.items() if k != "second_schedule_method"}
-    batch = booked(one, {**TICKET, "fixed_price": [3.30]}, (A,))
+    batch = booked(on_one_index(BILATERAL), {**TICKET, "fixed_price": [3.30]}, (A,))
     assert batch.resolved.descriptor == "A" and len(batch.encoded.legs) == 1
     close(batch.resolved.price, [3.3])
     close(batch.encoded.offset, [-33_000.0])
@@ -954,7 +958,7 @@ def one_index(
     quantity: float = 10_000,
 ) -> Trades:
     """A single-index batch of the hand table's row on one index at its own fixed price."""
-    shared = {k: v for k, v in template.items() if k != "second_schedule_method"}
+    shared = on_one_index(template)
     rows: dict[str, list[object]] = dict(TICKET)
     rows["fixed_price"] = [fixed_price]
     rows["quantity"] = [quantity]
@@ -1518,6 +1522,7 @@ def test_the_sheet_prepares_and_values_a_pair_from_ranges_in_either_order(
                 "schedule_method",
                 "route",
                 "settlement_method",
+                "floating_price_decimals",
                 "counterparty",
                 "discount_curve_key",
                 "payment_day",
@@ -1531,6 +1536,7 @@ def test_the_sheet_prepares_and_values_a_pair_from_ranges_in_either_order(
                 "lastday",
                 "bilateral",
                 "financial",
+                "none",
                 "ACME Trading",
                 "SOFR",
                 serial(PAY),
@@ -1621,7 +1627,7 @@ FIELDS = (
     "settlement_method, clearing_house, counterparty, discount_curve_key, broker, quantity, "
     "quantity_unit, quantity_per, fixed_price, second_schedule_method, payment_day, "
     "payment_holiday_key, marketing_reserve, cva_reserve, settlement_frequency, nearby, "
-    "fixed_price_currency_unit, fixed_price_quantity_unit"
+    "fixed_price_currency_unit, fixed_price_quantity_unit, floating_price_decimals"
 )
 
 

@@ -125,6 +125,7 @@ BILATERAL: dict[str, object] = {
     "nearby": 1.0,
     "schedule_method": "lastday",
     "settlement_method": "financial",
+    "floating_price_decimals": "none",
     "payment_holiday_key": key_of(PAYS),
     "route": "bilateral",
     "counterparty": "ACME Trading",
@@ -698,7 +699,7 @@ def test_a_closed_physical_contract_is_cash_at_its_converted_fixed_legs() -> Non
     physical = {
         k: v
         for k, v in {**CLEARED, "settlement_method": "physical"}.items()
-        if not k.startswith("payment_")
+        if not k.startswith("payment_") and k != "floating_price_decimals"
     }
     flat = booked(
         (3.0, "MT", 1870.0, ("DOLLAR", "MT")),
@@ -969,7 +970,7 @@ def test_the_readback_says_the_indexes_unit_where_none_was_typed() -> None:
     physical = {
         k: v
         for k, v in {**CLEARED, "settlement_method": "physical"}.items()
-        if not k.startswith("payment_")
+        if not k.startswith("payment_") and k != "floating_price_decimals"
     }
     table = grid(booked((3.0, "MT", 1870.0, ("DOLLAR", "MT")), template=physical))
     assert table[0][-3:] == ["nearby", MONEY, PER]
@@ -1037,10 +1038,21 @@ def sheet() -> dict[str, Any]:
         "route",
         "settlement_method",
         "clearing_house",
+        "floating_price_decimals",
         "payment_day",
         "payment_holiday_key",
     )
-    values = ("month", "monthly", 1.0, "lastday", "cleared", "financial", "CME Clearing", "+2bd")
+    values = (
+        "month",
+        "monthly",
+        1.0,
+        "lastday",
+        "cleared",
+        "financial",
+        "CME Clearing",
+        "none",
+        "+2bd",
+    )
     names = ("trade_id", "trade_date", "contract_code", "quantity", "quantity_unit", "fixed_price")
     return {
         "index": index,

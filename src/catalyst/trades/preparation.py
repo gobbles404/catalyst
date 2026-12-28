@@ -16,6 +16,7 @@ from numpy.typing import NDArray
 
 from catalyst.calendar.calendar import Calendar, begins_on, within_a_sheet
 from catalyst.globals.payments import compensated, time_fractions
+from catalyst.globals.rounding import rounded
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
 from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.index_conventions import IndexConventions
@@ -27,15 +28,18 @@ from catalyst.trades.encoding import (
     Encoded,
     EncodedLeg,
     PaymentAxes,
+    PeriodRounding,
     group_words,
     position_counts,
 )
-from catalyst.trades.terms import Route, TradeSchedule, price_words
+from catalyst.trades.terms import Route, TradeSchedule, booked_words, price_words
 
 PREPARED_SLOTS = "prepared_slots"  # slots placed on the calendar and told live from fixed
 FIXINGS_READ = "fixings_read"  # settles read off the history, one per fixed slot
 PAYMENT_DAYS_MAPPED = "payment_days_mapped"  # distinct unpaid payment days, bilateral, since #176
 DISPLAY_PERIODS = "display_periods"  # periods of the month and year display axes made, since #186
+PRICES_ROUNDED = "prices_rounded"  # trade periods whose floating price was rounded, issue 293
+FIXINGS_AVERAGED = "fixings_averaged"  # settles gathered, once per distinct run of slots
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,6 +68,37 @@ class UnpaidPayments:
     groups: NDArray[np.intp]
     tau: NDArray[np.float64]
     by_key: tuple[KeyPayments, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class RoundedPeriods:
+    """The trade periods whose floating price has been rounded, issue 293: those of the
+    encoding's rounding periods whose every observation has fixed, a period still pricing
+    having no part here, and what the rounding made of each, read-only.
+
+    period[c], the c-th such period's place among the encoding's rounding periods,
+    increasing. Then, aligned with them: price[c], the period's floating price at full
+    precision in the index's quote unit, its settles added in date order and divided by
+    their count; converted[c], that price restated in the row's fixed price's unit, one
+    multiplication by the encoding's factor; settled[c], the converted price at the row's
+    count of decimal places, as Excel's ROUND rounds it, the price the period settles on;
+    and adjustment[c], the settlement currency the rounding adds to the period's payment,
+    the encoding's coefficient times the settled price less the converted one, nothing where
+    the rounding moved nothing. The fixings, the exposures and the set amounts are as they
+    were: the adjustment stands beside them.
+
+    Then by_group[g], the adjustments summed onto the trade's payment groups, a group of
+    several periods holding each one's own, made before any netting; and unsettled, the
+    adjustments of the groups not yet settled in all, the one number a tick adds to its
+    mark."""
+
+    period: NDArray[np.intp]
+    price: NDArray[np.float64]
+    converted: NDArray[np.float64]
+    settled: NDArray[np.float64]
+    adjustment: NDArray[np.float64]
+    by_group: NDArray[np.float64]
+    unsettled: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,7 +187,12 @@ class PreparedTrades:
     unpaid_payments, the distinct payment days of the groups not yet settled with each such
     group's place among them and its time fraction, made once here, since the groups settled and
     the valuation date change only when a batch is prepared again, so that a tick gathers the
-    curve's factors and sorts nothing; None for a cleared batch and for a physical one."""
+    curve's factors and sorts nothing; None for a cleared batch and for a physical one.
+
+    And rounding, issue 293, the trade periods whose floating price has been rounded and the
+    adjustment each makes, RoundedPeriods, None where the batch rounds no period or none of
+    them has yet fixed whole: a settled group's adjustment is in the cash, and an unsettled
+    one's is added by the tick to the mark or to its payment before it is discounted."""
 
     encoded: Encoded
     legs: tuple[PreparedLeg, ...]
@@ -161,6 +201,7 @@ class PreparedTrades:
     set_unsettled: tuple[float, ...]
     cash: float
     unpaid_payments: UnpaidPayments | None
+    rounding: RoundedPeriods | None
 
 
 def _the_slot_rows(leg: EncodedLeg, calendar: Calendar) -> NDArray[np.intp]:
@@ -366,12 +407,131 @@ def _the_sensitivity(
     return price_sensitivity
 
 
+def _the_rounded_periods(
+    encoded: Encoded,
+    rounding: PeriodRounding,
+    leg: PreparedLeg,
+    unsettled: NDArray[np.bool_],
+    counter: WorkCounter,
+) -> RoundedPeriods | None:
+    """The periods whose floating price rounds and has fixed whole, issue 293, and the
+    adjustment each makes to its payment; None where none has.
+
+    A period has fixed whole when its last observation has, the fixed days of a calendar
+    coming first. Its price is its settles added in date order and divided by their count,
+    the sum Excel's AVERAGE makes, each settle the one its slot was fixed at and none read
+    again, made once for each distinct run of slots the encoding found and taken by every
+    period of that run; then restated in the row's fixed price's unit, one multiplication by
+    the encoding's factor at full precision; then rounded once at the row's count,
+    globals/rounding.py. The adjustment is the encoding's coefficient times the settled
+    price less the converted one, per period, before anything is netted, so that two
+    periods of one payment group rounded to different counts keep each its own; then one
+    bincount onto the groups.
+
+    Every number is finite or the first that is not is refused, the arithmetic running with
+    numpy's flags down: a price or a converted price by its period and trade, an adjustment
+    the same, a group's by its contract and payment day, and the unsettled total for the
+    batch.
+
+    Work: one price rounded per period that has fixed whole and one fixing averaged per
+    observation of each distinct run that has, reported to the counter, so a fixing is
+    averaged once however many periods share it; nothing for a period still pricing, and
+    nothing on a tick."""
+    terms = encoded.terms
+    slots = leg.encoded.slot_of_observation
+    whole = leg.is_fixed[slots[rounding.first + rounding.count - 1]]  # by distinct run
+    done = np.flatnonzero(whole[rounding.run])
+    if done.size == 0:
+        return None
+    fixed_runs = np.flatnonzero(whole)
+    count = rounding.count[fixed_runs]
+    observation = np.repeat(rounding.first[fixed_runs] - (np.cumsum(count) - count), count)
+    observation += np.arange(int(count.sum()))
+    settle_of_slot = np.zeros(leg.is_fixed.size)
+    settle_of_slot[leg.is_fixed] = leg.settle
+    conventions = leg.encoded.leg.index.conventions
+    currency_unit = conventions.currency_unit
+
+    def named(c: int) -> str:
+        """A period in a refusal: its booked contract or window, and its trade."""
+        k = int(rounding.component[done[c]])
+        return f"{booked_words(terms, leg.encoded.leg, np.array([k]))[0]} of {terms.named(k)}"
+
+    with np.errstate(over="ignore", invalid="ignore"):
+        price_of_run = np.zeros(whole.size)
+        price_of_run[fixed_runs] = (
+            np.bincount(
+                np.repeat(np.arange(fixed_runs.size), count),
+                weights=settle_of_slot[slots[observation]],
+                minlength=fixed_runs.size,
+            )
+            / count
+        )
+        price = price_of_run[rounding.run[done]]
+        converted = price * rounding.to_price_unit[done]
+    for values, what in ((price, "floating price"), (converted, "converted floating price")):
+        outrun = ~np.isfinite(values)
+        if outrun.any():
+            c = int(outrun.argmax())
+            raise ValueError(
+                f"{named(c)} has {float(values[c])!r} of {what}, expected a finite price to "
+                "round; its fixings, each finite, sum or convert past the largest number"
+            )
+    settled = rounded(converted, rounding.decimals[done])
+    groups = encoded.offset_of_group.size
+    with np.errstate(over="ignore", invalid="ignore"):
+        adjustment = rounding.coefficient[done] * (settled - converted)
+        by_group = np.bincount(
+            encoded.group_of_component[rounding.component[done]],
+            weights=adjustment,
+            minlength=groups,
+        )
+        total = float(by_group[unsettled].sum())
+    outrun = ~np.isfinite(adjustment)
+    if outrun.any():
+        c = int(outrun.argmax())
+        raise ValueError(
+            f"{named(c)} has {float(adjustment[c])!r} of rounding adjustment, expected a finite "
+            f"amount of {currency_unit}; its coefficient times the step of its rounding "
+            "outruns the largest number"
+        )
+    outrun = ~np.isfinite(by_group)
+    if outrun.any():
+        g = int(outrun.argmax())
+        group = group_words(
+            terms,
+            leg.encoded.leg,
+            encoded.group_head,
+            encoded.payment_date,
+            g,
+            encoded.keys,
+            encoded.key_of_group,
+        )
+        raise ValueError(
+            f"the rounding adjustment of {group} is {float(by_group[g])!r}, expected a finite "
+            f"amount of {currency_unit}; its periods' adjustments, each finite, sum past the "
+            "largest number"
+        )
+    if not np.isfinite(total):
+        raise ValueError(
+            f"the batch has {total!r} of unsettled rounding adjustment in all, expected a "
+            f"finite amount of {currency_unit}; the unsettled groups' adjustments, each finite, "
+            "sum past the largest number"
+        )
+    counter.hit(PRICES_ROUNDED, int(done.size))
+    counter.hit(FIXINGS_AVERAGED, int(observation.size))
+    for array in (done, price, converted, settled, adjustment, by_group):
+        array.setflags(write=False)
+    return RoundedPeriods(done, price, converted, settled, adjustment, by_group, total)
+
+
 def _the_totals(
     encoded: Encoded,
     legs: tuple[PreparedLeg, ...],
     is_settled: NDArray[np.bool_],
     unsettled: NDArray[np.bool_],
     currency_unit: str,
+    rounding: RoundedPeriods | None,
 ) -> tuple[float, float, tuple[float, ...]]:
     """The cash, the settled groups' fixed legs and set amounts, and the totals a tick sums with
     the live amounts for the mark, kept for both routes: the unsettled groups' fixed legs in
@@ -383,15 +543,19 @@ def _the_totals(
     else refused for the batch by its total, the cash first, a pair's set amounts by the leg's
     index. A physical batch's settled groups are its closed contracts past their expiry, since
     expired-physical-cash.md, and their cash is their fixed legs alone, no set amount added and
-    no compensated sum made: the quantity the final price would multiply is zero."""
+    no compensated sum made: the quantity the final price would multiply is zero. Where a
+    period's floating price has been rounded, issue 293, its group's adjustment is one more
+    term of that group's cash, under the same compensation; a batch that rounds nothing sums
+    the terms it always did."""
     physical = encoded.payment_date is None
     with np.errstate(over="ignore", invalid="ignore"):
         if physical:
             settled_amounts = encoded.offset_of_group
         else:
-            settled_amounts = compensated(
-                [encoded.offset_of_group, *[leg.set_amount for leg in legs]]
-            )
+            sides = [encoded.offset_of_group, *[leg.set_amount for leg in legs]]
+            if rounding is not None:
+                sides.append(rounding.by_group)
+            settled_amounts = compensated(sides)
         cash = float(settled_amounts[is_settled].sum())
         offset_unsettled = float(encoded.offset_of_group[unsettled].sum())
         set_unsettled = tuple([float(leg.set_amount[unsettled].sum()) for leg in legs])
@@ -507,9 +671,19 @@ def prepared_trades(
     groups' payment days are mapped here
     once, _unpaid_payments, for the ticks to gather the curve's factors by.
 
+    The rounding of a floating price, issue 293, _the_rounded_periods: each period whose row
+    typed a count of decimal places and whose last observation has fixed has its price made,
+    restated in its fixed price's unit and rounded once, and the adjustment that makes to its
+    payment is summed onto its group, into the cash where the group has settled and for the
+    tick to add where it has not. A period still pricing is as it was, at full precision, and
+    no exposure, lot or delta is touched.
+
     Work: one slot prepared per slot and one settle read per fixed slot, reported to the
     counter, and since #186 the periods of the two display axes made; nothing per component,
-    nothing per observation, nothing per day of the calendar.
+    nothing per observation, nothing per day of the calendar, but, issue 293, one price
+    rounded per period that rounds and has fixed whole and one fixing averaged per
+    observation of each distinct run of slots among them, none for a batch that rounds
+    nothing.
     """
     terms = encoded.terms
     legs = encoded.legs
@@ -554,8 +728,15 @@ def prepared_trades(
     )
     currency_unit = legs[0].leg.index.conventions.currency_unit
     unsettled = ~is_settled
+    # The periods whose floating price rounds, issue 293, once each has fixed whole: a batch
+    # that rounds none makes nothing here and its ledger stands.
+    rounding = (
+        None
+        if encoded.rounding is None
+        else _the_rounded_periods(encoded, encoded.rounding, prepared[0], unsettled, counter)
+    )
     cash, offset_unsettled, set_unsettled = _the_totals(
-        encoded, prepared, is_settled, unsettled, currency_unit
+        encoded, prepared, is_settled, unsettled, currency_unit, rounding
     )
     # A cleared batch discounts nothing and runs nothing more here; its ledgers stand.
     unpaid_payments = (
@@ -565,7 +746,14 @@ def prepared_trades(
     )
     is_settled.setflags(write=False)
     return PreparedTrades(
-        encoded, prepared, is_settled, offset_unsettled, set_unsettled, cash, unpaid_payments
+        encoded,
+        prepared,
+        is_settled,
+        offset_unsettled,
+        set_unsettled,
+        cash,
+        unpaid_payments,
+        rounding,
     )
 
 

@@ -29,7 +29,7 @@ from catalyst.index_definitions.date_offsets import Instruction, read_offset
 from catalyst.index_definitions.holiday_calendars import calendar_key
 from catalyst.index_definitions.periods import period_months
 from catalyst.instruments.definitions import FieldType, Instrument
-from catalyst.instruments.fields import FieldValues, selected
+from catalyst.instruments.fields import FieldValues, NumbersOrTexts, selected
 from catalyst.trades.schedule_methods import ScheduleMethod
 from catalyst.trades.terms import (
     QuantityPer,
@@ -39,6 +39,7 @@ from catalyst.trades.terms import (
     finite_prices,
     finite_quantities,
     marketing_reserves,
+    price_decimals,
     settled_quantities,
     whole_nearbys,
     whole_trade_ids,
@@ -116,14 +117,26 @@ class DayOrRule:
     rule: str | None
 
 
+@dataclass(frozen=True, slots=True)
+class NumberOrText:
+    """A value of a number or a text as a template holds it, issue 293: the one number the
+    row entered, or the one text, read for its field's rule when the template was made, the
+    other None; the seam told the two apart by type, so nothing here or after asks which a
+    value is."""
+
+    number: float | None
+    text: str | None
+
+
 def field_value(values: FieldValues, name: str) -> object:
     """The one value of a field in a one-row record, as the scalar its type names, read for the
     field's own rule where it has one: a number for the kernel's, text for its list or grammar; a
     date and since #172 a contract code mean what they are, the code read for
     its months by the resolution, for the rows that book by it, and by nothing here; a payment
     day, since payment-day-date-or-rule.md, is the day it holds, or its rule text read for the
-    grammar, as a DayOrRule. A quote template reads its values by the same rule, since
-    template-based-quoting.md."""
+    grammar, as a DayOrRule; a number or a text, issue 293, is read by its field's rule
+    and kept as the one it is, a NumberOrText. A quote template reads its values by the same
+    rule, since template-based-quoting.md."""
     field_type = values.field(name).type
     match field_type:
         case FieldType.NUMBER:
@@ -147,6 +160,14 @@ def field_value(values: FieldValues, name: str) -> object:
             if read is not None:
                 read(name, text)
             return DayOrRule(None, text)
+        case FieldType.NUMBER_OR_TEXT:
+            mixed = values.numbers_or_texts(name)
+            check = MIXED_READERS.get(name)
+            if check is not None:
+                check(mixed, lambda _: name)
+            if mixed.is_number[0]:
+                return NumberOrText(float(mixed.numbers[0]), None)
+            return NumberOrText(None, mixed.texts[0])
         case _:
             assert_never(field_type)
 
@@ -274,6 +295,11 @@ READERS: Final[Mapping[str, Callable[[str, str], object]]] = MappingProxyType(
         "payment_holiday_key": calendar_key,
         "currency": currency_of,  # the cashflow instrument's, since #200
     }
+)
+# The fields of a number or a text, issue 293, each read whole by its own rule, the rule a
+# ticket's column is read by: the decimal places of a floating price.
+MIXED_READERS: Final[Mapping[str, Callable[[NumbersOrTexts, Callable[[int], str]], object]]] = (
+    MappingProxyType({"floating_price_decimals": price_decimals})
 )
 NUMBER_READERS: Final[Mapping[str, Callable[[str, float], float | int]]] = MappingProxyType(
     {

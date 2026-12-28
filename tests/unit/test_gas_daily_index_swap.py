@@ -476,7 +476,7 @@ def test_one_gas_daily_market_prices_a_swing_and_an_index_swap(
     quoted = ENTRY["_CreateQuoteTemplate"]("fixed_float", row(*fields), row(*fields.values()))
     assert ENTRY["_Quote"](quoted, market, "Z26", "flat", NONE) == pytest.approx(2.85)
     assert ENTRY["_Quote"](quoted, market, "BALZ26", "flat", NONE) == 3.55
-    booking = {**fields, "clearing_house": "TEST_CLEARER"}
+    booking = {**fields, "clearing_house": "TEST_CLEARER", "floating_price_decimals": "none"}
     swing = ENTRY["_CreateTrades"](
         ENTRY["_CreateTradeTemplate"]("fixed_float", row(*booking), row(*booking.values())),
         waha["gdd"],

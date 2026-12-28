@@ -198,6 +198,11 @@ def _typed(values: FieldValues, name: str) -> list[object]:
             serials = iter((entered.dates - EXCEL_EPOCH).astype(np.int64).tolist())
             texts = iter(entered.texts)
             return [next(serials) if dated else next(texts) for dated in entered.is_date]
+        case FieldType.NUMBER_OR_TEXT:  # the number or the text, issue 293
+            mixed = values.numbers_or_texts(name)
+            numbers = iter(mixed.numbers.tolist())
+            words = iter(mixed.texts)
+            return [next(numbers) if counted else next(words) for counted in mixed.is_number]
         case _:
             assert_never(values.field(name).type)
 

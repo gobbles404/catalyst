@@ -121,6 +121,7 @@ TEMPLATE: dict[str, object] = {
     "schedule_method": "asian",
     "route": "cleared",
     "settlement_method": "financial",
+    "floating_price_decimals": "none",
     "clearing_house": "TEST_CLEARER",
     "payment_day": "+5bd",
     "payment_holiday_key": key_of(WEEKENDS_ONLY),

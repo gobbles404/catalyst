@@ -125,8 +125,46 @@ namespace Catalyst.Host.Tests
                     }
                 }
                 values = cells;
+                // Issue 293: a fixed_float booked on one index and settled financially states how
+                // its floating price is rounded. A fact whose template says financial, names no
+                // second leg and leaves the rounding out is given floating_price_decimals as
+                // none, full precision, here; a fact about the rounding names the field itself,
+                // and one whose settlement or second leg the ticket supplies is given or spared
+                // the field by its own cells.
+                if (creator == "_CreateTradeTemplate" && Equals(instrument, "fixed_float") && Unrounded(names, cells))
+                {
+                    var width = names.GetLength(1);
+                    var widerNames = new object[1, width + 1];
+                    var widerCells = new object[1, width + 1];
+                    for (var j = 0; j < width; j++)
+                    {
+                        widerNames[0, j] = names[0, j];
+                        widerCells[0, j] = cells[0, j];
+                    }
+                    widerNames[0, width] = "floating_price_decimals";
+                    widerCells[0, width] = "none";
+                    fields = widerNames;
+                    values = widerCells;
+                }
             }
             return creator == "_CreateQuoteTemplate" ? Seam.Call(creator, instrument, fields, values, Calendars()) : Seam.Call(creator, instrument, fields, values);
+        }
+
+        private static bool Unrounded(object[,] names, object[,] cells)
+        {
+            var financial = false;
+            for (var j = 0; j < names.GetLength(1); j++)
+            {
+                if (Equals(names[0, j], "floating_price_decimals") || Equals(names[0, j], "second_schedule_method"))
+                {
+                    return false;
+                }
+                if (Equals(names[0, j], "settlement_method") && Equals(cells[0, j], "financial"))
+                {
+                    financial = true;
+                }
+            }
+            return financial;
         }
 
         private static object Trades(object indexes, object fields, object rows, object template)
@@ -380,7 +418,7 @@ namespace Catalyst.Host.Tests
             yield return new object[] { "CountFieldRows", new object[] { "fixed_float", Row("quantity", "fixed_price"), new object[,] { { 1.0, 3.1 }, { 2.0, 3.2 }, { 3.0, 3.3 } } }, 3.0 };
             yield return new object[] { "EchoFieldRow", new object[] { "Future", Row("quantity"), 1.0 }, "#ERROR EchoFieldRow: ValueError: instrument is 'Future', expected one of: 'fixed_float', 'float_float', 'cashflow'" };
             yield return new object[] { "EchoFieldRow", new object[] { "fixed_float", Row("quantity"), Row(1.0, 2.0) }, "#ERROR EchoFieldRow: fields has 1 headers, expected 2, one per column of values" };
-            yield return new object[] { "EchoFieldRow", new object[] { "fixed_float", Row("Quantity"), 1.0 }, "#ERROR EchoFieldRow: fields cell (1, 1) is text 'Quantity', expected a field of fixed_float: trade_id, trade_date, contract_code, start_date, end_date, schedule_method, route, settlement_method, clearing_house, counterparty, discount_curve_key, broker, quantity, quantity_unit, quantity_per, fixed_price, second_schedule_method, payment_day, payment_holiday_key, marketing_reserve, cva_reserve, settlement_frequency, nearby, fixed_price_currency_unit, fixed_price_quantity_unit" };
+            yield return new object[] { "EchoFieldRow", new object[] { "fixed_float", Row("Quantity"), 1.0 }, "#ERROR EchoFieldRow: fields cell (1, 1) is text 'Quantity', expected a field of fixed_float: trade_id, trade_date, contract_code, start_date, end_date, schedule_method, route, settlement_method, clearing_house, counterparty, discount_curve_key, broker, quantity, quantity_unit, quantity_per, fixed_price, second_schedule_method, payment_day, payment_holiday_key, marketing_reserve, cva_reserve, settlement_frequency, nearby, fixed_price_currency_unit, fixed_price_quantity_unit, floating_price_decimals" };
             yield return new object[] { "EchoFieldRow", new object[] { "fixed_float", Row("quantity", "quantity"), Row(1.0, 2.0) }, "#ERROR EchoFieldRow: fields cell (1, 2) is text 'quantity', already given at cell (1, 1)" };
             yield return new object[] { "EchoFieldRow", new object[] { "fixed_float", Row("quantity", "fixed_price"), Row("ten", "eleven") }, "#ERROR EchoFieldRow: values cell (1, 1) is text 'ten', expected number" };
             yield return new object[] { "EchoFieldRow", new object[] { "fixed_float", Row("trade_date"), 46164.5 }, "#ERROR EchoFieldRow: values cell (1, 1) is number 46164.5, expected date" };
@@ -918,7 +956,7 @@ namespace Catalyst.Host.Tests
             Assert.Equal("#ERROR _CreateCashflows: cashflow_rows cell (1, 3) is text '+5bd', expected date", Seam.Call("_CreateCashflows", template, Row("trade_date", "amount", "payment_day"), Row(46391.0, 1.0, "+5bd")));
             Assert.Equal("#ERROR _ReportRisk: ValueError: risk is 'delta', expected dv01 or all for a batch of cashflows, which has no commodity risk", Seam.Call("_ReportRisk", results, "delta", "day"));
             var fixedFloat = Template("_CreateTradeTemplate", "fixed_float", Row("route"), Row("cleared"));
-            Assert.Equal("#ERROR _CreateCashflows: fields cell (1, 3) is text 'amount', expected a field of fixed_float: trade_id, trade_date, contract_code, start_date, end_date, schedule_method, route, settlement_method, clearing_house, counterparty, discount_curve_key, broker, quantity, quantity_unit, quantity_per, fixed_price, second_schedule_method, payment_day, payment_holiday_key, marketing_reserve, cva_reserve, settlement_frequency, nearby, fixed_price_currency_unit, fixed_price_quantity_unit", Seam.Call("_CreateCashflows", fixedFloat, fields, rows));
+            Assert.Equal("#ERROR _CreateCashflows: fields cell (1, 3) is text 'amount', expected a field of fixed_float: trade_id, trade_date, contract_code, start_date, end_date, schedule_method, route, settlement_method, clearing_house, counterparty, discount_curve_key, broker, quantity, quantity_unit, quantity_per, fixed_price, second_schedule_method, payment_day, payment_holiday_key, marketing_reserve, cva_reserve, settlement_frequency, nearby, fixed_price_currency_unit, fixed_price_quantity_unit, floating_price_decimals", Seam.Call("_CreateCashflows", fixedFloat, fields, rows));
             Assert.Equal("#ERROR _CreateCashflows: ValueError: template is of instrument 'fixed_float', expected cashflow, the one instrument whose cashflows are built", Seam.Call("_CreateCashflows", fixedFloat, Row("trade_date"), Row(46391.0)));
         }
 
@@ -1658,7 +1696,13 @@ namespace Catalyst.Host.Tests
             Assert.Equal(true, spread[8, 19]);
             var shown = (object[,])Seam.Call("_ShowInstrument", "fixed_float");
             Assert.Equal(10, shown.GetLength(0));
-            Assert.Equal(26, shown.GetLength(1));  // twenty-five fields, the fixed price's two unit fields last since #273
+            Assert.Equal(27, shown.GetLength(1));  // twenty-six fields: the fixed price's two unit fields since #273, then the floating price's decimals, issue 293
+            Assert.Equal("floating_price_decimals", shown[0, 26]);
+            Assert.Equal(false, shown[2, 26]);  // required on one index settled financially, a condition and no flag
+            Assert.Equal("settlement_method = financial with one index", shown[3, 26]);
+            Assert.Equal("number or text", shown[4, 26]);
+            Assert.Equal("a whole number from 0 to 15, or none", shown[5, 26]);
+            Assert.Equal(false, shown[7, 26]);  // a booking's alone: no quote template holds it
             Assert.Equal("fixed_price_currency_unit", shown[0, 24]);
             Assert.Equal("fixed_price_quantity_unit", shown[0, 25]);
             Assert.Equal(false, shown[2, 24]);  // optional: both left out, the index's quote unit
@@ -2092,7 +2136,7 @@ namespace Catalyst.Host.Tests
             var holidays = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), 47484.0);
             var anchored = Index(schedule, holidays, "ANCHORED");
             var fields = Row("quantity_unit", "quantity_per", "settlement_frequency", "nearby", "schedule_method", "route", "settlement_method", "clearing_house", "payment_day", "payment_holiday_key");
-            var template = (string)Seam.Call("_CreateTradeTemplate", "fixed_float", fields, Row("NYMEX NG", "month", "monthly", 1.0, "lastday", "cleared", "financial", "Prototype Clearing", "+1bd", "UNION_A+UNION_B"));
+            var template = (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("NYMEX NG", "month", "monthly", 1.0, "lastday", "cleared", "financial", "Prototype Clearing", "+1bd", "UNION_A+UNION_B"));
             var headers = Row("trade_id", "trade_date", "contract_code", "quantity", "fixed_price");
             var trade = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateTrades", template, anchored, headers, Row(4001.0, 46296.0, "X26", 1.0, 3.0), both));
             Assert.Equal("payment_date", trade[0, 13]);
@@ -2169,7 +2213,7 @@ namespace Catalyst.Host.Tests
             var calendars = (string)Seam.Call("_CollectHolidayCalendars", Column(payA, payB));
             var index = Index(schedule, payA, "KEYED");
             var fields = Row("quantity_unit", "quantity_per", "settlement_frequency", "nearby", "schedule_method", "route", "settlement_method", "clearing_house", "payment_day");
-            var template = (string)Seam.Call("_CreateTradeTemplate", "fixed_float", fields, Row("NYMEX NG", "month", "monthly", 1.0, "lastday", "cleared", "financial", "TEST", "+2bd"));
+            var template = (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("NYMEX NG", "month", "monthly", 1.0, "lastday", "cleared", "financial", "TEST", "+2bd"));
             var headers = Row("trade_id", "trade_date", "contract_code", "quantity", "fixed_price", "payment_holiday_key");
             var rows = new object[,] { { 1.0, 46289.0, "Z26", 1.0, 3.0, "PAY_A" }, { 2.0, 46289.0, "Z26", 1.0, 3.0, "PAY_B" }, { 3.0, 46289.0, "Z26", 1.0, 3.0, "PAY_A+PAY_B" }, { 4.0, 46289.0, "Z26", 1.0, 3.0, "PAY_B+PAY_A" } };
             var trades = (string)Seam.Call("_CreateTrades", template, index, headers, rows, calendars);
@@ -2187,7 +2231,7 @@ namespace Catalyst.Host.Tests
             Assert.Equal("str", spill[1, last]);
             Assert.Equal("PAY_A", spill[2, last]);
             Assert.Equal("PAY_B+PAY_A", spill[5, last]);
-            var dated = (string)Seam.Call("_CreateTradeTemplate", "fixed_float", fields, Row("NYMEX NG", "month", "monthly", 1.0, "lastday", "cleared", "financial", "TEST", 46361.0));
+            var dated = (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("NYMEX NG", "month", "monthly", 1.0, "lastday", "cleared", "financial", "TEST", 46361.0));
             var onTheDate = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateTrades", dated, index, headers, Row(1.0, 46289.0, "Z26", 1.0, 3.0, "PAY_A+PAY_B"), calendars));
             Assert.Equal(46361.0, onTheDate[2, Heading(onTheDate, "payment_date")]);  // Saturday 5 December 2026, as entered
             Assert.Equal("#ERROR _CreateTrades: ValueError: payment_holiday_key row 1 is 'PAY_C', expected names of the collection's calendars, 'PAY_A' and 'PAY_B'; it holds no 'PAY_C'", Seam.Call("_CreateTrades", dated, index, headers, Row(1.0, 46289.0, "Z26", 1.0, 3.0, "PAY_C"), calendars));
@@ -3646,6 +3690,75 @@ namespace Catalyst.Host.Tests
             var gapped = Index(Seam.Call("_CreateFuturesSchedule", Column("F27", "G27", "J27"), Column(46356.0, 46386.0, 46444.0), ExcelMissing.Value), holidays, "GAP");
             Assert.Equal("#ERROR _CreateTrades: ValueError: trade 1 at row 1 observes 2026-12-30 under icenearby, the last trading day of 'G27', expected H27 to follow it on the schedule, the next delivery month, and 'J27' is the next contract the schedule lists; icenearby reads that day on the following month's settle, never the expiring contract's and never a later month's", Trades(gapped, headers, Row(1.0, 46357.0, 46385.0, 46387.0, 3.0, 70.0, 1.0, "icenearby"), template));
             Assert.StartsWith(Pid + ":trades:GAP:", (string)Trades(gapped, headers, Row(1.0, 46357.0, 46385.0, 46387.0, 3.0, 70.0, 1.0, "asian"), template));
+        }
+
+        // Issue 293: a period's floating price is rounded once, after its last fixing, to the count
+        // of decimal places its row typed. 24,000 units received against 100.08 over three days
+        // that settle 100.08, 100.09 and 100.09 average 100.0866...: 160 at full precision, the
+        // word none, and at three places 100.087 and 168. No places at all make 100, a loss of
+        // 1,920. The count stands in the template's cell or in the ticket's column, a number on
+        // one row and none on the next, never in both, and a booking on one index settled
+        // financially must state it. A cell that is neither a number nor a text fails in the
+        // seam's words, and a number that is no count in the library's.
+        [Fact]
+        public void a_floating_price_is_rounded_once_after_its_last_fixing_to_the_rows_count()
+        {
+            var schedule = Seam.Call("_CreateFuturesSchedule", Column("F27", "G27", "H27", "J27"), Column(46356.0, 46386.0, 46416.0, 46444.0), ExcelMissing.Value);
+            var holidays = (string)Seam.Call("_CreateHolidayCalendar", Fresh(), Column(46381.0, 46388.0));
+            var index = Index(schedule, holidays, "RND");
+            var days = new List<double>();
+            for (var serial = 46387.0; serial >= 46357.0; serial--)
+            {
+                if (serial % 7 > 1 && serial != 46381.0)  // no weekend, and not Christmas Day
+                {
+                    days.Add(serial);
+                }
+            }
+            var dates = new object[days.Count, 1];
+            var settles = new object[days.Count, 1];
+            for (var i = 0; i < days.Count; i++)
+            {
+                dates[i, 0] = days[i];
+                settles[i, 0] = days[i] == 46385.0 ? 100.08 : days[i] >= 46386.0 ? 100.09 : 60.0;
+            }
+            var calendar = (string)Seam.Call("_CreateCalendar", (string)Seam.Call("_CreateValuationDate", 46391.0, 0.5), index);
+            var history = (string)Seam.Call("_CreateMarketHistory", calendar, (string)Seam.Call("_CreateFuturesFixings", dates, settles, index));
+            var market = (string)Seam.Call("_CreateMarket", history, (string)Seam.Call("_CreatePriceVector", "RND", Column(101.0, 102.0)));
+            System.Func<object, double> mark = trades => (double)((object[,])Seam.Call("_ReportValues", (string)Seam.Call("_EvaluateTrades", (string)Seam.Call("_PrepareTrades", trades, history), market, ExcelMissing.Value)))[2, 0];
+            var fields = Row("quantity_unit", "quantity_per", "settlement_frequency", "schedule_method", "nearby", "route", "settlement_method", "clearing_house", "payment_day", "payment_holiday_key", "floating_price_decimals");
+            var headers = Row("trade_id", "trade_date", "start_date", "end_date", "quantity", "fixed_price");
+            var row = Row(1.0, 46357.0, 46385.0, 46387.0, 2.4, 100.08);
+            System.Func<object, object> under = decimals => Trades(index, headers, row, (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("NYMEX NG", "period", "onetime", "asian", 1.0, "cleared", "financial", "ICE Clear Europe", "+2bd", holidays, decimals)));
+            Assert.Equal(160.0, mark(under("none")), 6);
+            Assert.Equal(168.0, mark(under(3.0)), 6);
+            Assert.Equal(-1920.0, mark(under(0.0)), 6);
+            // The count in the ticket's column: three places on one row and none on the next.
+            var open = (string)Template("_CreateTradeTemplate", "fixed_float", Row("quantity_unit", "quantity_per", "settlement_frequency", "schedule_method", "nearby", "route", "clearing_house", "payment_day", "payment_holiday_key"), Row("NYMEX NG", "period", "onetime", "asian", 1.0, "cleared", "ICE Clear Europe", "+2bd", holidays));
+            var columns = Row("trade_id", "trade_date", "start_date", "end_date", "quantity", "fixed_price", "settlement_method", "floating_price_decimals");
+            var both = Trades(index, columns, new object[,] { { 1.0, 46357.0, 46385.0, 46387.0, 2.4, 100.08, "financial", 3.0 }, { 2.0, 46357.0, 46385.0, 46387.0, 2.4, 100.08, "financial", "none" } }, open);
+            Assert.StartsWith(Pid + ":trades:RND:", (string)both);
+            Assert.Equal(328.0, mark(both), 6);
+            var template = (object[,])Seam.Call("util_ReadHandle", (string)Template("_CreateTradeTemplate", "fixed_float", Row("floating_price_decimals"), Row(3.0)));
+            Assert.Equal(3.0, template[2, Heading(template, "floating_price_decimals")]);
+            template = (object[,])Seam.Call("util_ReadHandle", (string)Template("_CreateTradeTemplate", "fixed_float", Row("floating_price_decimals"), Row("none")));
+            Assert.Equal("none", template[2, Heading(template, "floating_price_decimals")]);
+            // Required, from one source, a count or the word, and a booking's alone.
+            var unsaid = Row(1.0, 46357.0, 46385.0, 46387.0, 2.4, 100.08, "financial");
+            Assert.Equal("#ERROR _CreateTrades: ValueError: floating_price_decimals is missing, expected it when settlement_method = financial with one index", Trades(index, Row("trade_id", "trade_date", "start_date", "end_date", "quantity", "fixed_price", "settlement_method"), unsaid, open));
+            var counted = Row("trade_id", "trade_date", "start_date", "end_date", "quantity", "fixed_price", "floating_price_decimals");
+            var said = (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("NYMEX NG", "period", "onetime", "asian", 1.0, "cleared", "financial", "ICE Clear Europe", "+2bd", holidays, 3.0));
+            Assert.Equal("#ERROR _CreateTrades: ValueError: floating_price_decimals is supplied by the template and by the ticket, expected by one of them", Trades(index, counted, Row(1.0, 46357.0, 46385.0, 46387.0, 2.4, 100.08, 3.0), said));
+            const string expected = "expected a whole number of decimal places from 0 to 15, or the text 'none' for full precision";
+            Assert.Equal("#ERROR _CreateTrades: ValueError: floating_price_decimals row 1 is 2.5, " + expected, Trades(index, columns, Row(1.0, 46357.0, 46385.0, 46387.0, 2.4, 100.08, "financial", 2.5), open));
+            Assert.Equal("#ERROR _CreateTrades: ValueError: floating_price_decimals row 1 is '4', " + expected, Trades(index, columns, Row(1.0, 46357.0, 46385.0, 46387.0, 2.4, 100.08, "financial", "4"), open));
+            Assert.Equal("#ERROR _CreateTrades: ValueError: floating_price_decimals row 1 is 'None', " + expected, Trades(index, columns, Row(1.0, 46357.0, 46385.0, 46387.0, 2.4, 100.08, "financial", "None"), open));
+            Assert.Equal("#ERROR _CreateTrades: ValueError: floating_price_decimals row 1 is 16, " + expected, Trades(index, columns, Row(1.0, 46357.0, 46385.0, 46387.0, 2.4, 100.08, "financial", 16.0), open));
+            Assert.Equal("#ERROR _CreateTrades: trade_rows cell (1, 8) is boolean TRUE, expected number or text", Trades(index, columns, Row(1.0, 46357.0, 46385.0, 46387.0, 2.4, 100.08, "financial", true), open));
+            Assert.Equal("#ERROR _CreateTrades: trade_rows cell (1, 8) is blank, expected number or text", Trades(index, columns, Row(1.0, 46357.0, 46385.0, 46387.0, 2.4, 100.08, "financial", ExcelEmpty.Value), open));
+            Assert.Equal("#ERROR _CreateTradeTemplate: ValueError: floating_price_decimals is -1, " + expected, Template("_CreateTradeTemplate", "fixed_float", Row("floating_price_decimals"), Row(-1.0)));
+            Assert.StartsWith("#ERROR _CreateTradeTemplate: fields cell (1, 1) is text 'floating_price_decimals', expected a field of float_float: ", (string)Template("_CreateTradeTemplate", "float_float", Row("floating_price_decimals"), Row(3.0)));
+            Assert.StartsWith("#ERROR _CreateQuoteTemplate: ValueError: floating_price_decimals is a field of booking alone, expected one a quote template holds: ", (string)Template("_CreateQuoteTemplate", "fixed_float", Row("floating_price_decimals"), Row(3.0)));
+            Assert.Equal("#ERROR _CreateTrades: ValueError: floating_price_decimals is 'none', expected none unless settlement_method = financial with one index", Trades(index, Row("trade_id", "trade_date", "contract_code", "quantity", "fixed_price", "settlement_method", "floating_price_decimals"), Row(1.0, 46357.0, "G27", 1.0, 100.0, "physical", "none"), (string)Template("_CreateTradeTemplate", "fixed_float", Row("quantity_unit", "quantity_per", "settlement_frequency", "schedule_method", "nearby", "route", "clearing_house"), Row("NYMEX NG", "month", "monthly", "lastday", 1.0, "cleared", "ICE Clear Europe"))));
         }
 
         // The calendar: the valuation date and the index of a three-contract schedule with a one-day
@@ -5444,7 +5557,7 @@ namespace Catalyst.Host.Tests
             var pays = (string)Seam.Call("_CreateHolidayCalendar", "ICEU", Column(46388.0));
             var calendars = (string)Seam.Call("_CollectHolidayCalendars", Column(pays));
             var fields = Row("quantity_unit", "quantity_per", "settlement_frequency", "nearby", "schedule_method", "route", "settlement_method", "clearing_house", "payment_day", "payment_holiday_key");
-            var template = (string)Seam.Call("_CreateTradeTemplate", "fixed_float", fields, Row("MW", "hour", "monthly", 1.0, "lastday", "cleared", "financial", "ICE Clear Europe", "+6bd", "ICEU"));
+            var template = (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("MW", "hour", "monthly", 1.0, "lastday", "cleared", "financial", "ICE Clear Europe", "+6bd", "ICEU"));
             var headers = Row("trade_id", "trade_date", "contract_code", "quantity", "fixed_price");
             var ticket = Row(1.0, 46371.0, "F27-G27", 10.0, 40.0);
             var trades = (string)Seam.Call("_CreateTrades", template, index, headers, ticket, calendars);
@@ -5503,7 +5616,7 @@ namespace Catalyst.Host.Tests
             Assert.Equal(73.5, (double)((object[,])Seam.Call("_ReportReserves", lotResults))[2, 1], 9);
             // A month's megawatt hours on it are counted over that month's own hours: 4,480 MWh are a
             // little over nine lots in January's 496 hours and ten in February's 448.
-            var energyTemplate = (string)Seam.Call("_CreateTradeTemplate", "fixed_float", fields, Row("MWH", "month", "monthly", 1.0, "lastday", "cleared", "financial", "ICE Clear Europe", "+6bd", "ICEU"));
+            var energyTemplate = (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("MWH", "month", "monthly", 1.0, "lastday", "cleared", "financial", "ICE Clear Europe", "+6bd", "ICEU"));
             var sold = (string)Seam.Call("_EvaluateTrades", (string)Seam.Call("_PrepareTrades", (string)Seam.Call("_CreateTrades", energyTemplate, inLots, headers, Row(2.0, 46371.0, "F27-G27", -4480.0, 40.0), calendars), lotHistory), lotMarket, ExcelMissing.Value);
             var soldLots = (object[,])Seam.Call("_ReportRisk", sold, "nominal_delta", "month");
             Assert.Equal(-4480.0 / 496.0, soldLots[4, 1]);
@@ -5524,9 +5637,9 @@ namespace Catalyst.Host.Tests
             Assert.StartsWith(Pid + ":index:ERS:", unhoured);
             Assert.Equal("#ERROR _CreateTrades: ValueError: G27 of trade 1 at row 1, whose delta is reported in lots of MW (1 MW), is a delivery month ERCOT peak covers no hour of, expected a month with an hour of the block; one lot there is no megawatt hours, and nothing can be counted in lots of nothing", Seam.Call("_CreateTrades", energyTemplate, unhoured, headers, Row(1.0, 46371.0, "G27", 4480.0, 40.0), calendars));
             // A megawatt level on another basis, megawatt hours per hour, and a quote of either.
-            var monthly = (string)Seam.Call("_CreateTradeTemplate", "fixed_float", fields, Row("MW", "month", "monthly", 1.0, "lastday", "cleared", "financial", "ICE Clear Europe", "+6bd", "ICEU"));
+            var monthly = (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("MW", "month", "monthly", 1.0, "lastday", "cleared", "financial", "ICE Clear Europe", "+6bd", "ICEU"));
             Assert.Equal("#ERROR _CreateTrades: ValueError: quantity_per of trade 1 at row 1 is 'month', expected 'hour' with quantity_unit 'MW', a specification in MW; a megawatt level is held through every hour of the index's power block", Seam.Call("_CreateTrades", monthly, index, headers, ticket, calendars));
-            var energy = (string)Seam.Call("_CreateTradeTemplate", "fixed_float", fields, Row("MWH", "hour", "monthly", 1.0, "lastday", "cleared", "financial", "ICE Clear Europe", "+6bd", "ICEU"));
+            var energy = (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("MWH", "hour", "monthly", 1.0, "lastday", "cleared", "financial", "ICE Clear Europe", "+6bd", "ICEU"));
             Assert.Equal("#ERROR _CreateTrades: ValueError: quantity_per of trade 1 at row 1 is 'hour', expected a quantity_unit in MW; 'MWH' is 1 MWH a lot, and only a megawatt level is held by the hour", Seam.Call("_CreateTrades", energy, index, headers, ticket, calendars));
             var quoted = Row("route", "settlement_method", "schedule_method", "quantity_per", "payment_day", "payment_holiday_key", "settlement_frequency", "nearby");
             // A row named MW that holds megawatt hours is refused by the index, the review of pull
@@ -5561,8 +5674,8 @@ namespace Catalyst.Host.Tests
             var calendars = (string)Seam.Call("_CollectHolidayCalendars", Column((string)Seam.Call("_CreateHolidayCalendar", "ICEU", Column(46388.0))));
             var fields = Row("quantity_unit", "quantity_per", "settlement_frequency", "nearby", "schedule_method", "route", "settlement_method", "clearing_house", "payment_day", "payment_holiday_key");
             var headers = Row("trade_id", "trade_date", "contract_code", "quantity", "fixed_price");
-            var level = (string)Seam.Call("_CreateTradeTemplate", "fixed_float", fields, Row("MW", "hour", "monthly", 1.0, "lastday", "cleared", "financial", "ICE Clear Europe", "+6bd", "ICEU"));
-            var energy = (string)Seam.Call("_CreateTradeTemplate", "fixed_float", fields, Row("MWH", "month", "monthly", 1.0, "lastday", "cleared", "financial", "ICE Clear Europe", "+6bd", "ICEU"));
+            var level = (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("MW", "hour", "monthly", 1.0, "lastday", "cleared", "financial", "ICE Clear Europe", "+6bd", "ICEU"));
+            var energy = (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("MWH", "month", "monthly", 1.0, "lastday", "cleared", "financial", "ICE Clear Europe", "+6bd", "ICEU"));
             var bought = (string)Seam.Call("_CreateTrades", level, index, headers, Row(1.0, 46371.0, "F27-G27", 10.0, 40.0), calendars);
             var sold = (string)Seam.Call("_CreateTrades", energy, index, headers, Row(2.0, 46371.0, "F27-G27", -4480.0, 40.0), calendars);
             // Valued on 15 January 2027, December at 41 in history and the two months marked 45 and 46.
@@ -5624,7 +5737,7 @@ namespace Catalyst.Host.Tests
             Assert.Equal(46419.25, rolled[2, 0]);
             Assert.Equal(46419.0, rolled[2, 1]);
             // A basis the report cannot show, and a handle of another kind.
-            var daily = (string)Seam.Call("_CreateTradeTemplate", "fixed_float", fields, Row("MWH", "calday", "monthly", 1.0, "lastday", "cleared", "financial", "ICE Clear Europe", "+6bd", "ICEU"));
+            var daily = (string)Template("_CreateTradeTemplate", "fixed_float", fields, Row("MWH", "calday", "monthly", 1.0, "lastday", "cleared", "financial", "ICE Clear Europe", "+6bd", "ICEU"));
             var byDay = (string)Seam.Call("_EvaluateTrades", (string)Seam.Call("_PrepareTrades", (string)Seam.Call("_CreateTrades", daily, index, headers, Row(3.0, 46371.0, "F27", 160.0, 40.0), calendars), history), market, ExcelMissing.Value);
             Assert.Equal("#ERROR _ReportPowerExposure: ValueError: quantity_per of trade 3 at row 1 in results is 'calday', expected hour, a megawatt level, or month, a month's energy; the hourly report shows no other basis", Seam.Call("_ReportPowerExposure", byDay));
             Assert.Equal("#ERROR _ReportPowerExposure: results is trades handle '" + bought + "', expected trade results or aggregate results handle", Seam.Call("_ReportPowerExposure", bought));

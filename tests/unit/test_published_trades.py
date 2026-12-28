@@ -64,6 +64,7 @@ TEMPLATE: dict[str, object] = {
     "schedule_method": "asian",
     "route": "cleared",
     "settlement_method": "financial",
+    "floating_price_decimals": "none",
     "clearing_house": "TEST_CLEARER",
     "payment_day": "+5bd",
 }
@@ -340,7 +341,12 @@ AVERAGE = (
             f"schedule_method of {TRADE} is 'last3day', {AVERAGE}",
         ),
         (
-            {"settlement_method": "physical", "payment_day": None, "payment_holiday_key": None},
+            {
+                "settlement_method": "physical",
+                "payment_day": None,
+                "payment_holiday_key": None,
+                "floating_price_decimals": None,
+            },
             "settlement_method is 'physical', expected 'financial' on a published index; nothing "
             "is delivered against a published price",
         ),

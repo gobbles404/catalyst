@@ -2473,9 +2473,9 @@ def test_the_shown_instrument_is_laid_out_once_per_cell(
         "schema_cells": 1,
         # ten rows of twenty-five fields and the labels, the fixed price's two unit fields
         # the last since #273: 240 of each before them
-        "schema_cells.<locals>.<genexpr>": 260,
+        "schema_cells.<locals>.<genexpr>": 270,
         "MixedArray.cells": 1,
-        "_classify": 260,
+        "_classify": 270,
         "_mixed_out": 1,
         "_bad_mixed": 1,
     }

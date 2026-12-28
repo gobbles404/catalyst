@@ -48,13 +48,19 @@ from catalyst.index_definitions.power_block import (
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.index_definitions.sheet_days import SHEET_FIRST_DAY, SHEET_LAST_DAY
 from catalyst.instrumentation.work_counts import WorkCounter
-from catalyst.instruments.definitions import FIXED_FLOAT, FLOAT_FLOAT, FieldType
+from catalyst.instruments.definitions import (
+    FIXED_FLOAT,
+    FLOAT_FLOAT,
+    ONE_INDEX_FINANCIAL,
+    FieldType,
+)
 from catalyst.instruments.fields import DatesOrTexts, FieldValues
 from catalyst.trades.encoding import Encoded, encoded
 from catalyst.trades.observations import Observations, last_days, observed
 from catalyst.trades.schedule_methods import METHODS
 from catalyst.trades.template import (
     DayOrRule,
+    NumberOrText,
     TradeTemplate,
     months_of,
     payment_rule_of,
@@ -67,6 +73,7 @@ from catalyst.trades.template import (
 from catalyst.trades.terms import (
     BASES,
     FREQUENCIES,
+    ROUNDING,
     LegInputs,
     PaymentTerms,
     PriceUnit,
@@ -82,6 +89,7 @@ from catalyst.trades.terms import (
     month_bounds,
     named_trade,
     payments_after_observations,
+    price_decimals,
     price_words,
     reporting_lot_of,
     resolved_trades,
@@ -89,6 +97,7 @@ from catalyst.trades.terms import (
     spread_legs,
     spread_pair,
     spread_rules,
+    takes_rounding,
     trade_schedule_of,
     whole_delivery_months,
     whole_nearbys,
@@ -340,6 +349,7 @@ def resolved(
         price_units, price_unit = _the_fixed_units(fields)
     _the_conditions(fields, route, settlement)
     _the_leg_fields(fields, paired)
+    decimals = _the_decimals(fields, paired, settlement)
     specification = np.array(specifications, dtype=np.intp)[by_unit]
     schedule_method = np.array([METHODS.index(m) for m in methods], dtype=np.intp)[by_method]
     quantity_per = np.array([BASES.index(b) for b in bases], dtype=np.intp)[by_basis]
@@ -479,6 +489,7 @@ def resolved(
         price_units=price_units,
         price_unit=price_unit,
         delivery_hours=delivery_hours,
+        floating_price_decimals=decimals,
     )
     return terms, legs, periods.entered
 
@@ -694,6 +705,24 @@ class _Fields:
             return np.full(self.rows, cast(float, self.template.defaults[name]))
         return self.ticket.numbers(name)
 
+    def decimals(self, name: str) -> NDArray[np.intp] | None:
+        """The decimal places each row's floating price is rounded to, issue 293, a count or
+        the kernel's place for the word none: the template's one value, read for the rule
+        when the template was made and repeated here, or the ticket's column read for it
+        now, a number and a word on different rows alike, the first bad row named by the
+        field and the row. One of the two holds it, the caller's rule. Where every row says
+        none, the template's one word or a column of it, nothing rounds and nothing is
+        handed on: the kernel takes no column for full precision, so a batch that rounds
+        nothing holds no array for saying so."""
+        if name in self.template.defaults:
+            held = cast(NumberOrText, self.template.defaults[name])
+            if held.number is None:
+                return None
+            return np.full(self.rows, int(held.number), dtype=np.intp)
+        entered = self.ticket.numbers_or_texts(name)
+        places = price_decimals(entered, lambda k: self.where(name, k))
+        return places if entered.numbers.size else None
+
     def dates(self, name: str) -> NDArray[np.datetime64]:
         if name in self.template.defaults:
             return np.full(self.rows, self.template.defaults[name], dtype="datetime64[D]")
@@ -724,6 +753,12 @@ class _Fields:
             case FieldType.DATE_OR_TEXT:
                 entered = self.days_or_rules(name)
                 return str(entered.dates[0]) if entered.is_date[0] else repr(entered.texts[0])
+            case FieldType.NUMBER_OR_TEXT:
+                if name in self.template.defaults:
+                    held = cast(NumberOrText, self.template.defaults[name])
+                    return repr(held.text) if held.number is None else repr(held.number)
+                mixed = self.ticket.numbers_or_texts(name)
+                return repr(float(mixed.numbers[0])) if mixed.is_number[0] else repr(mixed.texts[0])
             case _:
                 assert_never(self.ticket.field(name).type)
 
@@ -1140,6 +1175,27 @@ def _the_leg_fields(fields: _Fields, paired: bool) -> None:
             raise ValueError(f"{name} is missing, expected it with two indexes")
         if not paired and fields.has(name):
             raise ValueError(f"{name} is {fields.shown(name)}, expected none unless two indexes")
+
+
+def _the_decimals(fields: _Fields, paired: bool, settlement: Settlement) -> NDArray[np.intp] | None:
+    """The floating price's rounding, floating_price_decimals, present exactly where a batch
+    takes one, issue 293, on one index settled financially, the count the creator alone
+    knows beside the settlement: refused by its name, missing where it is taken, since full
+    precision is typed as none and never assumed, and present where it is not, with two
+    indexes or under a physical settlement. A float_float's definition holds no such field,
+    so its header is refused before this by the seam. Then each row's place, a count or the
+    kernel's place for none, and nothing for a batch that takes none or whose every row says
+    none."""
+    taken = takes_rounding(fields.template.instrument, paired, settlement)
+    if not fields.has(ROUNDING):
+        if taken:
+            raise ValueError(f"{ROUNDING} is missing, expected it when {ONE_INDEX_FINANCIAL}")
+        return None
+    if not taken:
+        raise ValueError(
+            f"{ROUNDING} is {fields.shown(ROUNDING)}, expected none unless {ONE_INDEX_FINANCIAL}"
+        )
+    return fields.decimals(ROUNDING)
 
 
 def _the_second_schedule(

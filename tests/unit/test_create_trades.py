@@ -37,7 +37,7 @@ from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.published_schedule import published_schedule
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FIXED_FLOAT, NONE, FieldType, Instrument
-from catalyst.instruments.fields import DatesOrTexts, FieldValues
+from catalyst.instruments.fields import DatesOrTexts, FieldValues, NumbersOrTexts
 from catalyst.trades.resolution import CONDITIONS, PERIOD_FIELDS, Trades, resolved, trades
 from catalyst.trades.schedule_methods import METHODS, ScheduleMethod
 from catalyst.trades.template import TradeTemplate, trade_template
@@ -215,6 +215,7 @@ TOY_TEMPLATE: dict[str, object] = {
     **NG_TEMPLATE,
     "quantity_unit": "TOY",
     "settlement_method": "financial",
+    "floating_price_decimals": "none",
     "clearing_house": "TEST_CLEARER",
     "payment_day": "+2bd",
     "payment_holiday_key": key_of(PAYMENT_CALENDAR),
@@ -241,6 +242,12 @@ def typed(definition: Instrument, name: str, values: list[object]) -> object:
             return DatesOrTexts(
                 np.array([not isinstance(value, str) for value in values]),
                 np.array([v for v in values if not isinstance(v, str)], dtype="datetime64[D]"),
+                tuple(v for v in values if isinstance(v, str)),
+            )
+        case FieldType.NUMBER_OR_TEXT:  # a text is a word and anything else a number
+            return NumbersOrTexts(
+                np.array([not isinstance(value, str) for value in values]),
+                np.array([v for v in values if not isinstance(v, str)], dtype=np.float64),
                 tuple(v for v in values if isinstance(v, str)),
             )
 
@@ -625,6 +632,7 @@ PEN_TEMPLATE: dict[str, object] = {
     "quantity_unit": "ICE PHH",
     "schedule_method": "penultimate",
     "settlement_method": "financial",
+    "floating_price_decimals": "none",
     "clearing_house": "ICE Clear Europe",
     "payment_day": "+1bd",
     "payment_holiday_key": key_of(CLEARING),
@@ -760,6 +768,7 @@ L3D_TEMPLATE: dict[str, object] = {
     "quantity_unit": "UNIT",
     "schedule_method": "last3day",
     "settlement_method": "financial",
+    "floating_price_decimals": "none",
     "clearing_house": "Prototype Clearing",
     "payment_day": "+2bd",
     "payment_holiday_key": key_of(WEEKDAYS),
@@ -867,7 +876,7 @@ def test_a_physical_last3day_future_is_refused_when_the_batch_is_made() -> None:
     physical = {
         name: value
         for name, value in L3D_TEMPLATE.items()
-        if name not in ("payment_day", "payment_holiday_key")
+        if name not in ("payment_day", "payment_holiday_key", "floating_price_decimals")
     }
     assert refused(SYN, L3D_TICKET, {**physical, "settlement_method": "physical"}) == (
         "settlement_method is 'physical', expected 'financial' with the last3day method of "
@@ -897,6 +906,7 @@ ASIAN_TEMPLATE: dict[str, object] = {
     "quantity_unit": "GAL",
     "schedule_method": "asian",
     "settlement_method": "financial",
+    "floating_price_decimals": "none",
     "clearing_house": "Prototype Clearing",
     "payment_day": "+2bd",
     "payment_holiday_key": key_of(PAY_JAN_1),
@@ -1026,7 +1036,7 @@ def test_a_physical_asian_future_is_refused_when_the_batch_is_made() -> None:
     physical = {
         name: value
         for name, value in ASIAN_TEMPLATE.items()
-        if name not in ("payment_day", "payment_holiday_key")
+        if name not in ("payment_day", "payment_holiday_key", "floating_price_decimals")
     }
     assert refused(ETHANE, ASIAN_TICKET, {**physical, "settlement_method": "physical"}) == (
         "settlement_method is 'physical', expected 'financial' with the asian method of trade 1 "
@@ -1747,12 +1757,17 @@ def test_a_zero_row_counts_the_selected_unit_whatever_its_row_or_size() -> None:
         ),
         (
             NG_TICKET,
-            {**NG_TEMPLATE, "settlement_method": "financial"},
+            {**NG_TEMPLATE, "settlement_method": "financial", "floating_price_decimals": "none"},
             "payment_day is missing, expected it when settlement_method = financial",
         ),
         (
             NG_TICKET,
-            {**NG_TEMPLATE, "settlement_method": "financial", "payment_day": "+1bd"},
+            {
+                **NG_TEMPLATE,
+                "settlement_method": "financial",
+                "floating_price_decimals": "none",
+                "payment_day": "+1bd",
+            },
             "payment_holiday_key is missing, expected it when settlement_method = financial",
         ),
         (  # since #175: a bilateral batch names its counterparty
@@ -2033,7 +2048,12 @@ def test_the_conditions_are_the_definitions_own() -> None:
     # two-index-one-price.md it is the one field a second leg adds.
     assert conditional == {
         name: f"{fact} = {value.value}" for name, (fact, value) in CONDITIONS.items()
-    } | {"second_schedule_method": "two indexes"}
+    } | {
+        "second_schedule_method": "two indexes",
+        # Issue 293: the rounding's condition is the settlement and the index count together,
+        # the resolution's own rule beside the second leg's.
+        "floating_price_decimals": "settlement_method = financial with one index",
+    }
 
 
 def test_the_ticket_and_the_template_are_of_one_instrument_the_future() -> None:
@@ -2652,6 +2672,7 @@ MIXED = an_index(
 MIXED_TEMPLATE: dict[str, object] = {
     "route": "cleared",
     "settlement_method": "financial",
+    "floating_price_decimals": "none",
     "trade_date": day("2026-11-30"),
     "fixed_price": 10.0,
     "payment_day": "+1bd",
@@ -3036,6 +3057,7 @@ WAHA_TEMPLATE: dict[str, object] = {
     "schedule_method": "lastday",
     "route": "cleared",
     "settlement_method": "financial",
+    "floating_price_decimals": "none",
     "clearing_house": "ICE Clear Europe",
     "payment_day": "+2bd",
     "payment_holiday_key": key_of(WAHA_PAYS),
@@ -3154,7 +3176,7 @@ def test_a_monthly_batch_is_financial_whole_months_on_a_reporting_index_or_says_
     physical = {
         key: value
         for key, value in WAHA_TEMPLATE.items()
-        if key not in ("payment_day", "payment_holiday_key")
+        if key not in ("payment_day", "payment_holiday_key", "floating_price_decimals")
     }
     assert refused(WAHA, WAHA_TICKET, {**physical, "settlement_method": "physical"}) == (
         "settlement_method is 'physical', expected 'financial' on a published index; nothing is "

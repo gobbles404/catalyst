@@ -162,6 +162,7 @@ def test_a_first_nearby_average_reads_the_prompts_column_whatever_the_width(near
         "schedule_method": "asian",
         "route": "cleared",
         "settlement_method": "financial",
+        "floating_price_decimals": "none",
         "clearing_house": "CME Clearing",
         "payment_day": day("2026-06-18"),
         "payment_holiday_key": key_of(ROLL.holiday_calendar),

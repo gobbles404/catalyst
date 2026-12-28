@@ -150,6 +150,7 @@ def window(method: str, ix: Index = BRENT, unit: str = "BBL") -> dict[str, objec
         "nearby": 1.0,
         "route": "cleared",
         "settlement_method": "financial",
+        "floating_price_decimals": "none",
         "clearing_house": "ICE Clear Europe",
         "payment_day": "+2bd",
         "payment_holiday_key": key_of(ix.holiday_calendar),

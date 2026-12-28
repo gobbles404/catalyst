@@ -31,7 +31,7 @@ from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.published_schedule import published_schedule
 from catalyst.instrumentation.work_counts import WorkCounter, WorkCounts
 from catalyst.instruments.definitions import FIXED_FLOAT, FieldType, Instrument
-from catalyst.instruments.fields import DatesOrTexts, FieldValues
+from catalyst.instruments.fields import DatesOrTexts, FieldValues, NumbersOrTexts
 from catalyst.market.market import Market, market
 from catalyst.market.market_history import MarketHistory, market_history
 from catalyst.market_data.futures_fixings import futures_fixings
@@ -143,6 +143,12 @@ def typed(definition: Instrument, name: str, values: list[object]) -> object:
                 np.array([v for v in values if not isinstance(v, str)], dtype="datetime64[D]"),
                 tuple(v for v in values if isinstance(v, str)),
             )
+        case FieldType.NUMBER_OR_TEXT:
+            return NumbersOrTexts(
+                np.array([not isinstance(value, str) for value in values]),
+                np.array([v for v in values if not isinstance(v, str)], dtype=np.float64),
+                tuple(v for v in values if isinstance(v, str)),
+            )
 
 
 def a_ticket(columns: Mapping[str, list[object]]) -> FieldValues:
@@ -168,8 +174,9 @@ def pair(n: int, counter: WorkCounter) -> Trades:
 
 
 def single(n: int, counter: WorkCounter) -> Trades:
+    alone = {k: [v] for k, v in TEMPLATE.items() if k != "second_schedule_method"}
     template = trade_template(
-        a_ticket({k: [v] for k, v in TEMPLATE.items() if k != "second_schedule_method"})
+        a_ticket({**alone, "floating_price_decimals": ["none"]})  # stated on one index
     )
     return trades((A,), a_ticket(rows_of(n)), template, UNITS, counter, CALENDARS)
 

@@ -25,6 +25,9 @@ NONE = "none"  # a field with no condition says so, in a cell that is never blan
 # The condition the count of indexes decides, the second leg's: a batch's indexes and, since
 # issue 294, a quote's markets, each checked where its count is known and by no template.
 TWO_INDEXES = "two indexes"
+# The condition of a floating price's rounding, issue 293: the settlement and the count of
+# indexes together, checked by the creator, which knows both, and by no template.
+ONE_INDEX_FINANCIAL = "settlement_method = financial with one index"
 
 
 class FieldType(Enum):
@@ -38,6 +41,9 @@ class FieldType(Enum):
     # A date or a text, told apart by type once at the seam and never by reading, since
     # payment-day-date-or-rule.md: the payment day, a day as entered or the rule that finds it.
     DATE_OR_TEXT = "date or text"
+    # A number or a text, told apart by type once at the seam, since issue 293: the decimal
+    # places a floating price is rounded to, a count or the word that says none are dropped.
+    NUMBER_OR_TEXT = "number or text"
 
 
 @dataclass(frozen=True, slots=True)
@@ -430,6 +436,21 @@ FIXED_FLOAT = Instrument(
             "tonne whether its quantity is in tonnes, pounds or lots; each row its own, from "
             "the template or a ticket column that holds one on every row, whichever supplies "
             "the currency unit; supplied with fixed_price_currency_unit or not at all",
+        ),
+        # How the floating price is rounded before it settles, last, issue 293, so that no
+        # column a sheet already reads off the definition moves.
+        Field(
+            "floating_price_decimals",
+            "The decimal places a period's floating price is rounded to before it settles, or none",
+            False,
+            ONE_INDEX_FINANCIAL,
+            FieldType.NUMBER_OR_TEXT,
+            "a whole number from 0 to 15, or none",
+            "A count rounds each period's floating price once, after its last observation "
+            "fixes: the average of its fixings restated in the fixed price's unit, then rounded "
+            "as Excel's ROUND does, a midpoint away from zero; none keeps full precision. Each "
+            "row its own, from the template or a ticket column; required on one index settled "
+            "financially, refused with two indexes or a physical settlement",
         ),
     ),
 )

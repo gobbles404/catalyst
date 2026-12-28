@@ -59,6 +59,7 @@ from catalyst.trades.schedule_methods import (
     rolls_on_the_last_trading_day,
 )
 from catalyst.trades.terms import (
+    FULL_PRECISION,
     LegTerms,
     PriceUnit,
     ResolvedTrades,
@@ -81,6 +82,8 @@ ENCODED_PAYMENT_DAYS = (
     "encoded_payment_days"  # a bilateral batch's distinct payment days, since #178
 )
 ENCODED_PAIR_DAYS = "encoded_pair_days"  # a pair's distinct observation days over both legs
+ROUNDED_PERIODS = "rounded_periods"  # components whose floating price rounds, issue 293
+ROUNDED_RUNS = "rounded_runs"  # distinct runs of slots among them, each averaged once
 # The allowance two legs' sizes per entered unit may differ by and be one quantity, relative,
 # since two-index-fixed-float.md: the unit tables' products of a few factors agree to a few
 # ulps, 1e-16 of the size, and two quantities that are not one differ by a ratio of units.
@@ -259,6 +262,37 @@ class PairAxes:
 
 
 @dataclass(frozen=True, slots=True)
+class PeriodRounding:
+    """The trade periods whose floating price is rounded before it settles, issue 293, static
+    for the batch and read-only: a period is a component, one month of a row or its one
+    window, and these are the components whose row typed a count of decimal places, the rows
+    that typed none having no part here.
+
+    component[p], the p-th such component, increasing; decimals[p], its count, 0 to 15;
+    to_price_unit[p], the number that restates a price in the index's quote unit as one in
+    the row's fixed price's unit, the currency units' factor times the quantity units', one
+    exactly where the two units are one; coefficient[p], what the fixed price multiplies,
+    the component's quantity in the fixed price's unit in the settlement currency, and so
+    what a move of the floating price in that unit is worth.
+
+    Then the fixings each period averages, kept once however many periods share them: two
+    periods that observe the same slots in the same order, two rows of one month under one
+    method, have one price before it is converted and rounded. run[p] is the period's place
+    among the distinct runs of slots; first[u] and count[u] are the u-th distinct run's
+    observations, a run of the leg's, which are in component order, those of the first
+    period that holds it. The preparation averages each distinct run once, when its last
+    observation has fixed, and every period of it takes that price."""
+
+    component: NDArray[np.intp]
+    decimals: NDArray[np.intp]
+    to_price_unit: NDArray[np.float64]
+    coefficient: NDArray[np.float64]
+    run: NDArray[np.intp]
+    first: NDArray[np.intp]
+    count: NDArray[np.intp]
+
+
+@dataclass(frozen=True, slots=True)
 class Encoded:
     """The terms by reference, the trade's own arrays derived from them once, all read-only, and
     the legs, one EncodedLeg per leg of the terms in leg order, one today, each holding what its
@@ -307,7 +341,11 @@ class Encoded:
     of each quantity unit entered on it adding to exactly zero, whole counts added as whole
     numbers, nothing converted and no allowance, a contract of zero rows alone among them. A
     fact of the rows and of no valuation date, made once here; the preparation settles a closed
-    contract past its expiry and refuses an open one."""
+    contract past its expiry and refuses an open one.
+
+    And rounding, issue 293, the trade periods whose floating price is rounded before it
+    settles, PeriodRounding, None for a batch no row of which typed a count of decimal
+    places, a batch that takes no rounding among them."""
 
     terms: ResolvedTrades
     legs: tuple[EncodedLeg, ...]
@@ -322,6 +360,7 @@ class Encoded:
     key_of_group: NDArray[np.intp] | None
     pair: PairAxes | None
     closed: NDArray[np.bool_] | None
+    rounding: PeriodRounding | None
 
 
 def encoded(
@@ -452,11 +491,20 @@ def encoded(
     rows' signed CVA reserves the same, kept beside the encoding and never a contribution to
     value, docs/library/trades/report-reserves.md.
 
+    The rounding of a floating price, issue 293, _the_rounding: for a fixed_float on one index
+    settled financially, the components whose row typed a count of decimal places, each with
+    its count, the factor that restates the index's price in its fixed price's unit, the
+    coefficient that price multiplies and its run of observations, kept for the preparation,
+    which rounds a period once its last observation has fixed. Nothing is rounded here and no
+    exposure moves: a row that typed none, and every other batch, makes nothing.
+
     Work: one component per component, one group per payment group, one observation per
     observation and one slot per slot, reported to the counter; one conversion per distinct
     specification the batch selects, and since #273, where a row's fixed price is in a unit
     its index does not quote in, one more per distinct specification and fixed price unit
     with one currency factor per unit, none where every row is priced in the index's unit;
+    one period per component that rounds, issue 293, one run per distinct run of slots
+    among them and two factors per fixed price unit such a component is priced in;
     the reserves once over the components each fee charges; for
     a physical batch, the components' counts summed once more by group and quantity unit; and,
     for a bilateral batch, one payment day per distinct payment day, the axes made once.
@@ -550,9 +598,19 @@ def encoded(
                 slot_group,
                 reference_of_slot,
                 lot_coefficient,
+                slot_of_observation,
             )
         )
     counter.hit(ENCODED_GROUPS, int(groups))
+    # The periods whose floating price rounds, issue 293: a batch some row of which typed a
+    # count looks for them, over its one leg's slots, and every other batch makes nothing.
+    rounding = (
+        None
+        if terms.floating_price_decimals is None
+        else _the_rounding(
+            terms, observations[0], priced, parts[0].slot_of_observation, units, counter
+        )
+    )
     # A pair's observation-day axis, the two legs' days united, since the ticket's third pull
     # request; one leg's days are its own axis.
     pair = _the_pair_axes([p.days for p in parts], counter) if len(parts) > 1 else None
@@ -633,7 +691,115 @@ def encoded(
         key_of_group,
         pair,
         closed,
+        rounding,
     )
+
+
+def _the_rounding(
+    terms: ResolvedTrades,
+    observed: Observations,
+    priced: NDArray[np.float64],
+    slot_of_observation: NDArray[np.intp],
+    units: UnitConversions,
+    counter: WorkCounter,
+) -> PeriodRounding | None:
+    """The trade periods whose floating price is rounded, issue 293: the components whose row
+    typed a count of decimal places, none of them where every row typed none. Each keeps its
+    count; the factor from the index's quote unit to its row's fixed price's unit, the
+    currency units' factor times the quantity units', made once per distinct unit those
+    components are priced in, the unit's two codes read for their meaning by
+    _the_fixed_coefficient before this; its fixed coefficient, `priced`, what the rounded
+    price multiplies; and the run of slots it observes.
+
+    A period's price is the mean of its observations, their settles added in date order and
+    divided by their count, which is what the kernel pays where every observation carries an
+    equal share, as each schedule method gives. A period whose shares are not equal has a
+    price no mean states, and is refused by its contract and its trade.
+
+    Periods that observe the same slots in the same order have one such price, so the
+    distinct runs are found here, once, and the preparation averages each once however many
+    periods hold it, _the_distinct_runs: two thousand rows of one month under one method are
+    one run.
+
+    Work: one period per component that rounds, one run per distinct run of slots among
+    them and two factors per distinct price unit of theirs, reported to the counter; one
+    pass over those components' observations, their shares and their slots."""
+    decimals = cast(NDArray[np.intp], terms.floating_price_decimals)[terms.occurrence]
+    component = np.flatnonzero(decimals != FULL_PRECISION)
+    if component.size == 0:
+        return None
+    leg = terms.legs[0]
+    conventions = leg.index.conventions
+    first = np.searchsorted(observed.component, component, side="left")
+    count = np.searchsorted(observed.component, component, side="right") - first
+    starts = np.cumsum(count) - count
+    within = np.arange(int(count.sum())) - np.repeat(starts, count)  # its place in its period
+    observation = np.repeat(first, count) + within
+    # Equal shares: each weight the one division the methods make, one over the count.
+    differs = observed.weight[observation] != np.repeat(1.0 / count, count)
+    if differs.any():
+        # The first observation at fault, and the period that holds it.
+        j = int(observation[int(differs.argmax())])
+        k = int(observed.component[j])
+        booked = booked_words(terms, leg, np.array([k]))[0]
+        raise ValueError(
+            f"{booked} of {terms.named(k)} has observations of unequal shares, expected an "
+            "equal share each with floating_price_decimals; a rounded floating price is the "
+            "mean of its observations"
+        )
+    priced_in = terms.price_unit[terms.occurrence[component]]
+    factors = np.ones(len(terms.price_units))
+    for place in np.unique(priced_in):
+        unit = terms.price_units[int(place)]
+        factors[place] = units.factor(
+            CURRENCY, conventions.quote_currency_unit, unit.currency_unit
+        ) * units.factor(
+            conventions.quantity_type, unit.quantity_unit, conventions.quote_quantity_unit
+        )
+    run, lead = _the_distinct_runs(slot_of_observation[observation], count, starts, within)
+    arrays = (
+        component,
+        decimals[component],
+        factors[priced_in],
+        priced[component],
+        run,
+        first[lead],
+        count[lead],
+    )
+    for array in arrays:
+        array.setflags(write=False)
+    counter.hit(ROUNDED_PERIODS, int(component.size))
+    counter.hit(ROUNDED_RUNS, int(lead.size))
+    return PeriodRounding(*arrays)
+
+
+def _the_distinct_runs(
+    slots: NDArray[np.intp],
+    count: NDArray[np.intp],
+    starts: NDArray[np.intp],
+    within: NDArray[np.intp],
+) -> tuple[NDArray[np.intp], NDArray[np.intp]]:
+    """Each period's place among the distinct runs of slots, and the first period of each
+    run, issue 293: `slots` is every period's slots laid end to end, a period's from
+    starts[p] for count[p], and `within` each one's position in its period.
+
+    Two periods share a run when they observe the same slots in the same order. They are
+    found in two steps. First a sum per period of each slot's mixed number, 64 bits that
+    wrap, which with the count sorts the periods into candidates, one lexsort. Then every
+    period's slots are compared, one for one, with those of its candidate's first period: the
+    compare is the judge, and where any slot differs, two different runs having drawn one
+    sum, every period keeps a run of its own, which is always right and only does again what
+    it could have shared. So the answer never rests on the sum."""
+    mixed = (slots.astype(np.uint64) + np.uint64(1)) * np.uint64(0x9E3779B97F4A7C15)
+    mixed = (mixed ^ (mixed >> np.uint64(30))) * np.uint64(0xBF58476D1CE4E5B9)
+    mixed = (mixed ^ (mixed >> np.uint64(27))) * np.uint64(0x94D049BB133111EB)
+    mixed = mixed ^ (mixed >> np.uint64(31))
+    run, lead = _distinct(count, np.add.reduceat(mixed, starts))
+    theirs = slots[np.repeat(starts[lead[run]], count) + within]
+    if (slots != theirs).any():
+        each = np.arange(count.size, dtype=np.intp)
+        return each, each
+    return run, lead
 
 
 @dataclass(frozen=True, slots=True)
@@ -655,6 +821,7 @@ class _LegParts:
     slot_group: NDArray[np.intp]
     reference_of_slot: NDArray[np.intp]
     lot_coefficient: NDArray[np.float64] | None
+    slot_of_observation: NDArray[np.intp]
 
 
 def _the_lot_coefficients(

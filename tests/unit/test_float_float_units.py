@@ -37,6 +37,7 @@ from test_two_index import (
     down,
     grid,
     on,
+    on_one_index,
     read,
     serial,
     spilled,
@@ -487,9 +488,7 @@ def test_the_crack_nets_with_a_position_on_crude_and_each_index_keeps_its_own_lo
         WorkCounter(),
         curves,
     )
-    alone: dict[str, object] = {
-        k: v for k, v in PAIR_BILATERAL.items() if k != "second_schedule_method"
-    }
+    alone = on_one_index(PAIR_BILATERAL)
     rows: dict[str, list[object]] = {
         "trade_id": [2],
         "trade_date": ["2026-12-15"],

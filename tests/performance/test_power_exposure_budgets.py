@@ -428,6 +428,7 @@ def sheet() -> dict[str, Any]:
         "schedule_method": "lastday",
         "route": "cleared",
         "settlement_method": "financial",
+        "floating_price_decimals": "none",
         "clearing_house": "ICE Clear Europe",
         "payment_day": "+6bd",
         "payment_holiday_key": "ICEU",

@@ -662,7 +662,7 @@ $bumps = {
     Put $state $sheet "W2" "26-May-2026"; Put $state $sheet "X2" "1"
     Put $state $sheet "W3" "23-Jul-2026"; Put $state $sheet "X3" "0.99"
     Put $state $sheet "W4" "31-Dec-2027"; Put $state $sheet "X4" "0.9"
-    Put $state $sheet "D26" '=_CreateTradeTemplate("fixed_float",HSTACK(K26:T26,"nearby"),HSTACK(K27:T27,1))'
+    Put $state $sheet "D26" '=_CreateTradeTemplate("fixed_float",HSTACK(K26:T26,"nearby","floating_price_decimals"),HSTACK(K27:T27,1,"none"))'
     Put $state $sheet "D27" "=_CreateTrades(D26,D5,K4:N4,K6:N6,E13)"
     Put $state $sheet "D28" "=_PrepareTrades(D27,D9)"
     Put $state $sheet "D29" '=_CreateDiscountCurve("SOFR",W1:X1,W2:X4)'
@@ -774,7 +774,7 @@ $curves = {
     Put $state $sheet "W7" "26-May-2026"; Put $state $sheet "X7" "1"
     Put $state $sheet "W8" "23-Jul-2026"; Put $state $sheet "X8" "0.98"
     Put $state $sheet "W9" "31-Dec-2027"; Put $state $sheet "X9" "0.9"
-    Put $state $sheet "D26" '=_CreateTradeTemplate("fixed_float",HSTACK(K26:S26,"nearby"),HSTACK(K27:S27,1))'
+    Put $state $sheet "D26" '=_CreateTradeTemplate("fixed_float",HSTACK(K26:S26,"nearby","floating_price_decimals"),HSTACK(K27:S27,1,"none"))'
     Put $state $sheet "D27" "=_CreateTrades(D26,D5,K4:O4,K6:O7,E13)"
     Put $state $sheet "D28" "=_PrepareTrades(D27,D9)"
     Put $state $sheet "D29" '=_CreateDiscountCurve("SOFR",W1:X1,W2:X4)'
@@ -979,7 +979,7 @@ $trades = {
     Put $state $sheet "K5" "11-May-2026"; Put $state $sheet "L5" "N26"; Put $state $sheet "M5" "2"; Put $state $sheet "N5" "70"
     Put $state $sheet "D13" '=_CreateHolidayCalendar("PAYS",C13)'
     Put $state $sheet "E13" "=_CollectHolidayCalendars(D13)"
-    Put $state $sheet "D14" '=_CreateTradeTemplate("fixed_float",HSTACK(K1:S1,"nearby"),HSTACK(K2:S2,1))'
+    Put $state $sheet "D14" '=_CreateTradeTemplate("fixed_float",HSTACK(K1:S1,"nearby","floating_price_decimals"),HSTACK(K2:S2,1,"none"))'
     Put $state $sheet "D15" "=_CreateTrades(D14,D5,K4:N4,K5:N5,E13)"
     Put $state $sheet "D16" "=INDEX(util_ReadHandle(D15),3,13)"
     $id = Id $state
@@ -1013,7 +1013,7 @@ $trades = {
     Check "a cleared template fails the batch in the seam's words" ($failed -eq "#ERROR _CreateTrades: template is blank, expected trade template handle") $failed
     $c = Settle $state $sheet { param($c) $c.Live -eq ($ChainCreators + 2) }
     Check "the template and the batch are released, fourteen live" ($c.Live -eq 14 -and $c.Released -eq 5 -and $c.Published -eq 19) $c.Text
-    Put $state $sheet "D14" '=_CreateTradeTemplate("fixed_float",HSTACK(K1:S1,"nearby"),HSTACK(K2:S2,1))'
+    Put $state $sheet "D14" '=_CreateTradeTemplate("fixed_float",HSTACK(K1:S1,"nearby","floating_price_decimals"),HSTACK(K2:S2,1,"none"))'
     Check "the template typed back rebuilds the batch" ((Text $state $sheet "D15").StartsWith("${id}:trades:WTI NYMEX:")) (Text $state $sheet "D15")
     Check "which pays as before" ((Text $state $sheet "D16") -eq "46197") (Text $state $sheet "D16")
     $c = Settle $state $sheet { param($c) $c.Live -eq ($ChainCreators + 4) }
@@ -1208,7 +1208,7 @@ $valuation = {
     Put $state $sheet "K5" "11-May-2026"; Put $state $sheet "L5" "N26"; Put $state $sheet "M5" "2"; Put $state $sheet "N5" "70"
     Put $state $sheet "D13" '=_CreateHolidayCalendar("PAYS",C13)'
     Put $state $sheet "E13" "=_CollectHolidayCalendars(D13)"
-    Put $state $sheet "D14" '=_CreateTradeTemplate("fixed_float",HSTACK(K1:S1,"nearby"),HSTACK(K2:S2,1))'
+    Put $state $sheet "D14" '=_CreateTradeTemplate("fixed_float",HSTACK(K1:S1,"nearby","floating_price_decimals"),HSTACK(K2:S2,1,"none"))'
     Put $state $sheet "D15" "=_CreateTrades(D14,D5,K4:N4,K5:N5,E13)"
     Put $state $sheet "D17" "=_PrepareTrades(D15,D9)"
     Put $state $sheet "D18" "=_EvaluateTrades(D17,D11)"
@@ -1327,7 +1327,7 @@ $valuation = {
     Put $state $sheet "W2" "23-Jun-2026"; Put $state $sheet "X2" "1"
     Put $state $sheet "W3" "23-Jul-2026"; Put $state $sheet "X3" "0.99"
     Put $state $sheet "W4" "31-Dec-2027"; Put $state $sheet "X4" "0.9"
-    Put $state $sheet "D26" '=_CreateTradeTemplate("fixed_float",HSTACK(K26:T26,"nearby"),HSTACK(K27:T27,1))'
+    Put $state $sheet "D26" '=_CreateTradeTemplate("fixed_float",HSTACK(K26:T26,"nearby","floating_price_decimals"),HSTACK(K27:T27,1,"none"))'
     Put $state $sheet "D27" "=_CreateTrades(D26,D5,K4:N4,K6:N6,E13)"
     Put $state $sheet "D28" "=_PrepareTrades(D27,D9)"
     Put $state $sheet "D29" '=_CreateDiscountCurve("SOFR",W1:X1,W2:X4)'

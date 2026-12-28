@@ -25,7 +25,7 @@ from catalyst.index_definitions.index import Index
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FIXED_FLOAT
-from catalyst.instruments.fields import DatesOrTexts, FieldValues
+from catalyst.instruments.fields import DatesOrTexts, FieldValues, NumbersOrTexts
 from catalyst.market.market import Market, market
 from catalyst.market.market_history import market_history
 from catalyst.market_data.futures_fixings import futures_fixings
@@ -85,11 +85,13 @@ def a_template(method: str) -> TradeTemplate:
         "schedule_method": method,
         "route": "cleared",
         "settlement_method": "financial",
+        "floating_price_decimals": "none",
         "clearing_house": "TEST_CLEARER",
         "payment_holiday_key": "PAYS",
     }
     columns: dict[str, object] = {name: (value,) for name, value in fields.items()}
     columns["payment_day"] = DatesOrTexts.of_texts(("+2bd",))
+    columns["floating_price_decimals"] = NumbersOrTexts.of_texts(("none",))
     return trade_template(FieldValues(FIXED_FLOAT, 1, (*fields, "payment_day"), columns))
 
 

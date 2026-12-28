@@ -125,6 +125,7 @@ def test_once_a_month_has_paid_the_mark_and_the_cash_are_equal_and_opposite() ->
         "schedule_method": "asian",
         "route": "cleared",
         "settlement_method": "financial",
+        "floating_price_decimals": "none",
         "clearing_house": "CME Clearing",
         "payment_day": "+2bd",
         "payment_holiday_key": key_of(ROLL.holiday_calendar),

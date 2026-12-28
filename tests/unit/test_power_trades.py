@@ -63,6 +63,7 @@ CLEARED: dict[str, object] = {
     "schedule_method": "lastday",
     "route": "cleared",
     "settlement_method": "financial",
+    "floating_price_decimals": "none",
     "clearing_house": "ICE Clear Europe",
     "payment_day": "+6bd",
 }
@@ -601,6 +602,7 @@ def test_a_month_typed_as_dates_is_priced_on_its_own_print(sheet: dict[str, Any]
 # pair whose second index holds the unit as megawatts is refused by that index.
 def test_two_indexes_take_no_megawatt_level(sheet: dict[str, Any]) -> None:
     fields = {**CLEARED, "payment_holiday_key": sheet["pays"], "second_schedule_method": "lastday"}
+    del fields["floating_price_decimals"]  # a pair takes no rounding, issue 293
     template = templated([*fields], [*fields.values()])
     pair = ENTRY["_CreateTrades"](
         template, stacked([sheet["EDI"], sheet["ECI"]]), row(*NG_HEADERS), rows(list(STRIP))

@@ -62,6 +62,7 @@ TEMPLATE: dict[str, object] = {
     "schedule_method": "asian",
     "route": "cleared",
     "settlement_method": "financial",
+    "floating_price_decimals": "none",
     "clearing_house": "TEST_CLEARER",
     "payment_day": "+0em+5bd",
 }
@@ -795,7 +796,7 @@ NO_PAYMENT: dict[str, Any] = {"payment_day": None, "payment_holiday_key": None}
 @pytest.mark.parametrize(
     ("changed", "message"),
     [
-        ({"settlement_method": "physical", **NO_PAYMENT}, CASH),
+        ({"settlement_method": "physical", "floating_price_decimals": None, **NO_PAYMENT}, CASH),
         ({"schedule_method": "lastday"}, f"schedule_method of {TRADE} is 'lastday', {AVERAGE}"),
         (
             {"schedule_method": "penultimate"},

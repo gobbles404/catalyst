@@ -60,6 +60,7 @@ TEMPLATE: dict[str, object] = {
     "schedule_method": "lastday",
     "route": "cleared",
     "settlement_method": "financial",
+    "floating_price_decimals": "none",
     "clearing_house": "TEST_CLEARER",
     "payment_day": "+2bd",
 }
@@ -270,7 +271,9 @@ def test_a_financial_batch_needs_a_collection_and_a_physical_one_needs_neither()
         "payment_holiday_key is supplied by the template and by the ticket, expected by one of them"
     )
     physical = {
-        **{k: v for k, v in TEMPLATE.items() if k != "payment_day"},
+        **{
+            k: v for k, v in TEMPLATE.items() if k not in ("payment_day", "floating_price_decimals")
+        },
         "settlement_method": "physical",
     }
     for calendars in (None, CALENDARS):  # with a collection or without, nothing reads it
@@ -430,6 +433,7 @@ def sheet() -> dict[str, Any]:
         "schedule_method": "lastday",
         "route": "cleared",
         "settlement_method": "financial",
+        "floating_price_decimals": "none",
         "clearing_house": "TEST_CLEARER",
         "payment_day": "+2bd",
     }

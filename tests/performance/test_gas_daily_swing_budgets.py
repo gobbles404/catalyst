@@ -307,6 +307,7 @@ BOOKED = trade_template(
             "quantity_unit": "MMBTU",
             "clearing_house": "TEST_CLEARER",
             "payment_day": "+0em+5bd",
+            "floating_price_decimals": "none",
         }
     )
 )

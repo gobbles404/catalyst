@@ -69,7 +69,7 @@ from catalyst.trades.preparation import PreparedTrades
 from catalyst.trades.resolution import Trades
 from catalyst.trades.results import LegResults, TradeResults
 from catalyst.trades.schedule_methods import METHOD_NAMES, ScheduleMethod
-from catalyst.trades.template import DayOrRule, TradeTemplate
+from catalyst.trades.template import DayOrRule, NumberOrText, TradeTemplate
 from catalyst.trades.terms import (
     BASIS_NAMES,
     FREQUENCY_NAMES,
@@ -646,6 +646,14 @@ def template_table(
                 else:
                     types.append("str")
                     columns.append((cast(str, entered.rule),))
+            case FieldType.NUMBER_OR_TEXT:  # a count or the word none, issue 293
+                held = cast(NumberOrText, value)
+                if held.number is not None:
+                    types.append("float64")
+                    columns.append(np.array([held.number], dtype=np.float64))
+                else:
+                    types.append("str")
+                    columns.append((cast(str, held.text),))
             case _:
                 assert_never(field_type)
     return MixedArray.table([tuple(headers), tuple(types)], *columns)

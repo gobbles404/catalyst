@@ -44,6 +44,7 @@ WINDOW: dict[str, object] = {
     "schedule_method": "asian",
     "route": "cleared",
     "settlement_method": "financial",
+    "floating_price_decimals": "none",
     "clearing_house": "CME Clearing",
     "payment_day": day("2026-06-18"),
     "payment_holiday_key": key_of(ROLL.holiday_calendar),
@@ -264,6 +265,7 @@ def test_a_second_nearby_window_nets_against_futures_on_the_contracts_it_reads()
         "schedule_method": "lastday",
         "route": "cleared",
         "settlement_method": "financial",
+        "floating_price_decimals": "none",
         "clearing_house": "CME Clearing",
         "payment_day": "+2bd",
         "payment_holiday_key": key_of(ROLL.holiday_calendar),
@@ -389,6 +391,7 @@ def test_a_later_nearby_is_refused_by_name_where_it_is_not_priced() -> None:
     financial = {
         **monthly,
         "settlement_method": "financial",
+        "floating_price_decimals": "none",
         "payment_day": "+2bd",
         "payment_holiday_key": key_of(ROLL.holiday_calendar),
     }
@@ -443,6 +446,7 @@ def test_a_quote_template_is_required_to_hold_the_field() -> None:
     terms: dict[str, object] = {
         "route": "cleared",
         "settlement_method": "financial",
+        "floating_price_decimals": "none",
         "schedule_method": "asian",
         "quantity_per": "period",
         "settlement_frequency": "onetime",

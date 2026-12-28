@@ -22,6 +22,7 @@ from typing import Final, assert_never, cast
 import numpy as np
 from numpy.typing import NDArray
 
+from catalyst.globals.rounding import MOST_DECIMALS
 from catalyst.globals.unit_conversions import UnitConversions
 from catalyst.index_definitions.contract_codes import schedule_months
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
@@ -39,8 +40,8 @@ from catalyst.index_definitions.index_conventions import (
 )
 from catalyst.index_definitions.kind import Kind, described
 from catalyst.index_definitions.published_schedule import PublishedSchedule
-from catalyst.instruments.definitions import FLOAT_FLOAT, Instrument
-from catalyst.instruments.fields import DatesOrTexts
+from catalyst.instruments.definitions import FIXED_FLOAT, FLOAT_FLOAT, Instrument
+from catalyst.instruments.fields import DatesOrTexts, NumbersOrTexts
 from catalyst.trades.schedule_methods import (
     METHODS,
     ScheduleMethod,
@@ -263,7 +264,12 @@ class ResolvedTrades:
     indexes quote in, resolved here into the same record so that a reader never asks which it
     was. Then
     payment, the terms a financial settlement pays by and the days they give, one day per
-    component shared by every leg, and None for a physical one, which pays on no day.
+    component shared by every leg, and None for a physical one, which pays on no day. And
+    floating_price_decimals[i], issue 293, how the row's floating price is rounded before it
+    settles: the count of decimal places, 0 to 15, or FULL_PRECISION, the place of the word
+    none, which rounds nothing; one per occurrence for a fixed_float on one index settled
+    financially some row of which rounds, and None as a whole where no row does, every row
+    typed none on the sheet, and for every other batch, which takes none.
 
     Then legs, since two-index-fixed-float.md: the LegTerms of each leg in leg order, one today,
     each the index a leg prices on with its schedule, reporting lot, specification rows, methods
@@ -302,6 +308,7 @@ class ResolvedTrades:
     cva_reserve: NDArray[np.float64] | None
     payment: PaymentTerms | None
     legs: tuple[LegTerms, ...]
+    floating_price_decimals: NDArray[np.intp] | None
 
     def named(self, component: int) -> str:
         """A component's trade named in a message, by its ID when the ticket gave one and by its
@@ -360,6 +367,7 @@ def resolved_trades(
     price_units: tuple[PriceUnit, ...] | None = None,
     price_unit: NDArray[np.intp] | None = None,
     delivery_hours: NDArray[np.int64] | None = None,
+    floating_price_decimals: NDArray[np.intp] | None = None,
 ) -> ResolvedTrades:
     """The one way to make ResolvedTrades: the rules of the first fixed_float profile, checked once,
     in this order, the first failure being the message; then the columns copied and frozen, the
@@ -464,6 +472,12 @@ def resolved_trades(
     caller, who has the counter the count is reported to, as the payment days are, and
     required here where a row is booked per hour. The component's quantity is then megawatt
     hours, formed once: the entered count times one lot's megawatts times the hours.
+
+    The rounding of a floating price, issue 293, rounding_rules: a fixed_float on one index
+    settled financially may hold one place per occurrence, a count of decimal places or
+    FULL_PRECISION, and no other batch takes one, refused by name. The places are the
+    caller's reading, price_decimals, held here to their range alone; none given leaves every
+    row at full precision, the creator being the one that requires the desk to say so.
     """
     spread = instrument is FLOAT_FLOAT
     if spread:
@@ -549,6 +563,9 @@ def resolved_trades(
             ),
         )
     pays = _the_payment(settlement, payment, occurrences, occurrence.size)
+    decimals = rounding_rules(
+        instrument, second_leg is not None, settlement, floating_price_decimals, occurrences
+    )
     quantities = _frozen_numbers(quantity)
     starts, ends = _frozen_days(start_date), _frozen_days(end_date)
     days = (ends - starts).astype(np.int64) + 1  # made here and owned here: frozen below
@@ -588,6 +605,7 @@ def resolved_trades(
         None if cva_reserve is None else _frozen_numbers(cva_reserve),
         pays,
         legs,
+        decimals,
     )
 
 
@@ -1767,6 +1785,93 @@ def whole_nearbys(values: NDArray[np.float64], where: Callable[[int], str]) -> N
             f"{TRADE_ID_DIGITS} digits: 1 the prompt contract, 2 the next the schedule lists"
         )
     return values.astype(np.intp)
+
+
+ROUNDING: Final = "floating_price_decimals"  # the field, issue 293
+UNROUNDED: Final = "none"  # its word for full precision, exactly as typed
+FULL_PRECISION: Final = -1  # that word's place among the counts, which are 0 and up
+
+
+def price_decimals(entered: NumbersOrTexts, where: Callable[[int], str]) -> NDArray[np.intp]:
+    """Each row's floating_price_decimals read for its meaning, issue 293: a number is a count
+    of decimal places, finite, whole and from 0 to MOST_DECIMALS, the digits a number holds;
+    a text is the word none, exactly, never trimmed or re-cased, and no other, a count typed
+    as text among them. The first row that is neither is refused in the caller's words for
+    its position, the row in a ticket and the field in a template. Then the places, one per
+    row: the count, or FULL_PRECISION for none, the one form every later reader takes. The
+    seam told a number from a text by type; nothing here reads a cell again."""
+    numbers = entered.numbers
+    with np.errstate(invalid="ignore"):
+        counted = (
+            np.isfinite(numbers)
+            & (numbers == np.floor(numbers))
+            & (numbers >= 0)
+            & (numbers <= MOST_DECIMALS)
+        )
+    bad = np.zeros(entered.is_number.size, dtype=bool)
+    bad[entered.is_number] = ~counted
+    bad[~entered.is_number] = np.array(entered.texts, dtype=object) != UNROUNDED
+    if bad.any():
+        i = int(bad.argmax())
+        before = int(np.count_nonzero(entered.is_number[:i]))  # the numbered rows above it
+        if entered.is_number[i]:
+            value = float(numbers[before])
+            shown = str(int(value)) if np.isfinite(value) and value == round(value) else repr(value)
+        else:
+            shown = repr(entered.texts[i - before])
+        raise ValueError(
+            f"{where(i)} is {shown}, expected a whole number of decimal places from 0 to "
+            f"{MOST_DECIMALS}, or the text {UNROUNDED!r} for full precision"
+        )
+    places = np.full(entered.is_number.size, FULL_PRECISION, dtype=np.intp)
+    places[entered.is_number] = numbers.astype(np.intp)
+    return places
+
+
+def takes_rounding(instrument: Instrument, paired: bool, settlement: Settlement) -> bool:
+    """Whether a batch states how its floating price is rounded, issue 293: a fixed_float on
+    one index settled financially, and no other, the one rule the creator and the kernel
+    both read. A float_float, a pair and a physical settlement take no rounding in this
+    version."""
+    return instrument is FIXED_FLOAT and not paired and settlement is Settlement.FINANCIAL
+
+
+def rounding_rules(
+    instrument: Instrument,
+    paired: bool,
+    settlement: Settlement,
+    decimals: NDArray[np.intp] | None,
+    occurrences: int,
+) -> NDArray[np.intp] | None:
+    """The rounding of a batch's floating price, issue 293, held to takes_rounding: a batch
+    that takes one holds one place per occurrence, each a count from 0 to MOST_DECIMALS or
+    FULL_PRECISION; a batch that takes none is refused one, by what makes it so, since a
+    rounding nothing applies would say something false. The places come back frozen. None
+    given is none back, every row at full precision: that the desk types its choice, none
+    included, is the creator's rule, _the_decimals, where the sheet's two sources of a
+    field are known, and no rule of the arithmetic here."""
+    if decimals is None:
+        return None
+    if not takes_rounding(instrument, paired, settlement):
+        if instrument is not FIXED_FLOAT:
+            why = f"on a {instrument.name}; rounding a spread's two prices is not built"
+        elif paired:
+            why = "with two indexes; rounding the price of a pair is not built"
+        else:
+            why = "under a physical settlement, which settles on no floating price"
+        raise ValueError(f"{ROUNDING} is supplied, expected none {why}")
+    if decimals.size != occurrences:
+        raise ValueError(
+            f"{ROUNDING} has {decimals.size} rows, expected {occurrences}, one per occurrence"
+        )
+    outside = (decimals < FULL_PRECISION) | (decimals > MOST_DECIMALS)
+    if outside.any():
+        i = int(outside.argmax())
+        raise ValueError(
+            f"{ROUNDING} row {i + 1} is {int(decimals[i])}, expected a count of decimal places, "
+            f"0 to {MOST_DECIMALS}, or {FULL_PRECISION} for {UNROUNDED}"
+        )
+    return _frozen_rows(decimals)
 
 
 def finite_prices(prices: NDArray[np.float64], where: Callable[[int], str]) -> None:

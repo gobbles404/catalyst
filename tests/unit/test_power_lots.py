@@ -335,6 +335,7 @@ def test_each_leg_of_a_pair_is_counted_over_its_own_blocks_hours(power: dict[str
         quantity_unit="MWH",
         quantity_per="month",
         second_schedule_method="lastday",
+        floating_price_decimals=None,  # a pair takes no rounding, issue 293
     )
     assert str(pair).startswith(f"{PID}:trades:"), pair
     (edi_history, edi_market), (eci_history, eci_market) = (

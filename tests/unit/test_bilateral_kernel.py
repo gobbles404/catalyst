@@ -45,7 +45,7 @@ from catalyst.index_definitions.index import Index
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FIXED_FLOAT
-from catalyst.instruments.fields import DatesOrTexts, FieldValues
+from catalyst.instruments.fields import DatesOrTexts, FieldValues, NumbersOrTexts
 from catalyst.trades.contributions import CrossContribution, RateContribution
 from catalyst.trades.encoding import PaymentAxes, encoded
 from catalyst.trades.evaluation import trade_results
@@ -512,13 +512,14 @@ def test_the_two_trades_made_through_the_creators_value_the_same() -> None:
         "schedule_method": "lastday",
         "route": "bilateral",
         "settlement_method": "financial",
+        "floating_price_decimals": "none",
         "counterparty": "ACME Trading",
         "discount_curve_key": "SOFR",
         "payment_holiday_key": key_of(PAY_DAYS),
     }
-    template = trade_template(
-        FieldValues(FIXED_FLOAT, 1, tuple(fields), {k: (v,) for k, v in fields.items()})
-    )
+    typed: dict[str, object] = {k: (v,) for k, v in fields.items()}
+    typed["floating_price_decimals"] = NumbersOrTexts.of_texts(("none",))
+    template = trade_template(FieldValues(FIXED_FLOAT, 1, tuple(fields), typed))
     columns: dict[str, Any] = {
         "trade_id": numbers(1001.0, 1002.0),
         "trade_date": dates(AS_OF, AS_OF),
