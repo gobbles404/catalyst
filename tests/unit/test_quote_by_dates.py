@@ -355,7 +355,7 @@ def test_the_dates_and_the_terms_are_refused_by_name() -> None:
         "nothing of a month",
         template=terms("monthly", "period"),
     )
-    cal = calendar(valuation_date(day("2026-11-15"), 0.5), WAHA)
+    cal = calendar(valuation_date(day("2026-11-15"), 0.5), WAHA, WorkCounter())
     waha = quoted(market_history(cal, fixings_by_code(("X26",), numbers(0.5), WAHA)), -0.4, -0.3)
     refused(
         "settlement_frequency of the quote is 'onetime', expected 'monthly' on a published "

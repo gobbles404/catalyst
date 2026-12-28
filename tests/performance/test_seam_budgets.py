@@ -1739,6 +1739,8 @@ def test_a_calendar_is_two_handles_in_and_four_columns_out(
         "open_days": 1,  # which days price, and the pricing contract of each: the two rules the
         "contract_on": 1,  # encoding of a batch's observations reads by too
         "_frozen": 1,
+        "WorkCounter.__init__": 1,  # the counter the creator hands the calendar, issue 332,
+        "WorkCounter.hit": 1,  # and the periods made reported to it, once
         "_publish": 1,
     }
     assert numpy_calls(lambda: PATH["_CreateCalendar"](valuation, index)) == {
@@ -1868,6 +1870,8 @@ def test_a_gas_daily_calendar_is_an_index_and_a_valuation_date_in_and_four_colum
         "pricing_days": 1,
         "publishing_day_before": 1,
         "_frozen": 1,
+        "WorkCounter.__init__": 1,  # the counter the creator hands the calendar, issue 332,
+        "WorkCounter.hit": 1,  # and the periods made reported to it, once
         "_publish": 1,
     }
     assert numpy_calls(lambda: PATH["_CreateCalendar"](valuation, index)) == {
@@ -1904,6 +1908,8 @@ def test_a_published_calendar_is_an_index_and_a_valuation_date_in_and_two_flags_
         "_at_least_one": 1,
         "fixed_days": 1,  # the fixed flag's rule, a futures calendar's too
         "_frozen": 1,
+        "WorkCounter.__init__": 1,  # the counter the creator hands the calendar, issue 332,
+        "WorkCounter.hit": 1,  # and the periods made reported to it, once
         "_publish": 1,
     }
     assert numpy_calls(lambda: PATH["_CreateCalendar"](valuation, index)) == {

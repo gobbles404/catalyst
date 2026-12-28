@@ -88,7 +88,7 @@ THE_14TH = valuation_date(np.datetime64("2026-10-14", "D"), 0.5)
 def on_the_14th(ix: CodedIndex = WAHA) -> Market:
     """The index valued that morning: 3.00 on every fixed flow day, and a quote a month from
     October's balance on."""
-    cal = calendar(THE_14TH, ix)
+    cal = calendar(THE_14TH, ix, WorkCounter())
     fixed = cal.dates[cal.is_fixed]
     history = market_history(
         cal, gas_daily_fixings(fixed[::-1].copy(), np.full(fixed.size, 3.0), ix)

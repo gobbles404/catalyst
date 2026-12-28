@@ -225,7 +225,7 @@ def an_lme_calendar() -> Calendar:
 
 
 def test_a_calendar_with_codes_passes_the_step_as_the_object_it_was() -> None:
-    made = calendar(NOV_10, NG)
+    made = calendar(NOV_10, NG, WorkCounter())
     assert calendar_with_codes(made, "never said") is made
 
 

@@ -604,7 +604,7 @@ def eth_curves(as_of: str) -> DiscountCurveSet:
 def history_with(ix: CodedIndex, as_of: str, settles: dict[str, float]) -> MarketHistory:
     """The index's history valued that day: a settle of 3.00 on every fixed pricing day but the
     ones given, the fixings creator taking them newest first; the fixture's own arithmetic."""
-    cal = calendar(valuation_date(day(as_of), 0.5), ix)
+    cal = calendar(valuation_date(day(as_of), 0.5), ix, WorkCounter())
     priced = cal.dates[cal.is_fixed & cal.is_priced]
     prices = np.full(priced.size, 3.0)
     for text, settle in settles.items():

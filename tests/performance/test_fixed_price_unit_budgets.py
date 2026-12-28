@@ -206,7 +206,7 @@ AS_OF = "2026-10-01"
 def a_history() -> MarketHistory:
     """The premium's history on 1 October 2026, before any contract of the ticket expires: 0.90
     on every fixed business day; its market quotes the 24 contracts from X26 on."""
-    cal = calendar(valuation_date(np.datetime64(AS_OF, "D"), 0.5), PREMIUM)
+    cal = calendar(valuation_date(np.datetime64(AS_OF, "D"), 0.5), PREMIUM, WorkCounter())
     priced = cal.dates[cal.is_fixed & cal.is_priced]
     settles = np.full((priced.size, 1), 0.90)
     return market_history(cal, futures_fixings(priced[::-1].copy(), settles, PREMIUM))

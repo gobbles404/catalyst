@@ -107,7 +107,7 @@ def a_result(
     """That many single-month rows on an index, the peak index unless another is given,
     booked, prepared and valued on 10 February 2027."""
     history = market_history(
-        calendar(valuation_date(AS_OF, 0.5), on),
+        calendar(valuation_date(AS_OF, 0.5), on, WorkCounter()),
         published_fixings(booking.MONTH_ENDS[:1].copy(), np.array([41.0]), on),
     )
     quotes = market(history, price_vector(on.name, np.full(booking.MONTHS - 1, 45.0)))

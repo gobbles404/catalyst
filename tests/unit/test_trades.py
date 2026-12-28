@@ -249,7 +249,7 @@ def history_on(ix: CodedIndex, as_of: str, finals: dict[str, float]) -> MarketHi
     """The index's history valued on that day: a settle of 3.00 on every fixed business day of
     its calendar, the final prices given standing on their contracts' expiry days, given newest
     first as the fixings creator takes them."""
-    cal = calendar(valuation_date(day(as_of), 0.5), ix)
+    cal = calendar(valuation_date(day(as_of), 0.5), ix, WorkCounter())
     schedule = cast(FuturesSchedule, ix.schedule)
     priced = cal.dates[cal.is_fixed & cal.is_priced]
     settles = np.full(priced.size, 3.0)
@@ -1205,7 +1205,7 @@ def history_by_day(ix: CodedIndex, as_of: str, settles: dict[str, float]) -> Mar
     """The index's history valued on that day: a settle of 3.00 on every fixed business day of
     its calendar, the settles given standing on their days, newest first as the creator takes
     them."""
-    cal = calendar(valuation_date(day(as_of), 0.5), ix)
+    cal = calendar(valuation_date(day(as_of), 0.5), ix, WorkCounter())
     priced = cal.dates[cal.is_fixed & cal.is_priced]
     prices = np.full(priced.size, 3.0)
     for text, price in settles.items():
@@ -1563,7 +1563,7 @@ def daily_observations(terms: ResolvedTrades, when: tuple[tuple[str, ...], ...])
 def daily_history(as_of: str, settles: dict[str, float]) -> MarketHistory:
     """The toy's history valued on that day: 70 on every fixed business day, the settles given
     standing on their days."""
-    cal = calendar(valuation_date(day(as_of), 0.5), DAILY)
+    cal = calendar(valuation_date(day(as_of), 0.5), DAILY, WorkCounter())
     priced = cal.dates[cal.is_fixed & cal.is_priced]
     prices = np.full(priced.size, 70.0)
     for text, price in settles.items():
@@ -4680,7 +4680,7 @@ def wti_history(
     """The index's history valued on that day: the default settle, 60, on every fixed pricing day
     from the day after the first contract expires, Saturday 21 November, so from Monday the 23rd,
     and the settles given standing on their days, newest first as the creator takes them."""
-    cal = calendar(valuation_date(day(as_of), 0.5), ix)
+    cal = calendar(valuation_date(day(as_of), 0.5), ix, WorkCounter())
     priced = cal.dates[cal.is_fixed & cal.is_priced]
     prices = np.full(priced.size, default)
     for text, price in settles.items():
@@ -5537,7 +5537,7 @@ def waha_terms(
 def waha_history(as_of: str, indices: dict[str, float], ix: CodedIndex = WAHA) -> MarketHistory:
     """The index's history valued on that day with the months' indices given, newest first as the
     desk keeps them; every month published before the day is among them, the history's own rule."""
-    cal = calendar(valuation_date(day(as_of), 0.5), ix)
+    cal = calendar(valuation_date(day(as_of), 0.5), ix, WorkCounter())
     codes = tuple(reversed(indices))
     return market_history(cal, fixings_by_code(codes, numbers(*(indices[c] for c in codes)), ix))
 

@@ -71,7 +71,7 @@ IN_MEGAWATT_HOURS, IN_MEGAWATTS = an_index("MWH"), an_index("MW")
 
 def a_morning(on: CodedIndex) -> tuple[MarketHistory, Market]:
     history = market_history(
-        calendar(valuation_date(AS_OF, 0.5), on),
+        calendar(valuation_date(AS_OF, 0.5), on, WorkCounter()),
         published_fixings(booking.MONTH_ENDS[:1].copy(), np.array([41.0]), on),
     )
     return history, market(history, price_vector("ERN", np.full(booking.MONTHS - 1, 45.0)))

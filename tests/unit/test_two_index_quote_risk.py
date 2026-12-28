@@ -459,7 +459,7 @@ def test_one_valuation_date_is_read_on_both_indexes_as_their_calendars_flag_it(
     for leg, risk, whole in zip(
         ANY_DAY.request.legs, quote_risk(ANY_DAY, valued, WorkCounter()), ALL_LIVE, strict=True
     ):
-        made = calendar(valued, leg.index)
+        made = calendar(valued, leg.index, WorkCounter())
         days = leg.observations.date
         is_fixed = made.is_fixed[calendar_rows(leg.schedule, days, made, lambda _: "")]
         place = np.unique(leg.references, return_inverse=True)[1]
@@ -498,7 +498,7 @@ def test_a_day_before_a_calendar_is_refused_by_the_index_it_is_on() -> None:
     short = an_index(
         "SHORT", OIL_CONTRACTS[1:], OIL_QUOTE, OIL_MEASURE, BY_THE_GALLON, "GAL", ("GAL",)
     )
-    assert calendar(at(DEC_15), short).dates[0] == day("2026-12-22")
+    assert calendar(at(DEC_15), short, WorkCounter()).dates[0] == day("2026-12-22")
     late = (
         "F27 on index 'SHORT' observes 2026-12-21, before the calendar begins on 2026-12-22; the "
         "schedule's first contract, F27, bounds the calendar and nothing prices its days"

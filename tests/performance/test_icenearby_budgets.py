@@ -119,7 +119,7 @@ def making(on: CodedIndex, method: str, rows: int) -> Callable[[], Trades]:
 
 
 def a_morning(on: CodedIndex = BRENT) -> Market:
-    cal = calendar(valuation_date(AS_OF, 0.5), on)
+    cal = calendar(valuation_date(AS_OF, 0.5), on, WorkCounter())
     priced = cal.dates[cal.is_fixed & cal.is_priced]
     grid = np.tile(np.array([60.0, 61.0]), (priced.size, 1))
     history = market_history(cal, futures_fixings(priced[::-1].copy(), grid[::-1].copy(), on))

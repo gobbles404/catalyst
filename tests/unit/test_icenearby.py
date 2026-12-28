@@ -170,7 +170,7 @@ def history(
     """The index's history valued that day, two settles a day unless told otherwise: every fixed
     pricing day at 60 and 61 but the days given, newest first as the fixings creator takes
     them. A day given that has not fixed yet is no part of it."""
-    cal = calendar(valuation_date(day(as_of), 0.5), ix)
+    cal = calendar(valuation_date(day(as_of), 0.5), ix, WorkCounter())
     priced = cal.dates[cal.is_fixed & cal.is_priced]
     grid = np.tile(np.array([60.0, 61.0]), (priced.size, 1))
     for text, settles in across.items():
@@ -834,7 +834,7 @@ def test_the_expiry_based_methods_and_the_calendar_are_as_they_were() -> None:
     np.testing.assert_array_equal(
         schedule.future_expiry, dates(*(expiry for _, expiry in BRENT_CONTRACTS))
     )
-    cal = calendar(valuation_date(day(DEC_30), 0.5), BRENT)
+    cal = calendar(valuation_date(day(DEC_30), 0.5), BRENT, WorkCounter())
     on_the_30th = int((day(DEC_30) - cal.dates[0]).astype(np.int64))
     assert schedule.codes[int(cal.contract[on_the_30th])] == "G27"
     assert schedule.codes[int(cal.contract[on_the_30th + 1])] == "H27"

@@ -7,7 +7,7 @@ dated by its publication date, on the month it counts toward.
 docs/library/calendar/calendar.md is the page."""
 
 from dataclasses import dataclass
-from typing import Generic, TypeVar, assert_never, cast, overload
+from typing import Final, Generic, TypeVar, assert_never, cast, overload
 
 import numpy as np
 from numpy.typing import NDArray
@@ -34,6 +34,10 @@ from catalyst.index_definitions.kind import (
 )
 from catalyst.index_definitions.lme_schedule import LmeSchedule
 from catalyst.index_definitions.published_schedule import PublishedSchedule
+from catalyst.instrumentation.work_counts import WorkCounter
+
+# The periods a calendar was made with, one per row of its columns, whatever its kind.
+PERIODS_MADE: Final = "calendar_periods_made"
 
 # The schedule and the kind of the index a calendar is over, the index's own two type
 # parameters declared again here, since a calendar is typed by its index's.
@@ -121,12 +125,16 @@ def calendar_with_codes(calendar: Calendar, why: str) -> CodedCalendar:
 
 
 @overload
-def calendar(valuation_date: ValuationDate, index: CodedIndex) -> CodedCalendar: ...
+def calendar(
+    valuation_date: ValuationDate, index: CodedIndex, counter: WorkCounter
+) -> CodedCalendar: ...
 @overload
-def calendar(valuation_date: ValuationDate, index: LmeIndex) -> LmeCalendar: ...
+def calendar(
+    valuation_date: ValuationDate, index: LmeIndex, counter: WorkCounter
+) -> LmeCalendar: ...
 @overload
-def calendar(valuation_date: ValuationDate, index: Index) -> Calendar: ...
-def calendar(valuation_date: ValuationDate, index: Index) -> Calendar:
+def calendar(valuation_date: ValuationDate, index: Index, counter: WorkCounter) -> Calendar: ...
+def calendar(valuation_date: ValuationDate, index: Index, counter: WorkCounter) -> Calendar:
     """The one way to make a Calendar: the index's kind chooses which calendar is made, then that
     kind's rules on the index's schedule run, in order, the first failure being the message,
     and its four columns and the row of its first unfixed period are made once, here and never
@@ -139,17 +147,22 @@ def calendar(valuation_date: ValuationDate, index: Index) -> Calendar:
     kind already says, which schedule the index holds. The valuation date and the index are
     kept by reference and not copied, and the columns are frozen. Rows count as the sheet
     counts them, the schedule's first row being row 1.
+
+    Work: `calendar_periods_made`, one per row of the columns, reported to the counter by
+    every kind.
     """
     match index.kind:
         case Kind.FUTURES:
-            return _futures_calendar(valuation_date, index, cast(FuturesSchedule, index.schedule))
+            return _futures_calendar(
+                valuation_date, index, cast(FuturesSchedule, index.schedule), counter
+            )
         case Kind.GAS_DAILY:
             return _gas_daily_calendar(
-                valuation_date, index, cast(GasDailySchedule, index.schedule)
+                valuation_date, index, cast(GasDailySchedule, index.schedule), counter
             )
         case Kind.PUBLISHED:
             return _published_calendar(
-                valuation_date, index, cast(PublishedSchedule, index.schedule)
+                valuation_date, index, cast(PublishedSchedule, index.schedule), counter
             )
         case Kind.LME:
             raise ValueError(
@@ -161,7 +174,7 @@ def calendar(valuation_date: ValuationDate, index: Index) -> Calendar:
 
 
 def _futures_calendar(
-    valuation_date: ValuationDate, index: Index, schedule: FuturesSchedule
+    valuation_date: ValuationDate, index: Index, schedule: FuturesSchedule, counter: WorkCounter
 ) -> Calendar:
     """Every day from the day after the first contract expires to the day the last expires.
 
@@ -198,7 +211,7 @@ def _futures_calendar(
     contract = contract_on(schedule, dates)
     is_priced = open_days(holidays, dates)
     is_fixed = fixed_days(dates, valuation_date)
-    return _frozen(valuation_date, index, dates, contract, is_priced, is_fixed)
+    return _frozen(valuation_date, index, dates, contract, is_priced, is_fixed, counter)
 
 
 def within_a_sheet(schedule: FuturesSchedule, where: str = "") -> None:
@@ -341,7 +354,7 @@ def contract_on(schedule: FuturesSchedule, days: NDArray[np.datetime64]) -> NDAr
 
 
 def _gas_daily_calendar(
-    valuation_date: ValuationDate, index: Index, schedule: GasDailySchedule
+    valuation_date: ValuationDate, index: Index, schedule: GasDailySchedule, counter: WorkCounter
 ) -> Calendar:
     """Every flow day from the first month's first day to the last month's last, each on the
     month it flows in; one month is a calendar.
@@ -368,11 +381,11 @@ def _gas_daily_calendar(
     contract = np.searchsorted(last, dates, side="left")
     is_priced = np.ones(dates.size, dtype=bool)
     is_fixed = fixed_flow_days(schedule, publication, dates, contract, valuation_date)
-    return _frozen(valuation_date, index, dates, contract, is_priced, is_fixed)
+    return _frozen(valuation_date, index, dates, contract, is_priced, is_fixed, counter)
 
 
 def _published_calendar(
-    valuation_date: ValuationDate, index: Index, schedule: PublishedSchedule
+    valuation_date: ValuationDate, index: Index, schedule: PublishedSchedule, counter: WorkCounter
 ) -> Calendar:
     """One row per print, dated by its publication date, on the month it counts toward; one
     print is a calendar.
@@ -391,7 +404,7 @@ def _published_calendar(
     dates = schedule.publication_date
     is_priced = np.ones(dates.size, dtype=bool)
     is_fixed = fixed_days(dates, valuation_date)
-    return _frozen(valuation_date, index, dates, schedule.contract, is_priced, is_fixed)
+    return _frozen(valuation_date, index, dates, schedule.contract, is_priced, is_fixed, counter)
 
 
 def _at_least_one(codes: tuple[str, ...]) -> None:
@@ -419,8 +432,10 @@ def _frozen(
     contract: NDArray[np.intp],
     is_priced: NDArray[np.bool_],
     is_fixed: NDArray[np.bool_],
+    counter: WorkCounter,
 ) -> Calendar:
     for column in (dates, contract, is_priced, is_fixed):
         column.setflags(write=False)
+    counter.hit(PERIODS_MADE, int(dates.size))
     first_unfixed = int(np.count_nonzero(is_fixed))  # the fixed periods come first
     return Calendar(valuation_date, index, dates, contract, is_priced, is_fixed, first_unfixed)

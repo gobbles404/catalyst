@@ -24,6 +24,7 @@ from catalyst.index_definitions.holiday_calendar import HolidayCalendar
 from catalyst.index_definitions.index import CodedIndex, CodedSchedule
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.published_schedule import published_schedule
+from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market import Market, market
 from catalyst.market.market_history import MarketHistory, market_history
 from catalyst.market_data.futures_fixings import futures_fixings
@@ -129,7 +130,7 @@ def gdd_history(
 ) -> MarketHistory:
     """Gas Daily's history that morning: every flow day whose price is set at its print, the
     prints given standing on their days."""
-    made = calendar(valuation_date(np.datetime64(as_of, "D"), 0.5), index)
+    made = calendar(valuation_date(np.datetime64(as_of, "D"), 0.5), index, WorkCounter())
     flowed = made.dates[made.is_fixed]
     prices = np.array([gdd_print(day) for day in flowed])
     for text, price in (prints or {}).items():
@@ -146,7 +147,7 @@ def futures_market(
     """A futures market that morning: 3.00 on every business day from the calendar's first to
     the day before, the settles given standing on their days, and the quotes from the prompt
     contract on."""
-    made = calendar(valuation_date(np.datetime64(as_of, "D"), 0.5), index)
+    made = calendar(valuation_date(np.datetime64(as_of, "D"), 0.5), index, WorkCounter())
     fixed = made.dates[made.is_fixed & made.is_priced]
     prices = np.full(fixed.size, 3.0)
     for text, price in (NG_SETTLES if settles is None else settles).items():
@@ -162,7 +163,7 @@ def published_market(
 ) -> Market:
     """A published market that morning: each print dated before it at the price given for its
     date, and the quotes from the first month still to publish on."""
-    made = calendar(valuation_date(np.datetime64(as_of, "D"), 0.5), index)
+    made = calendar(valuation_date(np.datetime64(as_of, "D"), 0.5), index, WorkCounter())
     printed = made.dates[made.is_fixed]
     prices = np.array([fixed[str(day)] for day in printed])
     history = market_history(

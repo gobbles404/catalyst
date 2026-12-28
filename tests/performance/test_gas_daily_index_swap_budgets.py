@@ -98,13 +98,13 @@ CALENDARS = collect_holiday_calendars((PAYS,), WorkCounter())
 def on_the_14th() -> tuple[Market, Market]:
     """The two markets that morning: 2.00 on every fixed flow day and the two published
     prints; Gas Daily's balance and January, and the index's January."""
-    gas_calendar = calendar(THE_14TH, GAS)
+    gas_calendar = calendar(THE_14TH, GAS, WorkCounter())
     flowed = gas_calendar.dates[gas_calendar.is_fixed]
     gas_history = market_history(
         gas_calendar, gas_daily_fixings(flowed[::-1].copy(), np.full(flowed.size, 2.0), GAS)
     )
     index_history = market_history(
-        calendar(THE_14TH, INDEX),
+        calendar(THE_14TH, INDEX, WorkCounter()),
         published_fixings(days("2026-12-01", "2026-11-02"), np.array([2.50, 2.40]), INDEX),
     )
     return (

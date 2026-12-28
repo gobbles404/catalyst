@@ -176,7 +176,7 @@ def a_template(route: str) -> QuoteTemplate:
 
 
 def in_june(ix: CodedIndex = CAL) -> Market:
-    cal = calendar(valuation_date(JUNE_16, 0.5), ix)
+    cal = calendar(valuation_date(JUNE_16, 0.5), ix, WorkCounter())
     priced = cal.dates[cal.is_fixed & cal.is_priced]
     settles = np.where(priced >= np.datetime64("2027-06-01", "D"), 38.0, 30.0)
     history = market_history(

@@ -90,7 +90,7 @@ def spread(template: dict[str, object], n: int, counter: WorkCounter) -> Trades:
 
 def history_of(index: CodedIndex) -> MarketHistory:
     """The index's history on 4 January 2027: 3.00 on every fixed business day."""
-    cal = calendar(valuation_date(np.datetime64(AS_OF, "D"), 0.5), index)
+    cal = calendar(valuation_date(np.datetime64(AS_OF, "D"), 0.5), index, WorkCounter())
     assert isinstance(index.schedule, FuturesSchedule)
     priced = cal.dates[cal.is_fixed & cal.is_priced]
     settles = np.full((priced.size, 1), 3.0)

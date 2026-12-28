@@ -176,7 +176,7 @@ def encoded_of(terms: ResolvedTrades) -> Encoded:
 def history_on(as_of: str, finals: dict[str, float] | None = None) -> MarketHistory:
     """The index's history valued on that day: 3.00 on every fixed business day, the settles
     given standing on their contracts' expiry days."""
-    cal = calendar(valuation_date(np.datetime64(as_of, "D"), 0.5), GAS)
+    cal = calendar(valuation_date(np.datetime64(as_of, "D"), 0.5), GAS, WorkCounter())
     schedule = cast(FuturesSchedule, GAS.schedule)
     priced = cal.dates[cal.is_fixed & cal.is_priced]
     settles = np.full(priced.size, 3.0)

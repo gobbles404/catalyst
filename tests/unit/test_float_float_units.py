@@ -433,7 +433,7 @@ def history_at(
 ) -> MarketHistory:
     """The index's history on the day: one settle on every fixed pricing day but the days
     given, newest first as the fixings creator takes them."""
-    cal = calendar(valuation_date(day(as_of), 0.5), ix)
+    cal = calendar(valuation_date(day(as_of), 0.5), ix, WorkCounter())
     priced = cal.dates[cal.is_fixed & cal.is_priced]
     settles = np.full(priced.size, settle)
     for text, price in moved.items():

@@ -176,7 +176,7 @@ def single(n: int, counter: WorkCounter) -> Trades:
 
 def history_a() -> MarketHistory:
     """A's history on the day: 3.00 on every fixed business day, F27 settled at 3.55."""
-    cal = calendar(valuation_date(np.datetime64(AS_OF, "D"), 0.5), A)
+    cal = calendar(valuation_date(np.datetime64(AS_OF, "D"), 0.5), A, WorkCounter())
     schedule = A.schedule
     assert isinstance(schedule, FuturesSchedule)
     priced = cal.dates[cal.is_fixed & cal.is_priced]
@@ -187,7 +187,7 @@ def history_a() -> MarketHistory:
 
 def history_b() -> MarketHistory:
     """B's history on the day: Z26 published at -0.30, F27 publishing today and live."""
-    cal = calendar(valuation_date(np.datetime64(AS_OF, "D"), 0.5), B)
+    cal = calendar(valuation_date(np.datetime64(AS_OF, "D"), 0.5), B, WorkCounter())
     return market_history(cal, published_fixings(dates("2026-12-01"), numbers(-0.30), B))
 
 
