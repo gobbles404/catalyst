@@ -255,6 +255,69 @@ def test_the_power_block_creator_explains_itself() -> None:
     ]
 
 
+def test_the_lme_schedule_creator_explains_itself() -> None:
+    description, arguments, hidden = SPECS["_CreateLMESchedule"]
+    assert not hidden
+    assert description == (
+        "Creates the LME schedule of one metal from the metal, its two holiday calendars, the "
+        "first day of its calendar and any prompts the exchange retains, and shows its handle, "
+        "the text other formulas take as the schedule."
+    )
+    assert arguments == [
+        (
+            "metal",
+            "The metal, exactly aluminium, copper, lead, zinc or nickel: it selects the months "
+            "the exchange lists its prompts to, which no other argument states.",
+        ),
+        (
+            "trading_holiday_key",
+            "The LME's holiday calendar by key, one calendar's name, such as LME, or several "
+            "joined by +: the days the exchange does not trade.",
+        ),
+        (
+            "settlement_holiday_key",
+            "The holiday calendar of the days dollars do not settle, by key, such as NYFED: a "
+            "prompt settles on a day neither calendar closes.",
+        ),
+        (
+            "holiday_calendars",
+            "The collection both keys select from: the cell showing _CollectHolidayCalendars's "
+            "result, such as B4, or a name for it.",
+        ),
+        (
+            "first_date",
+            "The first day the index's calendar holds, a date cell such as 2-Nov-2026, on or "
+            "before every valuation date used with it.",
+        ),
+        (
+            "[retained_prompt]",
+            "The column of prompt dates the exchange retains on a day that is no settlement "
+            "day, such as D2:D3, each once.",
+        ),
+        (
+            "[retained_settlement]",
+            "The column beside the retained prompts, such as E2:E3, one per prompt: its "
+            "settlement date, or the word unresolved where the exchange has not set one.",
+        ),
+    ]
+
+
+def test_the_lme_prompts_reader_explains_itself() -> None:
+    description, arguments, hidden = SPECS["util_ReadLMEPrompts"]
+    assert not hidden
+    assert description == (
+        "Reads the prompts the exchange lists on an LME calendar's valuation day, from Cash on, "
+        "and spills each one's date and the date it settles."
+    )
+    assert arguments == [
+        (
+            "calendar",
+            "The calendar handle of an LME index: the cell showing _CreateCalendar's result, "
+            "such as B7, or a name for it.",
+        ),
+    ]
+
+
 def test_the_date_shift_explains_itself() -> None:
     description, arguments, hidden = SPECS["util_ShiftDate"]
     assert not hidden
@@ -702,8 +765,8 @@ def test_the_index_creator_explains_itself() -> None:
         ),
         (
             "schedule",
-            "The index's schedule handle, futures, Gas Daily or published: the cell showing its "
-            "creator's result, such as B2, or a name for it.",
+            "The index's schedule handle, futures, Gas Daily, published or LME: the cell "
+            "showing its creator's result, such as B2, or a name for it.",
         ),
         (
             "index_conventions",
@@ -718,8 +781,8 @@ def test_the_index_creator_explains_itself() -> None:
         (
             "[holiday_key]",
             "The holiday calendar by key, one calendar's name, such as NYMEX, or several joined "
-            "by +, such as NYMEX+ICE, closed when any is: the market's with a futures schedule, "
-            "the days no price is published with a Gas Daily one; left out with a published "
+            "by +, NYMEX+ICE, closed when any is: the market's with a futures schedule, the days "
+            "no price is published with a Gas Daily one; left out with a published or an LME "
             "one.",
         ),
         (

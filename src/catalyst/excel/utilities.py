@@ -14,7 +14,13 @@ from typing import Annotated, Any, assert_never, cast
 import numpy as np
 from numpy.typing import NDArray
 
-from catalyst.calendar.calendar import Calendar, CodedCalendar, calendar_with_codes
+from catalyst.calendar.calendar import (
+    Calendar,
+    CodedCalendar,
+    LmePrompts,
+    calendar_with_codes,
+    prompts_of,
+)
 from catalyst.cashflows.booking import Cashflows
 from catalyst.cashflows.valuation import CashflowResults
 from catalyst.excel.bridge import (
@@ -46,6 +52,7 @@ from catalyst.index_definitions.holiday_calendars import HolidayCalendars
 from catalyst.index_definitions.index import CodedSchedule, Index
 from catalyst.index_definitions.index_conventions import IndexConventions
 from catalyst.index_definitions.kind import Kind
+from catalyst.index_definitions.lme_schedule import UNRESOLVED, LmeSchedule
 from catalyst.index_definitions.periods import day_count, end_date, start_date
 from catalyst.index_definitions.power_block import PowerBlock, block_words, hour_count
 from catalyst.index_definitions.published_schedule import PublishedSchedule
@@ -178,6 +185,46 @@ def published_schedule_table(obj: PublishedSchedule) -> MixedArray:
 
 
 @shown.register
+def lme_schedule_table(obj: LmeSchedule) -> MixedArray:
+    # What the schedule holds: the metal, the two limits the library read off it, the two keys
+    # as typed and the first date, on every row, and a row per retained prompt, its date and
+    # its settlement, a date or the word unresolved, in date order; one row, a dash under
+    # each of the two, where the exchange retains none.
+    retained = obj.retained
+    rows = max(int(retained.size), 1)
+    headers = [
+        "metal",
+        "third_wednesday_months",
+        "second_business_day_months",
+        "trading_holiday_key",
+        "settlement_holiday_key",
+        "first_date",
+        "retained_prompt",
+        "retained_settlement",
+    ]
+    types = ["str", "int64", "int64", "str", "str", "datetime64[D]"]
+    columns: list[NDArray[Any] | tuple[str, ...] | DatesOrTexts] = [
+        (obj.metal,) * rows,
+        np.full(rows, obj.third_wednesday_months, dtype=np.int64),
+        np.full(rows, obj.second_business_day_months, dtype=np.int64),
+        (obj.trading_key,) * rows,
+        (obj.settlement_key,) * rows,
+        np.full(rows, obj.first_date, dtype="datetime64[D]"),
+    ]
+    if retained.size:
+        unresolved = int(retained.size - np.count_nonzero(obj.is_resolved))
+        types += ["datetime64[D]", "date or text"]
+        columns += [
+            retained,
+            DatesOrTexts(obj.is_resolved, obj.resolved_settlement, (UNRESOLVED,) * unresolved),
+        ]
+    else:
+        types += ["str", "str"]
+        columns += [("-",), ("-",)]
+    return MixedArray.table([tuple(headers), tuple(types)], *columns)
+
+
+@shown.register
 def calendar_table(obj: Calendar) -> MixedArray:
     # A calendar of any kind, what a handle resolves to: one over a schedule with contract
     # codes shows the code of each period's contract.
@@ -185,8 +232,18 @@ def calendar_table(obj: Calendar) -> MixedArray:
         case Kind.FUTURES | Kind.GAS_DAILY | Kind.PUBLISHED:
             return coded_calendar_table(cast(CodedCalendar, obj))  # what the kind just said
         case Kind.LME:
-            return coded_calendar_table(
-                calendar_with_codes(obj, "a readback is not supported on an LME calendar")
+            # The same four columns, the contract a date: each trading day's Cash prompt, read
+            # off the calendar's own prompts by the row the calendar made, nothing dated again.
+            prompts = cast(LmePrompts, obj.prompts)  # what the kind just said
+            return MixedArray.table(
+                [
+                    ("date", "contract", "is_priced", "is_fixed"),
+                    ("datetime64[D]", "datetime64[D]", "bool", "bool"),
+                ],
+                obj.dates,
+                prompts.dates[obj.contract],
+                obj.is_priced,
+                obj.is_fixed,
             )
         case _:
             assert_never(obj.index.kind)
@@ -1462,8 +1519,36 @@ def util_ReadPrompt(
     # The calendar's own reading of its first unfixed period: text in the cell, no object kept.
     # An LME calendar is refused first: its contracts are prompt dates and have no code.
     return calendar_with_codes(
-        calendar, "an LME contract is a prompt date and has no code"
+        calendar,
+        "an LME contract is a prompt date and has no code, and util_ReadLMEPrompts lists them",
     ).prompt_code()
+
+
+@excel_function
+def util_ReadLMEPrompts(
+    calendar: Annotated[
+        Handle[Calendar],
+        "The calendar handle of an LME index: the cell showing _CreateCalendar's result, such "
+        "as B7, or a name for it.",
+    ],
+) -> MixedArray:
+    """Reads the prompts the exchange lists on an LME calendar's valuation day, from Cash on,
+    and spills each one's date and the date it settles."""
+    # One row per listed prompt, in date order, each once: the calendar's own dates, gathered,
+    # nothing dated again. A prompt settles on its own date, but a retained one, which shows
+    # the date its schedule gives it or the word unresolved. A calendar of another kind is
+    # refused by its kind before anything is read.
+    prompts = prompts_of(calendar)
+    listed = prompts.is_listed
+    resolved = prompts.is_resolved[listed]
+    place = np.cumsum(prompts.is_resolved)  # each resolved prompt's place among the dates, from 1
+    settlement = prompts.settlement[place[listed & prompts.is_resolved] - 1]
+    unresolved = int(resolved.size - np.count_nonzero(resolved))
+    return MixedArray.table(
+        [("prompt_date", "settlement_date"), ("datetime64[D]", "date or text")],
+        prompts.dates[listed],
+        DatesOrTexts(resolved, settlement, (UNRESOLVED,) * unresolved),
+    )
 
 
 @excel_function

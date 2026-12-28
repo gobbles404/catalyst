@@ -5,11 +5,18 @@ whose schedule has codes passes through the same step untouched."""
 import numpy as np
 import pytest
 from holiday_fixtures import closed_on
-from lme_fixtures import CONVENTIONS, SPECIFICATIONS, an_lme_index, an_lme_schedule, dates
+from lme_fixtures import (
+    CONVENTIONS,
+    SPECIFICATIONS,
+    an_lme_calendar,
+    an_lme_index,
+    an_lme_schedule,
+    dates,
+)
 from test_create_trades import NG, NG_TEMPLATE, NG_TICKET, a_template, a_ticket, the_calendars
 from test_rfq import CODES, QUANTITIES, RATES, cleared, united
 
-from catalyst.calendar.calendar import Calendar, calendar, calendar_with_codes
+from catalyst.calendar.calendar import calendar, calendar_with_codes
 from catalyst.excel.utilities import shown
 from catalyst.globals.unit_conversions import UNITS
 from catalyst.globals.valuation_date import valuation_date
@@ -211,19 +218,6 @@ def test_each_kind_of_fixings_refuses_an_lme_index() -> None:
 # --- a calendar over an LME index --------------------------------------------------------------
 
 
-def an_lme_calendar() -> Calendar:
-    """A calendar record over the LME index, built by hand: one unfixed day."""
-    return Calendar(
-        NOV_10,
-        LME,
-        dates("2026-11-10"),
-        np.zeros(1, dtype=np.intp),
-        np.ones(1, dtype=bool),
-        np.zeros(1, dtype=bool),
-        0,
-    )
-
-
 def test_a_calendar_with_codes_passes_the_step_as_the_object_it_was() -> None:
     made = calendar(NOV_10, NG, WorkCounter())
     assert calendar_with_codes(made, "never said") is made
@@ -231,7 +225,7 @@ def test_a_calendar_with_codes_passes_the_step_as_the_object_it_was() -> None:
 
 def test_a_market_history_refuses_an_lme_calendar_before_it_reads_the_fixings() -> None:
     with pytest.raises(ValueError) as failure:
-        market_history(an_lme_calendar(), object())
+        market_history(an_lme_calendar("2026-11-10", "lead"), object())
     assert str(failure.value) == (
         "calendar is an LME calendar, expected a futures, Gas Daily or published calendar; a "
         "market history is not supported on an LME calendar"

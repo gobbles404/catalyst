@@ -109,10 +109,10 @@ Quoted from the declaration in `src/catalyst/excel/index_definitions.py`, which 
 | Function | Creates the index behind one reference price from its name, a description, schedule, conventions, specifications, a futures or Gas Daily holiday key, a reporting lot and a power block, and shows its handle, the text other formulas take as the index. |
 | `name` | The index's name as the desk calls it, such as Henry Hub NYMEX, kept as typed. |
 | `display_name` | A description a reader who does not know the desk's short names would understand, such as Henry Hub natural gas - NYMEX, kept as typed and read for nothing else. |
-| `schedule` | The index's schedule handle, futures, Gas Daily or published: the cell showing its creator's result, such as B2, or a name for it. |
+| `schedule` | The index's schedule handle, futures, Gas Daily, published or LME: the cell showing its creator's result, such as B2, or a name for it. |
 | `index_conventions` | The index-conventions handle: the cell showing _CreateIndexConventions's result, such as B4, or a name for it. |
 | `contract_specifications` | The contract-specifications handle: the cell showing _CreateContractSpecifications's result, such as B5, or a name for it. |
-| `[holiday_key]` | The holiday calendar by key, one calendar's name, such as NYMEX, or several joined by +, such as NYMEX+ICE, closed when any is: the market's with a futures schedule, the days no price is published with a Gas Daily one; left out with a published one. |
+| `[holiday_key]` | The holiday calendar by key, one calendar's name, such as NYMEX, or several joined by +, NYMEX+ICE, closed when any is: the market's with a futures schedule, the days no price is published with a Gas Daily one; left out with a published or an LME one. |
 | `[reporting_lot]` | The name of the specification a batch's delta is reported in lots of, such as NYMEX NG, exactly as the specifications spell it; left out for an index that only builds markets and prices no trades. |
 | `[holiday_calendars]` | The collection holiday_key selects from: the cell showing _CollectHolidayCalendars's result, such as B3. Leave it out where there is no holiday_key. |
 | `[power_block]` | For a monthly power index, the power-block handle its price is for: the cell showing _CreatePowerBlock's result, such as B6, with a published schedule of one print per contract month. Leave it out for every other index. |
