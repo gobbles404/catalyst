@@ -91,6 +91,7 @@ Built in the range pull request. A date is a whole serial of 61 or more, handed 
 | `TextRow` | a range of text, one row tall | `=Headers(A1:C1)` | a plain list of text | the same, or a column |
 | `MixedArray` | a range of numbers, text and booleans in any combination, any shape; on its own only for a hidden probe, since a listed function takes a mixed range only as a table's body (decision 38) | `=CountMixed(A2:L100)` with a trade per row | one record: the shape, each cell's kind, the numbers, the text | a blank, missing or empty-text cell, named |
 | `BooleanColumn` | a range of booleans, one column wide | `=Settle(A2:A4)` | a plain list of TRUE and FALSE | a number, text or blank cell, a row |
+| `DateOrTextColumn` | a range one column wide, each cell a date or a text, [A column of dates or text](#a-column-of-dates-or-text) | `=Settlements(B2:B4)` with B3 holding `unresolved` | one record: which rows hold a date, those dates, and the other rows' texts | a blank, empty text, a boolean, a fraction, a serial under 61, a row |
 
 A single cell fits any range type as a 1×1. A `TextArray`, text of any shape, is possible under the same rules and is not built, because no function needs one; a rectangle of text alone is already a `MixedArray`, which mixes rather than requires. A row of booleans is not built either.
 
@@ -143,7 +144,7 @@ Built in the left-out pull request. An argument that may be left out with nothin
 
 | Declared | Accepts | Example | Hands over | Fails on |
 |---|---|---|---|---|
-| any of the fourteen, or a handle, written `X \| None = None` | the argument left out, the word `#NONE` in its place, or whatever `X` accepts | `=_CreateFuturesSchedule(A2:A7, B2:B7)` for an index with no options, beside `=_CreateFuturesSchedule(A2:A7, B2:B7, C2:C7)`; a holiday calendar left out of a calendar for a market with no closed days; `=_CreateFuturesSchedule(A2:A7, B2:B7, D1)` with D1 showing `=util_None()` | `None` for an argument left out or handed `#NONE`, and otherwise what `X` hands over | a blank cell, in the type's own words, and whatever `X` fails on |
+| any of the fifteen, or a handle, written `X \| None = None` | the argument left out, the word `#NONE` in its place, or whatever `X` accepts | `=_CreateFuturesSchedule(A2:A7, B2:B7)` for an index with no options, beside `=_CreateFuturesSchedule(A2:A7, B2:B7, C2:C7)`; a holiday calendar left out of a calendar for a market with no closed days; `=_CreateFuturesSchedule(A2:A7, B2:B7, D1)` with D1 showing `=util_None()` | `None` for an argument left out or handed `#NONE`, and otherwise what `X` hands over | a blank cell, in the type's own words, and whatever `X` fails on |
 
 A table and a bare mixed range are not an `X` here: they take no default on their own, and they may not be left out either. A handle is, since #103: its `None` is the argument's absence, not a default the store would have to hold, so the handle inside the form is declared as if required and resolves as one when given. Registration refuses the form without `None` as its default, or with another, and adds nothing after the argument's help, because there is nothing to name; the brackets say it.
 
@@ -216,7 +217,7 @@ Decided 2026-09-14, a mixed range and its headers, by the owner.
 
 Decided 2026-09-14, an argument left out with nothing in its place.
 
-39. An argument that may be left out with nothing in its place is declared as its type written `X | None` with `None` as its default, `option_expiry: DateColumn | None = None`, and the function receives `None` for an argument the formula left out, for one handed the word `#NONE` in its place, [The word for nothing](#the-word-for-nothing), and for nothing else. Decision 4 stands: a blank cell in that slot is a blank and fails in the type's own words, because blank arrives as `None` from the host and left out as `MISSING`, and only `MISSING` takes a default. `X` is one of the fourteen declared types or, since #103, a handle; a table and a bare mixed range take no default and may not be left out. Registration refuses the form with any default but `None`, or with none. Excel shows the name in brackets, `[option_expiry]`, and nothing after the argument's help, because there is nothing to name and the brackets say it; the help's sentence is written as if the argument were required, as every line is. First wanted by `_CreateFuturesSchedule`, for an index that has no options; around a handle, by the calendar over any schedule, whose holiday calendar is left out for a market with no closed days.
+39. An argument that may be left out with nothing in its place is declared as its type written `X | None` with `None` as its default, `option_expiry: DateColumn | None = None`, and the function receives `None` for an argument the formula left out, for one handed the word `#NONE` in its place, [The word for nothing](#the-word-for-nothing), and for nothing else. Decision 4 stands: a blank cell in that slot is a blank and fails in the type's own words, because blank arrives as `None` from the host and left out as `MISSING`, and only `MISSING` takes a default. `X` is one of the fifteen declared types or, since #103, a handle; a table and a bare mixed range take no default and may not be left out. Registration refuses the form with any default but `None`, or with none. Excel shows the name in brackets, `[option_expiry]`, and nothing after the argument's help, because there is nothing to name and the brackets say it; the help's sentence is written as if the argument were required, as every line is. First wanted by `_CreateFuturesSchedule`, for an index that has no options; around a handle, by the calendar over any schedule, whose holiday calendar is left out for a market with no closed days.
 
 Decided 2026-09-15, a handle of any kind.
 
@@ -348,6 +349,24 @@ A formula can leave an argument out, and a cell cannot: a blank cell is a blank 
 It is a word and not a handle. A handle goes out of date, in a saved workbook before it recalculates and in a second Excel, and in a text argument an old handle could not be told from ordinary text without reading the shape of the text, which decision 37 forbids. A word is the same in every session, holds nothing and needs no release. The cost is that one spelling can never be a key, a name or any other text given as a whole argument. Only values reach the seam, so a cell holding the word typed or pasted is read as the function's cell is; the function is the supported way to write it.
 
 Decision 4 stands: only an argument left out takes a default, and a blank cell fails. What moved is decision 39's "only": a function now receives nothing two ways, the argument left out and the word. How the bridge carries it out is [bridge.md](bridge.md#one-call-through-the-prepared-path), and `tests/unit/test_none.py` pins it.
+
+### A column of dates or text
+
+Decided 2026-12-28, by the owner, as issue [#332](https://github.com/gobbles404/catalyst/issues/332). Its own rule, under its own name: the numbered decisions above keep their numbers.
+
+A column whose cells each hold a date or a text is declared `DateOrTextColumn`. Until now only an instrument's field could hold the two, decision 42's `date or text`, the trades' `payment_day`; this is the same column as a plain argument, for a list where most rows have a date and some have a word in its place.
+
+| What a cell holds | What happens |
+|---|---|
+| a whole serial inside the calendar, 61 to 2958465 | a date |
+| text with at least one character | a text, as typed: `06/20/2030` typed as text is text, and whitespace is text |
+| a blank, an empty text, a formula's `""` among them, a boolean, a fraction of a day, a number outside the calendar | fails, the first such cell down the column named: `values cell (3, 1) is blank, expected date or text` |
+
+- The shape is checked first, as every column's is, decision 15: `values is 1x2 array, expected column of dates or text`. One cell is a column of one row.
+- The cells are told apart by type and read for no meaning. Which words a text may be, and which days a date may be, are the library's rules.
+- The function receives the library's `DatesOrTexts`: a mask of the rows that hold a date, those dates in row order, and the other rows' texts in row order, the mask and the dates read-only. It is the record the field path hands over, and the same cells give the same record either way.
+- Written `DateOrTextColumn | None = None` it may be left out, decision 39. Decision 4 stands: a blank cell in its place fails.
+- It is an argument's type alone. A table's schema does not take it, and it is no result.
 
 ## Not supported
 

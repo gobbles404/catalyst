@@ -13,8 +13,8 @@ from catalyst.excel.bridge import MISSING, Cells
 CallProfile = Callable[[Callable[[], object]], dict[str, int]]
 
 # Each registered function's prepared path, fetched once as the host does at registration; the
-# three looks in conftest.py (FirstOfNumbers, FirstOfDates, FirstOfNames) are registered
-# when pytest loads it, so they are in it too.
+# four looks in conftest.py (FirstOfNumbers, FirstOfDates, FirstOfNames, CountOfDates) are
+# registered when pytest loads it, so they are in it too.
 PATH = {name: bridge.entry(name) for name, *_ in bridge.function_specs()}
 
 
@@ -111,6 +111,38 @@ def test_accepted_text_column_call_itemized(
     # The host's tuple of text cells is the column itself, handed over as it is: nothing is
     # asked of numpy. Before, the tuple went into an object array and back out of one.
     assert numpy_calls(lambda: PATH["FirstOfNames"](names)) == {}
+
+
+# A column of a date or a text a cell, inputs.md's own section: the shape, then one look at
+# the kinds and one at the slots, the dated cells converted once and the host's tuple of texts
+# handed over as it is; no cell is visited, whatever the column's length.
+def test_accepted_date_or_text_column_call_itemized(
+    call_profile: CallProfile, numpy_calls: CallProfile
+) -> None:
+    column = Cells.from_rows(
+        [[float(61 + i)] if i % 100 else ["unresolved"] for i in range(10_000)]
+    )
+    assert PATH["CountOfDates"](column) == 9_900.0
+    assert call_profile(lambda: PATH["CountOfDates"](column)) == {
+        "Registered.run": 1,
+        "_arguments": 1,
+        "_validate": 1,
+        "_date_or_text_column": 1,
+        "_one_column": 1,
+        "_shape": 1,
+        "_not_dates": 1,  # the helpers the date rule and a table's column of dates share
+        "_as_days": 1,
+        "_dates_or_texts": 1,
+        "_number_out": 1,
+        "_scalar": 1,
+    }
+    # No text is asked of numpy: the dated cells are converted, two casts, and frozen.
+    assert numpy_calls(lambda: PATH["CountOfDates"](column)) == {
+        "ndarray.any": 1,
+        "ndarray.astype": 2,
+        "ndarray.setflags": 2,
+        "ufunc.reduce": 1,
+    }
 
 
 # A bad cell deep inside a range is found and named without a walk, whatever it holds.

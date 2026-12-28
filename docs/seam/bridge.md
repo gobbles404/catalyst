@@ -29,7 +29,7 @@ Registration reads four things: the function's own name, which becomes the works
 
 - a name already registered: `Number is already registered`;
 - a parameter the host cannot pass by position, one that must be passed by name or one that takes any number of values: `Keyed: put is keyword-only, which the host cannot pass`;
-- an annotation outside the fourteen declared input types, the table schemas, and `Handle[Kind]` around a class the library defines: `Later: x declares list[str], which the seam cannot receive`; a handle around one of the seam's own types, or around a table, is refused the same way, `Read: x declares Handle[str], which the seam cannot receive`;
+- an annotation outside the fifteen declared input types, the table schemas, and `Handle[Kind]` around a class the library defines: `Later: x declares list[str], which the seam cannot receive`; a handle around one of the seam's own types, or around a table, is refused the same way, `Read: x declares Handle[str], which the seam cannot receive`;
 - a parameter with no annotation, refused the same way, though the message shows Python's name for an empty annotation rather than a plain word;
 - an annotation written as text, which is what `from __future__ import annotations` makes of every annotation, so a module of worksheet functions must not use it;
 - a default the parameter's own accept rule rejects: `Wrong: x defaults to text 'x', expected number`;
@@ -63,7 +63,7 @@ flowchart TD
   Fn -->|"its return annotation"| Result["the declared result"]
   Fn -->|"its docstring"| Desc["the description"]
   Param -->|"positional or not"| Positional["positional, or refused"]
-  Param -->|"its annotation"| Accept["the accept rule and the words of the sheet, from the fourteen declared types, a table schema, or a handle"]
+  Param -->|"its annotation"| Accept["the accept rule and the words of the sheet, from the fifteen declared types, a table schema, or a handle"]
   Param -->|"its default, if any"| Default["the default, through the accept rule, stored converted"]
   Param -->|"the words beside its type"| Help["the help: those words, then for an optional argument what it takes when omitted; the label, in brackets when optional"]
   Result -->|"its annotation"| Convert["the result rule, from the eleven declared results, or a handle"]
@@ -128,6 +128,7 @@ A scalar is one value on its own: a number, text, a boolean, a blank cell, or a 
 | `TextColumn` | `_text_column` | the host's tuple of texts, as it is |
 | `TextRow` | `_text_row` | the host's tuple of texts, as it is |
 | `BooleanColumn` | `_boolean_column` | a flat array of booleans, converted from the 1.0 and 0.0 the host wrote |
+| `DateOrTextColumn` | `_date_or_text_column` | the library's `DatesOrTexts`: which rows hold a date, those days, and the other rows' texts, the host's tuple as it is |
 | `MixedArray` | `_mixed` | a record holding the range's own kinds, numbers and texts; for a hidden probe, and as the body under a table's schema |
 | a subclass of `Table` | `_mixed`, then `_refine` | the schema's record, one typed column per header |
 | `FieldRow[S]`, `FieldRows[S]` | `_field_row` or `_mixed`, then `_bind_fields` against the instrument `selected` by the parameter of type `S` | a `FieldValues`, the instrument and each typed column by field name, a handle column resolved to its objects |
