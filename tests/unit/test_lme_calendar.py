@@ -195,6 +195,45 @@ def test_zinc_and_nickel_hold_the_same_dates_and_are_two_calendars() -> None:
     assert "2028-04-04" not in listed(lead) and "2028-04-19" in listed(lead)
 
 
+# --- each metal's own lot -------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("metal", "tonnes"),
+    [("aluminium", 25.0), ("copper", 25.0), ("lead", 25.0), ("zinc", 25.0), ("nickel", 6.0)],
+)
+def test_each_metals_index_reports_in_the_exchanges_own_lot(metal: str, tonnes: float) -> None:
+    # The review of pull request 374: nickel's lot is 6 tonnes where the other four are 25.
+    # The lot is the desk's specification, no fact of the schedule, and changes no prompt.
+    lot = an_lme_index(metal).reporting_lot
+    assert lot is not None
+    assert (lot.name, lot.lot_size, lot.lot_unit) == ("LOT", tonnes, "MT")
+    assert (lot.quote_quantity, lot.coefficient) == (tonnes, tonnes)
+    assert lot.words == f"lots of LOT ({int(tonnes)} MT)"
+    # And as the sheet makes it and reads it back.
+    index, _ = on_the_sheet("2026-12-24", metal, "2026-12-24")
+    summary = spilled(ENTRY["util_ReadHandle"](index))
+    assert summary[0][5:] == [
+        "reporting_lot",
+        "lot_size",
+        "lot_unit",
+        "lot_quote_quantity",
+        "lot_coefficient",
+    ]
+    assert summary[2] == [
+        f"LME {metal}",
+        f"LME {metal} index",
+        "LME",
+        1.0,
+        0.0,
+        "LOT",
+        tonnes,
+        "MT",
+        tonnes,
+        tonnes,
+    ]
+
+
 # --- a retained prompt, and when it settles ------------------------------------------------------
 
 

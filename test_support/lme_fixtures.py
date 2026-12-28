@@ -12,7 +12,10 @@ from catalyst.excel import bridge
 from catalyst.excel.bridge import MISSING, Cells
 from catalyst.globals.unit_conversions import UNITS
 from catalyst.globals.valuation_date import valuation_date
-from catalyst.index_definitions.contract_specifications import contract_specifications
+from catalyst.index_definitions.contract_specifications import (
+    ContractSpecifications,
+    contract_specifications,
+)
 from catalyst.index_definitions.holiday_calendar import holiday_calendar
 from catalyst.index_definitions.holiday_calendars import collect_holiday_calendars
 from catalyst.index_definitions.index import LmeIndex, index
@@ -25,11 +28,21 @@ from catalyst.index_definitions.lme_schedule import (
 )
 from catalyst.instrumentation.work_counts import WorkCounter
 
-# Dollars per metric tonne, and the exchange's lot of 25 tonnes.
+# Dollars per metric tonne, and the exchange's lot of each metal: 25 tonnes, and 6 for nickel.
+# The library holds no lot size; these are the specifications a desk would type, and an example
+# that gave nickel the others' lot would report its delta in the wrong one.
 CONVENTIONS = index_conventions("DOLLAR", "MT", "DOLLAR", "MASS", "MT", UNITS)
-SPECIFICATIONS = contract_specifications(
-    ("LOT",), np.array([25.0]), ("MT",), np.array([0.0]), np.array([0.0]), UNITS
-)
+LOT_TONNES = {"aluminium": 25.0, "copper": 25.0, "lead": 25.0, "zinc": 25.0, "nickel": 6.0}
+
+
+def specifications_of(metal: str) -> ContractSpecifications:
+    """The metal's one specification, LOT, its exchange lot in metric tonnes."""
+    return contract_specifications(
+        ("LOT",), np.array([LOT_TONNES[metal]]), ("MT",), np.array([0.0]), np.array([0.0]), UNITS
+    )
+
+
+SPECIFICATIONS = specifications_of("lead")
 # The two calendars apart, as the desk keeps them, and the collection the keys select from.
 LME = holiday_calendar("LME", LME_CLOSED)
 NYFED = holiday_calendar("NYFED", DOLLARS_CLOSED)
@@ -88,7 +101,7 @@ def an_lme_index(
         f"{label} index",
         an_lme_schedule(metal, retained, first),
         CONVENTIONS,
-        SPECIFICATIONS,
+        specifications_of(metal),
         None,
         reporting_lot,
         UNITS,
@@ -147,6 +160,8 @@ def seam_schedule(
     first: str,
     prompt: object = MISSING,
     settlement: object = MISSING,
+    trading: str = "LME",
+    dollars: str = "NYFED",
 ) -> object:
     """The schedule's handle, an argument the formula leaves out handed as MISSING."""
     return bridge.entry("_CreateLMESchedule")(
@@ -160,15 +175,13 @@ def on_the_sheet(
     metal: str,
     first: str,
     prompt: object = MISSING,
-    trading: str = "LME",
-    dollars: str = "NYFED",
     settlement: object = MISSING,
 ) -> tuple[object, object]:
     """The index and the calendar over it, made as the sheet makes them: the handles."""
     conventions = bridge.entry("_CreateIndexConventions")("DOLLAR", "MT", "DOLLAR", "MASS", "MT")
     specifications = bridge.entry("_CreateContractSpecifications")(
         Cells.from_rows([list(SPECIFICATION_HEADERS)]),
-        Cells.from_rows([["LOT", 25.0, "MT", 0.0, 0.0]]),
+        Cells.from_rows([["LOT", LOT_TONNES[metal], "MT", 0.0, 0.0]]),
     )
     index = bridge.entry("_CreateIndex")(
         f"LME {metal}",

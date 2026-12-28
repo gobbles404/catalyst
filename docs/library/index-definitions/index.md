@@ -61,6 +61,7 @@ An index of a London Metal Exchange metal takes an [LME schedule](lme-schedule.m
 - **No holiday key.** The schedule was made with its two calendars, so `holiday_key` and `holiday_calendars` are left out, and a key given is refused: `holiday_key is 'LME', expected none with an LME schedule`.
 - **No power block**, refused as on a futures schedule.
 - **The readback has no count of contracts.** The schedule lists none of its own, and the calendar lists a day's.
+- **The lot is the specifications'**, as on every index: the schedule holds none, and the metal selects no lot. The exchange's lot is 25 MT of aluminium, copper, lead or zinc and 6 MT of [nickel](https://www.lme.com/Metals/Non-ferrous/LME-Nickel/Contract-specifications), so nickel takes specifications of its own.
 
 | name | display_name | kind | specifications | has_holiday_calendar | reporting_lot | lot_size | lot_unit | lot_quote_quantity | lot_coefficient |
 |---|---|---|---|---|---|---|---|---|---|

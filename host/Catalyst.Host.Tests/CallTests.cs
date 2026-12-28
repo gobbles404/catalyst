@@ -5655,11 +5655,16 @@ namespace Catalyst.Host.Tests
             var metals = new[] { "aluminium", "copper", "lead", "zinc", "nickel" };
             var counts = new[] { 208, 208, 139, 148, 148 };
             var finals = new[] { 50117.0, 50117.0, 48290.0, 48290.0, 48290.0 };
+            // The exchange's lot, the desk's own row: 25 tonnes, and 6 of nickel.
+            var lots = new[] { 25.0, 25.0, 25.0, 25.0, 6.0 };
             for (var i = 0; i < 5; i++)
             {
                 var schedule = (string)Seam.Call("_CreateLMESchedule", metals[i], "LME", "NYFED", holidays, 46328.0, 47653.0, "unresolved");
                 Assert.StartsWith(Pid + ":lme_schedule:", schedule);
-                var index = (string)Seam.Call("_CreateIndex", "LME " + metals[i], "LME " + metals[i] + ", USD", schedule, conventions, specifications, ExcelMissing.Value, "LOT", ExcelMissing.Value, ExcelMissing.Value);
+                var ownLot = (string)Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), Row("LOT", lots[i], "MT", 0.0, 0.0));
+                var index = (string)Seam.Call("_CreateIndex", "LME " + metals[i], "LME " + metals[i] + ", USD", schedule, conventions, ownLot, ExcelMissing.Value, "LOT", ExcelMissing.Value, ExcelMissing.Value);
+                var held = (object[,])Seam.Call("util_ReadHandle", index);
+                Assert.Equal(new object[] { "LME " + metals[i], "LME " + metals[i] + ", USD", "LME", 1.0, false, "LOT", lots[i], "MT", lots[i], lots[i] }, Enumerable.Range(0, 10).Select(j => held[2, j]).ToArray());
                 var calendar = (string)Seam.Call("_CreateCalendar", christmasEve, index);
                 Assert.StartsWith(Pid + ":calendar:LME " + metals[i] + ":", calendar);
                 var prompts = (object[,])Seam.Call("util_ReadLMEPrompts", calendar);

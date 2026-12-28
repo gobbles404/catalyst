@@ -3844,6 +3844,10 @@ $formulas = [ordered]@{
     '=TEXTJOIN(",",TRUE,util_ReadHandle(ANC12))' = "metal,third_wednesday_months,second_business_day_months,trading_holiday_key,settlement_holiday_key,first_date,retained_prompt,retained_settlement,str,int64,int64,str,str,datetime64[D],datetime64[D],date or text,lead,63,15,LME,NYFED,46328,47653,unresolved"
     '=TEXTJOIN(",",TRUE,DROP(util_ReadHandle(_CreateLMESchedule("zinc","LME","NYFED",ANC3,DATE(2026,11,2))),2))' = "zinc,63,24,LME,NYFED,46328,-,-"
     '=TEXTJOIN(",",TRUE,util_ReadHandle(ANC22))' = "name,display_name,kind,specifications,has_holiday_calendar,reporting_lot,lot_size,lot_unit,lot_quote_quantity,lot_coefficient,str,str,str,int64,bool,str,float64,str,float64,float64,LME Lead,LME lead,LME,1,FALSE,LOT,25,MT,25,25"
+    # Nickel's lot is the exchange's 6 tonnes, its own specifications in ANC6, where the other
+    # four metals share the 25 of ANC5: the lot is the desk's row and moves no prompt.
+    '=TEXTJOIN(",",TRUE,DROP(util_ReadHandle(ANC24),2))' = "LME Nickel,LME nickel,LME,1,FALSE,LOT,6,MT,6,6"
+    '=TEXTJOIN(",",TRUE,DROP(util_ReadHandle(ANC23),2))' = "LME Zinc,LME zinc,LME,1,FALSE,LOT,25,MT,25,25"
     # The listed prompts, from Cash on without Tomorrow: 208, 208, 139, 148 and 148.
     '=ROWS(util_ReadLMEPrompts(ANC30))-2' = "208"
     '=ROWS(util_ReadLMEPrompts(ANC31))-2' = "208"
@@ -3885,15 +3889,15 @@ $formulas = [ordered]@{
     '=_CreateLMESchedule("lead","LME","NYFED",ANC3,DATE(2026,11,2),ANE1,ANF7)' = "#ERROR _CreateLMESchedule: ValueError: retained_settlement row 1 is 'pending', expected a date or the word unresolved"
     '=_CreateLMESchedule("lead","LME","NYFED",ANC3,DATE(2026,11,2),ANE1)' = "#ERROR _CreateLMESchedule: ValueError: retained_settlement is missing, expected one per retained_prompt, a date or the word unresolved"
     '=_CreateLMESchedule("lead","LME","FED",ANC3,DATE(2026,11,2))' = "#ERROR _CreateLMESchedule: ValueError: settlement_holiday_key is 'FED', expected names of the collection's calendars, 'LME' and 'NYFED'; it holds no 'FED'"
-    '=_CreateCalendar(_CreateValuationDate(DATE(2026,10,30),0),ANC22)' = "#ERROR _CreateCalendar: ValueError: valuation date 2026-10-30 is before the schedule's first_date 2026-11-02, expected a valuation date on or after it"
-    '=_CreateIndex("LME Lead","LME lead",ANC12,ANC4,ANC5,"LME",,ANC3)' = "#ERROR _CreateIndex: ValueError: holiday_key is 'LME', expected none with an LME schedule"
-    '=util_ReadPrompt(ANC32)' = "#ERROR util_ReadPrompt: ValueError: calendar is an LME calendar, expected a futures, Gas Daily or published calendar; an LME contract is a prompt date and has no code, and util_ReadLMEPrompts lists them"
-    '=util_ReadLMEPrompts(_CreateCalendar(ALC37,AMC30))' = "#ERROR util_ReadLMEPrompts: ValueError: calendar is a published calendar, expected an LME calendar, whose contracts are prompt dates"
     # One selection for both calendars, the one input typed twice, in either order of its names;
     # LME beside LME+NYFED is two selections and gives the exchange's Cash prompt.
     '=_CreateLMESchedule("lead","LME","LME",ANC3,DATE(2026,11,2))' = "#ERROR _CreateLMESchedule: ValueError: settlement_holiday_key is 'LME', the same calendars as trading_holiday_key 'LME', expected the days dollars do not settle, a selection of its own; one selection for both would make every LME business day a settlement day"
     '=_CreateLMESchedule("lead","LME+NYFED","NYFED+LME",ANC3,DATE(2026,11,2))' = "#ERROR _CreateLMESchedule: ValueError: settlement_holiday_key is 'NYFED+LME', the same calendars as trading_holiday_key 'LME+NYFED', expected the days dollars do not settle, a selection of its own; one selection for both would make every LME business day a settlement day"
     '=TEXT(INDEX(util_ReadHandle(ANC39),MATCH(DATE(2026,11,9),INDEX(util_ReadHandle(ANC39),0,1),0),2),"mm/dd/yyyy")' = "11/12/2026"
+    '=_CreateCalendar(_CreateValuationDate(DATE(2026,10,30),0),ANC22)' = "#ERROR _CreateCalendar: ValueError: valuation date 2026-10-30 is before the schedule's first_date 2026-11-02, expected a valuation date on or after it"
+    '=_CreateIndex("LME Lead","LME lead",ANC12,ANC4,ANC5,"LME",,ANC3)' = "#ERROR _CreateIndex: ValueError: holiday_key is 'LME', expected none with an LME schedule"
+    '=util_ReadPrompt(ANC32)' = "#ERROR util_ReadPrompt: ValueError: calendar is an LME calendar, expected a futures, Gas Daily or published calendar; an LME contract is a prompt date and has no code, and util_ReadLMEPrompts lists them"
+    '=util_ReadLMEPrompts(_CreateCalendar(ALC37,AMC30))' = "#ERROR util_ReadLMEPrompts: ValueError: calendar is a published calendar, expected an LME calendar, whose contracts are prompt dates"
     '=_CreateMarketHistory(ANC32,ANC12)' = "#ERROR _CreateMarketHistory: ValueError: calendar is an LME calendar, expected a futures, Gas Daily or published calendar; a market history is not supported on an LME calendar"
     '=_CreateTrades(ALC35,ANC22,ALK13:ALO13,ALK14:ALO14,ALC34)' = "#ERROR _CreateTrades: ValueError: index 'LME Lead' is an LME index, expected a futures, Gas Daily or published index; trades are not supported on an LME index"
     '=util_InterpolateContracts(ANC22,VSTACK("J27","M27"),VSTACK(70,76))' = "#ERROR util_InterpolateContracts: ValueError: index is an LME index, expected a futures index, whose schedule has a futures expiry per contract, or a published index with one print per contract month"
@@ -6220,7 +6224,9 @@ $cells = [ordered]@{
     "ANC4" = '=_CreateIndexConventions("DOLLAR","MT","DOLLAR","MASS","MT")'
     "ANH1" = "name"; "ANI1" = "lot_size"; "ANJ1" = "lot_unit"; "ANK1" = "brokerage_rate_per_lot"; "ANL1" = "clearing_rate_per_lot"
     "ANH2" = "LOT"; "ANI2" = "25"; "ANJ2" = "MT"; "ANK2" = "0"; "ANL2" = "0"
+    "ANH3" = "LOT"; "ANI3" = "6"; "ANJ3" = "MT"; "ANK3" = "0"; "ANL3" = "0"
     "ANC5" = "=_CreateContractSpecifications(ANH1:ANL1,ANH2:ANL2)"
+    "ANC6" = "=_CreateContractSpecifications(ANH1:ANL1,ANH3:ANL3)"
     "ANC7" = "=_CreateValuationDate(DATE(2026,12,24),0)"
     "ANC8" = "=_CreateValuationDate(DATE(2026,11,10),0)"
     "ANE1" = "19-Jun-2030"; "ANF1" = "unresolved"; "ANF2" = "20-Jun-2030"
@@ -6235,7 +6241,7 @@ $cells = [ordered]@{
     "ANC21" = '=_CreateIndex("LME Copper","LME copper",ANC11,ANC4,ANC5,,"LOT")'
     "ANC22" = '=_CreateIndex("LME Lead","LME lead",ANC12,ANC4,ANC5,,"LOT")'
     "ANC23" = '=_CreateIndex("LME Zinc","LME zinc",ANC13,ANC4,ANC5,,"LOT")'
-    "ANC24" = '=_CreateIndex("LME Nickel","LME nickel",ANC14,ANC4,ANC5,,"LOT")'
+    "ANC24" = '=_CreateIndex("LME Nickel","LME nickel",ANC14,ANC4,ANC6,,"LOT")'
     "ANC25" = '=_CreateIndex("LME Lead","LME lead",ANC15,ANC4,ANC5,,"LOT")'
     "ANC30" = "=_CreateCalendar(ANC7,ANC20)"
     "ANC31" = "=_CreateCalendar(ANC7,ANC21)"
@@ -6244,15 +6250,15 @@ $cells = [ordered]@{
     "ANC34" = "=_CreateCalendar(ANC7,ANC24)"
     "ANC36" = "=_CreateCalendar(ANC8,ANC20)"
     "ANC38" = "=_CreateCalendar(ANC7,ANC25)"
+    "ANC16" = '=_CreateLMESchedule("lead","LME","LME+NYFED",ANC3,DATE(2026,11,2))'
+    "ANC26" = '=_CreateIndex("LME Lead","LME lead",ANC16,ANC4,ANC5)'
+    "ANC39" = "=_CreateCalendar(ANC8,ANC26)"
 }
 # The one receivable's paid state, bilateral-excel-integration.md: synthetic fixings generated on the
 # UNIT index's own calendar, a settle of 3 on every business day from 1 January 2027 to 3 January
 # 2028, closed on 27 December 2027, F27's final 82 standing on 4 January 2027, newest first down RO
 # and RP, and the fixings creator in RN4 over them.
 $fixingDay = [datetime]"2028-01-03"
-    "ANC16" = '=_CreateLMESchedule("lead","LME","LME+NYFED",ANC3,DATE(2026,11,2))'
-    "ANC26" = '=_CreateIndex("LME Lead","LME lead",ANC16,ANC4,ANC5)'
-    "ANC39" = "=_CreateCalendar(ANC8,ANC26)"
 $fixingRow = 1
 while ($fixingDay -ge [datetime]"2027-01-01") {
     if ($fixingDay.DayOfWeek -ne "Saturday" -and $fixingDay.DayOfWeek -ne "Sunday" -and $fixingDay -ne [datetime]"2027-12-27") {
