@@ -9,7 +9,7 @@ valuation date or prompt, and no price-unit conversion, the prices being in the 
 convention as supplied. docs/library/utilities/interpolate-contracts.md is the page."""
 
 from dataclasses import dataclass
-from typing import Final, assert_never
+from typing import assert_never
 
 import numpy as np
 from numpy.typing import NDArray
@@ -27,12 +27,10 @@ from catalyst.index_definitions.kind import described
 from catalyst.index_definitions.lme_schedule import LmeSchedule
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.instrumentation.work_counts import WorkCounter
+from catalyst.market_data.straight_line import ANCHORS_READ, first_not_finite, straight_line
 
-ANCHORS_READ = "anchors_read"  # anchor labels read and paired with their prices, one per row
 SCHEDULE_ROWS_READ = "schedule_rows_read"  # the schedule's codes read for their months, every row
 MONTHS_GENERATED = "months_generated"  # the months from the first anchor's through the last's
-INTERPOLATIONS = "interpolations"  # one straight-line pass over every generated month
-ONE_DAY: Final = np.timedelta64(1, "D")
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,12 +80,12 @@ def interpolate_contracts(
     resolution uses, which refuses a code that is no month and two rows of one month in its own
     words; every month from the first anchor's through the last's is on the schedule, the first
     missing refused by its month and code; the selected dates are dates increasing in month
-    order, the first pair that is not named with its contracts. Then the prices: numpy's interp
-    over day offsets from the first anchor's date, the anchors' offsets and prices the line
-    and the generated months the points, which the range keeps inside the anchors, so no
-    endpoint is repeated and nothing is extrapolated; an anchor keeps its price exactly; each
-    price is finite or the first that is not is refused by its contract with the anchors on
-    either side. Nothing is rounded.
+    order, the first pair that is not named with its contracts. Then the prices: the straight
+    line every caller draws, straight_line.py, numpy's interp over day offsets from the first
+    anchor's date, the anchors' offsets and prices the line and the generated months the
+    points, which the range keeps inside the anchors, so no endpoint is repeated and nothing
+    is extrapolated; an anchor keeps its price exactly; each price is finite or the first that
+    is not is refused by its contract with the anchors on either side. Nothing is rounded.
 
     Work: one anchor per row, one schedule row per code, one month per month generated and one
     interpolation, reported to the counter, the same on either kind of index; nothing per day
@@ -144,16 +142,11 @@ def interpolate_contracts(
             f"{selected[k]!r}, {dates[k]}, expected the {dated.many} of the months from "
             f"{month_label(first)} to {month_label(last)} increasing"
         )
-    offsets = np.asarray((dates - dates[0]) / ONE_DAY, dtype=np.float64)  # days, exact
     at = months - first  # each anchor's place among the generated months
-    with np.errstate(over="ignore", invalid="ignore"):  # the rule below is the judge
-        prices = np.interp(offsets, offsets[at], anchor_prices)
-    counter.hit(INTERPOLATIONS)
-    finite = np.isfinite(prices)
-    if not finite.all():
-        k = int((~finite).argmax())
-        right = int(np.searchsorted(at, k))  # an anchor's own price is finite: k lies between two
-        left = right - 1
+    prices = straight_line(dates, at, anchor_prices, counter)
+    broken = first_not_finite(prices, at)
+    if broken is not None:
+        k, left, right = broken
         raise ValueError(
             f"the price of {selected[k]!r} is {float(prices[k])!r}, expected a finite price; the "
             f"line from row {left + 1}'s {float(anchor_prices[left])!r} to row {right + 1}'s "
