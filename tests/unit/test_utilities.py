@@ -41,6 +41,7 @@ from catalyst.index_definitions.index import Index
 from catalyst.index_definitions.index_conventions import IndexConventions
 from catalyst.index_definitions.lme_schedule import LmeSchedule
 from catalyst.index_definitions.published_schedule import PublishedSchedule
+from catalyst.market.lme_price_vector import LmePriceVector
 from catalyst.market.market import Market, market
 from catalyst.market.market_history import MarketHistory
 from catalyst.market_data.futures_fixings import FuturesFixings
@@ -1351,6 +1352,7 @@ def test_every_kind_a_creator_publishes_has_a_table() -> None:
         HolidayCalendar,
         PublishedSchedule,
         LmeSchedule,
+        LmePriceVector,
         IndexConventions,
         ContractSpecifications,
         Index,

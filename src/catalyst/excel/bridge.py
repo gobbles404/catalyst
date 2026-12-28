@@ -66,6 +66,7 @@ from catalyst.index_definitions.power_block import PowerBlock
 from catalyst.instruments.definitions import FieldType, Instrument
 from catalyst.instruments.fields import DatesOrTexts, FieldValues, selected
 from catalyst.market.gas_daily_price_vector import GasDailyPriceVector
+from catalyst.market.lme_price_vector import LmePriceVector
 from catalyst.market.market import Market
 from catalyst.market.market_history import MarketHistory
 from catalyst.market_data.futures_fixings import FuturesFixings
@@ -1554,6 +1555,7 @@ _NAMED: Final[dict[type[object], str]] = {
     MarketHistory: "calendar.index.name",
     PriceVector: "index_name",
     GasDailyPriceVector: "price_vector.index_name",  # the Gas Daily index its prices are of
+    LmePriceVector: "calendar.index.name",  # the LME index its calendar is over
     Market: "market_history.calendar.index.name",
     Trades: "resolved.descriptor",
     PreparedTrades: "encoded.terms.descriptor",
@@ -2291,13 +2293,16 @@ def live_handles() -> tuple[int, int]:
     """The store's live count and the bytes of prices the live price vectors hold, for the host's
     status function and the lifetime tests: a diagnostic read, never part of a call. A vector
     made from three markets counts its own prices, one a month; the quotes it was made from
-    are their own vectors' and are counted there, once."""
+    are their own vectors' and are counted there, once. An LME vector counts its prices,
+    one a prompt; its dates and its listing flags are its calendar's."""
     prices = 0
     for held in _HANDLES.values():
         if held.kind is PriceVector:
             prices += cast(PriceVector, held.value).prices.nbytes
         elif held.kind is GasDailyPriceVector:
             prices += cast(GasDailyPriceVector, held.value).price_vector.prices.nbytes
+        elif held.kind is LmePriceVector:
+            prices += cast(LmePriceVector, held.value).prices.nbytes
     return len(_HANDLES), prices
 
 

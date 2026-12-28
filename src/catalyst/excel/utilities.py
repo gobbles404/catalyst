@@ -60,6 +60,7 @@ from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FLOAT_FLOAT, FieldType, Instrument
 from catalyst.instruments.fields import DatesOrTexts
 from catalyst.market.gas_daily_price_vector import GasDailyPriceVector
+from catalyst.market.lme_price_vector import LmePriceVector
 from catalyst.market.market import Market
 from catalyst.market.market_history import MarketHistory
 from catalyst.market_data.futures_fixings import FuturesFixings
@@ -428,6 +429,24 @@ def gas_daily_price_vector_table(obj: GasDailyPriceVector) -> MixedArray:
         [("contract_code", "price"), ("str", "float64")],
         codes[obj.first_contract : obj.first_contract + prices.size],
         prices,
+    )
+
+
+@shown.register
+def lme_price_vector_table(obj: LmePriceVector) -> MixedArray:
+    # One row per prompt the vector prices, from its first anchor to its last, in date order:
+    # the prompt's date, its price, whether the exchange lists it on the valuation day and
+    # whether the price was supplied. The four saved columns as they are: nothing is
+    # interpolated, mapped or listed again, however often the handle is read.
+    return MixedArray.table(
+        [
+            ("prompt_date", "price", "is_listed", "is_anchor"),
+            ("datetime64[D]", "float64", "bool", "bool"),
+        ],
+        obj.dates,
+        obj.prices,
+        obj.is_listed,
+        obj.is_anchor,
     )
 
 
