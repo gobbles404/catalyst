@@ -3902,6 +3902,64 @@ $formulas = [ordered]@{
     '=_CreateTrades(ALC35,ANC22,ALK13:ALO13,ALK14:ALO14,ALC34)' = "#ERROR _CreateTrades: ValueError: index 'LME Lead' is an LME index, expected a futures, Gas Daily or published index; trades are not supported on an LME index"
     '=util_InterpolateContracts(ANC22,VSTACK("J27","M27"),VSTACK(70,76))' = "#ERROR util_InterpolateContracts: ValueError: index is an LME index, expected a futures index, whose schedule has a futures expiry per contract, or a published index with one print per contract month"
     '=_CreateFuturesFixings(DATE(2026,11,9),100,ANC22)' = "#ERROR _CreateFuturesFixings: ValueError: index is an LME index, expected a futures index"
+    # The LME price vector, issue 333: the quotes down ANN and ANO, and the vectors in ANQ1 to
+    # ANQ6. ANQ1 is the page's own, lead valued 24 December 2026 over the calendar in ANC32, two
+    # June quotes a fortnight apart: eleven prompts, three listed, the dates as the serials the
+    # sheet formats, 46540 being 2 June 2027.
+    '=MID(ANQ1,FIND(":",ANQ1)+1,26)' = "lme_price_vector:LME Lead:"
+    '=TEXTJOIN(",",TRUE,TAKE(util_ReadHandle(ANQ1),2))' = "prompt_date,price,is_listed,is_anchor,datetime64[D],float64,bool,bool"
+    '=ROWS(util_ReadHandle(ANQ1))-2' = "11"
+    '=TEXTJOIN(",",TRUE,INDEX(DROP(util_ReadHandle(ANQ1),2),0,1))' = "46540,46541,46542,46545,46546,46547,46548,46549,46552,46553,46554"
+    '=TEXTJOIN(",",TRUE,INDEX(DROP(util_ReadHandle(ANQ1),2),0,2))' = "2600,2610,2620,2650,2660,2670,2680,2690,2720,2730,2740"
+    '=TEXTJOIN(",",TRUE,INDEX(DROP(util_ReadHandle(ANQ1),2),0,3))' = "TRUE,FALSE,FALSE,FALSE,FALSE,TRUE,FALSE,FALSE,FALSE,FALSE,TRUE"
+    '=TEXTJOIN(",",TRUE,INDEX(DROP(util_ReadHandle(ANQ1),2),0,4))' = "TRUE,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,TRUE"
+    # The four rows the issue shows: the two anchors, the listed Wednesday with no quote, and
+    # 10 June, the Cash prompt the 8th prices off, no contract that day.
+    '=TEXT(INDEX(util_ReadHandle(ANQ1),3,1),"mm/dd/yyyy")' = "06/02/2027"
+    '=TEXTJOIN(",",TRUE,INDEX(util_ReadHandle(ANQ1),8,0))' = "46547,2670,TRUE,FALSE"
+    '=TEXTJOIN(",",TRUE,INDEX(util_ReadHandle(ANQ1),9,0))' = "46548,2680,FALSE,FALSE"
+    '=TEXT(INDEX(util_ReadHandle(ANQ1),13,1),"mm/dd/yyyy")' = "06/16/2027"
+    # Copper valued 23 October 2026, Cash and three months quoted, ANQ2: every settlement day
+    # between is listed, and the third Wednesday of December is 50 days of the 87.
+    '=ROWS(util_ReadHandle(ANQ2))-2' = "58"
+    '=SUMPRODUCT(--INDEX(DROP(util_ReadHandle(ANQ2),2),0,3))' = "58"
+    '=SUMPRODUCT(--INDEX(DROP(util_ReadHandle(ANQ2),2),0,4))' = "2"
+    '=TEXT(INDEX(util_ReadHandle(ANQ2),MATCH(DATE(2026,12,16),INDEX(util_ReadHandle(ANQ2),0,1),0),2),"0.000000000")' = "14331.666666667"
+    '=INDEX(util_ReadHandle(ANQ2),3,2)' = "14415"
+    '=INDEX(util_ReadHandle(ANQ2),60,2)' = "14270"
+    # Aluminium valued 30 October 2026 with the two June quotes, ANQ3: the same eleven dates,
+    # the two anchors alone listed, and 10 June priced without being either.
+    '=TEXTJOIN(",",TRUE,INDEX(DROP(util_ReadHandle(ANQ3),2),0,1))' = "46540,46541,46542,46545,46546,46547,46548,46549,46552,46553,46554"
+    '=TEXTJOIN(",",TRUE,INDEX(DROP(util_ReadHandle(ANQ3),2),0,3))' = "TRUE,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,TRUE"
+    '=TEXTJOIN(",",TRUE,INDEX(util_ReadHandle(ANQ3),9,0))' = "46548,2680,FALSE,FALSE"
+    # Three anchors of two slopes, ANQ4: a quote on the Wednesday between makes it an anchor.
+    '=TEXTJOIN(",",TRUE,INDEX(DROP(util_ReadHandle(ANQ4),2),0,2))' = "2600,2590,2580,2550,2540,2530,2560,2590,2680,2710,2740"
+    '=TEXTJOIN(",",TRUE,INDEX(DROP(util_ReadHandle(ANQ4),2),0,4))' = "TRUE,FALSE,FALSE,FALSE,FALSE,TRUE,FALSE,FALSE,FALSE,FALSE,TRUE"
+    # The retained prompt of 19 June 2030 as an anchor, its settlement unresolved, ANQ5, and
+    # resolved to the 20th, ANQ6: priced on its own date, and not a cell of the two tables differs.
+    '=ROWS(util_ReadHandle(ANQ5))-2' = "44"
+    '=TEXTJOIN(",",TRUE,INDEX(util_ReadHandle(ANQ5),MATCH(DATE(2030,6,19),INDEX(util_ReadHandle(ANQ5),0,1),0),0))' = "47653,2535,TRUE,TRUE"
+    '=TEXTJOIN(",",TRUE,INDEX(util_ReadHandle(ANQ5),MATCH(DATE(2030,6,20),INDEX(util_ReadHandle(ANQ5),0,1),0),0))' = "47654,2534,FALSE,FALSE"
+    '=SUMPRODUCT(--(DROP(util_ReadHandle(ANQ5),2)<>DROP(util_ReadHandle(ANQ6),2)))' = "0"
+    # One quote is a vector of one price; and each of the five metals prices Cash to three
+    # months, 58 settlement days, a dollar a day from 100: 130 on 29 January, 30 days on.
+    '=TEXTJOIN(",",TRUE,DROP(util_ReadHandle(_CreateLMEPriceVector(ANC32,DATE(2027,6,9),2670)),2))' = "46547,2670,TRUE,TRUE"
+    '=TEXTJOIN(",",TRUE,INDEX(util_ReadHandle(_CreateLMEPriceVector(ANC30,VSTACK(DATE(2026,12,30),DATE(2027,3,24)),VSTACK(100,184))),MATCH(DATE(2027,1,29),INDEX(util_ReadHandle(_CreateLMEPriceVector(ANC30,VSTACK(DATE(2026,12,30),DATE(2027,3,24)),VSTACK(100,184))),0,1),0),0))' = "46416,130,TRUE,FALSE"
+    '=TEXTJOIN(",",TRUE,INDEX(util_ReadHandle(_CreateLMEPriceVector(ANC31,VSTACK(DATE(2026,12,30),DATE(2027,3,24)),VSTACK(100,184))),MATCH(DATE(2027,1,29),INDEX(util_ReadHandle(_CreateLMEPriceVector(ANC31,VSTACK(DATE(2026,12,30),DATE(2027,3,24)),VSTACK(100,184))),0,1),0),0))' = "46416,130,TRUE,FALSE"
+    '=TEXTJOIN(",",TRUE,INDEX(util_ReadHandle(_CreateLMEPriceVector(ANC32,VSTACK(DATE(2026,12,30),DATE(2027,3,24)),VSTACK(100,184))),MATCH(DATE(2027,1,29),INDEX(util_ReadHandle(_CreateLMEPriceVector(ANC32,VSTACK(DATE(2026,12,30),DATE(2027,3,24)),VSTACK(100,184))),0,1),0),0))' = "46416,130,TRUE,FALSE"
+    '=TEXTJOIN(",",TRUE,INDEX(util_ReadHandle(_CreateLMEPriceVector(ANC33,VSTACK(DATE(2026,12,30),DATE(2027,3,24)),VSTACK(100,184))),MATCH(DATE(2027,1,29),INDEX(util_ReadHandle(_CreateLMEPriceVector(ANC33,VSTACK(DATE(2026,12,30),DATE(2027,3,24)),VSTACK(100,184))),0,1),0),0))' = "46416,130,TRUE,FALSE"
+    '=TEXTJOIN(",",TRUE,INDEX(util_ReadHandle(_CreateLMEPriceVector(ANC34,VSTACK(DATE(2026,12,30),DATE(2027,3,24)),VSTACK(100,184))),MATCH(DATE(2027,1,29),INDEX(util_ReadHandle(_CreateLMEPriceVector(ANC34,VSTACK(DATE(2026,12,30),DATE(2027,3,24)),VSTACK(100,184))),0,1),0),0))' = "46416,130,TRUE,FALSE"
+    '=ROWS(util_ReadHandle(_CreateLMEPriceVector(ANC34,VSTACK(DATE(2026,12,30),DATE(2027,3,24)),VSTACK(100,184))))-2' = "58"
+    # What is refused: a later day's Cash prompt as an anchor, the dates newest first, a date
+    # twice, a price short, a blank price, a calendar of another kind; and the market, which
+    # does not take this vector yet, the handle's own text put aside to compare the rest.
+    '=_CreateLMEPriceVector(ANC32,ANN15:ANN16,ANO15:ANO16)' = "#ERROR _CreateLMEPriceVector: ValueError: anchor_dates row 2 is 2027-06-10, expected a prompt the exchange lists for the calendar's valuation date, 2026-12-24, from 2026-12-30 to 2032-03-17; util_ReadLMEPrompts lists them"
+    '=_CreateLMEPriceVector(ANC32,ANN18:ANN19,ANO1:ANO2)' = "#ERROR _CreateLMEPriceVector: ValueError: anchor_dates row 2 is 2027-06-02, expected a date after row 1's 2027-06-16"
+    '=_CreateLMEPriceVector(ANC32,VSTACK(ANN1,ANN1),ANO1:ANO2)' = "#ERROR _CreateLMEPriceVector: ValueError: anchor_dates rows 1 and 2 are both 2027-06-02, expected each prompt once"
+    '=_CreateLMEPriceVector(ANC32,ANN1:ANN2,ANO1)' = "#ERROR _CreateLMEPriceVector: ValueError: anchor_prices has 1 price, expected 2, one per anchor date"
+    '=_CreateLMEPriceVector(ANC32,ANN1:ANN2,ANO2:ANO3)' = "#ERROR _CreateLMEPriceVector: anchor_prices cell (2, 1) is blank, expected number"
+    '=_CreateLMEPriceVector(_CreateCalendar(ALC37,AMC30),ANN1:ANN2,ANO1:ANO2)' = "#ERROR _CreateLMEPriceVector: ValueError: calendar is a published calendar, expected an LME calendar, whose contracts are prompt dates"
+    '=SUBSTITUTE(_CreateMarket(FM9,ANQ1),ANQ1,"<handle>")' = "#ERROR _CreateMarket: price_vector is lme price vector handle '<handle>', expected price vector or gas daily price vector handle"
 }
 
 # Formulas typed as today's Excel takes them from the keyboard, where a range inside IF or
@@ -6253,6 +6311,29 @@ $cells = [ordered]@{
     "ANC16" = '=_CreateLMESchedule("lead","LME","LME+NYFED",ANC3,DATE(2026,11,2))'
     "ANC26" = '=_CreateIndex("LME Lead","LME lead",ANC16,ANC4,ANC5)'
     "ANC39" = "=_CreateCalendar(ANC8,ANC26)"
+    # The LME price vector, issue 333: the quoted prompts down ANN with their prices down ANO.
+    # Rows 1 and 2 are the two June quotes, 4 and 5 copper's Cash and three months, 7 to 9 three
+    # anchors, 11 to 13 the retained prompt between two third Wednesdays, 15 and 16 a later
+    # day's Cash prompt where an anchor goes, and 18 and 19 the June dates newest first. Copper
+    # and aluminium valued in October take schedules begun 23 October, ANQ10 and ANQ13.
+    "ANN1" = "2-Jun-2027"; "ANO1" = "2600"; "ANN2" = "16-Jun-2027"; "ANO2" = "2740"
+    "ANN4" = "27-Oct-2026"; "ANO4" = "14415"; "ANN5" = "22-Jan-2027"; "ANO5" = "14270"
+    "ANN7" = "2-Jun-2027"; "ANO7" = "2600"; "ANN8" = "9-Jun-2027"; "ANO8" = "2530"; "ANN9" = "16-Jun-2027"; "ANO9" = "2740"
+    "ANN11" = "15-May-2030"; "ANO11" = "2500"; "ANN12" = "19-Jun-2030"; "ANO12" = "2535"; "ANN13" = "17-Jul-2030"; "ANO13" = "2507"
+    "ANN15" = "2-Jun-2027"; "ANO15" = "2600"; "ANN16" = "10-Jun-2027"; "ANO16" = "2680"
+    "ANN18" = "16-Jun-2027"; "ANN19" = "2-Jun-2027"
+    "ANQ10" = '=_CreateLMESchedule("copper","LME","NYFED",ANC3,DATE(2026,10,23))'
+    "ANQ11" = '=_CreateIndex("LME Copper","LME copper",ANQ10,ANC4,ANC5,,"LOT")'
+    "ANQ12" = "=_CreateCalendar(_CreateValuationDate(DATE(2026,10,23),0),ANQ11)"
+    "ANQ13" = '=_CreateLMESchedule("aluminium","LME","NYFED",ANC3,DATE(2026,10,23))'
+    "ANQ14" = '=_CreateIndex("LME Aluminium","LME aluminium",ANQ13,ANC4,ANC5,,"LOT")'
+    "ANQ15" = "=_CreateCalendar(_CreateValuationDate(DATE(2026,10,30),0),ANQ14)"
+    "ANQ1" = "=_CreateLMEPriceVector(ANC32,ANN1:ANN2,ANO1:ANO2)"
+    "ANQ2" = "=_CreateLMEPriceVector(ANQ12,ANN4:ANN5,ANO4:ANO5)"
+    "ANQ3" = "=_CreateLMEPriceVector(ANQ15,ANN1:ANN2,ANO1:ANO2)"
+    "ANQ4" = "=_CreateLMEPriceVector(ANC32,ANN7:ANN9,ANO7:ANO9)"
+    "ANQ5" = "=_CreateLMEPriceVector(ANC32,ANN11:ANN13,ANO11:ANO13)"
+    "ANQ6" = "=_CreateLMEPriceVector(ANC38,ANN11:ANN13,ANO11:ANO13)"
 }
 # The one receivable's paid state, bilateral-excel-integration.md: synthetic fixings generated on the
 # UNIT index's own calendar, a settle of 3 on every business day from 1 January 2027 to 3 January

@@ -5643,12 +5643,19 @@ namespace Catalyst.Host.Tests
         // November, the 11th a US holiday the LME trades through, the 9th has fixed and the
         // 10th has not, and both are on the 12th. A blank and an empty text are refused by
         // their field and row, and every reader of a contract code refuses the index.
-        [Fact]
-        public void an_lme_schedule_lists_its_prompts_and_its_calendar_maps_each_day_to_cash()
+        // The exchange's two calendars from the end of 2026 to 2030, the smoke sheet's own days,
+        // collected: the collection an LME schedule's two keys select from.
+        private static string LmeHolidays()
         {
             var lme = (string)Seam.Call("_CreateHolidayCalendar", "LME", Column(46381.0, 46384.0, 46388.0, 46472.0, 46475.0, 46510.0, 46538.0, 46629.0, 46748.0, 46749.0, 46755.0, 46857.0, 46860.0, 46874.0, 46902.0, 46993.0, 47112.0, 47113.0, 47119.0, 47207.0, 47210.0, 47245.0, 47266.0, 47357.0, 47477.0, 47478.0, 47484.0, 47592.0, 47595.0, 47609.0, 47630.0, 47721.0, 47842.0, 47843.0));
             var nyfed = (string)Seam.Call("_CreateHolidayCalendar", "NYFED", Column(46337.0, 46352.0, 46405.0, 46433.0, 46573.0, 46636.0, 46671.0, 46702.0, 46716.0, 46769.0, 46804.0, 46923.0, 46938.0, 47000.0, 47035.0, 47080.0, 47133.0, 47168.0, 47288.0, 47303.0, 47364.0, 47399.0, 47434.0, 47444.0, 47504.0, 47532.0, 47653.0, 47668.0, 47728.0, 47770.0, 47798.0, 47815.0));
-            var holidays = (string)Seam.Call("_CollectHolidayCalendars", Column(lme, nyfed));
+            return (string)Seam.Call("_CollectHolidayCalendars", Column(lme, nyfed));
+        }
+
+        [Fact]
+        public void an_lme_schedule_lists_its_prompts_and_its_calendar_maps_each_day_to_cash()
+        {
+            var holidays = LmeHolidays();
             var conventions = (string)Seam.Call("_CreateIndexConventions", "DOLLAR", "MT", "DOLLAR", "MASS", "MT");
             var specifications = (string)Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), Row("LOT", 25.0, "MT", 0.0, 0.0));
             var christmasEve = (string)Seam.Call("_CreateValuationDate", 46380.0, 0.0);
@@ -5729,6 +5736,65 @@ namespace Catalyst.Host.Tests
             Assert.Equal("#ERROR util_ReadLMEPrompts: calendar is index handle '" + leadIndex + "', expected calendar handle", Seam.Call("util_ReadLMEPrompts", leadIndex));
             Assert.Equal("#ERROR _CreateFuturesFixings: ValueError: index is an LME index, expected a futures index", Seam.Call("_CreateFuturesFixings", 46335.0, 100.0, leadIndex));
             Assert.Equal("#ERROR util_InterpolateContracts: ValueError: index is an LME index, expected a futures index, whose schedule has a futures expiry per contract, or a published index with one print per contract month", Seam.Call("util_InterpolateContracts", leadIndex, Column("J27", "M27"), Column(70.0, 76.0)));
+        }
+
+        [Fact]
+        public void an_lme_price_vector_prices_the_prompts_between_its_quotes()
+        {
+            var holidays = LmeHolidays();
+            var conventions = (string)Seam.Call("_CreateIndexConventions", "DOLLAR", "MT", "DOLLAR", "MASS", "MT");
+            var specifications = (string)Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), Row("LOT", 25.0, "MT", 0.0, 0.0));
+            var christmasEve = (string)Seam.Call("_CreateValuationDate", 46380.0, 0.0);
+            string CalendarOf(object settlement)
+            {
+                var schedule = (string)Seam.Call("_CreateLMESchedule", "lead", "LME", "NYFED", holidays, 46328.0, 47653.0, settlement);
+                var index = (string)Seam.Call("_CreateIndex", "LME Lead", "LME lead, USD", schedule, conventions, specifications, ExcelMissing.Value, "LOT", ExcelMissing.Value, ExcelMissing.Value);
+                return (string)Seam.Call("_CreateCalendar", christmasEve, index);
+            }
+            object[] Line(object[,] table, int row) => Enumerable.Range(0, 4).Select(j => table[row, j]).ToArray();
+            double[] Prices(object[,] table) => Enumerable.Range(2, table.GetLength(0) - 2).Select(r => (double)table[r, 1]).ToArray();
+            var calendar = CalendarOf("unresolved");
+            // The page's sheet: lead valued 24 December 2026, two June quotes a fortnight apart.
+            var vector = (string)Seam.Call("_CreateLMEPriceVector", calendar, Column(46540.0, 46554.0), Column(2600.0, 2740.0));
+            Assert.StartsWith(Pid + ":lme_price_vector:LME Lead:", vector);
+            var curve = (object[,])Seam.Call("util_ReadHandle", vector);
+            Assert.Equal(13, curve.GetLength(0));
+            Assert.Equal(4, curve.GetLength(1));
+            Assert.Equal(new object[] { "prompt_date", "price", "is_listed", "is_anchor" }, Line(curve, 0));
+            Assert.Equal(new object[] { "datetime64[D]", "float64", "bool", "bool" }, Line(curve, 1));
+            // Eleven prompts, 2 June to 16 June 2027, ten dollars a calendar day.
+            Assert.Equal(new[] { 46540.0, 46541.0, 46542.0, 46545.0, 46546.0, 46547.0, 46548.0, 46549.0, 46552.0, 46553.0, 46554.0 }, Enumerable.Range(2, 11).Select(r => (double)curve[r, 0]).ToArray());
+            Assert.Equal(new[] { 2600.0, 2610.0, 2620.0, 2650.0, 2660.0, 2670.0, 2680.0, 2690.0, 2720.0, 2730.0, 2740.0 }, Prices(curve));
+            // The two anchors, the listed Wednesday with no quote, and the 10th, a later day's Cash prompt.
+            Assert.Equal(new object[] { 46540.0, 2600.0, true, true }, Line(curve, 2));
+            Assert.Equal(new object[] { 46547.0, 2670.0, true, false }, Line(curve, 7));
+            Assert.Equal(new object[] { 46548.0, 2680.0, false, false }, Line(curve, 8));
+            Assert.Equal(new object[] { 46554.0, 2740.0, true, true }, Line(curve, 12));
+            Assert.Equal(8, Enumerable.Range(2, 11).Count(r => !(bool)curve[r, 2]));
+            // A quote on the Wednesday between is a third anchor, and the line bends at it.
+            var bent = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateLMEPriceVector", calendar, Column(46540.0, 46547.0, 46554.0), Column(2600.0, 2530.0, 2740.0)));
+            Assert.Equal(new[] { 2600.0, 2590.0, 2580.0, 2550.0, 2540.0, 2530.0, 2560.0, 2590.0, 2680.0, 2710.0, 2740.0 }, Prices(bent));
+            Assert.Equal(new object[] { 46547.0, 2530.0, true, true }, Line(bent, 7));
+            // One quote is a vector of one price.
+            var one = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateLMEPriceVector", calendar, 46547.0, 2670.0));
+            Assert.Equal(3, one.GetLength(0));
+            Assert.Equal(new object[] { 46547.0, 2670.0, true, true }, Line(one, 2));
+            // The retained prompt of 19 June 2030 is an anchor on its own date while its settlement is
+            // unresolved, and resolving it to the 20th moves no cell of the table.
+            var held = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateLMEPriceVector", calendar, Column(47618.0, 47653.0, 47681.0), Column(2500.0, 2535.0, 2507.0)));
+            var settled = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateLMEPriceVector", CalendarOf(47654.0), Column(47618.0, 47653.0, 47681.0), Column(2500.0, 2535.0, 2507.0)));
+            Assert.Equal(46, held.GetLength(0));
+            Assert.Equal(new object[] { 47653.0, 2535.0, true, true }, Line(held, Enumerable.Range(2, 44).Single(r => (double)held[r, 0] == 47653.0)));
+            Assert.Equal(new object[] { 47654.0, 2534.0, false, false }, Line(held, Enumerable.Range(2, 44).Single(r => (double)held[r, 0] == 47654.0)));
+            Assert.Equal(held, settled);
+            // What is refused, the library's by row and the seam's by cell and by kind.
+            Assert.Equal("#ERROR _CreateLMEPriceVector: ValueError: anchor_dates row 2 is 2027-06-10, expected a prompt the exchange lists for the calendar's valuation date, 2026-12-24, from 2026-12-30 to 2032-03-17; util_ReadLMEPrompts lists them", Seam.Call("_CreateLMEPriceVector", calendar, Column(46540.0, 46548.0), Column(2600.0, 2680.0)));
+            Assert.Equal("#ERROR _CreateLMEPriceVector: ValueError: anchor_dates row 2 is 2027-06-02, expected a date after row 1's 2027-06-16", Seam.Call("_CreateLMEPriceVector", calendar, Column(46554.0, 46540.0), Column(2740.0, 2600.0)));
+            Assert.Equal("#ERROR _CreateLMEPriceVector: ValueError: anchor_dates rows 1 and 2 are both 2027-06-02, expected each prompt once", Seam.Call("_CreateLMEPriceVector", calendar, Column(46540.0, 46540.0), Column(2600.0, 2740.0)));
+            Assert.Equal("#ERROR _CreateLMEPriceVector: ValueError: anchor_prices has 1 price, expected 2, one per anchor date", Seam.Call("_CreateLMEPriceVector", calendar, Column(46540.0, 46554.0), 2600.0));
+            Assert.Equal("#ERROR _CreateLMEPriceVector: anchor_prices cell (2, 1) is blank, expected number", Seam.Call("_CreateLMEPriceVector", calendar, Column(46540.0, 46554.0), Column(2600.0, ExcelEmpty.Value)));
+            Assert.Equal("#ERROR _CreateLMEPriceVector: anchor_dates cell (2, 1) is text '16-Jun-2027', expected date", Seam.Call("_CreateLMEPriceVector", calendar, Column(46540.0, "16-Jun-2027"), Column(2600.0, 2740.0)));
+            Assert.Equal("#ERROR _CreateLMEPriceVector: calendar is lme price vector handle '" + vector + "', expected calendar handle", Seam.Call("_CreateLMEPriceVector", vector, Column(46540.0, 46554.0), Column(2600.0, 2740.0)));
         }
     }
 }
