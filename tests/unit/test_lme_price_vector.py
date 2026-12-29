@@ -247,6 +247,45 @@ def test_resolving_the_settlement_moves_no_date_no_price_and_no_flag() -> None:
     assert was.is_anchor.tolist() == now.is_anchor.tolist()
 
 
+# --- the vector is its calendar's ---------------------------------------------------------------
+
+
+def test_a_new_valuation_day_is_a_new_calendar_and_holds_the_quotes_to_its_listing() -> None:
+    # Valued 24 December, Cash is the 30th and both quotes are on listed prompts. Valued the
+    # 31st the calendar is another one and Cash is 5 January: the same two cells make no
+    # vector, the first quote being on a prompt that has passed.
+    anchors, given_prices = ["2026-12-30", "2027-03-24"], [2000.0, 2084.0]
+    eve = vector(LEAD, anchors, given_prices)
+    assert eve.calendar is LEAD
+    assert at(eve, "2026-12-30") == (2000.0, True, True)
+    rolled = an_lme_calendar("2026-12-31", "lead", RETAINED, first="2026-11-02")
+    with pytest.raises(ValueError) as refused:
+        vector(rolled, anchors, given_prices)
+    assert str(refused.value) == (
+        "anchor_dates row 1 is 2026-12-30, expected a prompt the exchange lists for the "
+        "calendar's valuation date, 2026-12-31, from 2027-01-05 to 2032-03-17; "
+        "util_ReadLMEPrompts lists them"
+    )
+    # Quotes the new day lists make a vector over the new calendar, and of no other.
+    again = vector(rolled, ["2027-01-05", "2027-03-24"], given_prices)
+    assert again.calendar is rolled
+    assert str(again.calendar.valuation_date.as_of) == "2026-12-31"
+
+
+def test_an_index_made_again_is_another_calendar_and_so_another_vector() -> None:
+    # The same metal, the same day, the same name and the same dates, made a second time: a
+    # vector is of the calendar it was given, by the object, so the two are told apart though
+    # nothing a cell shows of them differs.
+    twin = an_lme_calendar("2026-12-24", "lead", RETAINED, first="2026-11-02")
+    anchors, given_prices = ["2027-06-02", "2027-06-16"], [2600.0, 2740.0]
+    one, other = vector(LEAD, anchors, given_prices), vector(twin, anchors, given_prices)
+    assert one.calendar is LEAD and other.calendar is twin
+    assert one.calendar.index is not other.calendar.index
+    assert one.calendar.index.name == other.calendar.index.name
+    assert one.dates.tolist() == other.dates.tolist()
+    assert one.prices.tolist() == other.prices.tolist()
+
+
 # --- reading a price off the vector -------------------------------------------------------------
 
 
