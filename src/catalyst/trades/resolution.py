@@ -19,7 +19,7 @@ docs/library/trades/create-trades.md is the page."""
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import partial
-from typing import Any, Final, Generic, TypeVar, assert_never, cast
+from typing import Any, Final, Generic, TypeVar, assert_never, cast, overload
 
 import numpy as np
 from numpy.typing import NDArray
@@ -42,10 +42,11 @@ from catalyst.index_definitions.index import (
     CodedIndex,
     CodedSchedule,
     Index,
+    LmeIndex,
     Schedule,
     all_with_codes,
 )
-from catalyst.index_definitions.kind import CodedKind, Kind
+from catalyst.index_definitions.kind import CodedKind, Kind, LmeKind
 from catalyst.index_definitions.lme_schedule import LmeSchedule
 from catalyst.index_definitions.power_block import (
     ONE_DAY,
@@ -59,7 +60,7 @@ from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FIXED_FLOAT, FLOAT_FLOAT, FieldType
 from catalyst.instruments.fields import DatesOrTexts, FieldValues
 from catalyst.trades.encoding import Encoded, encoded
-from catalyst.trades.observations import Observations, last_days, observed
+from catalyst.trades.observations import Observations, last_days, lme_observations, observed
 from catalyst.trades.schedule_methods import METHODS
 from catalyst.trades.template import (
     DayOrRule,
@@ -77,6 +78,7 @@ from catalyst.trades.terms import (
     FREQUENCIES,
     CodedTerms,
     LegInputs,
+    LmeTerms,
     PaymentTerms,
     PriceUnit,
     ResolvedTrades,
@@ -167,11 +169,34 @@ class Trades(Generic[S_co, K_co]):
     entered_codes: tuple[str, ...]
 
 
-# A batch on indexes whose schedules list their contracts by code, the one every batch made
-# today is. Written bare, `Trades` is a batch on an index of any kind, what a handle resolves to.
+# A batch on indexes whose schedules list their contracts by code, and one on an LME index,
+# whose contracts are its own prompt dates. Written bare, `Trades` is a batch on an index of
+# any kind, what a handle resolves to.
 type CodedTrades = Trades[CodedSchedule, CodedKind]
+type LmeTrades = Trades[LmeSchedule, LmeKind]
+# What the rows entered for their contract codes: which rows entered one, and their texts.
+type Entered = tuple[NDArray[np.bool_], tuple[str, ...]]
 
 
+@overload
+def trades(
+    indexes: Sequence[CodedIndex],
+    ticket: FieldValues,
+    template: TradeTemplate,
+    units: UnitConversions,
+    counter: WorkCounter,
+    calendars: HolidayCalendars | None = None,
+) -> CodedTrades: ...
+@overload
+def trades(
+    indexes: Sequence[LmeIndex],
+    ticket: FieldValues,
+    template: TradeTemplate,
+    units: UnitConversions,
+    counter: WorkCounter,
+    calendars: HolidayCalendars | None = None,
+) -> LmeTrades: ...
+@overload
 def trades(
     indexes: Sequence[Index],
     ticket: FieldValues,
@@ -179,22 +204,56 @@ def trades(
     units: UnitConversions,
     counter: WorkCounter,
     calendars: HolidayCalendars | None = None,
-) -> CodedTrades:
+) -> Trades: ...
+def trades(
+    indexes: Sequence[Index],
+    ticket: FieldValues,
+    template: TradeTemplate,
+    units: UnitConversions,
+    counter: WorkCounter,
+    calendars: HolidayCalendars | None = None,
+) -> Trades:
     """The one way to make Trades: resolution, which makes each leg's schedule methods'
     observations on the way to the payment days, one index or since two-index-fixed-float.md
     two, then encoding over the terms and those observations, the unit tables and the counter
-    passed in and never looked up; a failure in any publishes nothing."""
+    passed in and never looked up; a failure in any publishes nothing. The batch comes back
+    typed by the indexes it was made on: one with contract codes, one on an LME index, or,
+    for a caller that holds an index of any kind, the seam, a batch of any."""
     terms, observations, entered = resolved(indexes, ticket, template, counter, calendars)
     return Trades(terms, encoded(terms, observations, units, counter), *entered)
 
 
+@overload
+def resolved(
+    indexes: Sequence[CodedIndex],
+    ticket: FieldValues,
+    template: TradeTemplate,
+    counter: WorkCounter,
+    calendars: HolidayCalendars | None = None,
+) -> tuple[CodedTerms, tuple[Observations, ...], Entered]: ...
+@overload
+def resolved(
+    indexes: Sequence[LmeIndex],
+    ticket: FieldValues,
+    template: TradeTemplate,
+    counter: WorkCounter,
+    calendars: HolidayCalendars | None = None,
+) -> tuple[LmeTerms, tuple[Observations, ...], Entered]: ...
+@overload
 def resolved(
     indexes: Sequence[Index],
     ticket: FieldValues,
     template: TradeTemplate,
     counter: WorkCounter,
     calendars: HolidayCalendars | None = None,
-) -> tuple[CodedTerms, tuple[Observations, ...], tuple[NDArray[np.bool_], tuple[str, ...]]]:
+) -> tuple[ResolvedTrades, tuple[Observations, ...], Entered]: ...
+def resolved(
+    indexes: Sequence[Index],
+    ticket: FieldValues,
+    template: TradeTemplate,
+    counter: WorkCounter,
+    calendars: HolidayCalendars | None = None,
+) -> tuple[ResolvedTrades, tuple[Observations, ...], Entered]:
     """The resolution child: the terms of a batch from a template and a ticket, checked in this
     order, the first failure being the message, and then the kernel's own rules; with them the
     observations the schedule method gave the components, one Observations per leg, made once
@@ -328,9 +387,17 @@ def resolved(
             f"indexes are {len(indexes)}, expected one or two; a batch is on one index or, since "
             "two-index-fixed-float.md, on a pair"
         )
-    # The one place a batch's indexes are held to schedules with contract codes: an LME index,
-    # whose contracts are prompt dates, is refused here, before any code is read.
-    indexes = all_with_codes(indexes, "trades are not supported on an LME index")
+    alone = indexes[0]
+    if len(indexes) == 1 and alone.kind is Kind.LME:
+        # An LME index, whose contracts are prompt dates, is booked alone and resolved by its
+        # own rules, issue 383; beside another index it is refused below, by its place.
+        lme = cast(LmeIndex, alone)  # what the kind just said
+        return _resolved_on_lme(lme, ticket, template, counter, calendars)
+    # The one place a batch's indexes are held to schedules with contract codes, before any
+    # code is read.
+    indexes = all_with_codes(
+        indexes, "an LME index is booked alone, and a pair with one is not built"
+    )
     index = indexes[0]
     paired = len(indexes) == 2
     spread = template.instrument is FLOAT_FLOAT
@@ -840,7 +907,7 @@ def _the_fixed_units(
 
 
 def the_specification(
-    index: CodedIndex, where: str, name: str, owner: str = "the index's specifications"
+    index: Index, where: str, name: str, owner: str = "the index's specifications"
 ) -> int:
     """The row of the index's specifications the quantity unit names, exactly: no trimming, no
     case folding, no alias and no first row taken for want of a match, the index's names being
@@ -1068,6 +1135,136 @@ def resolve_periods(
     return RowPeriods(occurrence, contracts, start, end, window, on, (entered, codes), len(spans))
 
 
+def _resolved_on_lme(
+    index: LmeIndex,
+    ticket: FieldValues,
+    template: TradeTemplate,
+    counter: WorkCounter,
+    calendars: HolidayCalendars | None,
+) -> tuple[LmeTerms, tuple[Observations, ...], Entered]:
+    """The resolution of a batch on an LME index, issue 383: a bilateral, financially settled
+    average of the Official Cash prices of the LME trading days between each row's two
+    dates, one average and one payment a row. The fields are read as on any index and by
+    the same steps, in the same order: none supplied by both, the required ones present,
+    the quantity unit a specification of the index by its exact name, the method, the
+    route, the settlement, the basis and the frequency from their lists, a fixed price's
+    unit both fields or neither, and each conditional field present exactly when its
+    condition holds. The index was made with a reporting lot.
+
+    Each row is a window, its start_date to its end_date inclusive, _the_lme_windows: an LME
+    contract is a prompt date, and no contract code names a period. Its observations are
+    the window's LME trading days, an equal share each, each holding its Cash prompt, and
+    the batch's prompts are the distinct ones in date order, lme_observations, made from
+    the schedule's two calendars alone, with no valuation date and no price vector read.
+    A row's payment is its date, or its rule counted from its last observation on its own
+    payment calendar, as on any index; a prompt's settlement date has no part in it.
+
+    Then the kernel's rules, resolved_trades, lme_rules first among them: one index, the
+    bilateral route, `onetime`, `asian`, a quantity of the whole period and a nearby of 1,
+    each refused there, once, by its trade. Each component's contract is the row among the
+    prompts of its first observation's Cash prompt.
+
+    Work: one occurrence and one component per ticket row; `lme_days_mapped`, one per
+    observation; the payment rules and keys as on any index; no schedule code and no ticket
+    code read."""
+    fields = _fields(template, ticket)
+    if template.instrument is FLOAT_FLOAT:
+        spread_legs(1)
+    _the_required(fields)
+    specifications, by_unit = _each_distinct(
+        fields,
+        "quantity_unit",
+        partial(the_specification, index, owner=specification_words(index, False)),
+    )
+    methods, by_method = _each_distinct(fields, "schedule_method", schedule_method_of)
+    route = route_of(fields.where("route", 0), fields.one_text("route"))
+    settlement = settlement_of(
+        fields.where("settlement_method", 0), fields.one_text("settlement_method")
+    )
+    bases, by_basis = _each_distinct(fields, "quantity_per", quantity_per_of)
+    frequencies, by_frequency = _each_distinct(
+        fields, "settlement_frequency", settlement_frequency_of
+    )
+    price_units, price_unit = _the_fixed_units(fields)
+    _the_conditions(fields, route, settlement)
+    _the_leg_fields(fields, False)
+    reporting_lot_of(index)
+    trade_ids = fields.ids("trade_id")
+    periods = _the_lme_windows(fields, trade_ids)
+    occurrence = periods.occurrence
+    observations, prompts = lme_observations(
+        index.schedule,
+        periods.start,
+        periods.end,
+        lambda k: named_trade(trade_ids, int(occurrence[k])),
+        counter,
+    )
+    payment = _the_payments(
+        route, settlement, fields, (observations,), occurrence, trade_ids, counter, calendars
+    )
+    # Each component's contract, the Cash prompt of its first observation: the observations
+    # stand in component order, so one search finds the first of each.
+    first = np.searchsorted(observations.component, np.arange(occurrence.size, dtype=np.intp))
+    contract = cast(NDArray[np.intp], observations.contract)[first]  # an LME leg's hold it
+    counter.hit(RESOLVED_OCCURRENCES, fields.rows)
+    counter.hit(RESOLVED_COMPONENTS, int(occurrence.size))
+    terms = resolved_trades(
+        template.instrument,
+        index,
+        np.array(specifications, dtype=np.intp)[by_unit],
+        route,
+        settlement,
+        np.array([METHODS.index(m) for m in methods], dtype=np.intp)[by_method],
+        np.array([BASES.index(b) for b in bases], dtype=np.intp)[by_basis],
+        np.array([FREQUENCIES.index(f) for f in frequencies], dtype=np.intp)[by_frequency],
+        fields.nearbys("nearby"),
+        trade_ids,
+        fields.labels("clearing_house"),
+        fields.labels("broker"),
+        fields.dates("trade_date"),
+        occurrence,
+        contract,
+        fields.numbers("quantity")[occurrence],
+        periods.start,
+        periods.end,
+        fields.numbers(price_words(template.instrument)[0])[occurrence],
+        payment,
+        counterparty=fields.labels("counterparty"),
+        marketing_reserve=fields.amounts("marketing_reserve", marketing_reserves),
+        cva_reserve=fields.amounts("cva_reserve", finite_amounts),
+        discount_curve_key=fields.keys("discount_curve_key"),
+        payment_holiday_key=fields.labels("payment_holiday_key"),
+        price_units=price_units,
+        price_unit=price_unit,
+        prompts=prompts,
+    )
+    return terms, (observations,), periods.entered
+
+
+def _the_lme_windows(fields: _Fields, trade_ids: NDArray[np.int64] | None) -> RowPeriods:
+    """Each row's period on an LME index, issue 383: the days from its start_date to its
+    end_date inclusive, one component a row whatever months it crosses. A row holds both
+    dates: an LME contract is a prompt date, so no contract code names a period, and the
+    first row with neither date is refused by its trade before any code is read. A code
+    beside both dates is kept as entered text and read for nothing, as on any index. Then
+    the periods' own rules, resolve_periods, in its words: one date without the other, and
+    an end before its start, each by its row. No schedule is read, a window being bound to
+    no contract: its days' Cash prompts are the observations' to make."""
+    code_on, codes = fields.period_texts("contract_code")
+    start_on, starts = fields.period_dates("start_date")
+    end_on, ends = fields.period_dates("end_date")
+    undated = ~(start_on | end_on)
+    if undated.any():
+        i = int(undated.argmax())
+        raise ValueError(
+            f"{named_trade(trade_ids, i)} has no start_date and end_date, expected both on an "
+            "LME index; an LME contract is a prompt date, so a period is booked by its first "
+            "and last day and never by a contract_code"
+        )
+    every = np.ones(fields.rows, dtype=np.bool_)  # each row one window
+    return resolve_periods(code_on, codes, start_on, starts, end_on, ends, fields.where, every, ())
+
+
 def contract_days(schedule: TradeSchedule) -> NDArray[np.datetime64]:
     """The day each contract of the schedule prices on last: a futures contract's expiry, a
     published month's last publication date, a Gas Daily month's last flow day; what a onetime
@@ -1149,7 +1346,7 @@ def _the_contracts(
     return contract
 
 
-def specification_words(index: CodedIndex, paired: bool) -> str:
+def specification_words(index: Index, paired: bool) -> str:
     """The words a refusal names an index's specifications by: the index's, or with two indexes
     the index's by name, since a batch on a pair must say whose, and since issue 321 a request
     for quote on one, rfq.py."""

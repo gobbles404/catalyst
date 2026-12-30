@@ -161,25 +161,22 @@ def test_an_lme_index_is_refused_by_where_it_stands_and_why() -> None:
 # --- every reader of a code refuses before it looks one up --------------------------------------
 
 
-def test_a_batch_of_trades_refuses_an_lme_index() -> None:
+def test_a_batch_of_trades_refuses_an_lme_index_beside_another() -> None:
+    # Alone, an LME index books an average by its dates since issue 383, test_lme_swaps.py.
+    # Beside an index with codes it is refused before any code is read, named by its place,
+    # whichever place that is, by the batch's maker and by the resolution alike.
     ticket, template = a_ticket(NG_TICKET), a_template(NG_TEMPLATE)
-    alone = (
-        f"index 'LME Lead' is an LME index, {EXPECTED}; trades are not supported on an LME index"
-    )
-    with pytest.raises(ValueError) as failure:
-        trades((LME,), ticket, template, UNITS, WorkCounter(), the_calendars())
-    assert str(failure.value) == alone
-    with pytest.raises(ValueError) as failure:
-        resolved((LME,), ticket, template, WorkCounter(), the_calendars())
-    assert str(failure.value) == alone
-    # Beside an index with codes it is named by its place, whichever place that is.
     for pair, place in (((NG, LME), 2), ((LME, NG), 1)):
+        refusal = (
+            f"index {place} 'LME Lead' is an LME index, {EXPECTED}; an LME index is booked "
+            "alone, and a pair with one is not built"
+        )
         with pytest.raises(ValueError) as failure:
             trades(pair, ticket, template, UNITS, WorkCounter(), the_calendars())
-        assert str(failure.value) == (
-            f"index {place} 'LME Lead' is an LME index, {EXPECTED}; trades are not supported on "
-            "an LME index"
-        )
+        assert str(failure.value) == refusal
+        with pytest.raises(ValueError) as failure:
+            resolved(pair, ticket, template, WorkCounter(), the_calendars())
+        assert str(failure.value) == refusal
 
 
 def test_a_request_for_quote_refuses_an_lme_index() -> None:

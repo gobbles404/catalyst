@@ -21,13 +21,9 @@ from lme_fixtures import on_the_sheet as sheet_chain
 from lme_reference import CASH, OBSERVATION
 from test_trade_valuation import (
     ENTRY,
-    NG_HEADERS,
-    NG_ROWS,
-    NG_TEMPLATE,
     row,
     rows,
     spilled,
-    templated,
 )
 
 from catalyst.calendar.calendar import (
@@ -430,11 +426,6 @@ def test_the_functions_that_read_a_contract_code_refuse_an_lme_index_or_calendar
         "#ERROR util_ReadPrompt: ValueError: calendar is an LME calendar, "
         f"{EXPECTED} calendar; an LME contract is a prompt date and has no code, and "
         "util_ReadLMEPrompts lists them"
-    )
-    template = templated([*NG_TEMPLATE], [*NG_TEMPLATE.values()])
-    assert ENTRY["_CreateTrades"](template, index, row(*NG_HEADERS), rows(*NG_ROWS)) == (
-        f"#ERROR _CreateTrades: ValueError: index 'LME lead' is an LME index, {EXPECTED} index; "
-        "trades are not supported on an LME index"
     )
     assert ENTRY["util_InterpolateContracts"](
         index, rows(["J27"], ["M27"]), rows([70.0], [76.0])

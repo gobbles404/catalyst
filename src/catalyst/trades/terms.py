@@ -43,7 +43,7 @@ from catalyst.index_definitions.index_conventions import (
     a_unit_of,
     listed,
 )
-from catalyst.index_definitions.kind import CodedKind, Kind, described
+from catalyst.index_definitions.kind import CodedKind, Kind, LmeKind, described
 from catalyst.index_definitions.lme_schedule import LmeSchedule
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.instruments.definitions import FLOAT_FLOAT, Instrument
@@ -51,6 +51,7 @@ from catalyst.instruments.fields import DatesOrTexts
 from catalyst.trades.schedule_methods import (
     METHODS,
     ScheduleMethod,
+    averages_an_lme_window,
     averages_pricing_days,
     permits_physical_settlement,
     supported_on_gas_daily,
@@ -209,6 +210,15 @@ class LegTerms(Generic[S_co, K_co]):
     floating price is paid, not received, by a positive quantity, the second leg of a float_float
     and no other, read once by the encoding, which signs the leg's amounts with it.
 
+    On an LME index, issue 383, the leg's contracts are prompt dates, and the schedule lists
+    none: prompts is the leg's own list of them, the Cash prompt of every day the batch
+    observes, in date order, each once, read-only, where a leg of another kind counts along
+    its schedule's codes, and None on such a leg. contract[k] is then a row of prompts, the
+    Cash prompt of the component's first observation, as a onetime component's is the
+    contract pricing its window's first day, and schedule_month the calendar month of each
+    row of prompts. They are dates and nothing of a valuation day: whether a prompt is
+    listed, and what it is worth, is asked when the batch is valued, by its date.
+
     Written `LegTerms` it is a leg on an index of any kind; `CodedLegTerms` is one on an
     index whose schedule lists its contracts by code, the index's own two type parameters
     carried through, as a calendar carries them."""
@@ -221,6 +231,7 @@ class LegTerms(Generic[S_co, K_co]):
     contract: NDArray[np.intp]
     schedule_month: NDArray[np.int64]
     subtracted: bool
+    prompts: NDArray[np.datetime64] | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -346,6 +357,9 @@ class ResolvedTrades(Generic[S_co, K_co]):
 # or its expiry takes. Written bare, each is one on an index of any kind.
 type CodedLegTerms = LegTerms[CodedSchedule, CodedKind]
 type CodedTerms = ResolvedTrades[CodedSchedule, CodedKind]
+# And on an LME index, whose contracts are the leg's own prompt dates.
+type LmeLegTerms = LegTerms[LmeSchedule, LmeKind]
+type LmeTerms = ResolvedTrades[LmeSchedule, LmeKind]
 
 
 def named_trade(trade_ids: NDArray[np.int64] | None, row: int) -> str:
@@ -358,9 +372,9 @@ def named_trade(trade_ids: NDArray[np.int64] | None, row: int) -> str:
     return f"trade {int(trade_ids[row])} at row {row + 1}"
 
 
-def resolved_trades(
+def resolved_trades[S: Schedule, K: Kind](
     instrument: Instrument,
-    index: CodedIndex,
+    index: Index[S, K],
     specification: NDArray[np.intp],
     route: Route,
     settlement: Settlement,
@@ -390,7 +404,8 @@ def resolved_trades(
     price_units: tuple[PriceUnit, ...] | None = None,
     price_unit: NDArray[np.intp] | None = None,
     delivery_hours: NDArray[np.int64] | None = None,
-) -> CodedTerms:
+    prompts: NDArray[np.datetime64] | None = None,
+) -> ResolvedTrades[S, K]:
     """The one way to make ResolvedTrades: the rules of the first fixed_float profile, checked once,
     in this order, the first failure being the message; then the columns copied and frozen, the
     index's own into the batch's one leg, since two-index-fixed-float.md, and the trade's own
@@ -494,6 +509,15 @@ def resolved_trades(
     caller, who has the counter the count is reported to, as the payment days are, and
     required here where a row is booked per hour. The component's quantity is then megawatt
     hours, formed once: the entered count times one lot's megawatts times the hours.
+
+    On an LME index, issue 383, a batch is held to lme_rules before any other rule of its
+    terms: one index, the bilateral route, a onetime period, the asian method and a
+    quantity of the whole period. Its contracts are the leg's own Cash prompt dates,
+    prompts, the caller's, who made them with the observations and has the counter their
+    work is reported to, required here and kept by the leg: contract[k] is a row of them,
+    and their calendar months stand where a schedule's months do. A batch on an index of
+    any other kind is given none. The terms come back typed by the index they were made
+    on, the index's own two type parameters carried through.
     """
     spread = instrument is FLOAT_FLOAT
     if spread:
@@ -517,6 +541,31 @@ def resolved_trades(
     _the_selections(
         index, specification, schedule_method, quantity_per, settlement_frequency, occurrences
     )
+    # The leg's contracts as it counts them: the schedule's codes, with the months the
+    # resolution read off them, or on an LME index the batch's own Cash prompts.
+    match schedule:
+        case LmeSchedule():
+            lme_rules(
+                route,
+                settlement_frequency,
+                schedule_method,
+                quantity_per,
+                second_leg is not None,
+                partial(named_trade, trade_ids),
+            )
+            if prompts is None:
+                raise ValueError(
+                    "prompts is missing, expected the Cash prompts of the batch's observations, "
+                    "in date order, with an LME index"
+                )
+            codes: tuple[str, ...] = ()
+            listed, held = int(prompts.size), prompts
+            months = prompts.astype("datetime64[M]").astype(np.int64)
+        case FuturesSchedule() | PublishedSchedule() | GasDailySchedule():
+            codes = schedule.codes
+            listed, held, months = len(codes), None, schedule_month
+        case _:
+            assert_never(schedule)
     hourly = hourly_rules(
         index, specification, quantity_per, second_leg is not None, partial(named_trade, trade_ids)
     )
@@ -544,7 +593,7 @@ def resolved_trades(
     _the_components(occurrence, quantity, start_date, end_date, trade_ids, occurrences, settlement)
     onetime = settlement_frequency[occurrence] == FREQUENCIES.index(SettlementFrequency.ONETIME)
     _the_monthly_components(start_date, end_date, onetime, trade_ids, occurrence)
-    _the_contract_column(contract, occurrence, len(schedule.codes), "contract")
+    _the_contract_column(contract, occurrence, listed, "contract")
     by_hour, megawatts, hours = _the_hourly_components(
         index,
         specification,
@@ -553,31 +602,28 @@ def resolved_trades(
         start_date,
         end_date,
         delivery_hours,
-        lambda k: (
-            f"{schedule.codes[int(contract[k])]} of {named_trade(trade_ids, int(occurrence[k]))}"
-        ),
+        lambda k: f"{codes[int(contract[k])]} of {named_trade(trade_ids, int(occurrence[k]))}",
     )
     _the_prices(price, occurrence, trade_ids, price_words(instrument)[0])
     units, unit_of_occurrence = _the_price_units(index, price_units, price_unit, occurrences)
-    legs = (
-        _the_leg(
-            index, schedule, lot, specification, schedule_method, contract, schedule_month, False
-        ),
+    first = _the_leg(
+        index, schedule, lot, specification, schedule_method, contract, months, codes, False, held
     )
+    legs: tuple[LegTerms[S, K], ...] = (first,)
     if second_leg is not None:
-        legs = (
-            *legs,
-            _the_second_leg(
-                index,
-                second_leg,
-                settlement,
-                settlement_frequency,
-                trade_ids,
-                occurrence,
-                occurrences,
-                spread,
-            ),
+        # An LME index is booked alone, lme_rules, so beside a second leg the first has codes,
+        # and the second is typed as the first is.
+        second = _the_second_leg(
+            cast(CodedIndex, index),
+            second_leg,
+            settlement,
+            settlement_frequency,
+            trade_ids,
+            occurrence,
+            occurrences,
+            spread,
         )
+        legs = (first, cast(LegTerms[S, K], second))
     pays = _the_payment(settlement, payment, occurrences, occurrence.size)
     quantities = _frozen_numbers(quantity)
     starts, ends = _frozen_days(start_date), _frozen_days(end_date)
@@ -686,7 +732,7 @@ def spread_unit(spread: bool, price_units: tuple[PriceUnit, ...] | None) -> None
 
 
 def _the_price_units(
-    index: CodedIndex,
+    index: Index,
     price_units: tuple[PriceUnit, ...] | None,
     price_unit: NDArray[np.intp] | None,
     occurrences: int,
@@ -802,21 +848,25 @@ def _the_prices(
     finite_prices(price, lambda k: f"{field} of {named_trade(trade_ids, int(occurrence[k]))}")
 
 
-def _the_leg(
-    index: CodedIndex,
-    schedule: TradeSchedule,
+def _the_leg[S: Schedule, K: Kind](
+    index: Index[S, K],
+    schedule: S,
     lot: ReportingLot,
     specification: NDArray[np.intp],
     schedule_method: NDArray[np.intp],
     contract: NDArray[np.intp],
     schedule_month: NDArray[np.int64] | None,
+    codes: tuple[str, ...],
     subtracted: bool,
-) -> CodedLegTerms:
+    prompts: NDArray[np.datetime64] | None = None,
+) -> LegTerms[S, K]:
     """A leg over its checked columns, each copied into its type and frozen; the schedule's
-    months the resolution's reading handed over or read here once, owned by the leg; and
-    whether a positive quantity pays its price, a float_float's second leg alone."""
+    months the resolution's reading handed over or read here once off its codes, owned by
+    the leg; whether a positive quantity pays its price, a float_float's second leg alone;
+    and on an LME index, issue 383, the leg's Cash prompts, frozen, whose months are the
+    ones handed over."""
     months = (
-        schedule_months(schedule.codes)
+        schedule_months(codes)
         if schedule_month is None
         else np.array(schedule_month, dtype=np.int64)
     )
@@ -830,6 +880,7 @@ def _the_leg(
         _frozen_rows(contract),
         months,
         subtracted,
+        None if prompts is None else _frozen_days(prompts),
     )
 
 
@@ -878,6 +929,7 @@ def _the_second_leg(
         second.schedule_method,
         second.contract,
         second.schedule_month,
+        schedule.codes,
         subtracted,
     )
 
@@ -957,25 +1009,17 @@ def pair_rules(
         )
 
 
-def trade_schedule_of(index: CodedIndex) -> TradeSchedule:
-    """The schedule of an index a fixed_float is booked on, typed as the kind rule found it: a
-    futures schedule, whose rows' expiry days settle the contracts, a published
-    schedule, whose prints a month averages, the one print of a monthly index such as
-    Inside FERC's among them, or, since issue 211, a Gas Daily schedule, whose months'
-    flow days a period averages. The steps that read a day off the schedule
-    dispatch on which it is."""
-    match index.kind:
-        case Kind.FUTURES:
-            return cast(FuturesSchedule, index.schedule)  # what the kind just said
-        case Kind.PUBLISHED:
-            return cast(PublishedSchedule, index.schedule)
-        case Kind.GAS_DAILY:
-            return cast(GasDailySchedule, index.schedule)
-        case _:
-            assert_never(index.kind)
+def trade_schedule_of[S: Schedule, K: Kind](index: Index[S, K]) -> S:
+    """The schedule of an index a trade is booked on, typed as its index types it: a futures
+    schedule, whose rows' expiry days settle the contracts, a published schedule, whose
+    prints a month averages, the one print of a monthly index such as Inside FERC's among
+    them, since issue 211 a Gas Daily schedule, whose months' flow days a period averages,
+    or since issue 383 an LME schedule, whose rules give each trading day its Cash prompt.
+    The steps that read a day off the schedule dispatch on which it is."""
+    return index.schedule
 
 
-def reporting_lot_of(index: CodedIndex) -> ReportingLot:
+def reporting_lot_of(index: Index) -> ReportingLot:
     """The specification the index reports delta in lots of, named when the index was made: a
     batch's delta is a count of it, so an index made without one is refused, in the resolution
     of a batch and in the kernel alike, before any row is read, and since issue 305 by a
@@ -990,7 +1034,7 @@ def reporting_lot_of(index: CodedIndex) -> ReportingLot:
 
 
 def _the_selections(
-    index: CodedIndex,
+    index: Index,
     specification: NDArray[np.intp],
     schedule_method: NDArray[np.intp],
     quantity_per: NDArray[np.intp],
@@ -1093,8 +1137,69 @@ def frequency_rules(
         )
 
 
+def lme_rules(
+    route: Route,
+    settlement_frequency: NDArray[np.intp],
+    schedule_method: NDArray[np.intp],
+    quantity_per: NDArray[np.intp],
+    paired: bool,
+    named: Callable[[int], str],
+) -> None:
+    """What a batch on an LME index is, issue 383, the kernel's rule, applied once, ahead of
+    the frequency's, the nearby's and the method's rules, which then find a batch they
+    take: a bilateral, financially settled average of the Official Cash prices of the LME
+    trading days of a period, one average and one payment. The rules in this order, the
+    first occurrence that breaks one refused in the words `named` gives it:
+
+    - one index: an LME index is booked alone, and a pair with one is not built;
+    - the bilateral route, a cleared average being an exchange's own contract;
+    - `onetime`: one period across the row's two dates, a calendar month among them,
+      booked by its first and last day, since a monthly strip is bound month by month to a
+      contract code and an LME schedule lists none;
+    - `asian`: every LME trading day of the period an equal share, each read on its Cash
+      prompt, the other methods taking a contract code's expiry;
+    - `period`: the quantity is the metal of the whole period.
+
+    A physical settlement is the frequency's to refuse, a onetime period being cash settled
+    on its average, and a nearby other than 1 the nearby's, nearby_rules."""
+    if paired:
+        raise ValueError(
+            "a second leg stands beside an LME index, expected none; an LME index is booked "
+            "alone, and a pair with one is not built"
+        )
+    if route is not Route.BILATERAL:
+        raise ValueError(
+            f"route is {route.value!r}, expected 'bilateral' on an LME index; a cleared "
+            "average on an LME index is not built"
+        )
+    monthly = settlement_frequency != FREQUENCIES.index(SettlementFrequency.ONETIME)
+    if monthly.any():
+        i = int(monthly.argmax())
+        raise ValueError(
+            f"settlement_frequency of {named(i)} is "
+            f"{FREQUENCY_NAMES[settlement_frequency[i]]!r}, expected 'onetime' on an LME index; "
+            "an average of Official Cash prices is one period across its two dates, and a "
+            "month is booked by its first and last day"
+        )
+    averaged = averages_an_lme_window(schedule_method)
+    if not averaged.all():
+        i = int((~averaged).argmax())
+        raise ValueError(
+            f"schedule_method of {named(i)} is {METHODS[int(schedule_method[i])].value!r}, "
+            "expected 'asian' on an LME index; an LME average takes the Official Cash price "
+            "of every trading day of its period, and no day is a contract code's expiry"
+        )
+    other = quantity_per != BASES.index(QuantityPer.PERIOD)
+    if other.any():
+        i = int(other.argmax())
+        raise ValueError(
+            f"quantity_per of {named(i)} is {BASIS_NAMES[quantity_per[i]]!r}, expected "
+            "'period' on an LME index; the quantity is the metal of the whole period"
+        )
+
+
 def hourly_rules(
-    index: CodedIndex,
+    index: Index,
     specification: NDArray[np.intp],
     quantity_per: NDArray[np.intp],
     paired: bool,
@@ -1187,7 +1292,7 @@ def whole_delivery_months(
 
 
 def _the_hourly_components(
-    index: CodedIndex,
+    index: Index,
     specification: NDArray[np.intp],
     hourly: NDArray[np.bool_] | None,
     occurrence: NDArray[np.intp],
@@ -1277,8 +1382,9 @@ def nearby_rules(
 ) -> None:
     """Each occurrence's nearby with the terms it stands under, since nearby-selection.md, the
     kernel's rule. A nearby above 1, a contract after the day's prompt, is priced on a futures
-    index alone, a published print counting toward its own month and a Gas Daily flow day
-    priced by its own, neither with a contract to roll; on one
+    index alone, a published print counting toward its own month, a Gas Daily flow day
+    priced by its own and since issue 383 an LME trading day by its Cash prompt, none with
+    a contract to roll; on one
     index, a later nearby on a pair not being built; under a financial settlement, a physical
     position delivering its own contract; and under the asian method, the expiry-based methods
     taking their own contract's days and icenearby, issue 361, being the first nearby with its
@@ -1297,6 +1403,11 @@ def nearby_rules(
         raise ValueError(
             f"nearby of {named(k)} is {int(nearby[k])}, expected 1 on a Gas Daily index; a "
             "flow day is priced by its own month, and there is no contract to roll"
+        )
+    if kind is Kind.LME:
+        raise ValueError(
+            f"nearby of {named(k)} is {int(nearby[k])}, expected 1 on an LME index; a day "
+            "is priced by its Cash prompt, and there is no contract to roll"
         )
     if paired:
         raise ValueError(
@@ -1332,7 +1443,7 @@ def nearby_rules(
 
 
 def _the_leg_selections(
-    index: CodedIndex,
+    index: Index,
     specification: NDArray[np.intp],
     schedule_method: NDArray[np.intp],
     occurrences: int,
@@ -2027,6 +2138,19 @@ def component_units(terms: ResolvedTrades) -> NDArray[np.object_]:
     if terms.delivery_hours is not None:
         words[hourly_components(terms)] = POWER_HOUR
     return words
+
+
+def contract_word(leg: LegTerms, row: int) -> str:
+    """One row of a leg's contracts in words, as a refusal names the contract pricing a day:
+    the schedule's code for it, `Z26`, or on an LME leg, issue 383, whose contracts are its
+    own Cash prompts, the prompt's date, `2026-11-12`."""
+    match leg.schedule:
+        case LmeSchedule():
+            return str(cast(NDArray[np.datetime64], leg.prompts)[row])  # an LME leg holds them
+        case FuturesSchedule() | PublishedSchedule() | GasDailySchedule():
+            return leg.schedule.codes[row]
+        case _:
+            assert_never(leg.schedule)
 
 
 def booked_words(

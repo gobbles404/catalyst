@@ -74,6 +74,14 @@ def supported_on_gas_daily(method: NDArray[np.intp]) -> NDArray[np.bool_]:
     return method == METHODS.index(ScheduleMethod.ASIAN)
 
 
+def averages_an_lme_window(method: NDArray[np.intp]) -> NDArray[np.bool_]:
+    """asian alone, issue 383: a period on an LME index is the average of the Official Cash
+    prices of its LME trading days, an equal share each, each day read on its Cash prompt.
+    The expiry-based methods and icenearby take the expiry of a contract code, and an LME
+    schedule lists none. The terms apply it, lme_rules."""
+    return method == METHODS.index(ScheduleMethod.ASIAN)
+
+
 def permits_physical_settlement(method: NDArray[np.intp]) -> NDArray[np.bool_]:
     """lastday alone, on a futures index: a penultimate, last3day, asian or icenearby future is
     cash settled on a price other than the expiry's settle, so a physical batch is lastday rows
