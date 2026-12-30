@@ -33,7 +33,7 @@ from catalyst.globals.unit_conversions import UnitConversions
 from catalyst.index_definitions.kind import Kind
 from catalyst.index_definitions.periods import balance_of, end_date, start_date
 from catalyst.instrumentation.work_counts import WorkCounter
-from catalyst.market.market import Market
+from catalyst.market.market import CodedMarket, Market, markets_with_codes
 from catalyst.quoting.request import (
     Pricing,
     Side,
@@ -80,6 +80,8 @@ def quote(
     flat or ftc, read once; the template holds every term a completed quote requires and none
     it refuses, and the terms agree; the template's frequency is monthly, since a label names
     months and _QuoteByDates prices a window, and its basis month or calday, the kernel's rule;
+    each market one with contract codes, an LME market refused by name and its place,
+    markets_with_codes, issue 335;
     one market or two, the template's second method with two and none with one, and two
     markets a pair by the batch's rules, the_pair, valued on one day;
     the collection is supplied for a bilateral quote, under either pricing, the key bound to
@@ -105,10 +107,11 @@ def quote(
     chosen = pricing_of(pricing)
     terms = the_terms(template, counter)
     by_the_month(terms, "a quote by contract code")
+    coded = markets_with_codes(markets, "a quote is not supported on an LME market")
     if "/" in contract_code:
-        return _spread_priced(markets, terms, chosen, curve_set, units, contract_code, counter)
+        return _spread_priced(coded, terms, chosen, curve_set, units, contract_code, counter)
     return _priced(
-        markets,
+        coded,
         terms,
         chosen,
         curve_set,
@@ -151,7 +154,7 @@ def quote_by_dates(
     chosen = pricing_of(pricing)
     terms = the_terms(template, counter)
     return _priced(
-        markets,
+        markets_with_codes(markets, "a quote is not supported on an LME market"),
         terms,
         chosen,
         curve_set,
@@ -164,7 +167,7 @@ def quote_by_dates(
 
 
 def _spread_priced(
-    markets: tuple[Market, ...],
+    markets: tuple[CodedMarket, ...],
     terms: Terms,
     pricing: Pricing,
     curve_set: DiscountCurveSet | None,
@@ -223,7 +226,7 @@ def _the_codes(contract_code: str) -> tuple[str, ...]:
 
 
 def _code_priced(
-    markets: tuple[Market, ...],
+    markets: tuple[CodedMarket, ...],
     terms: Terms,
     pricing: Pricing,
     curve: DiscountCurve | None,
@@ -255,12 +258,12 @@ def _code_priced(
 
 
 def _priced(
-    markets: tuple[Market, ...],
+    markets: tuple[CodedMarket, ...],
     terms: Terms,
     pricing: Pricing,
     curve_set: DiscountCurveSet | None,
     units: UnitConversions,
-    span: Callable[[tuple[Market, ...]], Span],
+    span: Callable[[tuple[CodedMarket, ...]], Span],
     period_of: Callable[[], str],
     counter: WorkCounter,
     dated: bool,
@@ -291,7 +294,7 @@ def _priced(
 
 
 def _readied(
-    markets: tuple[Market, ...],
+    markets: tuple[CodedMarket, ...],
     terms: Terms,
     curve_set: DiscountCurveSet | None,
     units: UnitConversions,
@@ -319,7 +322,7 @@ def _readied(
 
 
 def _period_priced(
-    markets: tuple[Market, ...],
+    markets: tuple[CodedMarket, ...],
     terms: Terms,
     pricing: Pricing,
     curve: DiscountCurve | None,
@@ -344,7 +347,9 @@ def _period_priced(
 # --- the span ------------------------------------------------------------------------------------
 
 
-def _the_span(contract_code: str, markets: tuple[Market, ...], name: str = "contract_code") -> Span:
+def _the_span(
+    contract_code: str, markets: tuple[CodedMarket, ...], name: str = "contract_code"
+) -> Span:
     """The first and the last day the request covers, as util_StartDate and util_EndDate read a
     label with the valuation day of the quote's markets, one day for both of a pair's: the
     grammar's refusal given again naming the argument as the

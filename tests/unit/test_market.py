@@ -32,7 +32,7 @@ from catalyst.index_definitions.index import CodedIndex, CodedSchedule
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.published_schedule import PublishedSchedule, published_schedule
 from catalyst.instrumentation.work_counts import WorkCounter
-from catalyst.market.market import Market, market
+from catalyst.market.market import CodedMarket, Market, market
 from catalyst.market.market_history import CodedHistory, market_history
 from catalyst.market_data.futures_fixings import futures_fixings
 from catalyst.market_data.gas_daily_fixings import gas_daily_fixings
@@ -733,7 +733,7 @@ def test_a_stand_in_is_a_price_like_any_other_and_moves_the_one_print_alone() ->
     assert september_average(released) == pytest.approx(3.30)
 
 
-def september_average(made: Market) -> float:
+def september_average(made: CodedMarket) -> float:
     """September's whole-month average by hand on a market valued with two of its four prints
     fixed: the two fixed prints' prices read off the history, rows 1 and 2 of the calendar, each
     of U26, row 1 of the schedule, and the two prints still to come at the month's quote."""

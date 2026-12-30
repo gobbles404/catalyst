@@ -18,9 +18,10 @@ from catalyst.index_definitions.contract_codes import month_label, schedule_mont
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
 from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.kind import Kind, described
+from catalyst.index_definitions.lme_schedule import LmeSchedule
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.instrumentation.work_counts import WorkCounter
-from catalyst.market.market import Market, Source
+from catalyst.market.market import CodedMarket, Market, Source
 from catalyst.market.market_history import CodedHistory, MarketHistory
 from catalyst.market_data.price_vector import PriceVector, price_vector
 
@@ -56,7 +57,7 @@ class _Read:
     fixing where it is not."""
 
     name: str
-    market: Market
+    market: CodedMarket
     rows: NDArray[np.intp]
     dates: NDArray[np.datetime64]
     calendar_rows: NDArray[np.intp]
@@ -180,7 +181,9 @@ def gas_daily_price_vector(
     )
 
 
-def gas_daily_market(market_history: MarketHistory, price_vector: GasDailyPriceVector) -> Market:
+def gas_daily_market(
+    market_history: MarketHistory, price_vector: GasDailyPriceVector
+) -> CodedMarket:
     """The market of a derived vector: the vector's own history and its prices, its first
     contract the one the vector found and, since issue 345, its three sources by reference,
     nothing checked again and nothing built. The history
@@ -246,13 +249,14 @@ def _read(
                 )
             dated = schedule.publication_date
             at = np.arange(listed, dtype=np.intp)  # a print a month: its row is the month's
-        case GasDailySchedule():
+        case GasDailySchedule() | LmeSchedule():
             raise ValueError(
                 f"{name}'s index {index.name!r} is {described(index.kind, 'index')}, expected "
                 "a futures index or a published index with one print per contract month"
             )
         case _:
             assert_never(schedule)
+    coded = cast(CodedMarket, market)  # what the schedule just said
     day = calendar.valuation_date.as_of
     if day != as_of:
         raise ValueError(
@@ -283,7 +287,7 @@ def _read(
     held = ~is_live & (calendar_rows >= 0) & (calendar_rows < calendar.dates.size)
     held[held] = calendar.is_priced[calendar_rows[held]]
     is_priced |= held
-    return _Read(name, market, rows, dates, calendar_rows, is_live, is_priced)
+    return _Read(name, coded, rows, dates, calendar_rows, is_live, is_priced)
 
 
 def _leading(flags: NDArray[np.bool_]) -> int:

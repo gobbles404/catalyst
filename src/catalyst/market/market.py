@@ -5,13 +5,32 @@ stopping before it; together the price on every priced period the quotes cover, 
 where the period has fixed and its contract's quote where it has not.
 docs/library/market/market.md is the page."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Generic, TypeVar, assert_never, cast
 
 import numpy as np
 from numpy.typing import NDArray
 
-from catalyst.market.market_history import CodedHistory, MarketHistory, history_with_codes
+from catalyst.index_definitions.kind import CODED, Kind, described
+from catalyst.market.lme_price_vector import LmePriceVector
+from catalyst.market.market_history import (
+    CodedHistory,
+    LmeHistory,
+    MarketHistory,
+    history_with_codes,
+)
 from catalyst.market_data.price_vector import PriceVector
+
+# The history a market is over and the vector its quotes are read off, the two it is typed
+# by: a history of any kind and either vector, what a handle resolves to, unless said.
+H_co = TypeVar("H_co", bound=MarketHistory, covariant=True, default=MarketHistory)
+V_co = TypeVar(
+    "V_co",
+    bound=PriceVector | LmePriceVector,
+    covariant=True,
+    default=PriceVector | LmePriceVector,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,13 +44,13 @@ class Source:
     month in delivery, and 0 where this market's price for the month has fixed and no quote
     moves it. docs/library/market/gas-daily-price-vector.md is the page."""
 
-    market: "Market"
+    market: "CodedMarket"
     contracts: NDArray[np.intp]
     weights: NDArray[np.float64]
 
 
 @dataclass(frozen=True, slots=True)
-class Market:
+class Market(Generic[H_co, V_co]):
     """The two objects the market was made from, kept by reference, and one number:
     first_contract is the row of the schedule whose contract the first unfixed period belongs
     to, counted from zero, so that the quote of the contract of any unfixed period the vector
@@ -42,10 +61,15 @@ class Market:
     made from, a derived Gas Daily vector's three with each month's contract and weight on
     each, and none for a vector of quotes typed in, so that an evaluation counts the risk of
     a derived price on the markets that move it. Nothing else is held: the periods, the
-    contracts, the flags, the fixings and the quotes stay where they are."""
+    contracts, the flags, the fixings and the quotes stay where they are.
 
-    market_history: CodedHistory
-    price_vector: PriceVector
+    Written `Market` it is a market over a history of any kind, what a handle resolves to;
+    `CodedMarket` is one over a history whose schedule lists its contracts by code, quoted
+    off a vector of one price a contract, and markets_with_codes the one step from the first
+    to the second."""
+
+    market_history: H_co
+    price_vector: V_co
     first_contract: int
     sources: tuple[Source, ...]
 
@@ -55,7 +79,7 @@ class Market:
         ends: the first contract and the vector's length, less one."""
         return self.first_contract + self.price_vector.prices.size - 1
 
-    def live_prices(self, contracts: NDArray[np.intp]) -> NDArray[np.float64]:
+    def live_prices(self: "CodedMarket", contracts: NDArray[np.intp]) -> NDArray[np.float64]:
         """The quotes of the contracts asked for, each a row of the schedule as the calendar's
         contract column holds it, in the order asked: the one place a live price is read, so
         the coverage rule is every reader's. A contract before the first one quoted or after
@@ -87,7 +111,38 @@ class Market:
         return prices[places]
 
 
-def market(market_history: MarketHistory, price_vector: PriceVector) -> Market:
+type CodedMarket = Market[CodedHistory, PriceVector]
+type LmeMarket = Market[LmeHistory, LmePriceVector]
+
+
+def markets_with_codes(markets: Sequence[Market], why: str) -> tuple[CodedMarket, ...]:
+    """The markets of a quote, a request or a batch of trades as markets over histories whose
+    schedules list their contracts by code, or refused: the one step from markets of any
+    kind, what handles resolve to, to markets a quote may be read off by its contract's row
+    of the schedule, taken once by whoever is about to read one, so that no reader after it
+    checks again. A market over an LME history is refused before any code is looked up, its
+    contracts being prompt dates, market_history.py's history_with_codes: by its place where
+    there are several, `market 2 'LME Aluminium'`, as the rules that match markets to legs
+    name one, as `market` alone where there is one, and in the words of what it was asked
+    for, `why`. One call whatever the count: the kinds are read in a loop over the handful
+    of markets a call takes, and the markets are handed back as they came."""
+    for place, each in enumerate(markets, start=1):
+        index = each.market_history.calendar.index
+        match index.kind:
+            case Kind.FUTURES | Kind.GAS_DAILY | Kind.PUBLISHED:
+                continue
+            case Kind.LME:
+                where = f"market {place}" if len(markets) > 1 else "market"
+                raise ValueError(
+                    f"{where} {index.name!r} is {described(index.kind, 'market')}, expected "
+                    f"{CODED} market; {why}"
+                )
+            case _:
+                assert_never(index.kind)
+    return cast(tuple[CodedMarket, ...], tuple(markets))  # what each kind just said
+
+
+def market(market_history: MarketHistory, price_vector: PriceVector) -> CodedMarket:
     """The one way to make a Market: three rules, checked once, in this order, the first
     failure being the message; then one number, and nothing built.
 

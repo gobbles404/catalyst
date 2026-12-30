@@ -25,7 +25,7 @@ from catalyst.index_definitions.index import CodedIndex, CodedSchedule
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.published_schedule import published_schedule
 from catalyst.instrumentation.work_counts import WorkCounter
-from catalyst.market.market import Market, market
+from catalyst.market.market import CodedMarket, market
 from catalyst.market.market_history import CodedHistory, market_history
 from catalyst.market_data.futures_fixings import futures_fixings
 from catalyst.market_data.gas_daily_fixings import gas_daily_fixings
@@ -97,11 +97,11 @@ class Desk:
     """One morning: Gas Daily's history and the three markets, in the creator's order."""
 
     gdd_history: CodedHistory
-    ng: Market
-    basis: Market
-    index_future: Market
+    ng: CodedMarket
+    basis: CodedMarket
+    index_future: CodedMarket
 
-    def sources(self) -> tuple[CodedHistory, Market, Market, Market]:
+    def sources(self) -> tuple[CodedHistory, CodedMarket, CodedMarket, CodedMarket]:
         return self.gdd_history, self.ng, self.basis, self.index_future
 
     def ticked(self, **quotes: Sequence[float]) -> "Desk":
@@ -112,7 +112,7 @@ class Desk:
         )
 
 
-def requoted(made: Market, quotes: Sequence[float]) -> Market:
+def requoted(made: CodedMarket, quotes: Sequence[float]) -> CodedMarket:
     """A market over the same history with other quotes."""
     history = made.market_history
     return market(history, price_vector(history.calendar.index.name, np.array(quotes, float)))
@@ -145,7 +145,7 @@ def futures_market(
     quotes: Sequence[float],
     index: CodedIndex = NG,
     settles: dict[str, float] | None = None,
-) -> Market:
+) -> CodedMarket:
     """A futures market that morning: 3.00 on every business day from the calendar's first to
     the day before, the settles given standing on their days, and the quotes from the prompt
     contract on."""
@@ -162,7 +162,7 @@ def futures_market(
 
 def published_market(
     as_of: str, quotes: Sequence[float], index: CodedIndex, fixed: dict[str, float]
-) -> Market:
+) -> CodedMarket:
     """A published market that morning: each print dated before it at the price given for its
     date, and the quotes from the first month still to publish on."""
     made = calendar(valuation_date(np.datetime64(as_of, "D"), 0.5), index, WorkCounter())

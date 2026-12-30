@@ -256,6 +256,7 @@ def test_a_tick_resolves_two_handles_and_runs_the_evaluation_alone(
         "_resolve": 2,
         "_EvaluateTrades": 1,
         "trade_results": 1,
+        "markets_with_codes": 1,  # issue 335: the markets held to ones with codes, one call
         "_the_markets": 1,  # two-index-fixed-float.md: the markets matched to the legs by history
         "_the_contributions": 1,  # the leg's live contributions off its market
         "compensated": 1,  # two-index-one-price.md: the signed terms under one compensation
@@ -363,6 +364,7 @@ def test_a_bilateral_tick_resolves_three_handles_and_runs_the_discounted_path_al
         "_resolve": 3,
         "_EvaluateTrades": 1,
         "trade_results": 1,
+        "markets_with_codes": 1,  # issue 335: the markets held to ones with codes, one call
         "_the_markets": 1,  # two-index-fixed-float.md: the markets matched to the legs by history
         "_the_contributions": 1,  # the leg's live contributions off its market
         "compensated": 1,  # two-index-one-price.md: the signed terms under one compensation

@@ -34,7 +34,7 @@ from catalyst.globals.payments import compensated, curve_starts_on, discounted, 
 from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.index_conventions import CURRENCY
 from catalyst.instrumentation.work_counts import KERNEL, WorkCounter
-from catalyst.market.market import Market
+from catalyst.market.market import CodedMarket, Market, markets_with_codes
 from catalyst.market.market_history import MarketHistory
 from catalyst.market_data.price_vector import PriceVector
 from catalyst.trades.contributions import CrossContribution, RateContribution
@@ -136,7 +136,9 @@ def trade_results(
         raise ValueError(
             f"markets are {len(markets)}, expected {len(legs)}, one per leg of the trades"
         )
-    matched = _the_markets(legs, markets)
+    matched = _the_markets(
+        legs, markets_with_codes(markets, "trades are not supported on an LME market")
+    )
     restated = sum([len(market.sources) for market in matched])
     if restated:  # a batch on quotes typed in stands on each leg's own index and no other
         _one_market_per_index(legs, matched)
@@ -222,7 +224,9 @@ def trade_results(
     )
 
 
-def _the_markets(legs: tuple[PreparedLeg, ...], markets: Sequence[Market]) -> tuple[Market, ...]:
+def _the_markets(
+    legs: tuple[PreparedLeg, ...], markets: Sequence[CodedMarket]
+) -> tuple[CodedMarket, ...]:
     """Each leg's market among those given, in leg order: with one leg the one market, over the
     history the leg was prepared against, the one object, else refused; with two, since
     two-index-fixed-float.md, each market matched to the leg whose history it is over whatever
@@ -238,7 +242,7 @@ def _the_markets(legs: tuple[PreparedLeg, ...], markets: Sequence[Market]) -> tu
             )
         return (market,)
     names = " and ".join(repr(leg.encoded.leg.index.name) for leg in legs)
-    by_history: dict[int, tuple[int, Market]] = {}
+    by_history: dict[int, tuple[int, CodedMarket]] = {}
     for k, market in enumerate(markets):
         history = market.market_history
         name = history.calendar.index.name
@@ -257,7 +261,7 @@ def _the_markets(legs: tuple[PreparedLeg, ...], markets: Sequence[Market]) -> tu
     return tuple([by_history[id(leg.history)][1] for leg in legs])
 
 
-def _one_market_per_index(legs: tuple[PreparedLeg, ...], markets: tuple[Market, ...]) -> None:
+def _one_market_per_index(legs: tuple[PreparedLeg, ...], markets: tuple[CodedMarket, ...]) -> None:
     """A batch with a leg valued on a market made from other markets stands on more indexes
     than its legs', since issue 345: each leg's own, on the market given for it, and each
     market a derived leg's price was made from. Every one of them is one index under its
@@ -296,7 +300,7 @@ def _one_market_per_index(legs: tuple[PreparedLeg, ...], markets: tuple[Market, 
 
 
 def _the_contributions(
-    leg: PreparedLeg, market: Market, cleared: bool
+    leg: PreparedLeg, market: CodedMarket, cleared: bool
 ) -> tuple[NDArray[np.float64], NDArray[np.float64], float]:
     """A leg's dated live contributions, each live slot's exposure times its reference's quote
     read off the leg's market, one gather and one multiplication, each finite or the first that
@@ -330,7 +334,7 @@ def _the_contributions(
 
 def _cleared_leg(
     leg: PreparedLeg,
-    market: Market,
+    market: CodedMarket,
     contribution: NDArray[np.float64],
     quote: NDArray[np.float64],
 ) -> LegResults:
@@ -893,7 +897,7 @@ def _the_curves(
 
 def _discounted(
     prepared: PreparedTrades,
-    markets: tuple[Market, ...],
+    markets: tuple[CodedMarket, ...],
     curves: tuple[DiscountCurve, ...],
     contributions: list[NDArray[np.float64]],
     quotes: list[NDArray[np.float64]],
@@ -1240,7 +1244,7 @@ def _the_lots_checked(leg: PreparedLeg, lots: DiscountedLots, whose: str) -> Non
 
 def _discounted_leg(
     leg: PreparedLeg,
-    market: Market,
+    market: CodedMarket,
     contribution: NDArray[np.float64],
     quote: NDArray[np.float64],
     lots: DiscountedLots,

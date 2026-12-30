@@ -327,6 +327,7 @@ def test_a_tick_runs_evaluation_alone_and_nothing_of_the_steps_before(
     quoted = a_market(history)
     assert call_profile(lambda: trade_results(prep, (quoted,), WorkCounter())) == {
         "trade_results": 1,
+        "markets_with_codes": 1,  # issue 335: the markets held to ones with codes, one call
         "_the_markets": 1,  # two-index-fixed-float.md: the markets matched to the legs by history
         "_the_contributions": 1,  # the leg's live contributions off its market
         "compensated": 1,  # two-index-one-price.md: the signed terms under one compensation
@@ -590,6 +591,7 @@ def test_an_asian_batch_observes_a_month_per_component_and_ticks_like_a_lastday_
     assert numpy == PREPARATION_NUMPY, numpy
     assert call_profile(lambda: trade_results(prep, (quoted,), WorkCounter())) == {
         "trade_results": 1,
+        "markets_with_codes": 1,  # issue 335: the markets held to ones with codes, one call
         "_the_markets": 1,  # two-index-fixed-float.md: the markets matched to the legs by history
         "_the_contributions": 1,  # the leg's live contributions off its market
         "compensated": 1,  # two-index-one-price.md: the signed terms under one compensation
@@ -646,6 +648,7 @@ def test_a_last3day_batch_prepares_and_ticks_with_the_same_functions_as_a_lastda
     assert numpy == PREPARATION_NUMPY, numpy
     assert call_profile(lambda: trade_results(prep, (quoted,), WorkCounter())) == {
         "trade_results": 1,
+        "markets_with_codes": 1,  # issue 335: the markets held to ones with codes, one call
         "_the_markets": 1,  # two-index-fixed-float.md: the markets matched to the legs by history
         "_the_contributions": 1,  # the leg's live contributions off its market
         "compensated": 1,  # two-index-one-price.md: the signed terms under one compensation
@@ -804,6 +807,7 @@ def test_a_daily_batch_runs_the_same_functions_as_a_lastday_one(
     quoted = a_market(history)
     assert call_profile(lambda: trade_results(prep, (quoted,), WorkCounter())) == {
         "trade_results": 1,
+        "markets_with_codes": 1,  # issue 335: the markets held to ones with codes, one call
         "_the_markets": 1,  # two-index-fixed-float.md: the markets matched to the legs by history
         "_the_contributions": 1,  # the leg's live contributions off its market
         "compensated": 1,  # two-index-one-price.md: the signed terms under one compensation
@@ -887,6 +891,7 @@ def test_a_calday_batch_encodes_prepares_and_ticks_like_a_month_one(
     quoted = a_market(history)
     assert call_profile(lambda: trade_results(prep, (quoted,), WorkCounter())) == {
         "trade_results": 1,
+        "markets_with_codes": 1,  # issue 335: the markets held to ones with codes, one call
         "_the_markets": 1,  # two-index-fixed-float.md: the markets matched to the legs by history
         "_the_contributions": 1,  # the leg's live contributions off its market
         "compensated": 1,  # two-index-one-price.md: the signed terms under one compensation
@@ -1002,6 +1007,7 @@ def test_two_payment_days_per_contract_double_the_groups_and_slots_and_not_the_q
     assert numpy_calls(lambda: prepared_trades(enc, (history,), WorkCounter())) == PREPARATION_NUMPY
     assert call_profile(lambda: trade_results(prep, (quoted,), WorkCounter())) == {
         "trade_results": 1,
+        "markets_with_codes": 1,  # issue 335: the markets held to ones with codes, one call
         "_the_markets": 1,  # two-index-fixed-float.md: the markets matched to the legs by history
         "_the_contributions": 1,  # the leg's live contributions off its market
         "compensated": 1,  # two-index-one-price.md: the signed terms under one compensation
@@ -1208,6 +1214,7 @@ def test_a_mixed_batch_dispatches_over_its_methods_once_and_values_through_the_o
     assert numpy_calls(lambda: prepared_trades(enc, (history,), WorkCounter())) == PREPARATION_NUMPY
     assert call_profile(lambda: trade_results(prep, (quoted,), WorkCounter())) == {
         "trade_results": 1,
+        "markets_with_codes": 1,  # issue 335: the markets held to ones with codes, one call
         "_the_markets": 1,  # two-index-fixed-float.md: the markets matched to the legs by history
         "_the_contributions": 1,  # the leg's live contributions off its market
         "compensated": 1,  # two-index-one-price.md: the signed terms under one compensation
@@ -1364,6 +1371,7 @@ def test_a_rolling_asian_batch_references_the_calendars_contracts_and_ticks_like
     assert numpy == PREPARATION_NUMPY, numpy
     assert call_profile(lambda: trade_results(prep, (quoted,), WorkCounter())) == {
         "trade_results": 1,
+        "markets_with_codes": 1,  # issue 335: the markets held to ones with codes, one call
         "_the_markets": 1,  # two-index-fixed-float.md: the markets matched to the legs by history
         "_the_contributions": 1,  # the leg's live contributions off its market
         "compensated": 1,  # two-index-one-price.md: the signed terms under one compensation
@@ -1547,6 +1555,7 @@ def test_a_monthly_batch_observes_once_a_component_and_runs_the_kernel_on_monthl
     assert numpy == PUBLISHED_PREPARATION_NUMPY, numpy
     assert call_profile(lambda: trade_results(prep, (quoted,), WorkCounter())) == {
         "trade_results": 1,
+        "markets_with_codes": 1,  # issue 335: the markets held to ones with codes, one call
         "_the_markets": 1,  # two-index-fixed-float.md: the markets matched to the legs by history
         "_the_contributions": 1,  # the leg's live contributions off its market
         "compensated": 1,  # two-index-one-price.md: the signed terms under one compensation
@@ -1730,6 +1739,7 @@ def test_a_published_batch_observes_each_months_prints_and_runs_the_kernel_on_th
     )
     assert call_profile(lambda: trade_results(prep, (quoted,), WorkCounter())) == {
         "trade_results": 1,
+        "markets_with_codes": 1,  # issue 335: the markets held to ones with codes, one call
         "_the_markets": 1,
         "_the_contributions": 1,
         "compensated": 1,

@@ -52,6 +52,7 @@ def test_the_prices_read_what_the_quote_reads_and_no_curve() -> None:
 LEDGER = {
     "ftc_prices": 1,
     "its_markets": 1,
+    "markets_with_codes": 1,  # issue 335: the markets held to ones with codes, one call
     "component_prices": 1,
     "calendar_rows": 1,
     "_the_prices": 1,

@@ -242,6 +242,7 @@ QUOTE_LEDGER = {
     "pricing_of": 1,  # the pricing read once, flat or ftc, since fit-to-curve-price.md
     "choice": 1,
     "its_markets": 1,  # one market per index of the request, over it, the check its
+    "markets_with_codes": 1,  # issue 335: the markets held to ones with codes, one call
     # prices share
     "DiscountCurve.start_date": 2,
     "curve_starts_on": 1,

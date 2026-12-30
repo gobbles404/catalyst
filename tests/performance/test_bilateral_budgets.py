@@ -340,6 +340,7 @@ def test_a_bilateral_tick_runs_the_same_functions_at_any_size(
     curves = set_on(as_of)  # made before the ledger looks, as a collection is on a sheet
     assert call_profile(lambda: tick(prep, quoted, curves)) == {
         "trade_results": 1,
+        "markets_with_codes": 1,  # issue 335: the markets held to ones with codes, one call
         "_the_markets": 1,  # two-index-fixed-float.md: the markets matched to the legs by history
         "_the_contributions": 1,  # the leg's live contributions off its market
         "compensated": 1,  # two-index-one-price.md: the signed terms under one compensation
@@ -647,6 +648,7 @@ def test_a_bilateral_tick_on_several_curves_does_no_work_per_curve_over_the_slot
     }
     assert call_profile(lambda: tick(prep, quoted, collection)) == {
         "trade_results": 1,
+        "markets_with_codes": 1,  # issue 335: the markets held to ones with codes, one call
         "_the_markets": 1,  # two-index-fixed-float.md: the markets matched to the legs by history
         "_the_contributions": 1,  # the leg's live contributions off its market
         "compensated": 1,  # two-index-one-price.md: the signed terms under one compensation

@@ -35,7 +35,7 @@ from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FLOAT_FLOAT
-from catalyst.market.market import Market
+from catalyst.market.market import CodedMarket
 from catalyst.market.market_history import CodedHistory, market_history
 from catalyst.market_data.futures_fixings import futures_fixings
 from catalyst.quoting.quote import quote, quote_by_dates
@@ -197,7 +197,7 @@ def days_of(batch: Trades, leg: int = 0) -> list[str]:
     return [str(d) for d in batch.encoded.legs[leg].slot_date]
 
 
-def valued(batch: Trades, market: Market, counter: WorkCounter | None = None) -> TradeResults:
+def valued(batch: Trades, market: CodedMarket, counter: WorkCounter | None = None) -> TradeResults:
     prepared = prepared_trades(batch.encoded, (market.market_history,), counter or WorkCounter())
     return trade_results(prepared, (market,), WorkCounter())
 
@@ -228,7 +228,7 @@ def a_month(method: str, ix: CodedIndex = BRENT, **terms: object) -> QuoteTempla
     return a_quote(method, ix, quantity_per="month", settlement_frequency="monthly", **terms)
 
 
-def dated(market: Market, method: str, start: str = START, end: str = END) -> float:
+def dated(market: CodedMarket, method: str, start: str = START, end: str = END) -> float:
     template = a_quote(method, market.market_history.calendar.index)
     return quote_by_dates(
         (market,), day(start), day(end), template, "flat", None, UNITS, WorkCounter()

@@ -51,7 +51,7 @@ from catalyst.index_definitions.holiday_calendar import HolidayCalendar
 from catalyst.index_definitions.holiday_calendars import HolidayCalendars
 from catalyst.index_definitions.index import CodedSchedule, Index
 from catalyst.index_definitions.index_conventions import IndexConventions
-from catalyst.index_definitions.kind import Kind
+from catalyst.index_definitions.kind import CODED, Kind, described
 from catalyst.index_definitions.lme_schedule import UNRESOLVED, LmeSchedule
 from catalyst.index_definitions.periods import day_count, end_date, start_date
 from catalyst.index_definitions.power_block import PowerBlock, block_words, hour_count
@@ -61,7 +61,7 @@ from catalyst.instruments.definitions import FLOAT_FLOAT, FieldType, Instrument
 from catalyst.instruments.fields import DatesOrTexts
 from catalyst.market.gas_daily_price_vector import GasDailyPriceVector
 from catalyst.market.lme_price_vector import LmePriceVector
-from catalyst.market.market import Market
+from catalyst.market.market import CodedMarket, Market
 from catalyst.market.market_history import CodedHistory, MarketHistory
 from catalyst.market_data.futures_fixings import FuturesFixings
 from catalyst.market_data.gas_daily_fixings import GasDailyFixings
@@ -376,6 +376,22 @@ def coded_history_table(obj: CodedHistory) -> MixedArray:
 
 @shown.register
 def market_table(obj: Market) -> MixedArray:
+    # A market of any kind, what a handle resolves to: one over a history with contract codes
+    # shows the code of each period's contract.
+    kind = obj.market_history.calendar.index.kind
+    match kind:
+        case Kind.FUTURES | Kind.GAS_DAILY | Kind.PUBLISHED:
+            return coded_market_table(cast(CodedMarket, obj))  # what the kind just said
+        case Kind.LME:
+            raise ValueError(
+                f"market is {described(kind, 'market')}, expected {CODED} market; no market is "
+                "made on an LME history"
+            )
+        case _:
+            assert_never(kind)
+
+
+def coded_market_table(obj: CodedMarket) -> MixedArray:
     # The calendar's four columns, then price, over the rows the market's prices cover: every
     # row through the last period of the last contract quoted, open or closed, the history
     # before it included. That row is found by one search down the calendar's contract column,
