@@ -103,10 +103,11 @@ Quoted from the declaration in `src/catalyst/excel/market.py`, which `tests/unit
 
 ## The library checks
 
-Three rules, in this order, the first failure being the message; they are the market's, not its inputs', which were checked when they were made and are not checked again.
+Four rules, in this order, the first failure being the message; they are the market's, not its inputs', which were checked when they were made and are not checked again.
 
 | Rule | Message |
 |---|---|
+| the history is over an index whose schedule lists its contracts by code; an [LME history](market-history.md#an-lme-history)'s market is [issue 335](https://github.com/gobbles404/catalyst/issues/335)'s | `market_history is an LME history, expected a futures, Gas Daily or published history; a market is not supported on an LME history` |
 | the vector names the history's index: its `index_name` is the name the index was created with, compared as text, spelling and case as typed, since a vector labelled for another index is another market's quotes whatever its length; two indices of one name are not told apart, a name being a label | `price_vector names index 'Brent', expected market_history's index 'WTI NYMEX'` |
 | the history has a period not yet fixed, since a market is the history with the quotes of the periods to come, and a calendar fixed through its last period has nothing to quote; the sheet cannot hand over an empty vector, so such a history has no market | `market_history has no unfixed period, expected at least one to quote` |
 | the vector holds at least one price, and at most one per contract from the first unfixed period's contract through the schedule's last | `price_vector has 26 prices, expected at most 25, one per contract from 'Z26' through 'Z28'`, or `price_vector has 0 prices, expected at least 1, one per contract from 'Z26' through 'Z28'` |

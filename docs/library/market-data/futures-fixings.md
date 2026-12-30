@@ -31,25 +31,57 @@ The days run newest first, 6 May in the first row and 1 May in the last, as the 
 
 Two columns of one kind each and a handle, all three required, none with a default, the columns selected without the header row: row 1 is for the person reading the sheet, and the function never sees it. The form is the Gas Daily and the published fixings', columns paired by position, at the cost [inputs.md](../../seam/inputs.md) decision 38 states: two columns can be selected one row out of step, and equal lengths cannot catch it. The table of #75 was chosen to close that door, a body selected as one range being unable to put a date beside the wrong settle; the desk has since found the header row and the body clunky, and the door opens here as it is open for the rest of the family. The index comes by handle because it is an object the sheet already holds, made once by [_CreateIndex](../index-definitions/index.md) and named by its cell, as [inputs.md](../../seam/inputs.md) decisions 34 to 37 say: the function receives the index the seam keeps, never the text, and reads the holiday calendar through it; a cell that is not an index's handle fails in the seam's words, `index is number 95.08, expected index handle`, before the function runs, and an index of another kind in the library's words, below. The holiday calendar as an argument, the form of #79, goes with this build: the desk gives the calendar once, to the index. The seam checks each column alone, dates one column wide, numbers one column wide, no blank cells, converts the dates to days and resolves the handle, at the cost its ledgers state, one look for the column of dates and none for the settles; nothing here restates that. A single cell is a column of one, so the fixings of one day need no range. The result is a handle: text in the cell that stands for the fixings the seam keeps, declared `Handle[FuturesFixings]`, as [bridge.md](../../seam/bridge.md#a-handle-one-store-and-the-text) says. Consumers refer to the creator cell or to a defined name referring to it, and receive the fixings, their index by reference and their two columns. The index is one object: the fixings and the calendar of their market refer to the same `_CreateIndex` cell, or a name for it, and are remade together when the index is. `=util_ReadHandle(A6)` shows the two columns as they went in, newest first, under the two heading rows, `date` and `settle`, 6-May-2026 beside 95.08 in the first row of the body and 1-May-2026 beside 101.94 in the last. The spill is the creator's own form, so its two columns handed back make the same fixings: `=_CreateFuturesFixings(INDEX(util_ReadHandle(A6), {3;4;5;6}, 1), INDEX(util_ReadHandle(A6), {3;4;5;6}, 2), D3)` reads the body rows of each column at once and shows a new handle whose spill is A6's cell for cell, as a spill pasted into two columns and selected would.
 
+## On an LME index
+
+Since [issue 334](https://github.com/gobbles404/catalyst/issues/334) the same function takes an LME index, and the series is one column: the **Official Cash Settlement** price of each day the exchange traded, newest first. The formula and its arguments are the same. No prompt column, no expiry and no nearby is typed: the [calendar](../calendar/calendar.md#an-lme-calendar) already knows each day's Cash prompt.
+
+Aluminium, by name: the prices sit in a worksheet table named `AH_prints`, and the cell showing the index's handle is named `AH_index`. The index is made as [lme-schedule.md](../index-definitions/lme-schedule.md#worksheet-contract) makes one, on a schedule whose first date is 11/09/2026.
+
+| `AH_prints`: date | official_cash |
+|---|---|
+| 11/10/2026 | 101 |
+| 11/09/2026 | 100 |
+
+| Name the result | Formula | Shows |
+|---|---|---|
+| `AH_fixings` | `=_CreateFuturesFixings(AH_prints[date], AH_prints[official_cash], AH_index)` | `30512:futures_fixings:LME Aluminium:12` |
+
+A new day is a row added at the top of the table, and the formula follows the table.
+
+- **The days are the LME's trading days**, held to the schedule's trading calendar, the days the exchange is open. A day dollars do not settle is a day of the series where the exchange trades on it: Veterans Day, 11/11/2026, wants a price, and a series that skips it is refused as one with a gap.
+- **One price column.** An LME day has one Cash prompt and no nearby, so a second column is refused.
+- **The order, the closed days and the gaps** are the futures rules above, in the same words.
+
+`=util_ReadHandle(AH_fixings)` shows the series as it was given, newest first, the price under the creator's own word:
+
+| date | settle |
+|---|---|
+| datetime64[D] | float64 |
+| 11/10/2026 | 101 |
+| 11/09/2026 | 100 |
+
+A futures index's fixings keep their `nearby_1` heading. Which prompt a day's price is of is the calendar's to say, and the [market history](../market/market-history.md#an-lme-history) shows it beside the price.
+
 ## Excel help
 
 Quoted from the declaration in `src/catalyst/excel/market_data.py`, which `tests/unit/test_help.py` pins; Excel shows it while typing and in the `fx` dialog.
 
 | Item | Text |
 |---|---|
-| Function | Creates the futures fixings of one index from the days it fixed and their settles, a column for each nearby contract, checked against the holiday calendar of its index, and shows its handle, the text other formulas take as the fixings. |
+| Function | Creates the fixings of a futures or an LME index from the days it fixed and their settles, checked against the days its market trades, and shows its handle, the text other formulas take as the fixings. |
 | `date` | The column of days the index fixed, newest first, such as A2:A5 holding 6-May-2026 down to 1-May-2026, one for every business day between them. |
-| `settle` | The settles beside the days, such as B2:B5, one row per day; a wider range, such as B2:C5, holds a column for each nearby contract, the prompt's first. |
-| `index` | The index handle: the cell showing _CreateIndex's result, such as D3, or a name for it; a futures index, whose holiday calendar the days are checked against. |
+| `settle` | The settles beside the days, such as B2:B5, one row per day; on a futures index a wider range, such as B2:C5, holds a column for each nearby contract, the prompt's first. |
+| `index` | The index handle: the cell showing _CreateIndex's result, such as D3, or a name for it; a futures or an LME index, whose trading days the days are checked against. |
 
 ## The library checks
 
-Five rules, in this order, the first failure being the message. The first is the index's kind: the days are checked against a holiday calendar, and only a futures index has one, so a Gas Daily or a published index is refused naming its kind, as the calendar names kinds. The second comes with the ranges: the settles have one row per date, whatever their width, since the seam never compares two ranges and a series is rows. The third is the order, newest first since #128, which the owner stated as no duplicate dates and the dates descending: each date is before the row above, and that one comparison covers both, keeping one fixing per day and the newest at the top. The fourth and fifth are the ticket's of #79, that creation detects a fixing on a day the market was closed and a business day without a fixing: each date is a business day, Monday to Friday and not a holiday, at either end of the series as in the middle; and no business day between the last row's date and the first row's is without a fixing. With every date a business day and the dates decreasing, the series is whole exactly when each date is the business day before the one above, which is exactly when the business days from the last row's date up to the first row's number one fewer than the rows: one `np.busday_count` of two dates, and only when that count is short one `np.busday_offset` over the column and one comparison to name the first business day without a fixing, as [time.md](../time.md) decided business days would be counted: numpy's functions over the calendar's list, a week of Monday to Friday, and no loop. The rules run on the rows as the sheet gave them, so each message names the sheet's own row, the first row of the column being row 1, and within a rule the first row from the top that breaks it; a rule earlier in the order is reported before a later one, whichever row each is on, so a date out of order low in the column is reported before a holiday in its first row. The message names the column by its argument name.
+Five rules, and a sixth on an LME index, in this order, the first failure being the message. The first is the index's kind: the days are checked against the days its market trades, a futures index's holiday calendar or an LME index's trading calendar, so a Gas Daily or a published index, which have fixings of their own, is refused naming its kind, as the calendar names kinds. The second comes with the ranges: the settles have one row per date, whatever their width, since the seam never compares two ranges and a series is rows. The third is the order, newest first since #128, which the owner stated as no duplicate dates and the dates descending: each date is before the row above, and that one comparison covers both, keeping one fixing per day and the newest at the top. The fourth and fifth are the ticket's of #79, that creation detects a fixing on a day the market was closed and a business day without a fixing: each date is a business day, Monday to Friday and not a holiday, at either end of the series as in the middle; and no business day between the last row's date and the first row's is without a fixing. With every date a business day and the dates decreasing, the series is whole exactly when each date is the business day before the one above, which is exactly when the business days from the last row's date up to the first row's number one fewer than the rows: one `np.busday_count` of two dates, and only when that count is short one `np.busday_offset` over the column and one comparison to name the first business day without a fixing, as [time.md](../time.md) decided business days would be counted: numpy's functions over the calendar's list, a week of Monday to Friday, and no loop. The rules run on the rows as the sheet gave them, so each message names the sheet's own row, the first row of the column being row 1, and within a rule the first row from the top that breaks it; a rule earlier in the order is reported before a later one, whichever row each is on, so a date out of order low in the column is reported before a holiday in its first row. The message names the column by its argument name.
 
 | Rule | Message |
 |---|---|
-| the index is a futures index, whose holiday calendar the days are checked against | `index is a Gas Daily index, expected a futures index` |
+| the index is a futures index, whose holiday calendar the days are checked against, or an LME index, whose trading calendar they are | `index is a Gas Daily index, expected a futures or an LME index` |
 | the settles have one row per date, a column per nearby | `settle has 3 rows, expected 4, one per date` |
+| on an LME index the settles are one column | `settle has 2 columns, expected one with an LME index, each day's Official Cash price; an LME day has one Cash prompt and no nearby` |
 | each date before the row above | `date row 2 is 2026-05-05, expected a date before row 1's 2026-05-04` |
 | each date a business day, Monday to Friday and not a holiday | `date row 1 is 2026-05-02, a Saturday, expected a business day`, or `date row 2 is 2026-05-25, a holiday, expected a business day` |
 | every business day from the last row's date to the first row's has a fixing | `date row 2 is 2026-05-04, expected 2026-05-05, the business day before row 1's 2026-05-06` |

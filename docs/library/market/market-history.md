@@ -81,6 +81,42 @@ A futures history whose fixings carry more than one nearby, [nearby-selection.md
 
 The second nearby is N26 on M26's expiry day and Q26 the day after: the expiry day is the expiring contract's, and every nearby moves on with the prompt. A history of the prompt alone, and a Gas Daily or a published one, spills the five columns above and no more.
 
+## An LME history
+
+Since [issue 334](https://github.com/gobbles404/catalyst/issues/334) an LME calendar takes a history, made from [`_CreateFuturesFixings`](../market-data/futures-fixings.md#on-an-lme-index) over its own index: one Official Cash price for each day the exchange traded. The formula is the same and so is the readback's shape. With the names of the [fixings' page](../market-data/futures-fixings.md#on-an-lme-index), and `AH_calendar` the cell showing `_CreateCalendar`'s result over `AH_index`:
+
+| Name the result | Formula |
+|---|---|
+| `AH_history` | `=_CreateMarketHistory(AH_calendar, AH_fixings)` |
+| | `=util_ReadHandle(AH_history)` |
+
+Aluminium on a calendar begun 11/09/2026 and valued **11/10/2026**, with the one price of 11/09 supplied, 100. Wednesday 11/11/2026 is Veterans Day: the LME trades and dollars do not settle. The readback's first three rows:
+
+| date | contract | is_priced | is_fixed | fixing_price |
+|---|---|---|---|---|
+| datetime64[D] | datetime64[D] | bool | bool | float64 |
+| 11/09/2026 | 11/12/2026 | TRUE | TRUE | 100 |
+| 11/10/2026 | 11/12/2026 | TRUE | FALSE | unfixed |
+| 11/11/2026 | 11/13/2026 | TRUE | FALSE | unfixed |
+
+The `contract` is the day's Cash prompt, a date, as the calendar's own readback shows it. Every row is a trading day, so no row reads `closed`.
+
+| Valued | Prices supplied | What happens |
+|---|---|---|
+| 11/10/2026 | 11/09 at 100 | the table above |
+| 11/11/2026 | 11/09 at 100 | refused: `fixings has no fixing for 2026-11-10, expected a fixing for every fixed day in calendar` |
+| 11/11/2026 | 11/10 at 101, 11/09 at 100 | both rows fixed, both on the 11/12/2026 prompt, at 100 and 101 |
+| 11/12/2026 | the same two | refused: the 11/11/2026 price is wanted, though dollars did not settle that day |
+| 11/12/2026 | 11/11 at 102 added at the top | three rows fixed; 11/11 is on the 11/13/2026 prompt |
+
+- **A fixing finds its row by its date**, one search of the calendar's days, and never by counting calendar days from the first: a weekend or a day the exchange is closed is no row of an LME calendar.
+- **Every observation keeps its own row and its own price.** Two days that share a Cash prompt are two rows, and correcting one price leaves the other as it was. A prompt that has left the valuation day's listing is still the contract of the day that observed it.
+- **Coverage** runs from the first LME trading day on or after the schedule's `first_date` to the day before the valuation date's day. Each of those days wants a price, and a price dated on or after the valuation day is refused, whatever fraction of the day has elapsed. Fixings before the calendar's first day are allowed and unused, as a futures series' are. Nothing is interpolated.
+- **No live price is read.** The history is the calendar and the fixings; a [price vector](lme-price-vector.md) over the same calendar is no part of it, and how far the desk's quotes run changes nothing here.
+- **A prompt the exchange retains** with its settlement `unresolved` blocks no history: it is no settlement day and so no day's Cash prompt, and no settlement date is read.
+
+The fixings are over the calendar's index, the one object: another LME index of the same name, another metal's and a futures index's are each refused as fixings over another index, in the words below.
+
 ## Excel help
 
 Quoted from the declaration in `src/catalyst/excel/market.py`, which `tests/unit/test_help.py` pins; Excel shows it while typing and in the `fx` dialog.
@@ -93,11 +129,10 @@ Quoted from the declaration in `src/catalyst/excel/market.py`, which `tests/unit
 
 ## The library checks
 
-Three rules on what arrived, then two on the fixings against the calendar, in this order, the first failure being the message; they are the history's, not the fixings', so fixings whole under their own rules are still fixings. The calendar is not checked at all: it was checked when it was made, and nothing of it is made again. Each message names the earliest offending period, since the calendar's periods are in order and the fixings keep their dates oldest first whichever way up the sheet gave them, and a published print is named by its date; no message names a sheet row, the history reading what the fixings keep and not the sheet. The kind of the fixings is read off the object the seam hands over, and the index off the fixings and off the calendar, the two compared as objects: no text is parsed, and no name is looked up.
+Two rules on what arrived, then two on the fixings against the calendar, in this order, the first failure being the message; they are the history's, not the fixings', so fixings whole under their own rules are still fixings. The calendar is not checked at all: it was checked when it was made, and nothing of it is made again. Each message names the earliest offending period, since the calendar's periods are in order and the fixings keep their dates oldest first whichever way up the sheet gave them, and a published print is named by its date; no message names a sheet row, the history reading what the fixings keep and not the sheet. The kind of the fixings is read off the object the seam hands over, and the index off the fixings and off the calendar, the two compared as objects: no text is parsed, and no name is looked up.
 
 | Rule | Message |
 |---|---|
-| the calendar is over a schedule with contract codes; an [LME calendar](../calendar/calendar.md#an-lme-calendar)'s history is [issue 334](https://github.com/gobbles404/catalyst/issues/334)'s | `calendar is an LME calendar, expected a futures, Gas Daily or published calendar; a market history is not supported on an LME calendar` |
 | the fixings are fixings: futures, Gas Daily or [published](../market-data/published-fixings.md) | `fixings is a holiday calendar, expected futures, Gas Daily or published fixings` |
 | the fixings are over the calendar's index, the one object `_CreateIndex` made, which the calendar and the fixings both refer to; another index of the same name is another index, made from other arguments or made again after the first was released, and fixings of another kind are over another index; two `_CreateIndex` cells with the same arguments, live at once, are one index | `fixings is over another index, 'Henry Hub IFERC', expected the calendar's, 'Henry Hub NYMEX'` |
 
