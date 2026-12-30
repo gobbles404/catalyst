@@ -62,7 +62,7 @@ from catalyst.instruments.fields import DatesOrTexts
 from catalyst.market.gas_daily_price_vector import GasDailyPriceVector
 from catalyst.market.lme_price_vector import LmePriceVector
 from catalyst.market.market import Market
-from catalyst.market.market_history import MarketHistory
+from catalyst.market.market_history import CodedHistory, MarketHistory
 from catalyst.market_data.futures_fixings import FuturesFixings
 from catalyst.market_data.gas_daily_fixings import GasDailyFixings
 from catalyst.market_data.interpolated_contracts import interpolate_contracts
@@ -233,21 +233,26 @@ def calendar_table(obj: Calendar) -> MixedArray:
         case Kind.FUTURES | Kind.GAS_DAILY | Kind.PUBLISHED:
             return coded_calendar_table(cast(CodedCalendar, obj))  # what the kind just said
         case Kind.LME:
-            # The same four columns, the contract a date: each trading day's Cash prompt, read
-            # off the calendar's own prompts by the row the calendar made, nothing dated again.
-            prompts = cast(LmePrompts, obj.prompts)  # what the kind just said
-            return MixedArray.table(
-                [
-                    ("date", "contract", "is_priced", "is_fixed"),
-                    ("datetime64[D]", "datetime64[D]", "bool", "bool"),
-                ],
-                obj.dates,
-                prompts.dates[obj.contract],
-                obj.is_priced,
-                obj.is_fixed,
-            )
+            return lme_calendar_table(obj)
         case _:
             assert_never(obj.index.kind)
+
+
+def lme_calendar_table(obj: Calendar) -> MixedArray:
+    # An LME calendar's four columns, the contract a date: each trading day's Cash prompt, read
+    # off the calendar's own prompts by the row the calendar made, nothing dated again. The
+    # calendar's own readback and, since issue 334, the first four columns of its history's.
+    prompts = cast(LmePrompts, obj.prompts)  # an LME calendar is made with them
+    return MixedArray.table(
+        [
+            ("date", "contract", "is_priced", "is_fixed"),
+            ("datetime64[D]", "datetime64[D]", "bool", "bool"),
+        ],
+        obj.dates,
+        prompts.dates[obj.contract],
+        obj.is_priced,
+        obj.is_fixed,
+    )
 
 
 def coded_calendar_table(obj: CodedCalendar, rows: int | None = None) -> MixedArray:
@@ -288,7 +293,9 @@ def _priced_columns(base: MixedArray, columns: Sequence[_PricedColumn]) -> Mixed
 
     The texts in sheet order: each heading row's four then the columns', and each day's code
     then, for each column in order, its word on a day it holds no price; the calendar's body
-    texts are its codes alone, one per day, in the same order.
+    texts are its codes alone, one per day, in the same order, and none at all on an LME
+    calendar, whose contract is a date: the texts a day of the base holds are counted, one
+    or none, and the columns' words follow them.
     """
     rows, width = base.shape
     added = len(columns)
@@ -297,15 +304,17 @@ def _priced_columns(base: MixedArray, columns: Sequence[_PricedColumn]) -> Mixed
     kinds[:, width:] = TEXT_CODE
     slots = np.full((rows, width + added), np.nan)
     slots[:, :width] = base.numeric_slots
-    cells = np.empty((rows - 2, 1 + added), dtype=object)
-    cells[:, 0] = base.texts[2 * width :]
-    worded = np.ones((rows - 2, 1 + added), dtype=bool)
+    held = (len(base.texts) - 2 * width) // (rows - 2)  # the base's texts a day: its code, or none
+    cells = np.empty((rows - 2, held + added), dtype=object)
+    if held:
+        cells[:, 0] = base.texts[2 * width :]
+    worded = np.ones((rows - 2, held + added), dtype=bool)
     for c, (_, _, words, priced) in enumerate(columns):  # the columns, not the days
-        cells[:, c + 1] = words
+        cells[:, held + c] = words
         for on, prices in priced:  # the pairs, not the prices: none, one or two of them
             kinds[on + 2, width + c] = NUMBER_CODE
             slots[on + 2, width + c] = prices
-            worded[on, c + 1] = False
+            worded[on, held + c] = False
     headings = (
         *base.texts[:width],
         *[header for header, _, _, _ in columns],
@@ -317,6 +326,24 @@ def _priced_columns(base: MixedArray, columns: Sequence[_PricedColumn]) -> Mixed
 
 @shown.register
 def market_history_table(obj: MarketHistory) -> MixedArray:
+    # A history of any kind, what a handle resolves to: the calendar's four columns and then
+    # fixing_price, whatever the market. On an LME calendar, since issue 334, the contract is
+    # the day's Cash prompt, a date, and the fifth cell that day's Official Cash price where
+    # the day has fixed and the word unfixed where it has not, every row being a trading day.
+    kind = obj.calendar.index.kind
+    match kind:
+        case Kind.FUTURES | Kind.GAS_DAILY | Kind.PUBLISHED:
+            return coded_history_table(cast(CodedHistory, obj))  # what the kind just said
+        case Kind.LME:
+            fixed = (obj.fixed_rows, obj.fixing_prices[:, 0])
+            return _priced_columns(
+                lme_calendar_table(obj.calendar), [("fixing_price", "float64", "unfixed", (fixed,))]
+            )
+        case _:
+            assert_never(kind)
+
+
+def coded_history_table(obj: CodedHistory) -> MixedArray:
     # The calendar's four columns, then fixing_price: the price fixed on each fixed and priced
     # period for the calendar's own contract, a number, and a word on every other, closed where
     # the calendar does not price the day and unfixed where it prices but has not fixed,
@@ -326,8 +353,7 @@ def market_history_table(obj: MarketHistory) -> MixedArray:
     # where the schedule lists none; and nearby_N_fixing_price, its settle where the day is
     # fixed and priced and the same words elsewhere. A history of the prompt alone, and a
     # Gas Daily or a published one, spills the five columns it always did.
-    # Every history made is over a calendar with codes, market_history's own first rule.
-    calendar = cast(CodedCalendar, obj.calendar)
+    calendar = obj.calendar
     words = np.empty(calendar.dates.size, dtype=object)
     words[:] = "closed"
     words[calendar.is_priced] = "unfixed"
@@ -379,11 +405,15 @@ def futures_fixings_table(obj: FuturesFixings) -> MixedArray:
     # its own settles, so the spill pasted back into the creator makes the same fixings. One
     # column per nearby the series carries, since nearby-selection.md, headed by the word a
     # trade's nearby field reads it by: nearby_1 the prompt contract's settle, nearby_2 the
-    # next listed contract's.
+    # next listed contract's. Over an LME index, since issue 334, the one column is headed
+    # settle, the creator's own word: an LME day has one Cash prompt and no nearby.
     nearbys = obj.settles.shape[1]
+    heads = (
+        ("settle",) if obj.index.kind is Kind.LME else [f"nearby_{n + 1}" for n in range(nearbys)]
+    )
     return MixedArray.table(
         [
-            ("date", *[f"nearby_{n + 1}" for n in range(nearbys)]),
+            ("date", *heads),
             ("datetime64[D]", *["float64"] * nearbys),
         ],
         obj.dates[::-1],

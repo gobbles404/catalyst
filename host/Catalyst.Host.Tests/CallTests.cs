@@ -3302,7 +3302,7 @@ namespace Catalyst.Host.Tests
             Assert.Equal("#ERROR _CreateFuturesFixings: ValueError: date row 1 is 2026-05-02, a Saturday, expected a business day", Seam.Call("_CreateFuturesFixings", Column(46144.0, 46143.0), Column(100.0, 101.94), index));
             Assert.Equal("#ERROR _CreateFuturesFixings: ValueError: date row 1 is 2026-01-19, a holiday, expected a business day", Seam.Call("_CreateFuturesFixings", 46041.0, 100.0, index));
             var gasDaily = Index(Seam.Call("_CreateGasDailySchedule", Column("U26"), Column(46294.0)), Publishing());
-            Assert.Equal("#ERROR _CreateFuturesFixings: ValueError: index is a Gas Daily index, expected a futures index", Seam.Call("_CreateFuturesFixings", 46143.0, 101.94, gasDaily));
+            Assert.Equal("#ERROR _CreateFuturesFixings: ValueError: index is a Gas Daily index, expected a futures or an LME index", Seam.Call("_CreateFuturesFixings", 46143.0, 101.94, gasDaily));
             Assert.Equal("#ERROR _CreateFuturesFixings: index is futures fixings handle '" + handle + "', expected index handle", Seam.Call("_CreateFuturesFixings", 46143.0, 101.94, handle));
             // nearby-selection.md: a settle range two columns wide keeps a column for each nearby contract, the
             // prompt's first, read back under nearby_1 and nearby_2; a row of settles beside one date is that day's
@@ -5732,9 +5732,7 @@ namespace Catalyst.Host.Tests
             Assert.Equal("#ERROR _CreateCalendar: ValueError: valuation date 2026-10-30 is before the schedule's first_date 2026-11-02, expected a valuation date on or after it", Seam.Call("_CreateCalendar", (string)Seam.Call("_CreateValuationDate", 46325.0, 0.0), leadIndex));
             Assert.Equal("#ERROR _CreateIndex: ValueError: holiday_key is 'LME', expected none with an LME schedule", Seam.Call("_CreateIndex", "LME Lead", "LME lead, USD", lead, conventions, specifications, "LME", ExcelMissing.Value, holidays, ExcelMissing.Value));
             Assert.Equal("#ERROR util_ReadPrompt: ValueError: calendar is an LME calendar, expected a futures, Gas Daily or published calendar; an LME contract is a prompt date and has no code, and util_ReadLMEPrompts lists them", Seam.Call("util_ReadPrompt", november));
-            Assert.Equal("#ERROR _CreateMarketHistory: ValueError: calendar is an LME calendar, expected a futures, Gas Daily or published calendar; a market history is not supported on an LME calendar", Seam.Call("_CreateMarketHistory", november, lead));
             Assert.Equal("#ERROR util_ReadLMEPrompts: calendar is index handle '" + leadIndex + "', expected calendar handle", Seam.Call("util_ReadLMEPrompts", leadIndex));
-            Assert.Equal("#ERROR _CreateFuturesFixings: ValueError: index is an LME index, expected a futures index", Seam.Call("_CreateFuturesFixings", 46335.0, 100.0, leadIndex));
             Assert.Equal("#ERROR util_InterpolateContracts: ValueError: index is an LME index, expected a futures index, whose schedule has a futures expiry per contract, or a published index with one print per contract month", Seam.Call("util_InterpolateContracts", leadIndex, Column("J27", "M27"), Column(70.0, 76.0)));
         }
 

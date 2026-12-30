@@ -161,7 +161,7 @@ def test_an_index_of_another_kind_is_refused_before_the_columns_are_looked_at() 
     )
     with pytest.raises(ValueError) as failure:
         futures_fixings(DATES, SETTLES[:2], gas_daily)
-    assert str(failure.value) == "index is a Gas Daily index, expected a futures index"
+    assert str(failure.value) == "index is a Gas Daily index, expected a futures or an LME index"
     monthly = index_on(
         "Henry Hub IFERC",
         "Henry Hub natural gas - Inside FERC monthly index",
@@ -174,7 +174,7 @@ def test_an_index_of_another_kind_is_refused_before_the_columns_are_looked_at() 
     )
     with pytest.raises(ValueError) as failure:
         futures_fixings(DATES, SETTLES, monthly)
-    assert str(failure.value) == "index is a published index, expected a futures index"
+    assert str(failure.value) == "index is a published index, expected a futures or an LME index"
 
 
 def test_the_fixings_keep_their_index() -> None:

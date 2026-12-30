@@ -1,17 +1,21 @@
 """Futures fixings: the settlement prices of one index on each day it fixed, date beside settles,
 as the desk keeps them, the newest at the top, one row for every business day of its market from
 the last row's day to the first row's, a column for each nearby contract the desk keeps a series
-of, the prompt's first, and the index they are the fixings of.
-docs/library/market-data/futures-fixings.md is the page."""
+of, the prompt's first, and the index they are the fixings of. An LME index's are the same
+record one column wide, since issue 334: the Official Cash Settlement price of each day the
+exchange traded, held to the schedule's trading calendar, an LME day having one Cash prompt
+and no nearby. docs/library/market-data/futures-fixings.md is the page."""
 
 from dataclasses import dataclass
 from datetime import date
+from typing import assert_never, cast
 
 import numpy as np
 from numpy.typing import NDArray
 
 from catalyst.index_definitions.index import Index
 from catalyst.index_definitions.kind import Kind, described, with_holiday_calendar
+from catalyst.index_definitions.lme_schedule import LmeSchedule
 
 # The days of the week as Python's calendar numbers them, Monday first.
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
@@ -28,7 +32,12 @@ class FuturesFixings:
     the calendar's to say, the history reading it there. The dates are the business days of the
     index's market from the first to the last, every one and no other, increasing: the sheet
     gives the series newest first, and it is kept oldest first, the order the history reads it
-    in. A settle is any number a cell holds, zero and below included."""
+    in. A settle is any number a cell holds, zero and below included.
+
+    Over an LME index the settles are one column, each day's Official Cash Settlement price,
+    and the dates the LME's trading days, every one from the first to the last: a day dollars
+    do not settle is a day of the series where the exchange trades on it. Which prompt a
+    day's price is of is the calendar's to say, as which contract a nearby is."""
 
     index: Index
     dates: NDArray[np.datetime64]
@@ -45,8 +54,12 @@ def futures_fixings(
     other way up.
 
     The series is given as the desk keeps it, the newest fixing in the first row, so that a new
-    day is a row added at the top. The index is a futures index, since the days are checked
-    against a holiday calendar and only a futures index has one. The settles are a grid, one row
+    day is a row added at the top. The index is a futures index, whose days are checked against
+    its holiday calendar, or since issue 334 an LME index, whose days are checked against its
+    schedule's trading calendar, the days the exchange is open, and never against the days
+    dollars settle; a Gas Daily and a published index have fixings of their own. The settles
+    of an LME index are one column, a day's Official Cash price, a second column refused: an
+    LME day has one Cash prompt and no nearby. The settles are a grid, one row
     per date and one column per nearby, since nearby-selection.md: the first column the prompt
     contract's settle on each day and each column after it the next nearby's, a grid one column
     wide being the series of the prompt alone, as every series was. One row of settles per date,
@@ -78,14 +91,28 @@ def futures_fixings(
     their data, so a Python caller keeps whatever it passed and a later change to an input never
     changes a fixing; the index is kept by reference, the one the desk paired the series with.
     """
-    if index.kind is not Kind.FUTURES:
-        raise ValueError(f"index is {described(index.kind, 'index')}, expected a futures index")
-    # a futures index has one
-    holidays = with_holiday_calendar(index.holiday_calendar, Kind.FUTURES).holiday
+    match index.kind:
+        case Kind.FUTURES:
+            # a futures index has one
+            holidays = with_holiday_calendar(index.holiday_calendar, Kind.FUTURES).holiday
+            calendar = np.busdaycalendar(holidays=holidays)
+        case Kind.LME:
+            calendar = cast(LmeSchedule, index.schedule).trading  # what the kind said
+        case Kind.GAS_DAILY | Kind.PUBLISHED:
+            raise ValueError(
+                f"index is {described(index.kind, 'index')}, expected a futures or an LME index"
+            )
+        case _:
+            assert_never(index.kind)
     rows = settles.shape[0]
     if rows != dates.size:
         have = f"{rows} {'row' if rows == 1 else 'rows'}"
         raise ValueError(f"settle has {have}, expected {dates.size}, one per date")
+    if index.kind is Kind.LME and settles.shape[1] != 1:
+        raise ValueError(
+            f"settle has {settles.shape[1]} columns, expected one with an LME index, each day's "
+            "Official Cash price; an LME day has one Cash prompt and no nearby"
+        )
     # The rules run on the column as the sheet gave it, the newest first, nothing copied yet.
     unordered = dates[1:] >= dates[:-1]
     if unordered.any():
@@ -93,7 +120,6 @@ def futures_fixings(
         raise ValueError(
             f"date row {k + 2} is {dates[k + 1]}, expected a date before row {k + 1}'s {dates[k]}"
         )
-    calendar = np.busdaycalendar(holidays=holidays)
     closed = ~np.is_busday(dates, busdaycal=calendar)
     if closed.any():
         k = int(closed.argmax())  # dates[k] is the first weekend day or holiday from the top

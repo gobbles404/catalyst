@@ -1,12 +1,14 @@
 """The market history: an index's calendar, kept by reference, and the prices fixed on each of
 its periods that has fixed, taken from the fixings of that same index, a price for every such
 period and none for any other, and on a futures calendar, since nearby-selection.md, one for
-each nearby contract the fixings carry a settle of.
+each nearby contract the fixings carry a settle of. On an LME calendar, since issue 334, a
+period is a day the exchange traded and its price that day's Official Cash Settlement
+price, bound to the day by its date, the day's Cash prompt staying the calendar's to say.
 docs/library/market/market-history.md is the page."""
 
 from dataclasses import dataclass
 from functools import singledispatch
-from typing import Final, Generic, TypeVar, assert_never, cast
+from typing import Final, Generic, TypeVar, assert_never, cast, overload
 
 import numpy as np
 from numpy.typing import NDArray
@@ -14,7 +16,7 @@ from numpy.typing import NDArray
 from catalyst.calendar.calendar import (
     Calendar,
     CodedCalendar,
-    calendar_with_codes,
+    LmeCalendar,
     flow_days_known,
     pricing_days,
     publishing_day_before,
@@ -67,6 +69,13 @@ class MarketHistory(Generic[S_co, K_co]):
     The rows are exactly the calendar's fixed and priced periods, is_fixed and is_priced both,
     every one and no other, so a period absent from fixed_rows has no price, a futures weekend
     or holiday or a period not yet fixed, and no number stands for absence.
+
+    On an LME calendar, since issue 334, the record is one column wide: fixing_prices[k, 0]
+    is the Official Cash price of the trading day fixed_rows[k] names, every observation its
+    own row and its own price though two share a Cash prompt, and a prompt that has left the
+    day's listing changing nothing. The contract of a row is a prompt, a date, the calendar's
+    to say; no code is read and fixed_prices, which reads by a contract's row of the codes,
+    is not this history's.
 
     Written `MarketHistory` it is a history over a calendar of any kind, what a handle
     resolves to; `CodedHistory` is one over a calendar whose schedule lists its contracts by
@@ -159,7 +168,15 @@ def nth(position: int) -> str:
     return f"{position}{ {1: 'st', 2: 'nd', 3: 'rd'}.get(position % 10, 'th') }"
 
 
-def market_history(calendar: Calendar, fixings: object, counter: WorkCounter) -> CodedHistory:
+@overload
+def market_history(
+    calendar: CodedCalendar, fixings: object, counter: WorkCounter
+) -> CodedHistory: ...
+@overload
+def market_history(calendar: LmeCalendar, fixings: object, counter: WorkCounter) -> LmeHistory: ...
+@overload
+def market_history(calendar: Calendar, fixings: object, counter: WorkCounter) -> MarketHistory: ...
+def market_history(calendar: Calendar, fixings: object, counter: WorkCounter) -> MarketHistory:
     """The one way to make a MarketHistory: the fixings' kind chooses the binder, read off the
     object the seam hands over; the fixings must be over the calendar's index, the one object
     the two were made with, which is the kind rule too, since fixings of a kind are over an
@@ -190,29 +207,31 @@ def market_history(calendar: Calendar, fixings: object, counter: WorkCounter) ->
     and one for a month's index or a day's print, and both are frozen. Nothing is sorted but an
     index's place, which is its month's row, and no calendar is rebuilt.
 
-    A calendar over an LME index is refused first, calendar_with_codes: a history holds each
-    fixing by its period's contract, a row of the schedule's codes, and an LME contract is a
-    prompt date, issue 332, whose history is issue 334's to build.
+    An LME calendar's history, since issue 334, is made from futures fixings over its LME
+    index, one Official Cash price a trading day: the same two rules, no price on or after
+    the valuation date's day and a price on every fixed day, from the first trading day on or
+    after the schedule's first date, whatever the quotes the desk has and however far they
+    run. Its fixings find their rows by their dates, one search, since a day the exchange is
+    closed is no row of the calendar and a count of calendar days from its first would land
+    on the wrong one; those before the calendar's first day are allowed and unused, as a
+    futures series' are.
 
     Work: `history_fixings_bound`, one per fixed period bound to its price, reported to the
     counter by every kind.
     """
-    history = _bind(
-        fixings,
-        calendar_with_codes(calendar, "a market history is not supported on an LME calendar"),
-    )
+    history = _bind(fixings, calendar)
     counter.hit(FIXINGS_BOUND, int(history.fixed_rows.size))
     return history
 
 
 @singledispatch
-def _bind(fixings: object, calendar: CodedCalendar) -> CodedHistory:
+def _bind(fixings: object, calendar: Calendar) -> MarketHistory:
     raise ValueError(
         f"fixings is {named(fixings)}, expected futures, Gas Daily or published fixings"
     )
 
 
-def _over_the_calendars_index(calendar: CodedCalendar, index: Index) -> None:
+def _over_the_calendars_index(calendar: Calendar, index: Index) -> None:
     """The fixings are over the calendar's index, the one object _CreateIndex made, else refused
     naming the two: another index of the same name is another index, made by a call with other
     arguments or by an equal call made again after the first index was released, and fixings of
@@ -226,11 +245,13 @@ def _over_the_calendars_index(calendar: CodedCalendar, index: Index) -> None:
 
 
 @_bind.register
-def futures_history(fixings: FuturesFixings, calendar: CodedCalendar) -> CodedHistory:
+def futures_history(fixings: FuturesFixings, calendar: Calendar) -> MarketHistory:
     """Two of the three rules of #84: no settle on or after the valuation date's day, and a
     settle on every fixed business day; the third, no settle on a day the calendar closes, has
     nothing left to catch once the two are one index's. And since nearby-selection.md every
-    nearby the fixings carry is of a listed contract on every fixed day."""
+    nearby the fixings carry is of a listed contract on every fixed day. The fixings are over
+    a futures index or, since issue 334, an LME one, and the calendar's index being the
+    fixings' own, its kind chooses how a fixing finds its row."""
     _over_the_calendars_index(calendar, fixings.index)
     as_of = calendar.valuation_date.as_of
     fixing_dates = fixings.dates
@@ -241,6 +262,20 @@ def futures_history(fixings: FuturesFixings, calendar: CodedCalendar) -> CodedHi
             f"fixings date {fixing_dates[k]} is on or after valuation date {as_of}, "
             "expected dates before the valuation date"
         )
+    kind = calendar.index.kind
+    match kind:
+        case Kind.FUTURES | Kind.GAS_DAILY | Kind.PUBLISHED:
+            return _dated_history(fixings, cast(CodedCalendar, calendar))  # what the kind said
+        case Kind.LME:
+            return _lme_history(fixings, calendar)
+        case _:
+            assert_never(kind)
+
+
+def _dated_history(fixings: FuturesFixings, calendar: CodedCalendar) -> CodedHistory:
+    """A futures calendar's rows are every calendar day from its first, so a fixing's row is
+    its date less the calendar's first day, one subtraction."""
+    fixing_dates = fixings.dates
     dates = calendar.dates
     offset = (fixing_dates - dates[0]).astype(np.intp)
     inside = (offset >= 0) & (offset < dates.size)
@@ -255,8 +290,25 @@ def futures_history(fixings: FuturesFixings, calendar: CodedCalendar) -> CodedHi
     return _frozen(calendar, rows, np.array(fixings.settles[first : first + rows.size]))
 
 
+def _lme_history(fixings: FuturesFixings, calendar: Calendar) -> MarketHistory:
+    """An LME calendar's rows are the exchange's trading days alone, so a fixing's row is found
+    by its date, one search over the calendar's days, and never by a count of calendar days: a
+    weekend or a closure between two trading days is no row. The fixings and the calendar
+    being one index's, they are held to one trading calendar, so every fixing from the
+    calendar's first day on is a day of it; those before that day are allowed and unused.
+    Each observation keeps its own row and its own price: two days that share a Cash prompt
+    are two rows, and a prompt that has left the valuation day's listing is still the
+    contract of the day that observed it."""
+    fixing_dates = fixings.dates
+    dates = calendar.dates
+    before = int(np.count_nonzero(fixing_dates < dates[0]))  # the fixings before the calendar
+    rows = np.searchsorted(dates, fixing_dates[before:])
+    _every_fixed_day(calendar, rows)
+    return _frozen(calendar, rows, np.array(fixings.settles[before:]))
+
+
 @_bind.register
-def gas_daily_history(fixings: GasDailyFixings, calendar: CodedCalendar) -> CodedHistory:
+def gas_daily_history(fixings: GasDailyFixings, given: Calendar) -> MarketHistory:
     """Two rules, every flow day being priced: no price for a flow day whose price is not yet
     set, and a price on every fixed day, the days after the valuation day that an earlier
     publishing day priced among them, a weekend's or a holiday's.
@@ -270,7 +322,8 @@ def gas_daily_history(fixings: GasDailyFixings, calendar: CodedCalendar) -> Code
     the schedule has dropped may have priced its last days early, on its last pricing date,
     and nothing here can say so, so such a day is refused in words of its own, _unverified,
     which name the month to keep in the schedule, and never as a day with no price."""
-    _over_the_calendars_index(calendar, fixings.index)
+    _over_the_calendars_index(given, fixings.index)
+    calendar = cast(CodedCalendar, given)  # the fixings' own index, a Gas Daily one
     flow_dates = fixings.dates
     dates = calendar.dates
     offset = (flow_dates - dates[0]).astype(np.intp)
@@ -292,7 +345,7 @@ def gas_daily_history(fixings: GasDailyFixings, calendar: CodedCalendar) -> Code
 
 
 @_bind.register
-def published_history(fixings: PublishedFixings, calendar: CodedCalendar) -> CodedHistory:
+def published_history(fixings: PublishedFixings, given: Calendar) -> MarketHistory:
     """Two rules by print, every print being priced and every price a print of the index, so of
     the calendar: every price is of a print already fixed, and every fixed print has its price.
 
@@ -307,7 +360,8 @@ def published_history(fixings: PublishedFixings, calendar: CodedCalendar) -> Cod
     stand-in is a price like any other here, and the refusal of a fixed print without one says
     so. The rows and the prices are the fixings' own two read-only arrays, held and not copied.
     """
-    _over_the_calendars_index(calendar, fixings.index)
+    _over_the_calendars_index(given, fixings.index)
+    calendar = cast(CodedCalendar, given)  # the fixings' own index, a published one
     rows = fixings.rows
     fixed = calendar.first_unfixed  # the fixed prints are the calendar's first rows
     unfixed = rows >= fixed
@@ -327,7 +381,7 @@ def published_history(fixings: PublishedFixings, calendar: CodedCalendar) -> Cod
     return _frozen(calendar, rows, fixings.prices[:, None])
 
 
-def _every_fixed_day(calendar: CodedCalendar, rows: NDArray[np.intp]) -> None:
+def _every_fixed_day(calendar: Calendar, rows: NDArray[np.intp]) -> None:
     """Every fixed and priced day of the calendar is among the rows, else the first without a
     fixing is named."""
     covered = np.zeros(calendar.dates.size, dtype=bool)
@@ -418,9 +472,17 @@ def _every_nearby_listed(calendar: CodedCalendar, rows: NDArray[np.intp], nearby
         )
 
 
+@overload
 def _frozen(
     calendar: CodedCalendar, rows: NDArray[np.intp], prices: NDArray[np.float64]
-) -> CodedHistory:
+) -> CodedHistory: ...
+@overload
+def _frozen(
+    calendar: Calendar, rows: NDArray[np.intp], prices: NDArray[np.float64]
+) -> MarketHistory: ...
+def _frozen(
+    calendar: Calendar, rows: NDArray[np.intp], prices: NDArray[np.float64]
+) -> MarketHistory:
     rows.setflags(write=False)
     prices.setflags(write=False)
     return MarketHistory(calendar, rows, prices)

@@ -202,11 +202,11 @@ def test_contract_interpolation_refuses_an_lme_index() -> None:
     )
 
 
-def test_each_kind_of_fixings_refuses_an_lme_index() -> None:
+def test_the_fixings_of_another_kind_refuse_an_lme_index() -> None:
+    # Futures fixings take an LME index since issue 334, its Official Cash prices; a Gas
+    # Daily and a published series are of their own kinds of index and of no other.
     days, prices = dates("2026-11-09"), np.array([100.0])
-    with pytest.raises(ValueError) as failure:
-        futures_fixings(days, prices[:, None], LME)
-    assert str(failure.value) == "index is an LME index, expected a futures index"
+    assert futures_fixings(days, prices[:, None], LME).index is LME
     with pytest.raises(ValueError) as failure:
         gas_daily_fixings(days, prices, LME)
     assert str(failure.value) == "index is an LME index, expected a Gas Daily index"
@@ -223,10 +223,16 @@ def test_a_calendar_with_codes_passes_the_step_as_the_object_it_was() -> None:
     assert calendar_with_codes(made, "never said") is made
 
 
-def test_a_market_history_refuses_an_lme_calendar_before_it_reads_the_fixings() -> None:
+def test_a_history_over_an_lme_calendar_takes_its_own_indexs_fixings_and_no_other() -> None:
+    made = an_lme_calendar("2026-11-10", "lead")
     with pytest.raises(ValueError) as failure:
-        market_history(an_lme_calendar("2026-11-10", "lead"), object(), WorkCounter())
+        market_history(made, object(), WorkCounter())
     assert str(failure.value) == (
-        "calendar is an LME calendar, expected a futures, Gas Daily or published calendar; a "
-        "market history is not supported on an LME calendar"
+        "fixings is an object, expected futures, Gas Daily or published fixings"
+    )
+    days, prices = dates("2026-11-09"), np.array([[100.0]])
+    with pytest.raises(ValueError) as failure:
+        market_history(made, futures_fixings(days, prices, NG), WorkCounter())
+    assert str(failure.value) == (
+        "fixings is over another index, 'Henry Hub NYMEX', expected the calendar's, 'LME Lead'"
     )

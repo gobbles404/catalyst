@@ -20,6 +20,7 @@ from lme_fixtures import (
     serial,
     settlements,
 )
+from lme_reference import LME_CLOSED
 from test_seam_allocation import SLACK, least_peak
 
 from catalyst.calendar.calendar import PERIODS_MADE, calendar
@@ -36,6 +37,8 @@ from catalyst.index_definitions.lme_prompts import CANDIDATES_NAMED, DAYS_MAPPED
 from catalyst.index_definitions.lme_schedule import RETAINED_READ, lme_schedule
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.lme_price_vector import PROMPTS_PRICED, lme_price_vector
+from catalyst.market.market_history import FIXINGS_BOUND, market_history
+from catalyst.market_data.futures_fixings import futures_fixings
 from catalyst.market_data.straight_line import ANCHORS_READ, INTERPOLATIONS
 
 CallProfile = Callable[[Callable[[], object]], dict[str, int]]
@@ -206,6 +209,7 @@ def test_reading_an_lme_calendar_back_dates_nothing_again(
         "_resolve": 1,
         "util_ReadHandle": 1,
         "calendar_table": 1,
+        "lme_calendar_table": 1,  # the four columns its history's table shares
         "MixedArray.table": 1,
         "_table_column": 4,
         "_unit": 2,
@@ -486,3 +490,211 @@ def test_a_tick_reuses_the_calendar_and_a_read_reuses_the_curve(
     # four cells, the table going out.
     assert least_peak(tick) <= 18 * priced + 8 * SLACK
     assert least_peak(read_back) <= 60 * priced + 4 * SLACK
+
+
+# --- the fixings and the history, issue 334 -----------------------------------------------------
+
+# Aluminium: two fixings on a calendar begun 9 November 2026 and valued the 11th, 2,647 rows;
+# and every trading day of three years, 756 of them, on a calendar begun 2 January 2024 and
+# valued 24 December 2026, 3,390 rows.
+HISTORIES = [("2026-11-09", "2026-11-11", 2, 2647), ("2024-01-02", "2026-12-24", 756, 3390)]
+HISTORY_IDS = ["two fixings", "three years of fixings"]
+
+
+def trading_days(first: str, as_of: str) -> np.ndarray:
+    """The LME's trading days from the first date to the day before the valuation day,
+    newest first as the sheet keeps them, by the exchange's own list."""
+    span = np.arange(first, as_of, dtype="datetime64[D]")
+    return span[np.is_busday(span, holidays=LME_CLOSED)][::-1].copy()
+
+
+@pytest.mark.parametrize(("first", "as_of", "fixed", "rows"), HISTORIES, ids=HISTORY_IDS)
+def test_lme_fixings_and_their_history_cost_the_same_calls_whatever_the_days(
+    call_profile: CallProfile,
+    numpy_calls: CallProfile,
+    first: str,
+    as_of: str,
+    fixed: int,
+    rows: int,
+) -> None:
+    index = an_lme_index("aluminium", first=first)
+    made = calendar(valuation_date(day(as_of), 0.0), index, WorkCounter())
+    days = trading_days(first, as_of)
+    prices = (100.0 + np.arange(days.size, dtype=np.float64))[:, None]
+    assert (days.size, made.dates.size) == (fixed, rows)
+
+    def fix() -> object:
+        return futures_fixings(days, prices, index)
+
+    fixings = futures_fixings(days, prices, index)
+    counter = WorkCounter()
+
+    def bind() -> object:
+        return market_history(made, fixings, counter)
+
+    # The fixings: the builder alone, the trading calendar the schedule already holds, and
+    # nothing per day.
+    assert call_profile(fix) == {"futures_fixings": 1}
+    assert numpy_calls(fix) == {
+        "numpy.array": 2,
+        "ndarray.any": 3,
+        "ndarray.setflags": 2,
+        "ufunc.reduce": 3,
+    }
+    # The history: the index held to the calendar's, each fixing's row found by one search of
+    # the calendar's days, and every fixed day accounted for by one mask. Nothing of a price
+    # vector, and none of the calendar's dating.
+    assert call_profile(bind) == {
+        "market_history": 1,
+        "futures_history": 1,
+        "_over_the_calendars_index": 1,
+        "_lme_history": 1,
+        "_every_fixed_day": 1,
+        "_frozen": 1,
+        "WorkCounter.hit": 1,
+    }
+    bound = numpy_calls(bind)
+    assert bound == {
+        "numpy.array": 1,
+        "numpy.zeros": 1,
+        "numpy.count_nonzero": 1,
+        "ndarray.any": 2,
+        "ndarray.searchsorted": 1,
+        "ndarray.setflags": 2,
+        "ufunc.reduce": 2,
+    }
+    assert not any(call in bound for call in NO_CALENDAR) and "numpy.interp" not in bound
+    once = WorkCounter()
+    market_history(made, fixings, once)
+    assert once.freeze().as_dict() == {FIXINGS_BOUND: fixed}
+    # Measured 2026-12-30: the fixings 1,707 bytes for two days and 14,216 for 756, the dates
+    # and the prices kept, eight bytes each; the history 11,302 and 21,060, a byte or so a
+    # calendar row for the mask of the days covered beside the rows and the prices it keeps.
+    assert least_peak(fix) <= 18 * fixed + 4 * SLACK
+    assert least_peak(bind) <= 5 * rows + 10 * fixed + 2 * SLACK
+
+
+@pytest.mark.parametrize(("first", "as_of", "fixed", "rows"), HISTORIES, ids=HISTORY_IDS)
+def test_the_fixings_and_the_history_through_the_seam_and_read_back(
+    call_profile: CallProfile,
+    numpy_calls: CallProfile,
+    first: str,
+    as_of: str,
+    fixed: int,
+    rows: int,
+) -> None:
+    index, made = on_the_sheet(seam_collection(), as_of, "aluminium", first)
+    create, bind = bridge.entry("_CreateFuturesFixings"), bridge.entry("_CreateMarketHistory")
+    read = bridge.entry("util_ReadHandle")
+    days = trading_days(first, as_of)
+    dates_in = Cells.from_rows([[serial(str(d))] for d in days])
+    prices_in = Cells.from_rows([[100.0 + k] for k in range(days.size)])
+
+    def fix() -> object:
+        return create(dates_in, prices_in, index)
+
+    fixings = fix()
+
+    def make() -> object:
+        return bind(made, fixings)
+
+    history = make()
+    assert isinstance(fixings, str) and isinstance(history, str)
+
+    def read_fixings() -> object:
+        return read(fixings)
+
+    def read_history() -> object:
+        return read(history)
+
+    assert isinstance(read_fixings(), tuple) and isinstance(read_history(), tuple)
+    assert call_profile(fix) == {
+        "Registered.run": 1,
+        "_arguments": 1,
+        "_validate": 3,
+        "_date_column": 1,
+        "_dates": 1,
+        "_not_dates": 1,
+        "_as_days": 1,
+        "_one_column": 1,
+        "_shape": 1,
+        "_numbers": 1,
+        "_text": 1,  # the index's handle,
+        "_resolve": 1,  # and its one lookup
+        "_CreateFuturesFixings": 1,
+        "futures_fixings": 1,
+        "_publish": 1,
+    }
+    assert call_profile(make) == {
+        "Registered.run": 1,
+        "_arguments": 1,
+        "_validate": 2,
+        "_text": 2,
+        "_resolve": 2,
+        "_CreateMarketHistory": 1,
+        "WorkCounter.__init__": 1,
+        "WorkCounter.hit": 1,
+        "market_history": 1,
+        "futures_history": 1,
+        "_over_the_calendars_index": 1,
+        "_lme_history": 1,
+        "_every_fixed_day": 1,
+        "_frozen": 1,
+        "_publish": 1,
+    }
+    live = bridge.live_handles()
+    # The fixings read back: two columns, the creator's own two, newest first.
+    assert call_profile(read_fixings) == {
+        "Registered.run": 1,
+        "_arguments": 1,
+        "_validate": 1,
+        "_text": 1,
+        "_resolve": 1,
+        "util_ReadHandle": 1,
+        "futures_fixings_table": 1,
+        "MixedArray.table": 1,
+        "_table_column": 2,
+        "_unit": 1,
+        "_serials": 1,
+        "_mixed_out": 1,
+        "_bad_mixed": 1,
+    }
+    # The history read back: the calendar's four columns and the price, the helper the
+    # market's reader shares, and no fixing searched for again.
+    assert call_profile(read_history) == {
+        "Registered.run": 1,
+        "_arguments": 1,
+        "_validate": 1,
+        "_text": 1,
+        "_resolve": 1,
+        "util_ReadHandle": 1,
+        "market_history_table": 1,
+        "lme_calendar_table": 1,
+        "_priced_columns": 1,
+        "MixedArray.shape": 1,
+        "MixedArray.table": 1,
+        "_table_column": 4,
+        "_unit": 2,
+        "_serials": 2,
+        "_mixed_out": 1,
+        "_bad_mixed": 1,
+    }
+    shown = numpy_calls(read_history)
+    assert shown == {
+        "numpy.asarray": 2,
+        "numpy.ascontiguousarray": 2,
+        "numpy.count_nonzero": 1,
+        "numpy.empty": 6,
+        "numpy.datetime_data": 2,
+        "ndarray.any": 7,
+        "ufunc.reduce": 7,
+    }
+    assert not any(call in shown for call in NO_DATING)
+    assert bridge.live_handles() == live
+    # Measured 2026-12-30: the fixings in 2,123 bytes and 20,664, some 27 a day through the
+    # seam; the history 11,438 and 21,196; the fixings read back 1,594 and 28,012; and the
+    # history read back 281,963 and 348,649, some 105 a calendar row of five cells.
+    assert least_peak(fix) <= 28 * fixed + 4 * SLACK
+    assert least_peak(make) <= 5 * rows + 10 * fixed + 2 * SLACK
+    assert least_peak(read_fixings) <= 40 * fixed + 4 * SLACK
+    assert least_peak(read_history) <= 112 * rows + 4 * SLACK

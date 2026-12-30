@@ -434,7 +434,7 @@ def test_an_index_of_another_kind_is_refused_in_the_librarys_words() -> None:
     )
     assert bridge.call("_CreateFuturesFixings", [DATES, SETTLES, gas_daily]) == (
         "#ERROR _CreateFuturesFixings: ValueError: index is a Gas Daily index, "
-        "expected a futures index"
+        "expected a futures or an LME index"
     )
 
 

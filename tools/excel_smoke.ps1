@@ -326,7 +326,7 @@ $formulas = [ordered]@{
     "=_CreateFuturesFixings(BI1:BI2,BJ1:BJ2,EB1)" = "#ERROR _CreateFuturesFixings: date cell (1, 1) is text 'date', expected date"
     "=_CreateFuturesFixings(BI2:BI5,BJ2:BJ5)" = "#ERROR _CreateFuturesFixings: index is missing, expected index handle"
     "=_CreateFuturesFixings(BI2:BI5,BJ2:BJ5,BJ2)" = "#ERROR _CreateFuturesFixings: index is number 95.08, expected index handle"
-    "=_CreateFuturesFixings(BI2:BI5,BJ2:BJ5,EB3)" = "#ERROR _CreateFuturesFixings: ValueError: index is a Gas Daily index, expected a futures index"
+    "=_CreateFuturesFixings(BI2:BI5,BJ2:BJ5,EB3)" = "#ERROR _CreateFuturesFixings: ValueError: index is a Gas Daily index, expected a futures or an LME index"
     # The fixings of more than one nearby, nearby-selection.md: the ROLL index in XV5, K26 expiring 15
     # May 2026 and bounding the calendar, M26 on Monday 15 June, N26 on 15 July, Q26 on 14 August and
     # U26 on 15 September, valued 17 June; its fixings two settle columns wide in XV8 over the dates
@@ -3898,10 +3898,8 @@ $formulas = [ordered]@{
     '=_CreateIndex("LME Lead","LME lead",ANC12,ANC4,ANC5,"LME",,ANC3)' = "#ERROR _CreateIndex: ValueError: holiday_key is 'LME', expected none with an LME schedule"
     '=util_ReadPrompt(ANC32)' = "#ERROR util_ReadPrompt: ValueError: calendar is an LME calendar, expected a futures, Gas Daily or published calendar; an LME contract is a prompt date and has no code, and util_ReadLMEPrompts lists them"
     '=util_ReadLMEPrompts(_CreateCalendar(ALC37,AMC30))' = "#ERROR util_ReadLMEPrompts: ValueError: calendar is a published calendar, expected an LME calendar, whose contracts are prompt dates"
-    '=_CreateMarketHistory(ANC32,ANC12)' = "#ERROR _CreateMarketHistory: ValueError: calendar is an LME calendar, expected a futures, Gas Daily or published calendar; a market history is not supported on an LME calendar"
     '=_CreateTrades(ALC35,ANC22,ALK13:ALO13,ALK14:ALO14,ALC34)' = "#ERROR _CreateTrades: ValueError: index 'LME Lead' is an LME index, expected a futures, Gas Daily or published index; trades are not supported on an LME index"
     '=util_InterpolateContracts(ANC22,VSTACK("J27","M27"),VSTACK(70,76))' = "#ERROR util_InterpolateContracts: ValueError: index is an LME index, expected a futures index, whose schedule has a futures expiry per contract, or a published index with one print per contract month"
-    '=_CreateFuturesFixings(DATE(2026,11,9),100,ANC22)' = "#ERROR _CreateFuturesFixings: ValueError: index is an LME index, expected a futures index"
     # The LME price vector, issue 333: the quotes down ANN and ANO, and the vectors in ANQ1 to
     # ANQ6. ANQ1 is the page's own, lead valued 24 December 2026 over the calendar in ANC32, two
     # June quotes a fortnight apart: eleven prompts, three listed, the dates as the serials the
