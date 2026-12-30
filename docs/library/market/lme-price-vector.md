@@ -98,6 +98,8 @@ The handle is the curve: no spill is fed back into the library.
 
 A calendar day's contract is a row of the same list of prompts, so a day's price is found by a subtraction and no search.
 
+[`_CreateMarket`](market.md#an-lme-market) takes the vector beside the [history](market-history.md#an-lme-history) made over the same calendar, and refuses it beside any other. It wants the first anchor to be the Cash prompt, the first date `util_ReadLMEPrompts` lists; a vector may begin later, and then it makes no market.
+
 What makes the vector again follows the formulas that name it:
 
 | You change | What happens |
@@ -135,7 +137,6 @@ The listing rule refuses four kinds of date in the same words: a day that is no 
 
 ## Not here
 
-- **The market.** [`_CreateMarket`](market.md) does not take this handle yet and the seam says so, `price_vector is lme price vector handle '…', expected price vector or gas daily price vector handle`. Binding the vector to a history, and what that checks, is [issue 335](https://github.com/gobbles404/catalyst/issues/335)'s. The [history](market-history.md#an-lme-history) is made without it, and reads none of its prices.
 - **A quote's source.** The library holds no vendor symbol and fetches no price. The dates to look quotes up by are [`util_ReadLMEPrompts`](../utilities/read-lme-prompts.md)'s first column.
 - **Another curve shape.** A spline, a carry or a rate between prompts is a discussion, not a default.
 - **A unit conversion or a rounding.** The prices are in the index's quote convention as supplied.

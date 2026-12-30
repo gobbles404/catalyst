@@ -68,7 +68,7 @@ An index of a London Metal Exchange metal takes an [LME schedule](lme-schedule.m
 | str | str | str | int64 | bool | str | float64 | str | float64 | float64 |
 | LME Lead | LME lead, USD | LME | 1 | FALSE | LOT | 25 | MT | 25 | 25 |
 
-An LME index builds a calendar, from a few dated quotes a [price vector](../market/lme-price-vector.md), and from its Official Cash prices its [fixings](../market-data/futures-fixings.md#on-an-lme-index) and a [history](../market/market-history.md#an-lme-history), and nothing past them yet. A batch of trades, a request for quote, the Gas Daily and the published fixings, the market and `util_InterpolateContracts` refuse the index by name, each on its own page.
+An LME index builds a calendar, from a few dated quotes a [price vector](../market/lme-price-vector.md), from its Official Cash prices its [fixings](../market-data/futures-fixings.md#on-an-lme-index) and a [history](../market/market-history.md#an-lme-history), and from the history and the vector a [market](../market/market.md#an-lme-market), and nothing past it yet. A batch of trades, a request for quote, the Gas Daily and the published fixings and `util_InterpolateContracts` refuse the index by name, each on its own page, and the functions that take a market refuse its market, [market.md](../market/market.md#what-takes-an-lme-market).
 
 ### A monthly power index
 

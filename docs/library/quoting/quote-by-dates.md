@@ -79,7 +79,7 @@ As days fix the window keeps its weights: on 10 June, eleven days fixed at 69 an
 
 ## The library checks
 
-The rules in this order, the first failure being the cell's text after `#ERROR _QuoteByDates: ValueError:`. The pricing, the template's completeness, the count of markets and a pair's rules, the collection, the index's terms, the observations' calendar rows, the prices and the curve's coverage are [_Quote](quote.md)'s own checks in its own words; the rows below are this function's.
+The rules in this order, the first failure being the cell's text after `#ERROR _QuoteByDates: ValueError:`. The pricing, the template's completeness, the refusal of an LME market, the count of markets and a pair's rules, the collection, the index's terms, the observations' calendar rows, the prices and the curve's coverage are [_Quote](quote.md)'s own checks in its own words; the rows below are this function's.
 
 | Check | Refused as |
 |---|---|

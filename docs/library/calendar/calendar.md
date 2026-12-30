@@ -152,7 +152,7 @@ Two rules of its own, in this order:
 
 The work it reports: `lme_days_mapped`, the days given to the Cash rule; `lme_candidates_named`, the dates the weekly, monthly and extra rules named; `lme_prompts_listed`; and `calendar_periods_made`, its rows. Aluminium's ten years of days and lead's five take the same calls.
 
-[util_ReadPrompt](../utilities/read-prompt.md) reads a contract by its code and refuses an LME calendar by name. Its prompts are the rows [`_CreateLMEPriceVector`](../market/lme-price-vector.md) prices, from the first quote to the last. Its history is made from one Official Cash price a trading day, [market-history.md](../market/market-history.md#an-lme-history), and its market is [issue 335](https://github.com/gobbles404/catalyst/issues/335)'s.
+[util_ReadPrompt](../utilities/read-prompt.md) reads a contract by its code and refuses an LME calendar by name. Its prompts are the rows [`_CreateLMEPriceVector`](../market/lme-price-vector.md) prices, from the first quote to the last. Its history is made from one Official Cash price a trading day, [market-history.md](../market/market-history.md#an-lme-history), and the history with the price vector, both made over this calendar, make its [market](../market/market.md#an-lme-market).
 
 ## Excel help
 

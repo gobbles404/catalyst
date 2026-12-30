@@ -123,7 +123,7 @@ In this order, the first failure being the message. `ng_market` stands for any o
 |---|---|
 | the history is a Gas Daily index's | `gdd_history's index 'NG' is a futures index, expected a Gas Daily index` |
 | the history has a flow day whose price is not yet set | `gdd_history has no flow day still to set, expected at least one to price` |
-| a source is over a futures index or a published index | `ng_market's index 'WAHA_GDD' is a Gas Daily index, expected a futures index or a published index with one print per contract month` |
+| a source is over a futures index or a published index; a Gas Daily index's market and an [LME index's](market.md#what-takes-an-lme-market) are refused in the same words | `ng_market's index 'WAHA_GDD' is a Gas Daily index, expected a futures index or a published index with one print per contract month` |
 | a published source has one print a month | `basis_market's index 'WEEKLY' has 3 prints for 'Z26', expected one print per contract month, a delivery month having one price` |
 | a source is valued on the history's valuation day | `ng_market is valued on 2026-12-16, expected 2026-12-15, gdd_history's valuation day` |
 | a source quotes in the Gas Daily index's price unit, since the three prices are added as they are | `ng_market's index 'NG_CENTS' quotes in CENT/MMBTU, expected DOLLAR/MMBTU, the Gas Daily index's price unit; no price is converted` |
