@@ -23,7 +23,7 @@ from lme_fixtures import (
 from lme_reference import LME_CLOSED
 from test_seam_allocation import SLACK, least_peak
 
-from catalyst.calendar.calendar import PERIODS_MADE, calendar
+from catalyst.calendar.calendar import PERIODS_MADE, LmeCalendar, calendar
 from catalyst.excel import bridge
 from catalyst.excel.bridge import Cells
 from catalyst.globals.valuation_date import valuation_date
@@ -837,3 +837,60 @@ def test_the_market_through_the_seam_and_read_back(
     # cells and nothing for a day past the curve.
     assert least_peak(make) <= SLACK
     assert least_peak(read_back) <= 109 * covered + 5 * SLACK
+
+
+def test_each_step_of_the_walkthrough_makes_again_only_what_it_changed() -> None:
+    # The issue's five steps, by the work each reports: a first construction, a quote that
+    # ticks, a fixing corrected and a roll. An unchanged repeat is the host's: Excel hands
+    # back the live call and runs nothing, which the smoke shows with an equal formula.
+    index = an_lme_index("aluminium", first="2026-11-09")
+
+    def on(as_of: str, counter: WorkCounter) -> LmeCalendar:
+        return calendar(valuation_date(day(as_of), 0.0), index, counter)
+
+    def worked(counter: WorkCounter) -> dict[str, int]:
+        return counter.freeze().as_dict()
+
+    first = WorkCounter()
+    tenth = on("2026-11-10", first)
+    history = market_history(
+        tenth, futures_fixings(dates("2026-11-09"), np.array([[100.0]]), index), first
+    )
+    curve = lme_price_vector(
+        tenth, dates("2026-11-12", "2026-11-13"), np.array([102.0, 104.0]), first
+    )
+    lme_market(history, curve)
+    built = worked(first)
+    assert built[PERIODS_MADE] == tenth.dates.size and built[DAYS_MAPPED] > 0
+    assert (built[FIXINGS_BOUND], built[ANCHORS_READ], built[PROMPTS_PRICED]) == (1, 2, 2)
+    # A quote ticks: the vector alone is made again, over the calendar it had. No day is
+    # mapped, no prompt listed and no fixing bound.
+    tick = WorkCounter()
+    ticked = lme_price_vector(
+        tenth, dates("2026-11-12", "2026-11-13"), np.array([103.0, 104.0]), tick
+    )
+    assert lme_market(history, ticked).market_history is history
+    assert worked(tick) == {ANCHORS_READ: 2, INTERPOLATIONS: 1, PROMPTS_PRICED: 2}
+    # A fixing corrected: the history alone, the calendar and the vector as they were.
+    correction = WorkCounter()
+    corrected = market_history(
+        tenth, futures_fixings(dates("2026-11-09"), np.array([[99.5]]), index), correction
+    )
+    assert lme_market(corrected, curve).price_vector is curve
+    assert worked(correction) == {FIXINGS_BOUND: 1}
+    # The roll: the calendar is made again, and so is everything over it.
+    roll = WorkCounter()
+    eleventh = on("2026-11-11", roll)
+    rolled = market_history(
+        eleventh,
+        futures_fixings(dates("2026-11-10", "2026-11-09"), np.array([[101.0], [100.0]]), index),
+        roll,
+    )
+    again = lme_price_vector(
+        eleventh, dates("2026-11-13", "2026-11-16"), np.array([104.0, 105.0]), roll
+    )
+    lme_market(rolled, again)
+    moved = worked(roll)
+    assert moved[PERIODS_MADE] == eleventh.dates.size and moved[DAYS_MAPPED] == built[DAYS_MAPPED]
+    assert (moved[FIXINGS_BOUND], moved[ANCHORS_READ], moved[PROMPTS_PRICED]) == (2, 2, 2)
+    assert set(moved) == set(built)

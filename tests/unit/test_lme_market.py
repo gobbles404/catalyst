@@ -354,6 +354,55 @@ def test_a_retained_prompt_with_no_settlement_date_blocks_no_market() -> None:
     assert lines(with_it) == lines(without)
 
 
+def test_a_retained_prompts_settlement_resolved_moves_no_price_and_no_fixing() -> None:
+    # The one exceptional settlement typed in: the schedule, the calendar, the history, the
+    # vector and the market are all made again, and every prompt date, every price on the
+    # line and every fixing is what it was. A price is looked up by a prompt's date, never
+    # by its settlement.
+    first = "2030-06-10"
+    unknown = valued("2030-06-11", an_lme_index("aluminium", dict(RETAINED), first))
+    known = valued("2030-06-11", an_lme_index("aluminium", {"2030-06-19": "2030-06-20"}, first))
+    quotes = {"d20300613": 2600.0, "d20300620": 2607.0}
+    before = lme_market(history_of(unknown, d20300610=2590.0), curve_of(unknown, **quotes))
+    after = lme_market(history_of(known, d20300610=2590.0), curve_of(known, **quotes))
+    assert after.price_vector.dates.tolist() == before.price_vector.dates.tolist()
+    assert after.price_vector.prices.tolist() == before.price_vector.prices.tolist()
+    assert after.price_vector.is_listed.tolist() == before.price_vector.is_listed.tolist()
+    assert after.market_history.fixing_prices.tolist() == [[2590.0]]
+    assert lines(after) == lines(before)
+    assert prompts_of(known).settlement.tolist() != prompts_of(unknown).settlement.tolist()
+
+
+def test_a_cash_prompt_the_exchange_does_not_list_prices_the_day_that_reads_it() -> None:
+    # Aluminium valued 10/30/2026: the observation of 06/08/2027 prices off 06/10/2027, its
+    # Cash prompt, a date the exchange lists no contract on that day. The vector holds a
+    # price for it all the same, on the line from Cash to the 06/16/2027 prompt, and the
+    # market reads that price for that day by the prompt's own row.
+    index = an_lme_index("aluminium", first="2026-10-23")
+    made = valued("2026-10-30", index)
+    prompts = prompts_of(made)
+    cash = prompts.dates[int(prompts.is_listed.argmax())]
+    assert str(cash) == "2026-11-03"
+    row = int(np.searchsorted(prompts.dates, day("2027-06-10")))
+    assert str(prompts.dates[row]) == "2027-06-10" and not prompts.is_listed[row]
+    fixed = made.dates[: made.first_unfixed]
+    history = market_history(
+        made,
+        futures_fixings(fixed[::-1], np.full((fixed.size, 1), 2590.0), index),
+        WorkCounter(),
+    )
+    vector = lme_price_vector(
+        made, np.array([cash, day("2027-06-16")]), np.array([2600.0, 2740.0]), WorkCounter()
+    )
+    table = {line[0]: line for line in lines(lme_market(history, vector))}
+    span = float((day("2027-06-16") - cash).astype(np.int64))
+    along = float((day("2027-06-10") - cash).astype(np.int64))
+    assert table["2027-06-08"][:3] == ("2027-06-08", "2027-06-10", False)
+    assert table["2027-06-08"][3] == pytest.approx(2600.0 + 140.0 * along / span, rel=1e-15)
+    assert table["2027-06-14"][1] == "2027-06-16" and table["2027-06-14"][3] == 2740.0
+    assert "2027-06-15" not in table  # its Cash prompt is past the last quote
+
+
 @pytest.mark.parametrize("metal", ["aluminium", "copper", "lead", "zinc", "nickel"])
 def test_each_of_the_five_metals_makes_a_market(metal: str) -> None:
     tenth = valued("2026-11-10", an_lme_index(metal, first="2026-11-09"))
