@@ -2,7 +2,9 @@
 fixed, and the quotes of the periods still to come, one per contract from the contract of the
 first unfixed period on, in the schedule's order, through the schedule's last contract or
 stopping before it; together the price on every priced period the quotes cover, the fixing
-where the period has fixed and its contract's quote where it has not.
+where the period has fixed and its contract's quote where it has not. On an LME index, since
+issue 335, a contract is a prompt date and the quotes are an LME price vector's, the price
+of each prompt from the Cash prompt of the first day not yet fixed to its last anchor.
 docs/library/market/market.md is the page."""
 
 from collections.abc import Sequence
@@ -12,6 +14,7 @@ from typing import Generic, TypeVar, assert_never, cast
 import numpy as np
 from numpy.typing import NDArray
 
+from catalyst.calendar.calendar import prompts_of
 from catalyst.index_definitions.kind import CODED, Kind, described
 from catalyst.market.lme_price_vector import LmePriceVector
 from catalyst.market.market_history import (
@@ -63,10 +66,18 @@ class Market(Generic[H_co, V_co]):
     a derived price on the markets that move it. Nothing else is held: the periods, the
     contracts, the flags, the fixings and the quotes stay where they are.
 
+    On an LME history, since issue 335, the vector is an LME price vector and a contract a
+    row of the calendar's prompts, which is what the calendar's contract column holds there:
+    first_contract is the row of the Cash prompt of the first day not yet fixed, the vector's
+    own first row, and the arithmetic is the same, a live day's price being
+    price_vector.prices[calendar.contract[row] - first_contract], read through the vector's
+    own reader, prices_at. The index, the valuation day and the prompt dates are the
+    calendar's, which the history and the vector both hold, the one object.
+
     Written `Market` it is a market over a history of any kind, what a handle resolves to;
     `CodedMarket` is one over a history whose schedule lists its contracts by code, quoted
     off a vector of one price a contract, and markets_with_codes the one step from the first
-    to the second."""
+    to the second; `LmeMarket` is one over an LME history, quoted off an LME price vector."""
 
     market_history: H_co
     price_vector: V_co
@@ -179,10 +190,15 @@ def market(market_history: MarketHistory, price_vector: PriceVector) -> CodedMar
     calendar of one print a month the first month whose index has not published. The two
     objects are kept as they are.
 
-    A history over an LME calendar is refused first, history_with_codes: a market reads its
-    quotes by a contract's row of the schedule's codes, and an LME contract is a prompt date.
+    A history over an LME calendar is refused first, history_with_codes: this vector holds a
+    quote per contract code, and an LME contract is a prompt date, priced by an LME price
+    vector, lme_market.
     """
-    history = history_with_codes(market_history, "a market is not supported on an LME history")
+    history = history_with_codes(
+        market_history,
+        "price_vector holds a quote per contract code, where an LME history takes an LME price "
+        "vector, made by _CreateLMEPriceVector",
+    )
     calendar = history.calendar
     if price_vector.index_name != calendar.index.name:
         raise ValueError(
@@ -203,3 +219,62 @@ def market(market_history: MarketHistory, price_vector: PriceVector) -> CodedMar
             f"one per contract from {codes[first_contract]!r} through {codes[-1]!r}"
         )
     return Market(history, price_vector, first_contract, ())
+
+
+def lme_market(market_history: MarketHistory, price_vector: LmePriceVector) -> LmeMarket:
+    """The one way to make the market of an LME index, issue 335: two rules, checked once, in
+    this order, the first failure being the message; then one number, and nothing built.
+
+    The vector was made over the history's calendar, the one object, else refused. The
+    calendar is what dates both: the history's fixings stand on its days, and the vector's
+    prices are of its prompts, found by their rows. A vector made over a calendar of another
+    index is refused by the two indexes' names, whatever the history's kind, a futures, a Gas
+    Daily or a published history among them; and one made over another calendar of the same
+    index, an earlier valuation date's or the same day's made again, by the two valuation
+    days, whatever its dates and its length: its rows are of the other calendar's prompts,
+    and that they would still fit says nothing of the prices in them. One comparison holds
+    the index, the valuation day and the prompt dates together, and nothing is compared by
+    value.
+
+    Then the vector begins at the Cash prompt of the first day the history has not fixed,
+    the valuation day or, where the LME is closed on it, its next trading day, which every
+    LME calendar holds: a market prices every day from that one on, and a vector whose first
+    anchor is a later prompt has no price for it, so it is refused by the two dates and
+    never extrapolated back. The vector may end at any prompt, the last listed or before it,
+    and the days whose Cash prompt is past its last anchor have no price: read through
+    prices_at they are refused, and the market's readback stops before them.
+
+    No settlement is read, so a prompt the exchange retains with its settlement unresolved
+    is priced as any other. The two objects are kept as they are and nothing is copied: a
+    quote that moves makes a new vector over the same calendar and a new market, the history
+    untouched; a fixing corrected makes a new history and a new market, the vector untouched;
+    and a valuation date that moves makes the calendar again and everything over it.
+
+    Work: three reads and two comparisons, whatever the calendar's length and the vector's;
+    no array is made and nothing is counted, as an ordinary market counts nothing."""
+    calendar = market_history.calendar
+    made_over = price_vector.calendar
+    if made_over is not calendar:
+        name = calendar.index.name
+        if made_over.index is not calendar.index:
+            raise ValueError(
+                f"price_vector is over another index, {made_over.index.name!r}, expected "
+                f"market_history's, {name!r}"
+            )
+        raise ValueError(
+            f"price_vector was made over another calendar of index {name!r}, one valued on "
+            f"{made_over.valuation_date.as_of}, expected market_history's, valued on "
+            f"{calendar.valuation_date.as_of}; a calendar made again, a valuation date moved "
+            "among them, wants its price vector made again"
+        )
+    history = cast(LmeHistory, market_history)  # its calendar is the vector's, an LME one
+    first = calendar.first_unfixed  # the trade day's row, which an LME calendar always holds
+    cash = int(calendar.contract[first])
+    if price_vector.first_prompt != cash:
+        raise ValueError(
+            f"price_vector begins at prompt {price_vector.dates[0]}, expected "
+            f"{prompts_of(made_over).dates[cash]}, the Cash prompt of {calendar.dates[first]}, "
+            "the first day market_history has not fixed; a market prices every day from that "
+            "one on"
+        )
+    return Market(history, price_vector, cash, ())

@@ -704,9 +704,10 @@ def test_the_market_creator_explains_itself() -> None:
         ),
         (
             "price_vector",
-            "The price-vector handle from _CreatePriceVector or _CreateGasDailyPriceVector, such "
-            "as B12, named for this index: one quote per contract in schedule order, from the "
-            "first period not yet fixed, stopping at or before the last contract.",
+            "The price-vector handle, such as B12: from _CreatePriceVector or "
+            "_CreateGasDailyPriceVector, one quote per contract from the first period not yet "
+            "fixed; or from _CreateLMEPriceVector, made over the history's calendar and "
+            "beginning at its Cash prompt.",
         ),
     ]
 

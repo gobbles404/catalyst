@@ -706,14 +706,15 @@ def test_a_calendar_of_another_kind_is_refused_by_its_kind() -> None:
     assert read(monthly) == [["price"], ["float64"], [3.0], [3.1]]
 
 
-def test_the_market_does_not_take_an_lme_vector_yet() -> None:
-    # Binding the vector to a history is issue 335's; until then the market's creator takes
-    # the two kinds of vector it did and names this one for what it is.
+def test_the_market_takes_the_vector_on_its_own_indexs_history_alone() -> None:
+    # Since issue 335 the market's creator takes this kind of vector, with the history of the
+    # calendar it was made over, test_lme_market.py; on a futures history it is another
+    # index's, refused by the two names.
     _, made = on_the_sheet("2026-12-24", "lead", "2026-11-02")
     handle = CREATE(
         made, a_column(serial("2027-06-02"), serial("2027-06-16")), a_column(2600.0, 2740.0)
     )
     assert ENTRY["_CreateMarket"](a_history(), handle) == (
-        f"#ERROR _CreateMarket: price_vector is lme price vector handle '{handle}', expected "
-        "price vector or gas daily price vector handle"
+        "#ERROR _CreateMarket: ValueError: price_vector is over another index, 'LME lead', "
+        "expected market_history's, 'WTI NYMEX'"
     )
