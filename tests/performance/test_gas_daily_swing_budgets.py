@@ -91,7 +91,7 @@ def on_the_14th(ix: CodedIndex = WAHA) -> Market:
     cal = calendar(THE_14TH, ix, WorkCounter())
     fixed = cal.dates[cal.is_fixed]
     history = market_history(
-        cal, gas_daily_fixings(fixed[::-1].copy(), np.full(fixed.size, 3.0), ix)
+        cal, gas_daily_fixings(fixed[::-1].copy(), np.full(fixed.size, 3.0), ix), WorkCounter()
     )
     return market(history, price_vector(ix.name, np.array([3.10, 3.20, 3.30])))
 

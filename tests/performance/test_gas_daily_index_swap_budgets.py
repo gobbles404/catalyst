@@ -101,11 +101,14 @@ def on_the_14th() -> tuple[Market, Market]:
     gas_calendar = calendar(THE_14TH, GAS, WorkCounter())
     flowed = gas_calendar.dates[gas_calendar.is_fixed]
     gas_history = market_history(
-        gas_calendar, gas_daily_fixings(flowed[::-1].copy(), np.full(flowed.size, 2.0), GAS)
+        gas_calendar,
+        gas_daily_fixings(flowed[::-1].copy(), np.full(flowed.size, 2.0), GAS),
+        WorkCounter(),
     )
     index_history = market_history(
         calendar(THE_14TH, INDEX, WorkCounter()),
         published_fixings(days("2026-12-01", "2026-11-02"), np.array([2.50, 2.40]), INDEX),
+        WorkCounter(),
     )
     return (
         market(gas_history, price_vector(GAS.name, np.array([3.55, 3.10]))),

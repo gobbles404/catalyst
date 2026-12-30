@@ -94,7 +94,7 @@ def history_of(index: CodedIndex) -> MarketHistory:
     assert isinstance(index.schedule, FuturesSchedule)
     priced = cal.dates[cal.is_fixed & cal.is_priced]
     settles = np.full((priced.size, 1), 3.0)
-    return market_history(cal, futures_fixings(priced[::-1].copy(), settles, index))
+    return market_history(cal, futures_fixings(priced[::-1].copy(), settles, index), WorkCounter())
 
 
 def more(mine: dict[str, int], theirs: dict[str, int]) -> dict[str, int]:

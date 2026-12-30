@@ -1956,9 +1956,11 @@ def test_a_market_history_is_two_handles_in_and_the_calendar_kept(
         "_text": 2,  # each handle's text rule
         "_resolve": 2,  # and its one lookup
         "_CreateMarketHistory": 1,
+        "WorkCounter.__init__": 1,  # the counter the creator hands the history, issue 334,
+        "WorkCounter.hit": 1,  # and the fixings bound reported to it, once
         "market_history": 1,
-        "calendar_with_codes": 1,  # the calendar held to a schedule with codes, issue 332
         "futures_history": 1,
+        "_dated_history": 1,  # the rows of a futures calendar, found by the day, issue 334
         "_over_the_calendars_index": 1,
         "_every_fixed_day": 1,
         "_every_nearby_listed": 1,  # each held nearby a listed contract, nearby-selection.md
@@ -2018,8 +2020,9 @@ def test_a_gas_daily_history_is_two_handles_in_and_the_calendar_kept(
         "_text": 2,
         "_resolve": 2,
         "_CreateMarketHistory": 1,
+        "WorkCounter.__init__": 1,  # the counter the creator hands the history, issue 334,
+        "WorkCounter.hit": 1,  # and the fixings bound reported to it, once
         "market_history": 1,
-        "calendar_with_codes": 1,  # the calendar held to a schedule with codes, issue 332
         "gas_daily_history": 1,
         "_over_the_calendars_index": 1,
         "flow_days_known": 1,  # the last print's flow day alone
@@ -2079,8 +2082,9 @@ def test_a_published_history_is_two_handles_in_and_one_look(
         "_text": 2,
         "_resolve": 2,
         "_CreateMarketHistory": 1,
+        "WorkCounter.__init__": 1,  # the counter the creator hands the history, issue 334,
+        "WorkCounter.hit": 1,  # and the fixings bound reported to it, once
         "market_history": 1,
-        "calendar_with_codes": 1,  # the calendar held to a schedule with codes, issue 332
         "published_history": 1,
         "_over_the_calendars_index": 1,
         "_frozen": 1,
@@ -2110,6 +2114,7 @@ def test_reading_a_market_history_back_rebuilds_nothing(
         "_resolve": 1,
         "util_ReadHandle": 1,
         "market_history_table": 1,
+        "coded_history_table": 1,  # the history's kind read once, issue 334
         "_priced_columns": 1,  # the fifth column, through the helper the market's reader shares
         "coded_calendar_table": 1,  # the calendar's own table, as the calendar shows
         "MixedArray.table": 1,
@@ -2190,6 +2195,7 @@ MARKET_LEDGER = {
     "_resolve": 2,  # and its one lookup
     "_CreateMarket": 1,
     "market": 1,
+    "history_with_codes": 1,  # the history held to a calendar with codes, issue 334
     "_publish": 1,
 }
 

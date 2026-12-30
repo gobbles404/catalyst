@@ -192,7 +192,9 @@ def a_history(as_of: str = AS_OF, ix: CodedIndex = GAS) -> MarketHistory:
     cal = calendar(valuation_date(np.datetime64(as_of, "D"), 0.5), ix, WorkCounter())
     priced = cal.dates[cal.is_fixed & cal.is_priced]
     settles = 3.0 + (np.arange(priced.size) % 11) / 100
-    return market_history(cal, futures_fixings(priced[::-1].copy(), settles[::-1, None].copy(), ix))
+    return market_history(
+        cal, futures_fixings(priced[::-1].copy(), settles[::-1, None].copy(), ix), WorkCounter()
+    )
 
 
 def a_market(history: MarketHistory) -> Market:
@@ -1435,7 +1437,9 @@ def monthly_history(as_of: str = AS_OF) -> MarketHistory:
     cal = calendar(valuation_date(np.datetime64(as_of, "D"), 0.5), BASIS, WorkCounter())
     published = np.flatnonzero(cal.is_fixed)[::-1]
     return market_history(
-        cal, published_fixings(MONTHLY_PUBLICATION[published], 3.0 + published / 100, BASIS)
+        cal,
+        published_fixings(MONTHLY_PUBLICATION[published], 3.0 + published / 100, BASIS),
+        WorkCounter(),
     )
 
 
@@ -1660,7 +1664,9 @@ def published_history(as_of: str = AS_OF) -> MarketHistory:
     it, newest first as the desk keeps them."""
     cal = calendar(valuation_date(np.datetime64(as_of, "D"), 0.5), WEEKLY, WorkCounter())
     fixed = np.flatnonzero(cal.is_fixed)[::-1]
-    return market_history(cal, published_fixings(PRINT_DAYS[fixed], 3.0 + fixed / 100, WEEKLY))
+    return market_history(
+        cal, published_fixings(PRINT_DAYS[fixed], 3.0 + fixed / 100, WEEKLY), WorkCounter()
+    )
 
 
 def published_market(history: MarketHistory) -> Market:

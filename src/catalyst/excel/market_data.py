@@ -1,5 +1,6 @@
 """The worksheet functions of the market data: the fixings of one index, a settle on each business
-day, Inside FERC's index for each contract month or Gas Daily's midpoint for each flow day, each
+day, an LME metal's Official Cash price on each day the exchange traded among them, Inside
+FERC's index for each contract month or Gas Daily's midpoint for each flow day, each
 series created once over the index it belongs to, and its futures prices, a column snapped as
 often as the sheet recalculates, each reached by handle.
 docs/library/market-data/ holds a page per function.
@@ -43,18 +44,18 @@ def _CreateFuturesFixings(
     ],
     settle: Annotated[
         NumberArray,
-        "The settles beside the days, such as B2:B5, one row per day; a wider range, such as "
-        "B2:C5, holds a column for each nearby contract, the prompt's first.",
+        "The settles beside the days, such as B2:B5, one row per day; on a futures index a "
+        "wider range, such as B2:C5, holds a column for each nearby contract, the prompt's first.",
     ],
     index: Annotated[
         Handle[Index],
         "The index handle: the cell showing _CreateIndex's result, such as D3, or a name for "
-        "it; a futures index, whose holiday calendar the days are checked against.",
+        "it; a futures or an LME index, whose trading days the days are checked against.",
     ],
 ) -> Handle[FuturesFixings]:
-    """Creates the futures fixings of one index from the days it fixed and their settles, a
-    column for each nearby contract, checked against the holiday calendar of its index, and
-    shows its handle, the text other formulas take as the fixings."""
+    """Creates the fixings of a futures or an LME index from the days it fixed and their
+    settles, checked against the days its market trades, and shows its handle, the text other
+    formulas take as the fixings."""
     return futures_fixings(date, settle, index)
 
 

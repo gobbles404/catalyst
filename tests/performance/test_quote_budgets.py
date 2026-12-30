@@ -180,7 +180,7 @@ def in_june(ix: CodedIndex = CAL) -> Market:
     priced = cal.dates[cal.is_fixed & cal.is_priced]
     settles = np.where(priced >= np.datetime64("2027-06-01", "D"), 38.0, 30.0)
     history = market_history(
-        cal, futures_fixings(priced[::-1].copy(), settles[::-1, None].copy(), ix)
+        cal, futures_fixings(priced[::-1].copy(), settles[::-1, None].copy(), ix), WorkCounter()
     )
     return market(history, price_vector(ix.name, np.array([42.0, *[40.0] * 6])))
 

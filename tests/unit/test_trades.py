@@ -255,7 +255,9 @@ def history_on(ix: CodedIndex, as_of: str, finals: dict[str, float]) -> MarketHi
     settles = np.full(priced.size, 3.0)
     for code, price in finals.items():
         settles[priced == schedule.future_expiry[schedule.codes.index(code)]] = price
-    return market_history(cal, futures_fixings(priced[::-1].copy(), settles[::-1, None].copy(), ix))
+    return market_history(
+        cal, futures_fixings(priced[::-1].copy(), settles[::-1, None].copy(), ix), WorkCounter()
+    )
 
 
 def quoted(history: MarketHistory, *quotes: float) -> Market:
@@ -1210,7 +1212,9 @@ def history_by_day(ix: CodedIndex, as_of: str, settles: dict[str, float]) -> Mar
     prices = np.full(priced.size, 3.0)
     for text, price in settles.items():
         prices[priced == day(text)] = price
-    return market_history(cal, futures_fixings(priced[::-1].copy(), prices[::-1, None].copy(), ix))
+    return market_history(
+        cal, futures_fixings(priced[::-1].copy(), prices[::-1, None].copy(), ix), WorkCounter()
+    )
 
 
 def pen_evaluated(
@@ -1569,7 +1573,7 @@ def daily_history(as_of: str, settles: dict[str, float]) -> MarketHistory:
     for text, price in settles.items():
         prices[priced == day(text)] = price
     return market_history(
-        cal, futures_fixings(priced[::-1].copy(), prices[::-1, None].copy(), DAILY)
+        cal, futures_fixings(priced[::-1].copy(), prices[::-1, None].copy(), DAILY), WorkCounter()
     )
 
 
@@ -4685,7 +4689,9 @@ def wti_history(
     prices = np.full(priced.size, default)
     for text, price in settles.items():
         prices[priced == day(text)] = price
-    return market_history(cal, futures_fixings(priced[::-1].copy(), prices[::-1, None].copy(), ix))
+    return market_history(
+        cal, futures_fixings(priced[::-1].copy(), prices[::-1, None].copy(), ix), WorkCounter()
+    )
 
 
 def wti_valued(
@@ -5539,7 +5545,9 @@ def waha_history(as_of: str, indices: dict[str, float], ix: CodedIndex = WAHA) -
     desk keeps them; every month published before the day is among them, the history's own rule."""
     cal = calendar(valuation_date(day(as_of), 0.5), ix, WorkCounter())
     codes = tuple(reversed(indices))
-    return market_history(cal, fixings_by_code(codes, numbers(*(indices[c] for c in codes)), ix))
+    return market_history(
+        cal, fixings_by_code(codes, numbers(*(indices[c] for c in codes)), ix), WorkCounter()
+    )
 
 
 def waha_valued(

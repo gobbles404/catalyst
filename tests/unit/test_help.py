@@ -595,9 +595,9 @@ def test_the_futures_fixings_creator_explains_itself() -> None:
     description, arguments, hidden = SPECS["_CreateFuturesFixings"]
     assert not hidden
     assert description == (
-        "Creates the futures fixings of one index from the days it fixed and their settles, a "
-        "column for each nearby contract, checked against the holiday calendar of its index, "
-        "and shows its handle, the text other formulas take as the fixings."
+        "Creates the fixings of a futures or an LME index from the days it fixed and their "
+        "settles, checked against the days its market trades, and shows its handle, the text "
+        "other formulas take as the fixings."
     )
     assert arguments == [
         (
@@ -607,13 +607,14 @@ def test_the_futures_fixings_creator_explains_itself() -> None:
         ),
         (
             "settle",
-            "The settles beside the days, such as B2:B5, one row per day; a wider range, such "
-            "as B2:C5, holds a column for each nearby contract, the prompt's first.",
+            "The settles beside the days, such as B2:B5, one row per day; on a futures index a "
+            "wider range, such as B2:C5, holds a column for each nearby contract, the prompt's "
+            "first.",
         ),
         (
             "index",
             "The index handle: the cell showing _CreateIndex's result, such as D3, or a name for "
-            "it; a futures index, whose holiday calendar the days are checked against.",
+            "it; a futures or an LME index, whose trading days the days are checked against.",
         ),
     ]
 

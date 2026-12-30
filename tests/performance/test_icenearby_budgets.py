@@ -122,7 +122,9 @@ def a_morning(on: CodedIndex = BRENT) -> Market:
     cal = calendar(valuation_date(AS_OF, 0.5), on, WorkCounter())
     priced = cal.dates[cal.is_fixed & cal.is_priced]
     grid = np.tile(np.array([60.0, 61.0]), (priced.size, 1))
-    history = market_history(cal, futures_fixings(priced[::-1].copy(), grid[::-1].copy(), on))
+    history = market_history(
+        cal, futures_fixings(priced[::-1].copy(), grid[::-1].copy(), on), WorkCounter()
+    )
     return market(history, price_vector(on.name, np.array([68.0, 70.0, 73.0, 76.0])))
 
 

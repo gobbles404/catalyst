@@ -431,10 +431,6 @@ def test_the_functions_that_read_a_contract_code_refuse_an_lme_index_or_calendar
         f"{EXPECTED} calendar; an LME contract is a prompt date and has no code, and "
         "util_ReadLMEPrompts lists them"
     )
-    assert ENTRY["_CreateMarketHistory"](made, index) == (
-        "#ERROR _CreateMarketHistory: ValueError: calendar is an LME calendar, "
-        f"{EXPECTED} calendar; a market history is not supported on an LME calendar"
-    )
     template = templated([*NG_TEMPLATE], [*NG_TEMPLATE.values()])
     assert ENTRY["_CreateTrades"](template, index, row(*NG_HEADERS), rows(*NG_ROWS)) == (
         f"#ERROR _CreateTrades: ValueError: index 'LME lead' is an LME index, {EXPECTED} index; "
@@ -449,7 +445,6 @@ def test_the_functions_that_read_a_contract_code_refuse_an_lme_index_or_calendar
     )
     days, prices = rows([serial("2026-11-09")]), rows([100.0])
     for creator, kind in (
-        ("_CreateFuturesFixings", "futures"),
         ("_CreateGasDailyFixings", "Gas Daily"),
         ("_CreatePublishedFixings", "published"),
     ):

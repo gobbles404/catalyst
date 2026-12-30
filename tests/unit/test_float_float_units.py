@@ -439,7 +439,9 @@ def history_at(
     for text, price in moved.items():
         assert day(text) in priced, text
         settles[priced == day(text)] = price
-    return market_history(cal, futures_fixings(priced[::-1].copy(), settles[::-1, None].copy(), ix))
+    return market_history(
+        cal, futures_fixings(priced[::-1].copy(), settles[::-1, None].copy(), ix), WorkCounter()
+    )
 
 
 def test_a_fixing_on_a_day_one_leg_alone_prices_moves_that_leg_alone() -> None:

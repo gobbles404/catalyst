@@ -326,7 +326,7 @@ $formulas = [ordered]@{
     "=_CreateFuturesFixings(BI1:BI2,BJ1:BJ2,EB1)" = "#ERROR _CreateFuturesFixings: date cell (1, 1) is text 'date', expected date"
     "=_CreateFuturesFixings(BI2:BI5,BJ2:BJ5)" = "#ERROR _CreateFuturesFixings: index is missing, expected index handle"
     "=_CreateFuturesFixings(BI2:BI5,BJ2:BJ5,BJ2)" = "#ERROR _CreateFuturesFixings: index is number 95.08, expected index handle"
-    "=_CreateFuturesFixings(BI2:BI5,BJ2:BJ5,EB3)" = "#ERROR _CreateFuturesFixings: ValueError: index is a Gas Daily index, expected a futures index"
+    "=_CreateFuturesFixings(BI2:BI5,BJ2:BJ5,EB3)" = "#ERROR _CreateFuturesFixings: ValueError: index is a Gas Daily index, expected a futures or an LME index"
     # The fixings of more than one nearby, nearby-selection.md: the ROLL index in XV5, K26 expiring 15
     # May 2026 and bounding the calendar, M26 on Monday 15 June, N26 on 15 July, Q26 on 14 August and
     # U26 on 15 September, valued 17 June; its fixings two settle columns wide in XV8 over the dates
@@ -3898,10 +3898,8 @@ $formulas = [ordered]@{
     '=_CreateIndex("LME Lead","LME lead",ANC12,ANC4,ANC5,"LME",,ANC3)' = "#ERROR _CreateIndex: ValueError: holiday_key is 'LME', expected none with an LME schedule"
     '=util_ReadPrompt(ANC32)' = "#ERROR util_ReadPrompt: ValueError: calendar is an LME calendar, expected a futures, Gas Daily or published calendar; an LME contract is a prompt date and has no code, and util_ReadLMEPrompts lists them"
     '=util_ReadLMEPrompts(_CreateCalendar(ALC37,AMC30))' = "#ERROR util_ReadLMEPrompts: ValueError: calendar is a published calendar, expected an LME calendar, whose contracts are prompt dates"
-    '=_CreateMarketHistory(ANC32,ANC12)' = "#ERROR _CreateMarketHistory: ValueError: calendar is an LME calendar, expected a futures, Gas Daily or published calendar; a market history is not supported on an LME calendar"
     '=_CreateTrades(ALC35,ANC22,ALK13:ALO13,ALK14:ALO14,ALC34)' = "#ERROR _CreateTrades: ValueError: index 'LME Lead' is an LME index, expected a futures, Gas Daily or published index; trades are not supported on an LME index"
     '=util_InterpolateContracts(ANC22,VSTACK("J27","M27"),VSTACK(70,76))' = "#ERROR util_InterpolateContracts: ValueError: index is an LME index, expected a futures index, whose schedule has a futures expiry per contract, or a published index with one print per contract month"
-    '=_CreateFuturesFixings(DATE(2026,11,9),100,ANC22)' = "#ERROR _CreateFuturesFixings: ValueError: index is an LME index, expected a futures index"
     # The LME price vector, issue 333: the quotes down ANN and ANO, and the vectors in ANQ1 to
     # ANQ6. ANQ1 is the page's own, lead valued 24 December 2026 over the calendar in ANC32, two
     # June quotes a fortnight apart: eleven prompts, three listed, the dates as the serials the
@@ -3960,6 +3958,42 @@ $formulas = [ordered]@{
     '=_CreateLMEPriceVector(ANC32,ANN1:ANN2,ANO2:ANO3)' = "#ERROR _CreateLMEPriceVector: anchor_prices cell (2, 1) is blank, expected number"
     '=_CreateLMEPriceVector(_CreateCalendar(ALC37,AMC30),ANN1:ANN2,ANO1:ANO2)' = "#ERROR _CreateLMEPriceVector: ValueError: calendar is a published calendar, expected an LME calendar, whose contracts are prompt dates"
     '=SUBSTITUTE(_CreateMarket(FM9,ANQ1),ANQ1,"<handle>")' = "#ERROR _CreateMarket: price_vector is lme price vector handle '<handle>', expected price vector or gas daily price vector handle"
+    # The LME history, issue 334: aluminium on a calendar begun 9 November 2026, its index in
+    # ANS2 and its calendars valued the 10th, the 11th and the 12th in ANS3 to ANS5. The prints
+    # run newest first down ANU and ANV, 11 November, Veterans Day, at the top. ANS6 to ANS8
+    # are the fixings of one, two and three days, and ANS9 to ANS11 the histories. A date is
+    # the serial the sheet formats: 46335 is 9 November 2026 and 46338 the 12th.
+    '=MID(ANS6,FIND(":",ANS6)+1,30)' = "futures_fixings:LME Aluminium:"
+    '=TEXTJOIN(",",TRUE,util_ReadHandle(ANS7))' = "date,settle,datetime64[D],float64,46336,101,46335,100"
+    '=ROWS(util_ReadHandle(ANS8))-2' = "3"
+    '=MID(ANS9,FIND(":",ANS9)+1,29)' = "market_history:LME Aluminium:"
+    # Valued the 10th with the 9th's price: the 9th fixed, the 10th live on the same prompt.
+    '=TEXTJOIN(",",TRUE,TAKE(util_ReadHandle(ANS9),5))' = "date,contract,is_priced,is_fixed,fixing_price,datetime64[D],datetime64[D],bool,bool,float64,46335,46338,TRUE,TRUE,100,46336,46338,TRUE,FALSE,unfixed,46337,46339,TRUE,FALSE,unfixed"
+    '=ROWS(util_ReadHandle(ANS9))=ROWS(util_ReadHandle(ANS3))' = "TRUE"
+    # Rolled to the 11th: the 10th's price is wanted by its date, and with it two observations
+    # on the 12 November prompt hold 100 and 101.
+    '=_CreateMarketHistory(ANS4,ANS6)' = "#ERROR _CreateMarketHistory: ValueError: fixings has no fixing for 2026-11-10, expected a fixing for every fixed day in calendar"
+    '=TEXTJOIN(",",TRUE,DROP(TAKE(util_ReadHandle(ANS10),5),2))' = "46335,46338,TRUE,TRUE,100,46336,46338,TRUE,TRUE,101,46337,46339,TRUE,FALSE,unfixed"
+    # Rolled to the 12th: the 11th is wanted though dollars did not settle, and is on the 13th.
+    '=_CreateMarketHistory(ANS5,ANS7)' = "#ERROR _CreateMarketHistory: ValueError: fixings has no fixing for 2026-11-11, expected a fixing for every fixed day in calendar"
+    '=TEXTJOIN(",",TRUE,DROP(TAKE(util_ReadHandle(ANS11),6),2))' = "46335,46338,TRUE,TRUE,100,46336,46338,TRUE,TRUE,101,46337,46339,TRUE,TRUE,102,46338,46342,TRUE,FALSE,unfixed"
+    # Each of the other four metals, valued the 11th on a schedule of its own begun the 9th.
+    '=LET(i,ANS31,TEXTJOIN(",",TRUE,DROP(TAKE(util_ReadHandle(_CreateMarketHistory(_CreateCalendar(_CreateValuationDate(DATE(2026,11,11),0),i),_CreateFuturesFixings(ANU2:ANU3,ANV2:ANV3,i))),4),2)))' = "46335,46338,TRUE,TRUE,100,46336,46338,TRUE,TRUE,101"
+    '=LET(i,ANS32,TEXTJOIN(",",TRUE,DROP(TAKE(util_ReadHandle(_CreateMarketHistory(_CreateCalendar(_CreateValuationDate(DATE(2026,11,11),0),i),_CreateFuturesFixings(ANU2:ANU3,ANV2:ANV3,i))),4),2)))' = "46335,46338,TRUE,TRUE,100,46336,46338,TRUE,TRUE,101"
+    '=LET(i,ANS33,TEXTJOIN(",",TRUE,DROP(TAKE(util_ReadHandle(_CreateMarketHistory(_CreateCalendar(_CreateValuationDate(DATE(2026,11,11),0),i),_CreateFuturesFixings(ANU2:ANU3,ANV2:ANV3,i))),4),2)))' = "46335,46338,TRUE,TRUE,100,46336,46338,TRUE,TRUE,101"
+    '=LET(i,ANS34,TEXTJOIN(",",TRUE,DROP(TAKE(util_ReadHandle(_CreateMarketHistory(_CreateCalendar(_CreateValuationDate(DATE(2026,11,11),0),i),_CreateFuturesFixings(ANU2:ANU3,ANV2:ANV3,i))),4),2)))' = "46335,46338,TRUE,TRUE,100,46336,46338,TRUE,TRUE,101"
+    # What is refused: a price dated the valuation day, a second price column, a trading day
+    # left out, a Saturday, and fixings over another index, of the same name or another metal's.
+    '=_CreateMarketHistory(ANS3,ANS7)' = "#ERROR _CreateMarketHistory: ValueError: fixings date 2026-11-10 is on or after valuation date 2026-11-10, expected dates before the valuation date"
+    '=_CreateFuturesFixings(ANU2:ANU3,ANV2:ANW3,ANS2)' = "#ERROR _CreateFuturesFixings: ValueError: settle has 2 columns, expected one with an LME index, each day's Official Cash price; an LME day has one Cash prompt and no nearby"
+    '=_CreateFuturesFixings(VSTACK(ANU1,ANU3),VSTACK(102,100),ANS2)' = "#ERROR _CreateFuturesFixings: ValueError: date row 2 is 2026-11-09, expected 2026-11-10, the business day before row 1's 2026-11-11"
+    '=_CreateFuturesFixings(VSTACK(DATE(2026,11,14),DATE(2026,11,13)),VSTACK(1,2),ANS2)' = "#ERROR _CreateFuturesFixings: ValueError: date row 1 is 2026-11-14, a Saturday, expected a business day"
+    '=_CreateMarketHistory(ANS3,_CreateFuturesFixings(ANU3,ANV3,ANS12))' = "#ERROR _CreateMarketHistory: ValueError: fixings is over another index, 'LME Aluminium', expected the calendar's, 'LME Aluminium'"
+    '=_CreateMarketHistory(ANS3,_CreateFuturesFixings(DATE(2026,11,9),100,ANC22))' = "#ERROR _CreateMarketHistory: ValueError: fixings is over another index, 'LME Lead', expected the calendar's, 'LME Aluminium'"
+    # The three functions that take a history refuse an LME one until the market is built.
+    '=_CreateMarket(ANS9,_CreatePriceVector("LME Aluminium",2600))' = "#ERROR _CreateMarket: ValueError: market_history is an LME history, expected a futures, Gas Daily or published history; a market is not supported on an LME history"
+    '=_CreateGasDailyPriceVector(ANS9,AHC14,AKC10,AKC15)' = "#ERROR _CreateGasDailyPriceVector: ValueError: gdd_history's index 'LME Aluminium' is an LME index, expected a Gas Daily index"
+    '=_PrepareTrades(FG5,ANS9)' = "#ERROR _PrepareTrades: ValueError: history is over another index, 'LME Aluminium', expected the trades', 'Henry Hub NYMEX'"
 }
 
 # Formulas typed as today's Excel takes them from the keyboard, where a range inside IF or
@@ -6334,6 +6368,33 @@ $cells = [ordered]@{
     "ANQ4" = "=_CreateLMEPriceVector(ANC32,ANN7:ANN9,ANO7:ANO9)"
     "ANQ5" = "=_CreateLMEPriceVector(ANC32,ANN11:ANN13,ANO11:ANO13)"
     "ANQ6" = "=_CreateLMEPriceVector(ANC38,ANN11:ANN13,ANO11:ANO13)"
+    # The LME history, issue 334: aluminium's schedule begun 9 November 2026 in ANS1, its index
+    # in ANS2 and a second index of the same name in ANS12, and the other four metals' schedules
+    # and indexes in ANS21 to ANS24 and ANS31 to ANS34. The prints run newest first down ANU with
+    # their Official Cash prices down ANV, and a second column of prices in ANW to be refused.
+    "ANS1" = '=_CreateLMESchedule("aluminium","LME","NYFED",ANC3,DATE(2026,11,9))'
+    "ANS2" = '=_CreateIndex("LME Aluminium","LME aluminium",ANS1,ANC4,ANC5,,"LOT")'
+    "ANS12" = '=_CreateIndex("LME Aluminium","LME aluminium",ANS1,ANC4,ANC5)'
+    "ANS3" = "=_CreateCalendar(_CreateValuationDate(DATE(2026,11,10),0),ANS2)"
+    "ANS4" = "=_CreateCalendar(_CreateValuationDate(DATE(2026,11,11),0),ANS2)"
+    "ANS5" = "=_CreateCalendar(_CreateValuationDate(DATE(2026,11,12),0),ANS2)"
+    "ANU1" = "11-Nov-2026"; "ANV1" = "102"; "ANW1" = "7"
+    "ANU2" = "10-Nov-2026"; "ANV2" = "101"; "ANW2" = "6"
+    "ANU3" = "9-Nov-2026"; "ANV3" = "100"; "ANW3" = "5"
+    "ANS6" = "=_CreateFuturesFixings(ANU3,ANV3,ANS2)"
+    "ANS7" = "=_CreateFuturesFixings(ANU2:ANU3,ANV2:ANV3,ANS2)"
+    "ANS8" = "=_CreateFuturesFixings(ANU1:ANU3,ANV1:ANV3,ANS2)"
+    "ANS9" = "=_CreateMarketHistory(ANS3,ANS6)"
+    "ANS10" = "=_CreateMarketHistory(ANS4,ANS7)"
+    "ANS11" = "=_CreateMarketHistory(ANS5,ANS8)"
+    "ANS21" = '=_CreateLMESchedule("copper","LME","NYFED",ANC3,DATE(2026,11,9))'
+    "ANS31" = '=_CreateIndex("LME Copper","LME copper",ANS21,ANC4,ANC5,,"LOT")'
+    "ANS22" = '=_CreateLMESchedule("lead","LME","NYFED",ANC3,DATE(2026,11,9))'
+    "ANS32" = '=_CreateIndex("LME Lead","LME lead",ANS22,ANC4,ANC5,,"LOT")'
+    "ANS23" = '=_CreateLMESchedule("zinc","LME","NYFED",ANC3,DATE(2026,11,9))'
+    "ANS33" = '=_CreateIndex("LME Zinc","LME zinc",ANS23,ANC4,ANC5,,"LOT")'
+    "ANS24" = '=_CreateLMESchedule("nickel","LME","NYFED",ANC3,DATE(2026,11,9))'
+    "ANS34" = '=_CreateIndex("LME Nickel","LME nickel",ANS24,ANC4,ANC6,,"LOT")'
 }
 # The one receivable's paid state, bilateral-excel-integration.md: synthetic fixings generated on the
 # UNIT index's own calendar, a settle of 3 on every business day from 1 January 2027 to 3 January

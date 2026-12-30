@@ -191,7 +191,9 @@ def a_history(ix: CodedIndex, as_of: str, settle: Settle) -> MarketHistory:
     settles = np.array(
         [settle(d) if callable(settle) else settle for d in priced], dtype=np.float64
     )
-    return market_history(cal, futures_fixings(priced[::-1].copy(), settles[::-1, None].copy(), ix))
+    return market_history(
+        cal, futures_fixings(priced[::-1].copy(), settles[::-1, None].copy(), ix), WorkCounter()
+    )
 
 
 def priced(ix: CodedIndex, as_of: str, settle: Settle, *quotes: float) -> Market:
@@ -434,7 +436,11 @@ WAHA = index_on(
 
 def test_a_month_of_one_print_observes_its_publication_day_and_pays_from_it() -> None:
     cal = calendar(valuation_date(day("2026-11-15"), 0.5), WAHA, WorkCounter())
-    m = quoted(market_history(cal, fixings_by_code(("X26",), numbers(0.5), WAHA)), -0.4, -0.3)
+    m = quoted(
+        market_history(cal, fixings_by_code(("X26",), numbers(0.5), WAHA), WorkCounter()),
+        -0.4,
+        -0.3,
+    )
     waha = financial(method="lastday", lag="+2bd")
     assert quote_on(m, "Z26", waha) == -0.4
     counts = counts_of(m, "Z26", waha)
@@ -1030,7 +1036,11 @@ def test_a_balance_is_refused_as_a_dated_period_is() -> None:
     # Under lastday a month's one print is the whole month's price: its balance in progress
     # is refused.
     cal = calendar(valuation_date(day("2026-11-15"), 0.5), WAHA, WorkCounter())
-    waha = quoted(market_history(cal, fixings_by_code(("X26",), numbers(0.5), WAHA)), -0.4, -0.3)
+    waha = quoted(
+        market_history(cal, fixings_by_code(("X26",), numbers(0.5), WAHA), WorkCounter()),
+        -0.4,
+        -0.3,
+    )
     assert quote_on(waha, "BALZ26", financial(method="lastday", lag="+2bd")) == -0.4
     refused(
         waha,

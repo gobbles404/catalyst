@@ -109,6 +109,7 @@ def a_result(
     history = market_history(
         calendar(valuation_date(AS_OF, 0.5), on, WorkCounter()),
         published_fixings(booking.MONTH_ENDS[:1].copy(), np.array([41.0]), on),
+        WorkCounter(),
     )
     quotes = market(history, price_vector(on.name, np.full(booking.MONTHS - 1, 45.0)))
     ticket, _ = booking.a_ticket(rows, contracts)

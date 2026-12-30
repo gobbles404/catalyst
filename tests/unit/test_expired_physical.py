@@ -183,7 +183,7 @@ def history_on(as_of: str, finals: dict[str, float] | None = None) -> MarketHist
     for code, price in (finals or {}).items():
         settles[priced == schedule.future_expiry[schedule.codes.index(code)]] = price
     return market_history(
-        cal, futures_fixings(priced[::-1].copy(), settles[::-1, None].copy(), GAS)
+        cal, futures_fixings(priced[::-1].copy(), settles[::-1, None].copy(), GAS), WorkCounter()
     )
 
 

@@ -21,7 +21,7 @@ from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.index_conventions import IndexConventions
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.instrumentation.work_counts import WorkCounter
-from catalyst.market.market_history import MarketHistory
+from catalyst.market.market_history import CodedHistory, MarketHistory
 from catalyst.trades.display_axes import EarlyRisk, PeriodAxis, early_risk, period_axis
 from catalyst.trades.encoding import (
     Encoded,
@@ -110,7 +110,7 @@ class PreparedLeg:
     nothing; a cleared result's delta, the same lots, is refused from the same facts."""
 
     encoded: EncodedLeg
-    history: MarketHistory
+    history: CodedHistory
     is_fixed: NDArray[np.bool_]
     dated_live_exposure: NDArray[np.float64]
     dated_live_lots: NDArray[np.float64]
@@ -571,13 +571,15 @@ def prepared_trades(
 
 def _the_histories(
     legs: tuple[EncodedLeg, ...], histories: Sequence[MarketHistory]
-) -> tuple[MarketHistory, ...]:
+) -> tuple[CodedHistory, ...]:
     """Each leg's history among those given, in leg order: with one leg the one history, over the
     leg's index, the one object, else refused; with two, since two-index-fixed-float.md, each
     history matched to the leg whose index it is over whatever the order given, a history over
     none of the legs' indexes or a second over one of them refused by its position, and the
     two valued on one day, the second's valuation day held to the first's, since the trades are
-    prepared on one day."""
+    prepared on one day. A history matched to a leg is one over an index with contract
+    codes, the leg's own, so it is typed as one from here on; a history over an LME index is
+    over none of the legs' and is refused by its index's name, as any other index's is."""
     if len(legs) == 1:
         (history,) = histories
         index = legs[0].leg.index
@@ -586,9 +588,9 @@ def _the_histories(
                 f"history is over another index, {history.calendar.index.name!r}, "
                 f"expected the trades', {index.name!r}"
             )
-        return (history,)
+        return (cast(CodedHistory, history),)  # its index is the leg's, which has codes
     names = " and ".join(repr(leg.leg.index.name) for leg in legs)
-    by_index: dict[int, tuple[int, MarketHistory]] = {}
+    by_index: dict[int, tuple[int, CodedHistory]] = {}
     for k, history in enumerate(histories):
         index = history.calendar.index
         if not any(index is leg.leg.index for leg in legs):
@@ -602,7 +604,7 @@ def _the_histories(
                 f"history {k + 1} is over index {index.name!r} as history {seen[0] + 1} is, "
                 "expected one history per index of the trades"
             )
-        by_index[id(index)] = (k, history)
+        by_index[id(index)] = (k, cast(CodedHistory, history))  # a leg's index, with codes
     matched = tuple([by_index[id(leg.leg.index)][1] for leg in legs])
     as_of = matched[0].calendar.valuation_date.as_of
     for leg, history in zip(legs[1:], matched[1:], strict=True):
@@ -619,7 +621,7 @@ def _the_histories(
 def _the_prepared_leg(
     encoded: Encoded,
     leg: EncodedLeg,
-    history: MarketHistory,
+    history: CodedHistory,
     slot_rows: NDArray[np.intp],
     is_fixed: NDArray[np.bool_],
     as_of: np.datetime64,

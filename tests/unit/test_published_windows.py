@@ -64,7 +64,7 @@ def on_aug_18() -> Market:
     """The index's market on 18 August 2026, before any print: no fixing, September quoted at 4
     and October at 5."""
     made = calendar(valuation_date(day(AUG_18), 0.5), WEEKLY, WorkCounter())
-    history = market_history(made, published_fixings(dates(), np.array([]), WEEKLY))
+    history = market_history(made, published_fixings(dates(), np.array([]), WEEKLY), WorkCounter())
     return market(history, price_vector("WEEKLY", np.array([SEPTEMBER, OCTOBER])))
 
 

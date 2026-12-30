@@ -36,7 +36,7 @@ from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FLOAT_FLOAT
 from catalyst.market.market import Market
-from catalyst.market.market_history import MarketHistory, market_history
+from catalyst.market.market_history import CodedHistory, market_history
 from catalyst.market_data.futures_fixings import futures_fixings
 from catalyst.quoting.quote import quote, quote_by_dates
 from catalyst.quoting.rfq import quote_rfq, rfq
@@ -166,7 +166,7 @@ def history(
     as_of: str,
     across: Mapping[str, tuple[float, ...]] = SETTLES,
     columns: int = 2,
-) -> MarketHistory:
+) -> CodedHistory:
     """The index's history valued that day, two settles a day unless told otherwise: every fixed
     pricing day at 60 and 61 but the days given, newest first as the fixings creator takes
     them. A day given that has not fixed yet is no part of it."""
@@ -176,7 +176,7 @@ def history(
     for text, settles in across.items():
         grid[priced == day(text)] = settles
     return market_history(
-        cal, futures_fixings(priced[::-1].copy(), grid[::-1, :columns].copy(), ix)
+        cal, futures_fixings(priced[::-1].copy(), grid[::-1, :columns].copy(), ix), WorkCounter()
     )
 
 

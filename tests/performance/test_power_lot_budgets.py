@@ -73,6 +73,7 @@ def a_morning(on: CodedIndex) -> tuple[MarketHistory, Market]:
     history = market_history(
         calendar(valuation_date(AS_OF, 0.5), on, WorkCounter()),
         published_fixings(booking.MONTH_ENDS[:1].copy(), np.array([41.0]), on),
+        WorkCounter(),
     )
     return history, market(history, price_vector("ERN", np.full(booking.MONTHS - 1, 45.0)))
 
