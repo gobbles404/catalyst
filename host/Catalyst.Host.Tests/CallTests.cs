@@ -5794,5 +5794,65 @@ namespace Catalyst.Host.Tests
             Assert.Equal("#ERROR _CreateLMEPriceVector: anchor_dates cell (2, 1) is text '16-Jun-2027', expected date", Seam.Call("_CreateLMEPriceVector", calendar, Column(46540.0, "16-Jun-2027"), Column(2600.0, 2740.0)));
             Assert.Equal("#ERROR _CreateLMEPriceVector: calendar is lme price vector handle '" + vector + "', expected calendar handle", Seam.Call("_CreateLMEPriceVector", vector, Column(46540.0, 46554.0), Column(2600.0, 2740.0)));
         }
+
+        [Fact]
+        public void an_lme_history_keeps_each_days_official_cash_price_on_its_own_row()
+        {
+            var holidays = LmeHolidays();
+            var conventions = (string)Seam.Call("_CreateIndexConventions", "DOLLAR", "MT", "DOLLAR", "MASS", "MT");
+            var specifications = (string)Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), Row("LOT", 25.0, "MT", 0.0, 0.0));
+            // Aluminium on a calendar begun Monday 9 November 2026; the 11th is Veterans Day.
+            var schedule = (string)Seam.Call("_CreateLMESchedule", "aluminium", "LME", "NYFED", holidays, 46335.0, ExcelMissing.Value, ExcelMissing.Value);
+            var index = (string)Seam.Call("_CreateIndex", "LME Aluminium", "LME aluminium, USD", schedule, conventions, specifications, ExcelMissing.Value, "LOT", ExcelMissing.Value, ExcelMissing.Value);
+            string CalendarOn(double asOf) => (string)Seam.Call("_CreateCalendar", (string)Seam.Call("_CreateValuationDate", asOf, 0.0), index);
+            object[] Line(object[,] table, int row) => Enumerable.Range(0, table.GetLength(1)).Select(j => table[row, j]).ToArray();
+            object[,] HistoryOf(string calendar, string fixings) => (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateMarketHistory", calendar, fixings));
+            // Valued the 10th with the 9th's price: one row fixed, the 10th live on the same prompt.
+            var one = (string)Seam.Call("_CreateFuturesFixings", 46335.0, 100.0, index);
+            Assert.StartsWith(Pid + ":futures_fixings:LME Aluminium:", one);
+            var tenth = CalendarOn(46336.0);
+            var history = (string)Seam.Call("_CreateMarketHistory", tenth, one);
+            Assert.StartsWith(Pid + ":market_history:LME Aluminium:", history);
+            var table = (object[,])Seam.Call("util_ReadHandle", history);
+            Assert.Equal(5, table.GetLength(1));
+            Assert.Equal(((object[,])Seam.Call("util_ReadHandle", tenth)).GetLength(0), table.GetLength(0));
+            Assert.Equal(new object[] { "date", "contract", "is_priced", "is_fixed", "fixing_price" }, Line(table, 0));
+            Assert.Equal(new object[] { "datetime64[D]", "datetime64[D]", "bool", "bool", "float64" }, Line(table, 1));
+            Assert.Equal(new object[] { 46335.0, 46338.0, true, true, 100.0 }, Line(table, 2));
+            Assert.Equal(new object[] { 46336.0, 46338.0, true, false, "unfixed" }, Line(table, 3));
+            Assert.Equal(new object[] { 46337.0, 46339.0, true, false, "unfixed" }, Line(table, 4));
+            // The fixings read back newest first, the price under the creator's own word.
+            var two = (string)Seam.Call("_CreateFuturesFixings", Column(46336.0, 46335.0), Column(101.0, 100.0), index);
+            var prints = (object[,])Seam.Call("util_ReadHandle", two);
+            Assert.Equal(new object[] { "date", "settle" }, Line(prints, 0));
+            Assert.Equal(new object[] { "datetime64[D]", "float64" }, Line(prints, 1));
+            Assert.Equal(new object[] { 46336.0, 101.0 }, Line(prints, 2));
+            Assert.Equal(new object[] { 46335.0, 100.0 }, Line(prints, 3));
+            // Rolled to the 11th: the 10th's price is wanted by its date, and with it the two
+            // observations on the 12 November prompt hold 100 and 101.
+            var eleventh = CalendarOn(46337.0);
+            Assert.Equal("#ERROR _CreateMarketHistory: ValueError: fixings has no fixing for 2026-11-10, expected a fixing for every fixed day in calendar", Seam.Call("_CreateMarketHistory", eleventh, one));
+            var rolled = HistoryOf(eleventh, two);
+            Assert.Equal(new object[] { 46335.0, 46338.0, true, true, 100.0 }, Line(rolled, 2));
+            Assert.Equal(new object[] { 46336.0, 46338.0, true, true, 101.0 }, Line(rolled, 3));
+            Assert.Equal(new object[] { 46337.0, 46339.0, true, false, "unfixed" }, Line(rolled, 4));
+            // Rolled to the 12th: the 11th is wanted though dollars did not settle, and is on the 13th.
+            var twelfth = CalendarOn(46338.0);
+            Assert.Equal("#ERROR _CreateMarketHistory: ValueError: fixings has no fixing for 2026-11-11, expected a fixing for every fixed day in calendar", Seam.Call("_CreateMarketHistory", twelfth, two));
+            var three = (string)Seam.Call("_CreateFuturesFixings", Column(46337.0, 46336.0, 46335.0), Column(102.0, 101.0, 100.0), index);
+            var last = HistoryOf(twelfth, three);
+            Assert.Equal(new object[] { 46336.0, 46338.0, true, true, 101.0 }, Line(last, 3));
+            Assert.Equal(new object[] { 46337.0, 46339.0, true, true, 102.0 }, Line(last, 4));
+            Assert.Equal(new object[] { 46338.0, 46342.0, true, false, "unfixed" }, Line(last, 5));
+            // What is refused, at the fixings and at the history.
+            Assert.Equal("#ERROR _CreateFuturesFixings: ValueError: settle has 2 columns, expected one with an LME index, each day's Official Cash price; an LME day has one Cash prompt and no nearby", Seam.Call("_CreateFuturesFixings", Column(46336.0, 46335.0), new object[,] { { 101.0, 6.0 }, { 100.0, 5.0 } }, index));
+            Assert.Equal("#ERROR _CreateFuturesFixings: ValueError: date row 1 is 2026-11-14, a Saturday, expected a business day", Seam.Call("_CreateFuturesFixings", Column(46340.0, 46339.0), Column(2.0, 1.0), index));
+            Assert.Equal("#ERROR _CreateFuturesFixings: ValueError: date row 2 is 2026-11-09, expected 2026-11-10, the business day before row 1's 2026-11-11", Seam.Call("_CreateFuturesFixings", Column(46337.0, 46335.0), Column(102.0, 100.0), index));
+            Assert.Equal("#ERROR _CreateMarketHistory: ValueError: fixings date 2026-11-10 is on or after valuation date 2026-11-10, expected dates before the valuation date", Seam.Call("_CreateMarketHistory", tenth, two));
+            var twin = (string)Seam.Call("_CreateIndex", "LME Aluminium", "LME aluminium, USD", schedule, conventions, specifications, ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value);
+            Assert.Equal("#ERROR _CreateMarketHistory: ValueError: fixings is over another index, 'LME Aluminium', expected the calendar's, 'LME Aluminium'", Seam.Call("_CreateMarketHistory", tenth, (string)Seam.Call("_CreateFuturesFixings", 46335.0, 100.0, twin)));
+            // A market does not take an LME history yet, and says so by name.
+            Assert.Equal("#ERROR _CreateMarket: ValueError: market_history is an LME history, expected a futures, Gas Daily or published history; a market is not supported on an LME history", Seam.Call("_CreateMarket", history, (string)Seam.Call("_CreatePriceVector", "LME Aluminium", 2600.0)));
+        }
     }
 }
