@@ -209,7 +209,9 @@ def a_history() -> MarketHistory:
     cal = calendar(valuation_date(np.datetime64(AS_OF, "D"), 0.5), PREMIUM, WorkCounter())
     priced = cal.dates[cal.is_fixed & cal.is_priced]
     settles = np.full((priced.size, 1), 0.90)
-    return market_history(cal, futures_fixings(priced[::-1].copy(), settles, PREMIUM))
+    return market_history(
+        cal, futures_fixings(priced[::-1].copy(), settles, PREMIUM), WorkCounter()
+    )
 
 
 def a_market(history: MarketHistory) -> Market:

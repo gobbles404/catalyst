@@ -225,7 +225,7 @@ def test_a_calendar_with_codes_passes_the_step_as_the_object_it_was() -> None:
 
 def test_a_market_history_refuses_an_lme_calendar_before_it_reads_the_fixings() -> None:
     with pytest.raises(ValueError) as failure:
-        market_history(an_lme_calendar("2026-11-10", "lead"), object())
+        market_history(an_lme_calendar("2026-11-10", "lead"), object(), WorkCounter())
     assert str(failure.value) == (
         "calendar is an LME calendar, expected a futures, Gas Daily or published calendar; a "
         "market history is not supported on an LME calendar"

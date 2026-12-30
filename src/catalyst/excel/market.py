@@ -54,7 +54,7 @@ def _CreateMarketHistory(
     """Creates the market history of one index, its calendar with the price fixed on each period
     that has fixed, from the fixings of the calendar's market, and shows its handle, the text
     other formulas take as the history."""
-    return market_history(calendar, fixings)
+    return market_history(calendar, fixings, WorkCounter())
 
 
 @excel_function

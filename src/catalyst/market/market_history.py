@@ -6,7 +6,7 @@ docs/library/market/market-history.md is the page."""
 
 from dataclasses import dataclass
 from functools import singledispatch
-from typing import Generic, TypeVar, assert_never, cast
+from typing import Final, Generic, TypeVar, assert_never, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -34,9 +34,13 @@ from catalyst.index_definitions.kind import (
 )
 from catalyst.index_definitions.lme_schedule import LmeSchedule
 from catalyst.index_definitions.published_schedule import PublishedSchedule
+from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market_data.futures_fixings import FuturesFixings
 from catalyst.market_data.gas_daily_fixings import GasDailyFixings
 from catalyst.market_data.published_fixings import PublishedFixings
+
+# The fixed periods a history was made with, each bound to its price: one per row of prices.
+FIXINGS_BOUND: Final = "history_fixings_bound"
 
 # The schedule and the kind of the index a history's calendar is over, the calendar's own two
 # type parameters declared again here, since a history is typed by its calendar's.
@@ -155,7 +159,7 @@ def nth(position: int) -> str:
     return f"{position}{ {1: 'st', 2: 'nd', 3: 'rd'}.get(position % 10, 'th') }"
 
 
-def market_history(calendar: Calendar, fixings: object) -> CodedHistory:
+def market_history(calendar: Calendar, fixings: object, counter: WorkCounter) -> CodedHistory:
     """The one way to make a MarketHistory: the fixings' kind chooses the binder, read off the
     object the seam hands over; the fixings must be over the calendar's index, the one object
     the two were made with, which is the kind rule too, since fixings of a kind are over an
@@ -189,11 +193,16 @@ def market_history(calendar: Calendar, fixings: object) -> CodedHistory:
     A calendar over an LME index is refused first, calendar_with_codes: a history holds each
     fixing by its period's contract, a row of the schedule's codes, and an LME contract is a
     prompt date, issue 332, whose history is issue 334's to build.
+
+    Work: `history_fixings_bound`, one per fixed period bound to its price, reported to the
+    counter by every kind.
     """
-    return _bind(
+    history = _bind(
         fixings,
         calendar_with_codes(calendar, "a market history is not supported on an LME calendar"),
     )
+    counter.hit(FIXINGS_BOUND, int(history.fixed_rows.size))
+    return history
 
 
 @singledispatch

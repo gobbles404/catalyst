@@ -60,7 +60,9 @@ def history_on(
         grid[days == np.datetime64(on)] = settles
     fixings = futures_fixings(days[::-1].copy(), grid[::-1, :nearbys].copy(), ROLL)
     return market_history(
-        calendar(valuation_date(np.datetime64(as_of), 0.5), ROLL, WorkCounter()), fixings
+        calendar(valuation_date(np.datetime64(as_of), 0.5), ROLL, WorkCounter()),
+        fixings,
+        WorkCounter(),
     )
 
 

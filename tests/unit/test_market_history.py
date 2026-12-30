@@ -27,7 +27,7 @@ from catalyst.index_definitions.index import CodedIndex, CodedSchedule
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.published_schedule import published_schedule
 from catalyst.instrumentation.work_counts import WorkCounter
-from catalyst.market.market_history import MarketHistory, market_history
+from catalyst.market.market_history import FIXINGS_BOUND, MarketHistory, market_history
 from catalyst.market_data.futures_fixings import FuturesFixings, futures_fixings
 from catalyst.market_data.gas_daily_fixings import GasDailyFixings, gas_daily_fixings
 from catalyst.market_data.published_fixings import PublishedFixings, published_fixings
@@ -93,7 +93,7 @@ FIXINGS = fixings_on("2026-05-20", "2026-05-21", "2026-05-22", prices=(70.85, 71
 
 
 def a_history(made: CodedCalendar = CALENDAR, fixings: FuturesFixings = FIXINGS) -> MarketHistory:
-    return market_history(made, fixings)
+    return market_history(made, fixings, WorkCounter())
 
 
 def priced(made: MarketHistory) -> dict[str, float]:
@@ -133,6 +133,13 @@ def test_the_sample_prices_the_three_past_business_days_and_no_other_day() -> No
 # The calendar decides the days: every row it had it keeps, in its order, with its prompts and
 # flags, and the days without a price are the weekend, the holiday, the valuation day and the
 # days after it.
+def test_a_history_reports_the_fixings_it_binds_and_nothing_else() -> None:
+    counter = WorkCounter()
+    made = market_history(CALENDAR, FIXINGS, counter)
+    assert made.fixed_rows.size == 3
+    assert counter.freeze().as_dict() == {FIXINGS_BOUND: 3}
+
+
 def test_the_rows_the_page_shows() -> None:
     made = a_history()
     codes: list[str] = [SCHEDULE.codes[int(row)] for row in made.calendar.contract]
@@ -162,11 +169,13 @@ def test_the_rows_the_page_shows() -> None:
 def test_a_single_required_fixing_is_a_history() -> None:
     short = an_index(a_schedule(("m26", "2026-05-19"), ("n26", "2026-05-20")))
     one_day = calendar(valuation_date(day("2026-05-21"), 0.5), short, WorkCounter())
-    made = market_history(one_day, fixings_on("2026-05-20", prices=(71.0,), over=short))
+    made = market_history(
+        one_day, fixings_on("2026-05-20", prices=(71.0,), over=short), WorkCounter()
+    )
     assert made.fixed_rows.tolist() == [0]
     assert made.fixing_prices[:, 0].tolist() == [71.0]
     longer = market_history(
-        one_day, fixings_on("2026-05-18", "2026-05-19", "2026-05-20", over=short)
+        one_day, fixings_on("2026-05-18", "2026-05-19", "2026-05-20", over=short), WorkCounter()
     )
     assert priced(longer) == {"2026-05-20": 72.0}
 
@@ -195,7 +204,7 @@ def test_fixings_before_the_calendars_first_day_are_allowed_and_unused() -> None
 def test_fixings_after_the_calendars_last_day_are_allowed_and_unused() -> None:
     past = calendar(valuation_date(day("2026-08-01"), 0.0), INDEX, WorkCounter())
     fixings = whole_fixings("2026-05-20", "2026-07-31")
-    made = market_history(past, fixings)
+    made = market_history(past, fixings, WorkCounter())
     assert made.calendar is past
     assert past.is_fixed.all()
     assert made.fixed_rows.tolist() == np.flatnonzero(past.is_priced).tolist()
@@ -290,7 +299,7 @@ def test_a_history_that_cannot_be_made_says_why(
     made: CodedCalendar, fixings: FuturesFixings, message: str
 ) -> None:
     with pytest.raises(ValueError) as failure:
-        market_history(made, fixings)
+        market_history(made, fixings, WorkCounter())
     assert str(failure.value) == message
 
 
@@ -299,9 +308,9 @@ def test_the_fraction_of_the_valuation_day_admits_no_fixing_on_it() -> None:
     for fraction in (0.0, 0.5, 1.0):
         made = calendar(valuation_date(day("2026-05-26"), fraction), INDEX, WorkCounter())
         with pytest.raises(ValueError) as failure:
-            market_history(made, late)
+            market_history(made, late, WorkCounter())
         assert str(failure.value).startswith("fixings date 2026-05-26 is on or after")
-        assert priced(market_history(made, FIXINGS)) == priced(a_history())
+        assert priced(market_history(made, FIXINGS, WorkCounter())) == priced(a_history())
 
 
 # --- calendars with nothing to price ------------------------------------------
@@ -312,7 +321,7 @@ def test_the_fraction_of_the_valuation_day_admits_no_fixing_on_it() -> None:
 # unused.
 def test_a_calendar_entirely_to_come_is_a_history_without_a_price() -> None:
     future = calendar(valuation_date(day("2026-05-01"), 0.5), INDEX, WorkCounter())
-    made = market_history(future, whole_fixings("2026-04-27", "2026-04-30"))
+    made = market_history(future, whole_fixings("2026-04-27", "2026-04-30"), WorkCounter())
     assert made.calendar is future
     assert made.fixed_rows.size == 0
     assert made.fixing_prices.size == 0
@@ -328,7 +337,7 @@ def test_a_calendar_whose_past_days_are_all_closed_is_a_history_without_a_price(
     closed = calendar(MAY_26, weekend, WorkCounter())
     assert closed.is_fixed.all() and not closed.is_priced.any()
     made = market_history(
-        closed, fixings_on("2026-05-20", "2026-05-21", "2026-05-22", over=weekend)
+        closed, fixings_on("2026-05-20", "2026-05-21", "2026-05-22", over=weekend), WorkCounter()
     )
     assert made.fixed_rows.size == 0 and made.fixing_prices.size == 0
     assert closed.dates.tolist() == [day("2026-05-23"), day("2026-05-24"), day("2026-05-25")]
@@ -374,7 +383,7 @@ def test_every_past_business_day_takes_its_own_fixing_and_no_other_day_takes_one
     days = days[np.is_busday(days, holidays=made.index.holiday_calendar.holiday)]
     settles = data.draw(st.floats(-100, 100)) + np.arange(days.size, dtype=np.float64)
     fixings = futures_fixings(days[::-1], settles[::-1, None], made.index)  # newest first, as given
-    history = market_history(made, fixings)
+    history = market_history(made, fixings, WorkCounter())
     required = np.flatnonzero(made.is_fixed & made.is_priced)
     assert history.calendar is made
     assert history.fixed_rows.tolist() == required.tolist()
@@ -474,7 +483,7 @@ GAS_DAILY = a_gas_daily_calendar()
 
 
 def test_the_gas_daily_sample_prices_every_flow_day_through_the_valuation_day() -> None:
-    made = market_history(GAS_DAILY, prints_on("2026-09-01", "2026-09-25"))
+    made = market_history(GAS_DAILY, prints_on("2026-09-01", "2026-09-25"), WorkCounter())
     assert made.calendar is GAS_DAILY
     assert made.fixed_rows.tolist() == list(range(25))
     assert priced(made)["2026-09-01"] == 2.80
@@ -484,11 +493,11 @@ def test_the_gas_daily_sample_prices_every_flow_day_through_the_valuation_day() 
 
 
 def test_gas_daily_prints_beyond_the_calendar_are_allowed_and_unused() -> None:
-    made = market_history(GAS_DAILY, prints_on("2026-08-20", "2026-09-25"))
+    made = market_history(GAS_DAILY, prints_on("2026-08-20", "2026-09-25"), WorkCounter())
     assert made.fixed_rows.tolist() == list(range(25))
     assert priced(made)["2026-09-01"] == pytest.approx(2.80 + 12 / 100)
     later = market_history(
-        a_gas_daily_calendar("2027-02-15"), prints_on("2026-08-20", "2027-01-15")
+        a_gas_daily_calendar("2027-02-15"), prints_on("2026-08-20", "2027-01-15"), WorkCounter()
     )
     assert later.fixed_rows.tolist() == list(range(122))
     assert priced(later)["2026-12-31"] == pytest.approx(2.80 + 133 / 100)
@@ -497,13 +506,17 @@ def test_gas_daily_prints_beyond_the_calendar_are_allowed_and_unused() -> None:
 def test_the_fraction_of_the_valuation_day_admits_the_flow_day_itself() -> None:
     for fraction in (0.0, 0.5, 1.0):
         made = market_history(
-            a_gas_daily_calendar("2026-09-25", fraction), prints_on("2026-09-01", "2026-09-25")
+            a_gas_daily_calendar("2026-09-25", fraction),
+            prints_on("2026-09-01", "2026-09-25"),
+            WorkCounter(),
         )
         assert made.fixed_rows.size == 25
 
 
 def test_a_gas_daily_calendar_entirely_to_come_is_a_history_without_a_price() -> None:
-    made = market_history(a_gas_daily_calendar("2026-08-14"), prints_on("2026-08-01", "2026-08-14"))
+    made = market_history(
+        a_gas_daily_calendar("2026-08-14"), prints_on("2026-08-01", "2026-08-14"), WorkCounter()
+    )
     assert made.fixed_rows.size == 0 and made.fixing_prices.size == 0
 
 
@@ -575,7 +588,7 @@ def test_a_gas_daily_history_that_cannot_be_made_says_why(
     as_of: str, first: str, last: str, message: str
 ) -> None:
     with pytest.raises(ValueError) as failure:
-        market_history(a_gas_daily_calendar(as_of), prints_on(first, last))
+        market_history(a_gas_daily_calendar(as_of), prints_on(first, last), WorkCounter())
     assert str(failure.value) == message
 
 
@@ -616,18 +629,18 @@ def test_a_history_takes_every_flow_day_whose_price_is_set_and_no_day_after(
     as_of: str, last_known: str, priced_on: str
 ) -> None:
     made = a_gas_daily_calendar(as_of, 0.0)
-    whole = market_history(made, prints_on("2026-09-01", last_known))
+    whole = market_history(made, prints_on("2026-09-01", last_known), WorkCounter())
     assert whole.fixed_rows.size == made.first_unfixed
     assert made.dates[int(whole.fixed_rows[-1])] == day(last_known)
     one_day = np.timedelta64(1, "D")
     with pytest.raises(ValueError) as failure:
-        market_history(made, prints_on("2026-09-01", str(day(last_known) - one_day)))
+        market_history(made, prints_on("2026-09-01", str(day(last_known) - one_day)), WorkCounter())
     assert str(failure.value) == (
         f"fixings has no fixing for {last_known}, a flow day priced on {priced_on}, "
         f"{EVERY_FIXED_DAY}"
     )
     with pytest.raises(ValueError) as failure:
-        market_history(made, prints_on("2026-09-01", str(day(last_known) + one_day)))
+        market_history(made, prints_on("2026-09-01", str(day(last_known) + one_day)), WorkCounter())
     assert str(failure.value) == (
         f"fixings flow_date {day(last_known) + one_day} has no price yet on valuation date "
         f"{as_of}, {NO_PRICE_YET}"
@@ -641,10 +654,10 @@ def test_a_history_takes_every_flow_day_whose_price_is_set_and_no_day_after(
 def test_a_print_past_the_calendar_is_held_to_the_publishing_day_before_it() -> None:
     made = a_gas_daily_calendar("2027-01-09")
     assert made.is_fixed.all()
-    whole = market_history(made, prints_on("2026-09-01", "2027-01-11"))
+    whole = market_history(made, prints_on("2026-09-01", "2027-01-11"), WorkCounter())
     assert whole.fixed_rows.size == 122
     with pytest.raises(ValueError) as failure:
-        market_history(made, prints_on("2026-09-01", "2027-01-12"))
+        market_history(made, prints_on("2026-09-01", "2027-01-12"), WorkCounter())
     assert str(failure.value) == (
         "fixings flow_date 2027-01-12 is outside the schedule, after its last month 'Z26', "
         "and the publishing day before it, 2027-01-11, is not before valuation date "
@@ -665,12 +678,16 @@ def test_a_month_dropped_from_the_schedule_cannot_vouch_for_its_last_days() -> N
     kept = an_index(ice_months("V26", "X26"), publication, "Henry Hub Gas Daily")
     rolled = an_index(ice_months("X26"), publication, "Henry Hub Gas Daily")
     with_october = market_history(
-        calendar(friday, kept, WorkCounter()), prints_on("2026-10-01", "2026-10-31", kept)
+        calendar(friday, kept, WorkCounter()),
+        prints_on("2026-10-01", "2026-10-31", kept),
+        WorkCounter(),
     )
     assert with_october.fixed_rows.size == 31
     with pytest.raises(ValueError) as failure:
         market_history(
-            calendar(friday, rolled, WorkCounter()), prints_on("2026-10-01", "2026-10-31", rolled)
+            calendar(friday, rolled, WorkCounter()),
+            prints_on("2026-10-01", "2026-10-31", rolled),
+            WorkCounter(),
         )
     assert str(failure.value) == (
         "fixings flow_date 2026-10-31 is outside the schedule, before its first month 'X26', "
@@ -679,13 +696,17 @@ def test_a_month_dropped_from_the_schedule_cannot_vouch_for_its_last_days() -> N
     )
     through_the_30th = prints_on("2026-10-01", "2026-10-30", rolled)
     assert (
-        market_history(calendar(friday, rolled, WorkCounter()), through_the_30th).fixed_rows.size
+        market_history(
+            calendar(friday, rolled, WorkCounter()), through_the_30th, WorkCounter()
+        ).fixed_rows.size
         == 0
     )
     saturday = valuation_date(day("2026-10-31"), 0.0)
     through_monday = prints_on("2026-10-01", "2026-11-02", rolled)
     assert (
-        market_history(calendar(saturday, rolled, WorkCounter()), through_monday).fixed_rows.size
+        market_history(
+            calendar(saturday, rolled, WorkCounter()), through_monday, WorkCounter()
+        ).fixed_rows.size
         == 2
     )
 
@@ -721,7 +742,7 @@ THREE_PRICES = (("2026-09-14", 3.20), ("2026-09-07", 3.00), ("2026-08-31", 2.95)
 
 def test_the_published_sample_prices_the_fixed_prints_and_no_other() -> None:
     fixings = priced_on(*THREE_PRICES)
-    made = market_history(PUBLISHED, fixings)
+    made = market_history(PUBLISHED, fixings, WorkCounter())
     assert made.calendar is PUBLISHED
     assert made.fixed_rows.tolist() == [0, 1, 2]
     assert made.fixing_prices.shape == (3, 1)
@@ -737,9 +758,10 @@ def test_a_published_calendar_of_one_print_and_one_with_nothing_fixed() -> None:
     made = market_history(
         calendar(valuation_date(day("2026-09-16"), 0.5), one, WorkCounter()),
         priced_on(("2026-09-07", 3.0), over=one),
+        WorkCounter(),
     )
     assert made.fixed_rows.tolist() == [0] and made.fixing_prices[:, 0].tolist() == [3.0]
-    nothing = market_history(a_published_calendar("2026-08-15"), priced_on())
+    nothing = market_history(a_published_calendar("2026-08-15"), priced_on(), WorkCounter())
     assert nothing.fixed_rows.size == 0 and nothing.fixing_prices.size == 0
 
 
@@ -750,20 +772,28 @@ def test_a_price_for_the_print_dated_the_valuation_day_is_refused_and_required_t
 ):
     for fraction in (0.0, 0.5, 1.0):
         with pytest.raises(ValueError) as failure:
-            market_history(a_published_calendar("2026-09-14", fraction), priced_on(*THREE_PRICES))
+            market_history(
+                a_published_calendar("2026-09-14", fraction),
+                priced_on(*THREE_PRICES),
+                WorkCounter(),
+            )
         assert str(failure.value) == (
             "fixings publication_date 2026-09-14 is a print not yet fixed in calendar, "
             "expected a price for fixed prints alone; a print is fixed from the day after its date"
         )
     with pytest.raises(ValueError) as missing:
-        market_history(a_published_calendar("2026-09-15"), priced_on(*THREE_PRICES[1:]))
+        market_history(
+            a_published_calendar("2026-09-15"), priced_on(*THREE_PRICES[1:]), WorkCounter()
+        )
     assert str(missing.value) == (
         "fixings has no price for the print dated 2026-09-14, expected a price for every fixed "
         "print in calendar, a stand-in where its publisher has not released it"
     )
     # The stand-in: a price the desk enters for the fixed print its publisher has not released.
     stood_in = market_history(
-        a_published_calendar("2026-09-15"), priced_on(("2026-09-14", 3.50), *THREE_PRICES[1:])
+        a_published_calendar("2026-09-15"),
+        priced_on(("2026-09-14", 3.50), *THREE_PRICES[1:]),
+        WorkCounter(),
     )
     assert stood_in.fixing_prices[:, 0].tolist() == [2.95, 3.00, 3.50]
 
@@ -821,7 +851,7 @@ def test_a_published_history_that_cannot_be_made_says_why(
     pairs: tuple[tuple[str, float], ...], message: str
 ) -> None:
     with pytest.raises(ValueError) as failure:
-        market_history(PUBLISHED, priced_on(*pairs))
+        market_history(PUBLISHED, priced_on(*pairs), WorkCounter())
     assert str(failure.value) == message
 
 
@@ -836,7 +866,7 @@ def test_fixings_given_newest_first_price_each_day_with_its_own_settle() -> None
         np.array([[71.25], [71.10], [70.85]]),
         INDEX,
     )
-    made = market_history(CALENDAR, fixings)
+    made = market_history(CALENDAR, fixings, WorkCounter())
     assert priced(made) == {"2026-05-20": 70.85, "2026-05-21": 71.10, "2026-05-22": 71.25}
     assert made.fixed_rows.tolist() == [0, 1, 2]
     assert made.fixing_prices[:, 0].tolist() == [70.85, 71.10, 71.25]
@@ -848,7 +878,7 @@ def test_prints_given_newest_first_price_each_flow_day_with_its_own_print() -> N
         np.array([2.93, 2.87, 2.81]),
         GAS_DAILY_INDEX,
     )
-    made = market_history(a_gas_daily_calendar("2026-09-03"), prints)
+    made = market_history(a_gas_daily_calendar("2026-09-03"), prints, WorkCounter())
     assert priced(made) == {"2026-09-01": 2.81, "2026-09-02": 2.87, "2026-09-03": 2.93}
     assert made.fixed_rows.tolist() == [0, 1, 2]
 
@@ -863,7 +893,7 @@ def test_a_late_fixing_is_named_by_the_earliest_date_whichever_row_it_was_given_
         INDEX,
     )
     with pytest.raises(ValueError) as failure:
-        market_history(CALENDAR, late)
+        market_history(CALENDAR, late, WorkCounter())
     assert str(failure.value) == (
         "fixings date 2026-05-26 is on or after valuation date 2026-05-26, "
         "expected dates before the valuation date"
@@ -874,7 +904,7 @@ def test_a_late_fixing_is_named_by_the_earliest_date_whichever_row_it_was_given_
         GAS_DAILY_INDEX,
     )
     with pytest.raises(ValueError) as failure:
-        market_history(GAS_DAILY, late_prints)
+        market_history(GAS_DAILY, late_prints, WorkCounter())
     assert str(failure.value) == (
         f"fixings flow_date 2026-09-26 has no price yet on valuation date 2026-09-25, "
         f"{NO_PRICE_YET}"
@@ -910,7 +940,7 @@ def test_fixings_over_another_index_are_refused_naming_both() -> None:
         ),
     ):
         with pytest.raises(ValueError) as failure:
-            market_history(made, fixings)
+            market_history(made, fixings, WorkCounter())
         assert str(failure.value) == (
             f"fixings is over another index, {arrived!r}, expected the calendar's, {expected!r}"
         )
@@ -920,7 +950,7 @@ def test_the_index_is_checked_before_the_fixings_dates() -> None:
     other = an_index(SCHEDULE, CLOSED_MAY_25)
     late = fixings_on("2026-05-20", "2026-05-21", "2026-05-22", "2026-05-26", over=other)
     with pytest.raises(ValueError) as failure:
-        market_history(CALENDAR, late)
+        market_history(CALENDAR, late, WorkCounter())
     assert str(failure.value).startswith("fixings is over another index")
 
 
@@ -930,6 +960,7 @@ def test_a_calendar_and_fixings_over_one_index_are_accepted_whatever_its_name() 
         made = market_history(
             calendar(MAY_26, one, WorkCounter()),
             fixings_on("2026-05-20", "2026-05-21", "2026-05-22", over=one),
+            WorkCounter(),
         )
         assert made.fixed_rows.tolist() == [0, 1, 2]
 
@@ -943,11 +974,11 @@ def test_an_index_remade_from_the_same_inputs_is_another_index_until_both_are_re
         "2026-05-20", "2026-05-21", "2026-05-22", prices=(70.85, 71.10, 71.25), over=remade
     )
     with pytest.raises(ValueError) as failure:
-        market_history(CALENDAR, fixings)
+        market_history(CALENDAR, fixings, WorkCounter())
     assert str(failure.value) == (
         "fixings is over another index, 'WTI NYMEX', expected the calendar's, 'WTI NYMEX'"
     )
-    made = market_history(calendar(MAY_26, remade, WorkCounter()), fixings)
+    made = market_history(calendar(MAY_26, remade, WorkCounter()), fixings, WorkCounter())
     assert priced(made) == priced(a_history())
     assert made.calendar.index is remade
 
@@ -959,7 +990,7 @@ def test_an_object_that_is_not_fixings_is_refused_naming_what_it_is() -> None:
         (SCHEDULE, "a futures schedule"),
     ):
         with pytest.raises(ValueError) as failure:
-            market_history(CALENDAR, wrong)
+            market_history(CALENDAR, wrong, WorkCounter())
         assert str(failure.value) == (
             f"fixings is {what}, expected futures, Gas Daily or published fixings"
         )
@@ -1008,7 +1039,7 @@ def test_every_fixed_flow_day_takes_its_own_print_and_no_other_day_takes_one(
     days = np.arange(start, known + one_day, dtype="datetime64[D]")
     prices = 1.0 + np.arange(days.size, dtype=np.float64)
     prints = gas_daily_fixings(days[::-1], prices[::-1], made.index)  # newest first, as given
-    history = market_history(made, prints)
+    history = market_history(made, prints, WorkCounter())
     required = np.flatnonzero(made.is_fixed)
     assert history.fixed_rows.tolist() == required.tolist()
     assert np.array_equal(
@@ -1019,11 +1050,15 @@ def test_every_fixed_flow_day_takes_its_own_print_and_no_other_day_takes_one(
     # price: the series a history takes is exactly the days whose price is set.
     if made.first_unfixed and known == made.dates[made.first_unfixed - 1]:
         with pytest.raises(ValueError, match="fixings has no fixing for"):
-            market_history(made, gas_daily_fixings(days[-2::-1], prices[-2::-1], made.index))
+            market_history(
+                made, gas_daily_fixings(days[-2::-1], prices[-2::-1], made.index), WorkCounter()
+            )
     longer = np.arange(days[0], known + 2 * one_day, dtype="datetime64[D]")
     # A day of the calendar has no price yet; a day outside it cannot be vouched for.
     with pytest.raises(ValueError, match=r"has no price yet on|is outside the schedule"):
-        market_history(made, gas_daily_fixings(longer[::-1], np.ones(longer.size), made.index))
+        market_history(
+            made, gas_daily_fixings(longer[::-1], np.ones(longer.size), made.index), WorkCounter()
+        )
 
 
 @settings(deadline=None)
@@ -1050,7 +1085,7 @@ def test_every_fixed_month_of_one_print_takes_its_own_price_in_the_calendars_ord
         np.array([100.0 + i for i in newest_first], dtype=np.float64),
         made.index,
     )
-    history = market_history(made, fixings)
+    history = market_history(made, fixings, WorkCounter())
     assert history.fixed_rows.tolist() == fixed
     assert history.fixing_prices[:, 0].tolist() == [100.0 + i for i in fixed]
     assert not history.fixed_rows.flags.writeable and not history.fixing_prices.flags.writeable

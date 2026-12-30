@@ -182,13 +182,17 @@ def history_a() -> MarketHistory:
     priced = cal.dates[cal.is_fixed & cal.is_priced]
     settles = np.full(priced.size, 3.0)
     settles[priced == schedule.future_expiry[schedule.codes.index("F27")]] = 3.55
-    return market_history(cal, futures_fixings(priced[::-1].copy(), settles[::-1, None].copy(), A))
+    return market_history(
+        cal, futures_fixings(priced[::-1].copy(), settles[::-1, None].copy(), A), WorkCounter()
+    )
 
 
 def history_b() -> MarketHistory:
     """B's history on the day: Z26 published at -0.30, F27 publishing today and live."""
     cal = calendar(valuation_date(np.datetime64(AS_OF, "D"), 0.5), B, WorkCounter())
-    return market_history(cal, published_fixings(dates("2026-12-01"), numbers(-0.30), B))
+    return market_history(
+        cal, published_fixings(dates("2026-12-01"), numbers(-0.30), B), WorkCounter()
+    )
 
 
 def quoted(history: MarketHistory, *quotes: float) -> Market:

@@ -106,7 +106,7 @@ def a_history(
     days = days[np.is_busday(days, holidays=holidays.holiday)]
     settles = 70.0 + np.arange(days.size, dtype=np.float64)
     fixings = futures_fixings(days[::-1], settles[::-1, None], made.index)
-    return market_history(made, fixings)
+    return market_history(made, fixings, WorkCounter())
 
 
 HISTORY = a_history()
@@ -142,7 +142,7 @@ def a_gas_daily_history(
     )
     prices = 2.8 + np.arange(days.size, dtype=np.float64) / 100
     prints = gas_daily_fixings(days[::-1], prices[::-1], made.index)
-    return market_history(made, prints)
+    return market_history(made, prints, WorkCounter())
 
 
 def a_monthly_history(
@@ -156,7 +156,7 @@ def a_monthly_history(
     fixed = np.flatnonzero(made.is_fixed)
     prices = 1.8 + np.arange(fixed.size, dtype=np.float64) / 10
     indices = published_fixings(made.dates[fixed][::-1], prices[::-1], made.index)
-    return market_history(made, indices)
+    return market_history(made, indices, WorkCounter())
 
 
 # --- the sample and the mapping ------------------------------------------------
@@ -579,7 +579,7 @@ def test_months_given_newest_first_price_the_history_and_the_market() -> None:
         dates("2026-11-02", "2026-10-01"), np.array([2.10, 1.85]), made.index
     )
     assert indices.rows.tolist() == [0, 1] and indices.prices.tolist() == [1.85, 2.10]
-    history = market_history(made, indices)
+    history = market_history(made, indices, WorkCounter())
     assert history.fixed_rows.tolist() == [0, 1]
     assert history.fixing_prices[:, 0].tolist() == [1.85, 2.10]
     view = market(history, a_vector(2.20))
@@ -648,7 +648,9 @@ def a_published_history(as_of: str, *stand_ins: float) -> CodedHistory:
     prices = PUBLISHED_PRICES[:fixed][::-1].copy()
     prices[: len(stand_ins)] = stand_ins
     return market_history(
-        made, published_fixings(PUBLISHED_PRINTS[:fixed][::-1], prices, PUBLISHED_INDEX)
+        made,
+        published_fixings(PUBLISHED_PRINTS[:fixed][::-1], prices, PUBLISHED_INDEX),
+        WorkCounter(),
     )
 
 
@@ -772,7 +774,7 @@ def any_history(data: st.DataObject) -> CodedHistory:
     days = days[np.is_busday(days, holidays=listed)]
     settles = 60.0 + np.arange(days.size, dtype=np.float64)
     fixings = futures_fixings(days[::-1], settles[::-1, None], made.index)  # newest first, as given
-    return market_history(made, fixings)
+    return market_history(made, fixings, WorkCounter())
 
 
 @settings(deadline=None)
@@ -819,7 +821,7 @@ def any_gas_daily_history(data: st.DataObject) -> CodedHistory:
     )
     prices = 1.0 + np.arange(days.size, dtype=np.float64)
     prints = gas_daily_fixings(days[::-1], prices[::-1], made.index)  # newest first, as given
-    return market_history(made, prints)
+    return market_history(made, prints, WorkCounter())
 
 
 def any_monthly_history(data: st.DataObject) -> CodedHistory:
@@ -844,7 +846,7 @@ def any_monthly_history(data: st.DataObject) -> CodedHistory:
         100.0 + fixed.astype(np.float64),
         made.index,
     )
-    return market_history(made, indices)
+    return market_history(made, indices, WorkCounter())
 
 
 def any_published_history(data: st.DataObject) -> CodedHistory:
@@ -867,7 +869,7 @@ def any_published_history(data: st.DataObject) -> CodedHistory:
     made = calendar(valuation_date(as_of, 0.5), an_index(schedule, None), WorkCounter())
     fixed = np.flatnonzero(made.is_fixed)[::-1]  # the newest print first, as the desk keeps them
     prices = published_fixings(published[fixed], 100.0 + fixed.astype(np.float64), made.index)
-    return market_history(made, prices)
+    return market_history(made, prices, WorkCounter())
 
 
 @settings(deadline=None)

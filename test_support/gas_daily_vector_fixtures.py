@@ -135,7 +135,9 @@ def gdd_history(
     prices = np.array([gdd_print(day) for day in flowed])
     for text, price in (prints or {}).items():
         prices[flowed == np.datetime64(text, "D")] = price
-    return market_history(made, gas_daily_fixings(flowed[::-1].copy(), prices[::-1].copy(), index))
+    return market_history(
+        made, gas_daily_fixings(flowed[::-1].copy(), prices[::-1].copy(), index), WorkCounter()
+    )
 
 
 def futures_market(
@@ -153,7 +155,7 @@ def futures_market(
     for text, price in (NG_SETTLES if settles is None else settles).items():
         prices[fixed == np.datetime64(text, "D")] = price
     history = market_history(
-        made, futures_fixings(fixed[::-1].copy(), prices[::-1, None].copy(), index)
+        made, futures_fixings(fixed[::-1].copy(), prices[::-1, None].copy(), index), WorkCounter()
     )
     return market(history, price_vector(index.name, np.array(quotes, float)))
 
@@ -167,7 +169,7 @@ def published_market(
     printed = made.dates[made.is_fixed]
     prices = np.array([fixed[str(day)] for day in printed])
     history = market_history(
-        made, published_fixings(printed[::-1].copy(), prices[::-1].copy(), index)
+        made, published_fixings(printed[::-1].copy(), prices[::-1].copy(), index), WorkCounter()
     )
     return market(history, price_vector(index.name, np.array(quotes, float)))
 

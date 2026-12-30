@@ -176,7 +176,7 @@ def history(
     for text, settles in across.items():
         grid[priced == day(text)] = settles
     return market_history(
-        cal, futures_fixings(priced[::-1].copy(), grid[::-1, :columns].copy(), ix)
+        cal, futures_fixings(priced[::-1].copy(), grid[::-1, :columns].copy(), ix), WorkCounter()
     )
 
 
