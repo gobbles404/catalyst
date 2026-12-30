@@ -38,7 +38,7 @@ from catalyst.market.market import CodedMarket, market
 from catalyst.market.market_history import MarketHistory, market_history
 from catalyst.market_data.futures_fixings import futures_fixings
 from catalyst.market_data.price_vector import price_vector
-from catalyst.trades.encoding import Encoded, encoded
+from catalyst.trades.encoding import CodedEncoding, encoded
 from catalyst.trades.evaluation import trade_results
 from catalyst.trades.observations import Observations, observations, observed
 from catalyst.trades.preparation import PreparedTrades, prepared_trades
@@ -47,9 +47,9 @@ from catalyst.trades.schedule_methods import METHODS, ScheduleMethod
 from catalyst.trades.terms import (
     BASES,
     FREQUENCIES,
+    CodedTerms,
     PaymentTerms,
     QuantityPer,
-    ResolvedTrades,
     Route,
     Settlement,
     SettlementFrequency,
@@ -97,7 +97,7 @@ def bounds_of(
     return month_bounds(months_of(ix)[contract])
 
 
-def observed_of(terms: ResolvedTrades) -> Observations:
+def observed_of(terms: CodedTerms) -> Observations:
     """The observations the terms' schedule method gives them, as resolution makes them."""
     return observed(
         terms.legs[0].schedule_method[terms.occurrence],
@@ -203,7 +203,7 @@ def paying(pays: NDArray[np.datetime64], occurrences: int, lag: int = 2) -> Paym
     )
 
 
-def day_contracts(enc: Encoded) -> list[str]:
+def day_contracts(enc: CodedEncoding) -> list[str]:
     """The contract read on each observation day of the first leg, by day and then by contract:
     one code per day where every slot of a day reads one contract, as a first-nearby batch's do."""
     leg = enc.legs[0]
@@ -219,7 +219,7 @@ def terms_of(
     keep: slice = slice(None),
     route: Route = Route.CLEARED,
     trade_ids: NDArray[np.int64] | None = TRADE_IDS,
-) -> ResolvedTrades:
+) -> CodedTerms:
     """The page's five rows resolved against an index, or the rows a slice keeps."""
     occurrences = TRADE_DATES[keep].size
     return resolved_trades(
@@ -1174,7 +1174,7 @@ def pen_terms(
     method: ScheduleMethod = ScheduleMethod.PENULTIMATE,
     settlement: Settlement = Settlement.FINANCIAL,
     pays: str = "2027-06-28",
-) -> ResolvedTrades:
+) -> CodedTerms:
     """One trade of that many lots of N27 at 3.00 on the PHH index, financial unless said."""
     payment = (
         None
@@ -1416,7 +1416,7 @@ STRIP_ROWS: tuple[tuple[int, tuple[int, ...], float, float], ...] = (
 STRIP_PAYS = {1: "2027-06-28", 2: "2027-07-28"}  # one clearing day after each month's pen day
 
 
-def strip_terms(order: tuple[tuple[int, tuple[int, ...], float, float], ...]) -> ResolvedTrades:
+def strip_terms(order: tuple[tuple[int, tuple[int, ...], float, float], ...]) -> CodedTerms:
     """Those rows resolved on the PHH index with U27, a strip one component per month on its one
     occurrence, each component paying one clearing day after its month's pen day."""
     n = len(order)
@@ -1539,7 +1539,7 @@ def daily_terms(
     lots: tuple[float, ...] = (60.0, -30.0),
     prices: tuple[float, ...] = (70.0, 72.0),
     pays: str = "2027-01-05",
-) -> ResolvedTrades:
+) -> CodedTerms:
     n = len(lots)
     return resolved_trades(
         FIXED_FLOAT, DAILY, spec(n), Route.CLEARED, Settlement.FINANCIAL,
@@ -1556,7 +1556,7 @@ def daily_terms(
     )  # fmt: skip
 
 
-def daily_observations(terms: ResolvedTrades, when: tuple[tuple[str, ...], ...]) -> Observations:
+def daily_observations(terms: CodedTerms, when: tuple[tuple[str, ...], ...]) -> Observations:
     """Each component observed on its own days, equal weights."""
     component = np.concatenate([np.full(len(days), k) for k, days in enumerate(when)])
     date = np.concatenate([dates(*days) for days in when])
@@ -1915,7 +1915,7 @@ def test_observations_own_frozen_copies_and_a_seventh_shared_seven_times_is_one(
 # page's example: NG-001, two lots of Z26 at 3.00, and ENTRY-002, a row of F27 at 3.30 kept ready.
 
 
-def entry_terms(quantities: tuple[float, float] = (2.0, 0.0)) -> ResolvedTrades:
+def entry_terms(quantities: tuple[float, float] = (2.0, 0.0)) -> CodedTerms:
     return resolved_trades(
         FIXED_FLOAT, NG, spec(2), Route.CLEARED, Settlement.PHYSICAL,
         *picks(ScheduleMethod.LASTDAY, QuantityPer.MONTH, 2),
@@ -1930,7 +1930,7 @@ def entry_terms(quantities: tuple[float, float] = (2.0, 0.0)) -> ResolvedTrades:
     )  # fmt: skip
 
 
-def zero_toy_terms() -> ResolvedTrades:
+def zero_toy_terms() -> CodedTerms:
     """One row kept ready on the toy: nothing of Z26 at 3.10, financial, paying 30 November."""
     return resolved_trades(
         FIXED_FLOAT, TOY, spec(1), Route.CLEARED, Settlement.FINANCIAL,
@@ -2279,7 +2279,7 @@ def l3d_terms(
     contracts: tuple[int, ...] = (1, 1),
     settlement: Settlement = Settlement.FINANCIAL,
     ix: CodedIndex = SYN,
-) -> ResolvedTrades:
+) -> CodedTerms:
     """Trades on the synthetic index under last3day, A and B of Z26 unless said, each paying two
     weekdays after its contract's last observation, the dates the resolution would make."""
     n = len(quantities)
@@ -2317,7 +2317,7 @@ def l3d_terms(
 def l3d_evaluated(
     as_of: str,
     quotes: tuple[float, ...],
-    terms: ResolvedTrades | None = None,
+    terms: CodedTerms | None = None,
     settles: dict[str, float] = SYN_SETTLES,
 ) -> tuple[TradeResults, WorkCounter]:
     counter = WorkCounter()
@@ -2601,7 +2601,7 @@ def asian_terms(
     settlement: Settlement = Settlement.FINANCIAL,
     ix: CodedIndex = ETHANE,
     pays: dict[int, str] = ASIAN_PAYS,
-) -> ResolvedTrades:
+) -> CodedTerms:
     """Trades on the ethane index under asian, A and B of Z26 unless said, each paying two
     weekdays after its contract's last pricing day, the dates the resolution would make."""
     n = len(quantities)
@@ -2639,7 +2639,7 @@ def asian_terms(
 def asian_evaluated(
     as_of: str,
     quotes: tuple[float, ...],
-    terms: ResolvedTrades | None = None,
+    terms: CodedTerms | None = None,
     settles: dict[str, float] = ETHANE_SETTLES,
 ) -> tuple[TradeResults, WorkCounter]:
     counter = WorkCounter()
@@ -2902,7 +2902,7 @@ def basis_terms(
     basis: QuantityPer = QuantityPer.CALDAY,
     period: tuple[NDArray[np.datetime64], NDArray[np.datetime64]] | None = None,
     occurrence: tuple[int, ...] | None = None,
-) -> ResolvedTrades:
+) -> CodedTerms:
     """Physical lastday trades at 3.0 on an index under the basis given, one occurrence per
     component unless said, each covering its whole month unless a period is given."""
     n = len(contracts)
@@ -3077,7 +3077,7 @@ def period_terms(
     basis: QuantityPer = QuantityPer.MONTH,
     pays: tuple[str, ...] | None = None,
     price: float = 0.25,
-) -> ResolvedTrades:
+) -> CodedTerms:
     """Asian trades of Z26 on the ethane index at 0.25 unless said, financial and cleared, each
     covering the days given and paying on the day given, the dates the resolution would make."""
     n = len(periods)
@@ -3109,7 +3109,7 @@ def period_terms(
 
 
 def period_valued(
-    terms: ResolvedTrades,
+    terms: CodedTerms,
     as_of: str,
     quotes: tuple[float, ...],
     settles: dict[str, float] = PERIOD_SETTLES,
@@ -3296,7 +3296,7 @@ def group_terms(
     lags: tuple[int, ...] = (1, 3),
     pays: tuple[str, ...] | None = None,
     calendars: tuple[HolidayCalendar, ...] | None = None,
-) -> ResolvedTrades:
+) -> CodedTerms:
     """Last3day trades on the PAYS index, A and B of Z26 at +1bd and +3bd unless said, each paying
     the weekdays after its contract's last observation its lag counts, on the open calendar unless
     a calendar is given, the dates the resolution would make unless given."""
@@ -3335,7 +3335,7 @@ def group_terms(
 def group_evaluated(
     as_of: str,
     quotes: tuple[float, ...],
-    terms: ResolvedTrades | None = None,
+    terms: CodedTerms | None = None,
     settles: dict[str, float] = PAYS_SETTLES,
 ) -> tuple[TradeResults, WorkCounter]:
     counter = WorkCounter()
@@ -3715,7 +3715,7 @@ def mixed_terms(
     lags: tuple[int, ...] | None = None,
     market_closed: tuple[str, ...] = ("2026-12-25",),
     pay_closed: tuple[str, ...] = ("2027-01-01",),
-) -> ResolvedTrades:
+) -> CodedTerms:
     """The rows resolved on the MIXED index unless said, each row its own unit, basis and method,
     each component paying one business day after its last observation unless lags are given, on a
     payment calendar closed on the days given, the anchors by the fixture's own arithmetic: the
@@ -3783,7 +3783,7 @@ def mixed_terms(
 def mixed_evaluated(
     as_of: str,
     quotes: tuple[float, ...],
-    terms: ResolvedTrades | None = None,
+    terms: CodedTerms | None = None,
     settles: dict[str, float] = MIXED_SETTLES,
 ) -> tuple[TradeResults, WorkCounter]:
     counter = WorkCounter()
@@ -4358,7 +4358,7 @@ def extreme_terms(
     pays: tuple[str, ...] | None = None,
     method: ScheduleMethod = ScheduleMethod.LASTDAY,
     settlement: Settlement = Settlement.FINANCIAL,
-) -> ResolvedTrades:
+) -> CodedTerms:
     """One component per quantity on that index, Z26 unless a schedule row is given, paying on
     30 November unless a day is given; cleared, and financial under lastday unless said
     otherwise."""
@@ -4382,7 +4382,7 @@ def extreme_terms(
     )  # fmt: skip
 
 
-def encoding_refused(terms: ResolvedTrades) -> str:
+def encoding_refused(terms: CodedTerms) -> str:
     """The encoding's refusal of those terms, no warning let through."""
     with warnings.catch_warnings(), pytest.raises(ValueError) as refused:
         warnings.simplefilter("error")
@@ -4390,7 +4390,7 @@ def encoding_refused(terms: ResolvedTrades) -> str:
     return str(refused.value)
 
 
-def preparation_refused(terms: ResolvedTrades, history: MarketHistory) -> str:
+def preparation_refused(terms: CodedTerms, history: MarketHistory) -> str:
     """The preparation's refusal of those terms against that history, no warning let through."""
     enc = encoded(terms, (observed_of(terms),), UNITS, WorkCounter())
     with warnings.catch_warnings(), pytest.raises(ValueError) as refused:
@@ -4399,7 +4399,7 @@ def preparation_refused(terms: ResolvedTrades, history: MarketHistory) -> str:
     return str(refused.value)
 
 
-def evaluation_refused(terms: ResolvedTrades, quotes: tuple[float, ...]) -> str:
+def evaluation_refused(terms: CodedTerms, quotes: tuple[float, ...]) -> str:
     """The tick's refusal of those terms prepared on 24 November, every contract live, at those
     quotes of Z26, F27 and G27, no warning let through."""
     enc = encoded(terms, (observed_of(terms),), UNITS, WorkCounter())
@@ -4631,7 +4631,7 @@ def wti_terms(
     bases: tuple[QuantityPer, ...] | None = None,
     frequencies: tuple[SettlementFrequency, ...] | None = None,
     nearbys: tuple[int, ...] | None = None,
-) -> ResolvedTrades:
+) -> CodedTerms:
     """Trades on the WTI-like index, asian unless said, cleared and financial at 70 dollars a
     barrel in barrels, the first specification row, or the rows given, a month's quantity or the
     bases given, monthly or the frequencies given, the first nearby or the nearbys given, each
@@ -4697,7 +4697,7 @@ def wti_history(
 def wti_valued(
     as_of: str,
     quotes: tuple[float, ...],
-    terms: ResolvedTrades | None = None,
+    terms: CodedTerms | None = None,
     settles: dict[str, float] = WTI_SETTLES,
     default: float = 60.0,
 ) -> tuple[TradeResults, WorkCounter]:
@@ -5143,7 +5143,7 @@ ASIAN_AND_PEN_STATES = [
 ]
 
 
-def asian_and_pen(pen_pays: str = "2026-12-31", reverse: bool = False) -> ResolvedTrades:
+def asian_and_pen(pen_pays: str = "2026-12-31", reverse: bool = False) -> CodedTerms:
     """The ticket's two rows on the month-aligned index: 22 LOT of a December asian paying
     4 January and 3 LOT of a Z26 penultimate paying the 31st, or the 4th at +2bd, both at 70."""
     order = slice(None, None, -1) if reverse else slice(None)
@@ -5391,7 +5391,7 @@ def test_a_days_lots_past_the_largest_number_are_refused_by_their_day() -> None:
     # total's refusal first, the contracts' deltas summing in the same order.
     def tiny(
         periods: tuple[tuple[str, str], ...], quantities: tuple[float, ...], pays: tuple[str, ...]
-    ) -> ResolvedTrades:
+    ) -> CodedTerms:
         return wti_terms(
             periods=periods,
             quantities=quantities,
@@ -5485,7 +5485,7 @@ def waha_terms(
     prices: tuple[float, ...] | None = None,
     trade_date: str = "2026-11-30",
     periods: tuple[tuple[str, str], ...] | None = None,
-) -> ResolvedTrades:
+) -> CodedTerms:
     """Trades on the Waha-like index: lastday, cleared and financial in LOT, a month's quantity at
     -0.50, or the units, bases, methods and prices given, each component on the schedule row given,
     its own occurrence unless said, covering its whole month unless periods are given, and paying
@@ -5554,7 +5554,7 @@ def waha_valued(
     as_of: str,
     indices: dict[str, float],
     quotes: tuple[float, ...],
-    terms: ResolvedTrades | None = None,
+    terms: CodedTerms | None = None,
 ) -> tuple[TradeResults, WorkCounter]:
     counter = WorkCounter()
     terms = waha_terms() if terms is None else terms
@@ -5954,7 +5954,7 @@ def fee_terms(
     broker: str | None = "ION",
     brokers: tuple[str, ...] | None = None,
     clearing_house: tuple[str, ...] | None = None,
-) -> ResolvedTrades:
+) -> CodedTerms:
     """The example's rows, or others shaped like them, each one Z26 month at 70; since #188 cleared
     and brokered by ION throughout unless the route, one broker text for every row, a tuple per
     row or None says otherwise."""
@@ -5973,7 +5973,7 @@ def fee_terms(
     )  # fmt: skip
 
 
-def reserves_of(terms: ResolvedTrades) -> tuple[float, float]:
+def reserves_of(terms: CodedTerms) -> tuple[float, float]:
     booked = encoded(terms, (observed_of(terms),), UNITS, WorkCounter()).reserves
     return booked.brokerage, booked.clearing
 
@@ -6190,7 +6190,7 @@ def marketed_terms(
     quantities: tuple[float, ...] = (2.0, -2.0, 1.0, 1.0, 0.0),
     trade_ids: tuple[int, ...] = (1001, 1002, 1003, 1004),
     cva: tuple[float, ...] | None = None,
-) -> ResolvedTrades:
+) -> CodedTerms:
     n = len(trade_ids)
     return resolved_trades(
         FIXED_FLOAT, ix, spec(n), Route.CLEARED, Settlement.PHYSICAL,

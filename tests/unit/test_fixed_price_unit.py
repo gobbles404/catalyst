@@ -69,9 +69,9 @@ from catalyst.trades.encoding import encoded
 from catalyst.trades.evaluation import trade_results
 from catalyst.trades.observations import observed
 from catalyst.trades.preparation import prepared_trades
-from catalyst.trades.resolution import Trades, trades
+from catalyst.trades.resolution import CodedTrades, trades
 from catalyst.trades.results import TradeResults
-from catalyst.trades.terms import PriceUnit, ResolvedTrades, resolved_trades
+from catalyst.trades.terms import CodedTerms, PriceUnit, resolved_trades
 
 # --- the indexes ----------------------------------------------------------------------------------
 # Futures indexes over X26 to J27, F27 expiring 29 December 2026 and G27 27 January 2027,
@@ -176,7 +176,7 @@ def booked(
     template: Mapping[str, object] = BILATERAL,
     code: str = "G27",
     **more: list[object],
-) -> Trades:
+) -> CodedTrades:
     return made(ticket(*rows, code=code, **more), template, (index,))
 
 
@@ -184,7 +184,7 @@ def made(
     columns: Mapping[str, list[object]],
     template: Mapping[str, object] = BILATERAL,
     indexes: Sequence[CodedIndex] = (MWP,),
-) -> Trades:
+) -> CodedTrades:
     return trades(
         indexes, a_ticket(columns), a_template(template), UNITS, WorkCounter(), the_calendars()
     )
@@ -197,7 +197,7 @@ def refused(*rows: Row, index: CodedIndex = MWP, template: Mapping[str, object] 
 
 
 def valued(
-    batch: Trades,
+    batch: CodedTrades,
     *quotes: float,
     as_of: str = AS_OF,
     curve: DiscountCurve | None = SOFR,
@@ -213,7 +213,7 @@ def valued(
     )
 
 
-def fixed_legs(batch: Trades) -> list[float]:
+def fixed_legs(batch: CodedTrades) -> list[float]:
     """Each component's fixed leg as an amount paid: the offset, without its sign."""
     return (-batch.encoded.offset).tolist()
 
@@ -815,7 +815,7 @@ def test_a_conversion_or_a_fixed_leg_past_the_largest_number_is_refused_by_its_t
 # --- the kernel's rules over the units, for a caller in Python ------------------------------------
 
 
-def _kernel(**units: Any) -> ResolvedTrades:
+def _kernel(**units: Any) -> CodedTerms:
     """The terms of one row booked on MWP, made by the kernel with the units given."""
     terms = booked((1.0, "MT", 1870.0, None), (2.0, "MT", 1880.0, None)).resolved
     (leg,) = terms.legs
@@ -883,7 +883,7 @@ def test_the_kernel_resolves_the_default_and_holds_each_rows_place_in_range() ->
     assert (-made_of.offset).tolist() == [1870.0, 3760.0]
 
 
-def _observed(terms: ResolvedTrades) -> Any:
+def _observed(terms: CodedTerms) -> Any:
     (leg,) = terms.legs
     return observed(
         leg.schedule_method[terms.occurrence],

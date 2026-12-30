@@ -31,7 +31,7 @@ from catalyst.market.market import market
 from catalyst.market.market_history import MarketHistory, market_history
 from catalyst.market_data.futures_fixings import futures_fixings
 from catalyst.market_data.price_vector import price_vector
-from catalyst.trades.encoding import EXACT_COUNTS, Encoded, encoded, position_counts
+from catalyst.trades.encoding import EXACT_COUNTS, CodedEncoding, encoded, position_counts
 from catalyst.trades.evaluation import trade_results
 from catalyst.trades.observations import observed
 from catalyst.trades.preparation import PreparedTrades, prepared_trades
@@ -40,9 +40,9 @@ from catalyst.trades.schedule_methods import METHODS, ScheduleMethod
 from catalyst.trades.terms import (
     BASES,
     FREQUENCIES,
+    CodedTerms,
     PaymentTerms,
     QuantityPer,
-    ResolvedTrades,
     Route,
     Settlement,
     SettlementFrequency,
@@ -119,7 +119,7 @@ def terms_of(
     houses: tuple[str, ...] | None = None,
     route: Route = Route.CLEARED,
     pays: str | None = None,
-) -> ResolvedTrades:
+) -> CodedTerms:
     """The rows as a physical lastday batch on the page's index, each naming a broker; on the
     cleared route under one clearing house unless houses are given, and bilateral under SOFR;
     with a day to pay on, a financial batch paying every row on it."""
@@ -160,7 +160,7 @@ def terms_of(
     )
 
 
-def encoded_of(terms: ResolvedTrades) -> Encoded:
+def encoded_of(terms: CodedTerms) -> CodedEncoding:
     leg = terms.legs[0]
     seen = observed(
         leg.schedule_method[terms.occurrence],
@@ -187,7 +187,9 @@ def history_on(as_of: str, finals: dict[str, float] | None = None) -> MarketHist
     )
 
 
-def prepared_on(enc: Encoded, as_of: str, finals: dict[str, float] | None = None) -> PreparedTrades:
+def prepared_on(
+    enc: CodedEncoding, as_of: str, finals: dict[str, float] | None = None
+) -> PreparedTrades:
     return prepared_trades(enc, (history_on(as_of, finals),), WorkCounter())
 
 
@@ -198,7 +200,7 @@ def valued(prep: PreparedTrades, *quotes: float) -> TradeResults:
     return trade_results(prep, (quoted,), WorkCounter())
 
 
-def refusal(enc: Encoded, as_of: str) -> str:
+def refusal(enc: CodedEncoding, as_of: str) -> str:
     with pytest.raises(ValueError) as refused:
         prepared_on(enc, as_of)
     return str(refused.value)

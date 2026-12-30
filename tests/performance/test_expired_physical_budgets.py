@@ -26,15 +26,15 @@ from test_trade_budgets import (
 from catalyst.globals.unit_conversions import UNITS
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FIXED_FLOAT
-from catalyst.trades.encoding import Encoded, encoded, position_counts
+from catalyst.trades.encoding import CodedEncoding, encoded, position_counts
 from catalyst.trades.evaluation import trade_results
 from catalyst.trades.preparation import prepared_trades
 from catalyst.trades.schedule_methods import METHODS, ScheduleMethod
 from catalyst.trades.terms import (
     BASES,
     FREQUENCIES,
+    CodedTerms,
     QuantityPer,
-    ResolvedTrades,
     Route,
     Settlement,
     SettlementFrequency,
@@ -44,7 +44,7 @@ from catalyst.trades.terms import (
 )
 
 
-def physical_terms(components: int, contracts: int) -> ResolvedTrades:
+def physical_terms(components: int, contracts: int) -> CodedTerms:
     """That many single-month trades spread over the first contracts after the boundary, as the
     financial fixture spreads them, settled physically under one clearing house, and every
     contract closed: one lot bought by each of a contract's trades but its last, which sells
@@ -76,7 +76,7 @@ def physical_terms(components: int, contracts: int) -> ResolvedTrades:
     )
 
 
-def a_physical_batch(components: int, contracts: int) -> Encoded:
+def a_physical_batch(components: int, contracts: int) -> CodedEncoding:
     terms = physical_terms(components, contracts)
     return encoded(terms, (observed_of(terms),), UNITS, WorkCounter())
 

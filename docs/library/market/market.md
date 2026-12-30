@@ -257,7 +257,7 @@ A vector of quotes by contract code on an LME history is refused by the first of
 | [`_EvaluateTrades`](../trades/evaluate-trades.md) | the same, ending `trades are not supported on an LME market` |
 | [`_CreateGasDailyPriceVector`](gas-daily-price-vector.md) | `ng_market's index 'LME Aluminium' is an LME index, expected a futures index or a published index with one print per contract month` |
 
-Beside a market with contract codes it is named by its place, `market 2 'LME Aluminium'`. Settlement, trades, quotes and risk on an LME index are later work of the [LME arc](https://github.com/gobbles404/catalyst/issues/230).
+Beside a market with contract codes it is named by its place, `market 2 'LME Aluminium'`. A batch of trades [books an average](../trades/create-trades.md#on-an-lme-index) on an LME index and is not yet prepared or valued: that, with risk, is [issue 382](https://github.com/gobbles404/catalyst/issues/382)'s. Settlement and quotes on an LME index are later work.
 
 ## Tests
 

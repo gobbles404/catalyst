@@ -54,9 +54,9 @@ from catalyst.trades.schedule_methods import METHODS, ScheduleMethod
 from catalyst.trades.terms import (
     BASES,
     FREQUENCIES,
+    CodedTerms,
     PaymentTerms,
     QuantityPer,
-    ResolvedTrades,
     Route,
     Settlement,
     SettlementFrequency,
@@ -120,7 +120,7 @@ IDS = [
 
 def bilateral_terms(
     components: int, contracts: int, method: ScheduleMethod, keys: int = 1
-) -> ResolvedTrades:
+) -> CodedTerms:
     """test_trade_budgets' terms made bilateral: the route, a counterparty and, since
     named-curves-slice-3.md, each row's discount_curve_key, the first of KEYS alone or that many
     of them round robin, so that with two or four over twenty-four contracts each contract's

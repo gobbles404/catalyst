@@ -30,7 +30,7 @@ from catalyst.globals.unit_conversions import UNITS
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.trades.evaluation import trade_results
 from catalyst.trades.preparation import prepared_trades
-from catalyst.trades.resolution import Trades, trades
+from catalyst.trades.resolution import CodedTrades, trades
 from catalyst.trades.results import TradeResults
 from catalyst.trades.terms import FREQUENCIES, SettlementFrequency, booked_words
 
@@ -89,7 +89,7 @@ WINDOW_DAYS = [
 PROJECTED = (19 * 70.0 + 3 * 72.0) / 22  # 70.2727, N26 at 70 and Q26 at 72 before any day fixes
 
 
-def valued_on(batch: Trades, as_of: str, settle: Settle, *quotes: float) -> TradeResults:
+def valued_on(batch: CodedTrades, as_of: str, settle: Settle, *quotes: float) -> TradeResults:
     """The batch valued that day: the index's history at one settle on every fixed day, or the
     settle a function gives each day, and the quotes from the prompt contract on, prepared and
     evaluated on fresh counters."""
@@ -104,13 +104,13 @@ def deltas(results: TradeResults) -> dict[str, float]:
     return dict(zip(leg.codes(), leg.nominal_delta.tolist(), strict=True))
 
 
-def labels(batch: Trades) -> list[str]:
+def labels(batch: CodedTrades) -> list[str]:
     """Each component's booked period in words, as the readbacks give it."""
     terms = batch.resolved
     return list(booked_words(terms, terms.legs[0], np.arange(terms.occurrence.size, dtype=np.intp)))
 
 
-def codes_of(batch: Trades, rows_: Any) -> list[str]:
+def codes_of(batch: CodedTrades, rows_: Any) -> list[str]:
     return [batch.resolved.legs[0].schedule.codes[int(r)] for r in rows_]
 
 

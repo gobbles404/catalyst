@@ -57,9 +57,9 @@ from catalyst.trades.schedule_methods import ScheduleMethod
 from catalyst.trades.template import trade_template
 from catalyst.trades.terms import (
     FREQUENCIES,
+    CodedTerms,
     PaymentTerms,
     QuantityPer,
-    ResolvedTrades,
     Route,
     Settlement,
     SettlementFrequency,
@@ -150,7 +150,7 @@ def terms_of(
     fixed: float = 70.0,
     ix: CodedIndex = UNIT,
     key: str = "SOFR",
-) -> ResolvedTrades:
+) -> CodedTerms:
     """One lastday trade per quantity, each its own payment group, at 70 on F27 of UNIT unless
     another schedule row, fixed price or index is given; bilateral and financial unless told
     otherwise."""
@@ -180,7 +180,7 @@ def terms_of(
 
 
 def prepared_on(
-    terms: ResolvedTrades, as_of: str = AS_OF, finals: dict[str, float] | None = None
+    terms: CodedTerms, as_of: str = AS_OF, finals: dict[str, float] | None = None
 ) -> PreparedTrades:
     return prepared_trades(
         encoded(terms, (observed_of(terms),), UNITS, WorkCounter()),

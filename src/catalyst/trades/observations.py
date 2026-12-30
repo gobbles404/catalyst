@@ -8,10 +8,12 @@ whole month and refuse a part of one. A batch's components may follow different 
 occurrence's: the rules are looked at over the components in their order, each method present
 makes its components' observations, and the whole is put back in component order. Tests supply
 observations of their own through the same builder, a daily toy among them, without a public
-method naming them. docs/library/trades/kernel.md is the page."""
+method naming them. On an LME index, issue 383, a component is a window and observes every
+LME trading day of it, an equal share each, each day with its Cash prompt, the dated contract
+that prices it, lme_observations. docs/library/trades/kernel.md is the page."""
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import assert_never
 
 import numpy as np
@@ -23,7 +25,10 @@ from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
 from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.kind import Kind, with_holiday_calendar
+from catalyst.index_definitions.lme_prompts import cash_prompts
+from catalyst.index_definitions.lme_schedule import LmeSchedule
 from catalyst.index_definitions.published_schedule import PublishedSchedule
+from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.trades.schedule_methods import (
     METHODS,
     ScheduleMethod,
@@ -47,11 +52,20 @@ class Observations:
     """Per observation, aligned by position and read-only: component[j], the component it
     prices; date[j], the day whose settle it takes; weight[j], the share of the component's
     quantity it carries, the weights of one component summing to one. In component order, each
-    component's observations together and its dates increasing."""
+    component's observations together and its dates increasing.
+
+    And contract[j], on an LME leg alone, issue 383: the contract pricing the observation's
+    day, its Cash prompt, as its row among the leg's prompts, LegTerms.prompts. A day's Cash
+    prompt is the exchange's rule over the schedule's two calendars and nothing of a batch's
+    terms, so it is made with the day, once, and the observation carries both dates: the
+    day whose Official Cash price it takes and the prompt that prices it until it fixes.
+    None on a leg of any other kind, whose contract for a day the encoding derives from its
+    schedule, its method and its nearby."""
 
     component: NDArray[np.intp]
     date: NDArray[np.datetime64]
     weight: NDArray[np.float64]
+    contract: NDArray[np.intp] | None = None
 
 
 def observations(
@@ -62,7 +76,8 @@ def observations(
 ) -> Observations:
     """The one way to make Observations: aligned, in component order with each component's dates
     increasing, every component of the batch holding at least one, every weight positive and each
-    component's weights summing to one within rounding; the columns copied and frozen."""
+    component's weights summing to one within rounding; the columns copied and frozen. An LME
+    leg's contract column is lme_observations' to add, made aligned with the days."""
     count = component.size
     for name, column in (("date", date), ("weight", weight)):
         if column.size != count:
@@ -506,3 +521,63 @@ def _with_expiries_priced(
             f"{schedule.codes[contract[k]]} expires on {expiry[k]}, a day the index's market is "
             f"closed; {rule}"
         )
+
+
+def lme_observations(
+    schedule: LmeSchedule,
+    start: NDArray[np.datetime64],
+    end: NDArray[np.datetime64],
+    named: Callable[[int], str],
+    counter: WorkCounter,
+) -> tuple[Observations, NDArray[np.datetime64]]:
+    """The observations of components on an LME index, issue 383, each a window from its start
+    to its end inclusive, and the leg's prompts: every LME trading day a window covers, an
+    equal share each, by the schedule's trading calendar alone, Monday to Friday less the days
+    the exchange is closed. A day dollars do not settle on is a trading day like any other and
+    is observed: Wednesday 11 November 2026, Veterans Day, counts toward a window that covers
+    it. Each observation holds its Cash prompt beside its day, cash_prompts, the exchange's
+    rule over the schedule's two calendars, so two days may hold one prompt, Monday the 9th
+    and Tuesday the 10th both the 12th; the prompts are the batch's distinct ones in date
+    order, each once, and an observation holds its row among them. No valuation date, no
+    listing and no price is read: a prompt is a date whether or not the exchange lists it on
+    any day, and nothing here is a place in a price vector.
+
+    Two rules over the windows, checked before a day is laid out, the first component at
+    fault refused in the words `named` gives its trade. A window holds an LME trading day,
+    else there is nothing to average: a weekend, or a window of holidays. And its first
+    trading day is on or after the schedule's first date, since a calendar over the schedule
+    begins there and nothing fixes an earlier day; a window may open before it on days the
+    exchange is closed. Nothing bounds a window's end: whether its last days are priced is
+    the valuation's to say on the day.
+
+    Work: one business-day count over the windows and one offset over the observations, as
+    the futures' asian days are made; `lme_days_mapped`, one per observation, the Cash rule's
+    own count; and one unique over the prompts."""
+    count = start.size
+    days = np.busday_count(start, end + np.timedelta64(1, "D"), busdaycal=schedule.trading)
+    if (days == 0).any():
+        k = int((days == 0).argmax())
+        raise ValueError(
+            f"the window of {named(k)} has no LME trading day from {start[k]} to {end[k]}, "
+            "expected a Monday to Friday the exchange is open on among the days it covers; an "
+            "average observes the Official Cash price of each trading day"
+        )
+    first = np.busday_offset(start, 0, roll="forward", busdaycal=schedule.trading)
+    early = first < schedule.first_date
+    if early.any():
+        k = int(early.argmax())
+        raise ValueError(
+            f"{named(k)} observes {first[k]}, before the schedule's first date, "
+            f"{schedule.first_date}; a calendar over the schedule begins there, and nothing "
+            "fixes an earlier day"
+        )
+    place = np.arange(int(days.sum())) - np.repeat(np.cumsum(days) - days, days)
+    date = np.busday_offset(np.repeat(first, days), place, busdaycal=schedule.trading)
+    made = observations(
+        np.repeat(np.arange(count, dtype=np.intp), days), date, np.repeat(1.0 / days, days), count
+    )
+    prompts, contract = np.unique(cash_prompts(schedule, date, counter), return_inverse=True)
+    contract = contract.astype(np.intp)
+    for column in (prompts, contract):
+        column.setflags(write=False)
+    return replace(made, contract=contract), prompts

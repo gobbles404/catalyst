@@ -21,7 +21,7 @@ or a roll of the valuation date. docs/library/trades/kernel.md is the page."""
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any, assert_never, cast
+from typing import Any, Generic, TypeVar, assert_never, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -32,7 +32,7 @@ from catalyst.index_definitions.contract_codes import code_of_month
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
 from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
-from catalyst.index_definitions.index import CodedIndex
+from catalyst.index_definitions.index import CodedSchedule, Index, Schedule
 from catalyst.index_definitions.index_conventions import (
     CURRENCY,
     ELECTRICITY,
@@ -41,7 +41,8 @@ from catalyst.index_definitions.index_conventions import (
     a_unit_of,
     listed,
 )
-from catalyst.index_definitions.kind import Kind, with_holiday_calendar
+from catalyst.index_definitions.kind import CodedKind, Kind, LmeKind, with_holiday_calendar
+from catalyst.index_definitions.lme_schedule import LmeSchedule
 from catalyst.index_definitions.power_block import (
     ONE_DAY,
     PowerBlock,
@@ -65,6 +66,7 @@ from catalyst.trades.terms import (
     Route,
     TradeSchedule,
     booked_words,
+    contract_word,
     month_bounds,
     named_trade,
     onetime_components,
@@ -72,6 +74,16 @@ from catalyst.trades.terms import (
     price_words,
     spread_unit_rules,
 )
+
+# The schedule and the kind of the index a leg prices on, the index's own two type parameters
+# declared again here, since a batch's records are typed by their legs' indexes.
+S_co = TypeVar(
+    "S_co",
+    bound=FuturesSchedule | GasDailySchedule | PublishedSchedule | LmeSchedule,
+    covariant=True,
+    default=Schedule,
+)
+K_co = TypeVar("K_co", bound=Kind, covariant=True, default=Kind)
 
 ENCODED_COMPONENTS = "encoded_components"  # components turned into quantities and offsets
 ENCODED_GROUPS = "encoded_groups"  # payment groups formed, summed into and checked
@@ -140,7 +152,7 @@ class CurveAxes:
 
 
 @dataclass(frozen=True, slots=True)
-class EncodedLeg:
+class EncodedLeg(Generic[S_co, K_co]):
     """One leg's side of the encoding, since two-index-fixed-float.md: the arrays an index owns,
     derived once from the trade's terms, the leg's terms and the leg's observations, all read-only;
     terms and leg by reference, the leg's observations too.
@@ -206,10 +218,14 @@ class EncodedLeg:
     March. It is what the preparation divides that contract's exposure by to count it in
     lots, whoever booked it and in whatever unit, a month's megawatt hours that kept no
     hours among them, and the whole month's whatever has passed of it. A lot that is an
-    amount has one coefficient for every contract, the lot's own, and nothing is kept here."""
+    amount has one coefficient for every contract, the lot's own, and nothing is kept here.
 
-    terms: ResolvedTrades
-    leg: LegTerms
+    Written `EncodedLeg` it is a leg's encoding on an index of any kind; `CodedEncodedLeg`
+    is one on an index whose schedule lists its contracts by code, its terms and its leg
+    typed the same."""
+
+    terms: ResolvedTrades[S_co, K_co]
+    leg: LegTerms[S_co, K_co]
     observations: Observations
     quote_quantity: NDArray[np.float64]
     coefficient: NDArray[np.float64]
@@ -241,7 +257,7 @@ class EncodedLeg:
         """A slot's first trade named in a message with the slot's day and the contract pricing
         it, which under asian need not be the trade's own: `trade 'NG-001' at row 1 on
         2026-11-25, a day Z26 prices`."""
-        code = self.leg.schedule.codes[int(self.slot_reference[slot])]
+        code = contract_word(self.leg, int(self.slot_reference[slot]))
         return f"{self.slot_trade(slot)} on {self.slot_date[slot]}, a day {code} prices"
 
 
@@ -259,7 +275,7 @@ class PairAxes:
 
 
 @dataclass(frozen=True, slots=True)
-class Encoded:
+class Encoded(Generic[S_co, K_co]):
     """The terms by reference, the trade's own arrays derived from them once, all read-only, and
     the legs, one EncodedLeg per leg of the terms in leg order, one today, each holding what its
     index owns, since two-index-fixed-float.md.
@@ -307,10 +323,14 @@ class Encoded:
     of each quantity unit entered on it adding to exactly zero, whole counts added as whole
     numbers, nothing converted and no allowance, a contract of zero rows alone among them. A
     fact of the rows and of no valuation date, made once here; the preparation settles a closed
-    contract past its expiry and refuses an open one."""
+    contract past its expiry and refuses an open one.
 
-    terms: ResolvedTrades
-    legs: tuple[EncodedLeg, ...]
+    Written `Encoded` it is a batch's encoding on indexes of any kind; `CodedEncoding` is
+    one on indexes whose schedules list their contracts by code, which the preparation
+    holds a batch to."""
+
+    terms: ResolvedTrades[S_co, K_co]
+    legs: tuple[EncodedLeg[S_co, K_co], ...]
     group_of_component: NDArray[np.intp]
     group_head: NDArray[np.intp]
     offset: NDArray[np.float64]
@@ -324,12 +344,22 @@ class Encoded:
     closed: NDArray[np.bool_] | None
 
 
-def encoded(
-    terms: ResolvedTrades,
+# One leg's encoding and a batch's on indexes whose schedules list their contracts by code:
+# what the preparation takes and every stage after it reads. Written bare, each is one on an
+# index of any kind.
+type CodedEncodedLeg = EncodedLeg[CodedSchedule, CodedKind]
+type CodedEncoding = Encoded[CodedSchedule, CodedKind]
+# And on an LME index, whose slots are read on the leg's own prompt dates.
+type LmeEncodedLeg = EncodedLeg[LmeSchedule, LmeKind]
+type LmeEncoding = Encoded[LmeSchedule, LmeKind]
+
+
+def encoded[S: Schedule, K: Kind](
+    terms: ResolvedTrades[S, K],
     observations: Sequence[Observations],
     units: UnitConversions,
     counter: WorkCounter,
-) -> Encoded:
+) -> Encoded[S, K]:
     """The one way to make an Encoded: one Observations per leg of the terms, in leg order, else
     refused; the conversions formed once, the arrays made in one pass each over the components,
     the groups, the observations and the slots, and the rules of the dated axis and of a
@@ -567,8 +597,8 @@ def encoded(
             [p.days for p in parts],
             counter,
         )
-    legs: list[EncodedLeg] = []
-    for part, places in zip(parts, day_in_union, strict=True):
+    legs: list[EncodedLeg[S, K]] = []
+    for leg, part, places in zip(terms.legs, parts, day_in_union, strict=True):
         # Since named-curves-slice-3.md the places every curve's risk is summed into at once, made
         # here for a bilateral batch, each leg's over its own slots and references; a batch on
         # one key holds the places above by reference.
@@ -595,7 +625,7 @@ def encoded(
         legs.append(
             EncodedLeg(
                 terms,
-                part.leg,
+                leg,
                 part.observed,
                 *part.arrays,
                 curve_axes=curve_axes,
@@ -696,7 +726,7 @@ def _the_lot_coefficients(
         row = int(references[place])
         k = int(observed.component[int((reference == row).argmax())])
         return (
-            f"{leg.schedule.codes[row]} of {terms.named(k)}, whose delta is reported in "
+            f"{contract_word(leg, row)} of {terms.named(k)}, whose delta is reported in "
             f"{lot.words},"
         )
 
@@ -767,7 +797,7 @@ def _the_amounts(
 
 
 def the_sizes(
-    index: CodedIndex, selected: NDArray[np.intp], unit: str, units: UnitConversions
+    index: Index, selected: NDArray[np.intp], unit: str, units: UnitConversions
 ) -> NDArray[np.float64]:
     """The size of each of an index's specifications in one unit of its quantity type, by
     specification row: the lot size times the unit tables' factor from the lot unit, formed
@@ -1052,7 +1082,7 @@ def _the_exposures(
     if outrun.any():
         s = int(outrun.argmax())
         j = int((slot_of_observation == s).argmax())  # its first observation
-        code = leg.schedule.codes[int(slot_reference[s])]
+        code = contract_word(leg, int(slot_reference[s]))
         conventions = leg.index.conventions
         raise ValueError(
             f"{terms.named(int(observed.component[j]))} on {slot_date[s]}, a day {code} "
@@ -1164,9 +1194,10 @@ def _live_on_the_payment_day(
 
     Which it is, is each leg's own fixing rule's to say, since the review of pull request
     340, and no payment is made before a leg's last observation, the kernel's rule, so only
-    an observation on the payment day itself can be live on it. A futures day and a
-    published print are live on their own day and fixed from the day after: a leg of either
-    whose last observation is on the payment day is live that morning. A Gas Daily flow
+    an observation on the payment day itself can be live on it. A futures day, a
+    published print and since issue 383 an LME trading day, whose Official Cash price is
+    set during the day, are live on their own day and fixed from the day after: a leg of
+    any of them whose last observation is on the payment day is live that morning. A Gas Daily flow
     day's price is set before the day, a publishing day ahead or earlier, so it has fixed
     on the morning of its own day and never holds a component out of cash: an index swap
     paid on its month's last flow day is cash that day once its print has fixed, and is
@@ -1181,7 +1212,7 @@ def _live_on_the_payment_day(
     live: NDArray[np.bool_] | None = None
     for leg, observed in zip(legs, observations, strict=True):
         match leg.schedule:
-            case FuturesSchedule() | PublishedSchedule():
+            case FuturesSchedule() | PublishedSchedule() | LmeSchedule():
                 on_the_day = last_days(observed, components) == payment_date
                 live = on_the_day if live is None else live | on_the_day
             case GasDailySchedule():
@@ -1313,17 +1344,25 @@ def _the_references(
 ) -> NDArray[np.intp]:
     """Each observation's reference for a leg: observation_references over the leg's schedule,
     holiday calendar, contracts and methods and the trade's nearbys, each component named as
-    the terms name its trade, and the schedule's months the leg already holds."""
-    return observation_references(
-        leg.schedule,
-        leg.index.holiday_calendar,
-        observations,
-        leg.contract,
-        leg.schedule_method[terms.occurrence],
-        terms.nearby[terms.occurrence],
-        terms.named,
-        lambda: leg.schedule_month,
-    )
+    the terms name its trade, and the schedule's months the leg already holds. On an LME
+    leg, issue 383, nothing is derived: a day's contract is its Cash prompt, the exchange's
+    rule, and each observation was made holding its row among the leg's prompts."""
+    match leg.schedule:
+        case LmeSchedule():
+            return cast(NDArray[np.intp], observations.contract)  # an LME leg's hold it
+        case FuturesSchedule() | PublishedSchedule() | GasDailySchedule():
+            return observation_references(
+                leg.schedule,
+                leg.index.holiday_calendar,
+                observations,
+                leg.contract,
+                leg.schedule_method[terms.occurrence],
+                terms.nearby[terms.occurrence],
+                terms.named,
+                lambda: leg.schedule_month,
+            )
+        case _:
+            assert_never(leg.schedule)
 
 
 def observation_references(

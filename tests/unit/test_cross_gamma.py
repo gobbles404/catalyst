@@ -63,9 +63,9 @@ from catalyst.trades.risk_report import Bucket, Risk, RiskView
 from catalyst.trades.schedule_methods import ScheduleMethod
 from catalyst.trades.terms import (
     FREQUENCIES,
+    CodedTerms,
     PaymentTerms,
     QuantityPer,
-    ResolvedTrades,
     Route,
     Settlement,
     SettlementFrequency,
@@ -113,7 +113,7 @@ def trades_on(
     settlement: Settlement = Settlement.FINANCIAL,
     as_of: str = AS_OF,
     key: str = "SOFR",
-) -> ResolvedTrades:
+) -> CodedTerms:
     """One trade per quantity, each its own payment group, on row 1 of the index's schedule
     unless other rows are given, by the month under the method; bilateral and financial unless
     told otherwise, the payment lags carried as the sheet spelled them."""
@@ -723,7 +723,7 @@ WTI_MARKET = quoted(WTI_HISTORY, 55.0, 50.0)
 
 
 def valued_on(
-    terms: ResolvedTrades, history: MarketHistory, market: Market, curve: DiscountCurve | None
+    terms: CodedTerms, history: MarketHistory, market: Market, curve: DiscountCurve | None
 ) -> TradeResults:
     """The terms prepared against that history and valued on that market, the objects shared by
     every source that is to collect."""

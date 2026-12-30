@@ -71,7 +71,7 @@ The exchange's rulebook has two kinds of day, and the rules below use both.
 | LME business day | a day the exchange trades | Monday to Friday less the trading calendar |
 | settlement day | an LME business day on which dollars settle too | Monday to Friday less both calendars |
 
-The desk gives the two lists apart, and the library makes the settlement days itself, so the LME's own holidays cannot be left out of the second. A US bank holiday the LME trades through, Veterans Day or Juneteenth, is an LME business day and no settlement day.
+The desk gives the two lists apart, and the library makes the settlement days itself, so the LME's own holidays cannot be left out of the second. Give the dollar's calendar whole all the same, every day dollars do not settle, Christmas Day and New Year's Day among them though the LME is closed on those too. The days the two share move no prompt, and the same calendar then serves where it is read alone, as a swap's [payment calendar](../trades/create-trades.md#on-an-lme-index): a list of only the days the LME trades through would let a payment fall on Christmas Day. A US bank holiday the LME trades through, Veterans Day or Juneteenth, is an LME business day and no settlement day.
 
 So the two keys are two selections, and one selection given for both is refused. It is the one input typed in two places, and it would make every LME business day a settlement day:
 
@@ -191,7 +191,7 @@ The schedule reports two keys bound, the union of the two calendars, and one `re
 ## Not here
 
 - **Prices.** A price for a prompt is [`_CreateLMEPriceVector`](../market/lme-price-vector.md)'s, made over the calendar; its fixings are [`_CreateFuturesFixings`](../market-data/futures-fixings.md#on-an-lme-index)'s, one Official Cash price a trading day, bound by [`_CreateMarketHistory`](../market/market-history.md#an-lme-history); and the history and the vector together make the [market](../market/market.md#an-lme-market).
-- **Trades and quotes.** A batch of trades, a request for quote and `util_InterpolateContracts` read a contract by its code and refuse an LME index by name.
+- **Trades and quotes.** A batch of trades books an average by its dates, each observation on its Cash prompt, [create-trades.md](../trades/create-trades.md#on-an-lme-index). A request for quote and `util_InterpolateContracts` read a contract by its code and refuse an LME index by name.
 - **Other metals and currencies.** Tin, the alloys and the minor metals have limits of their own, and the settlement calendar is the dollar's.
 - **Cash Today**, and the time of day a prompt stops trading.
 - **Holidays past the lists.** A calendar is the days the desk listed. A date past its last listed day is made by rule with no holiday known, and the library cannot tell that a list has run out.

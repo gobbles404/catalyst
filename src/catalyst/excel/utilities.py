@@ -72,7 +72,7 @@ from catalyst.quoting.margin_value import margin_value
 from catalyst.quoting.rfq import Rfq
 from catalyst.quoting.template import QuoteTemplate
 from catalyst.trades.aggregation import AggregateResults
-from catalyst.trades.encoding import Encoded, EncodedLeg
+from catalyst.trades.encoding import CodedEncodedLeg, CodedEncoding
 from catalyst.trades.observations import last_days
 from catalyst.trades.preparation import PreparedTrades
 from catalyst.trades.resolution import Trades
@@ -993,7 +993,7 @@ def _entered_by_component(entered: DatesOrTexts, rows: NDArray[np.intp]) -> Date
 
 
 def _slot_names(
-    encoding: Encoded, leg: EncodedLeg
+    encoding: CodedEncoding, leg: CodedEncodedLeg
 ) -> tuple[list[str], list[str], list[NDArray[Any] | tuple[str, ...]]]:
     # The columns that name a slot: the contract pricing the day, whose settle fixes the slot and
     # whose quote projects it; the period the slot's group was booked on, since
@@ -1024,7 +1024,7 @@ Added = tuple[str, str, NDArray[np.uint8], NDArray[np.float64], NDArray[np.objec
 
 
 def _slot_rows(
-    encoding: Encoded,
+    encoding: CodedEncoding,
 ) -> tuple[list[str], list[str], list[NDArray[Any] | tuple[str, ...]]]:
     """The rows of a slot readback, one per slot of every leg in leg order: one leg's slots named
     by _slot_names; a pair's, since two-index-fixed-float.md, each leg's slots after the other's,
