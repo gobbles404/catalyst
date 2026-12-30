@@ -17,7 +17,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
 from functools import partial
-from typing import Final, assert_never, cast
+from typing import Final, Generic, TypeVar, assert_never, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -27,7 +27,13 @@ from catalyst.index_definitions.contract_codes import schedule_months
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
 from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
-from catalyst.index_definitions.index import CodedIndex, ReportingLot
+from catalyst.index_definitions.index import (
+    CodedIndex,
+    CodedSchedule,
+    Index,
+    ReportingLot,
+    Schedule,
+)
 from catalyst.index_definitions.index_conventions import (
     CURRENCY,
     ELECTRICITY,
@@ -37,7 +43,8 @@ from catalyst.index_definitions.index_conventions import (
     a_unit_of,
     listed,
 )
-from catalyst.index_definitions.kind import Kind, described
+from catalyst.index_definitions.kind import CodedKind, Kind, described
+from catalyst.index_definitions.lme_schedule import LmeSchedule
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.instruments.definitions import FLOAT_FLOAT, Instrument
 from catalyst.instruments.fields import DatesOrTexts
@@ -53,6 +60,15 @@ from catalyst.trades.schedule_methods import (
 
 # The schedule of an index a fixed_float is booked on, as trade_schedule_of types it.
 type TradeSchedule = FuturesSchedule | PublishedSchedule | GasDailySchedule
+# The schedule and the kind of the index a leg prices on, the index's own two type parameters
+# declared again here, since a batch's records are typed by their legs' indexes.
+S_co = TypeVar(
+    "S_co",
+    bound=FuturesSchedule | GasDailySchedule | PublishedSchedule | LmeSchedule,
+    covariant=True,
+    default=Schedule,
+)
+K_co = TypeVar("K_co", bound=Kind, covariant=True, default=Kind)
 
 
 class Route(Enum):
@@ -172,7 +188,7 @@ class LegInputs:
 
 
 @dataclass(frozen=True, slots=True)
-class LegTerms:
+class LegTerms(Generic[S_co, K_co]):
     """One leg's side of a batch's terms, since two-index-fixed-float.md: the facts that belong to
     the index the leg prices on, kept apart from the trade's own so that a second leg is another
     of these and nothing else. The index, by reference, its schedule, the same object the index
@@ -191,10 +207,14 @@ class LegTerms:
     the resolution against the ticket's codes and kept for the encoding's contract-month axes.
     Every array read-only. And subtracted, since float-float-spread.md: whether the leg's
     floating price is paid, not received, by a positive quantity, the second leg of a float_float
-    and no other, read once by the encoding, which signs the leg's amounts with it."""
+    and no other, read once by the encoding, which signs the leg's amounts with it.
 
-    index: CodedIndex
-    schedule: TradeSchedule
+    Written `LegTerms` it is a leg on an index of any kind; `CodedLegTerms` is one on an
+    index whose schedule lists its contracts by code, the index's own two type parameters
+    carried through, as a calendar carries them."""
+
+    index: Index[S_co, K_co]
+    schedule: S_co
     reporting_lot: ReportingLot
     specification: NDArray[np.intp]
     schedule_method: NDArray[np.intp]
@@ -204,7 +224,7 @@ class LegTerms:
 
 
 @dataclass(frozen=True, slots=True)
-class ResolvedTrades:
+class ResolvedTrades(Generic[S_co, K_co]):
     """The trade's own facts, and its legs. The instrument, the definition the terms were resolved
     under; the route and the settlement, one each for the batch. Then two sets of columns
     aligned by position, all read-only. Per occurrence, the ticket's rows in order:
@@ -270,7 +290,10 @@ class ResolvedTrades:
     and contract rows, so that what an index owns is held once per leg and what the trade owns
     is held once, the fixed price among the trade's since two-index-one-price.md. The first leg
     is the batch's for what a batch has one of: the fee source of its reserves, the coefficient
-    its fixed leg is made with and the first word of the name its handle carries."""
+    its fixed leg is made with and the first word of the name its handle carries.
+
+    Written `ResolvedTrades` it is a batch's terms on indexes of any kind; `CodedTerms` is
+    one on indexes whose schedules list their contracts by code, its legs typed the same."""
 
     instrument: Instrument
     route: Route
@@ -301,7 +324,7 @@ class ResolvedTrades:
     marketing_reserve: NDArray[np.float64] | None
     cva_reserve: NDArray[np.float64] | None
     payment: PaymentTerms | None
-    legs: tuple[LegTerms, ...]
+    legs: tuple[LegTerms[S_co, K_co], ...]
 
     def named(self, component: int) -> str:
         """A component's trade named in a message, by its ID when the ticket gave one and by its
@@ -316,6 +339,13 @@ class ResolvedTrades:
         a readable descriptor and nothing more, read by nothing that decides."""
         joiner = "-" if self.instrument is FLOAT_FLOAT else "+"
         return joiner.join([leg.index.name for leg in self.legs])
+
+
+# A leg's terms and a batch's on indexes whose schedules list their contracts by code, the
+# index's own two type parameters carried through: what a stage that reads a contract's code
+# or its expiry takes. Written bare, each is one on an index of any kind.
+type CodedLegTerms = LegTerms[CodedSchedule, CodedKind]
+type CodedTerms = ResolvedTrades[CodedSchedule, CodedKind]
 
 
 def named_trade(trade_ids: NDArray[np.int64] | None, row: int) -> str:
@@ -360,7 +390,7 @@ def resolved_trades(
     price_units: tuple[PriceUnit, ...] | None = None,
     price_unit: NDArray[np.intp] | None = None,
     delivery_hours: NDArray[np.int64] | None = None,
-) -> ResolvedTrades:
+) -> CodedTerms:
     """The one way to make ResolvedTrades: the rules of the first fixed_float profile, checked once,
     in this order, the first failure being the message; then the columns copied and frozen, the
     index's own into the batch's one leg, since two-index-fixed-float.md, and the trade's own
@@ -781,7 +811,7 @@ def _the_leg(
     contract: NDArray[np.intp],
     schedule_month: NDArray[np.int64] | None,
     subtracted: bool,
-) -> LegTerms:
+) -> CodedLegTerms:
     """A leg over its checked columns, each copied into its type and frozen; the schedule's
     months the resolution's reading handed over or read here once, owned by the leg; and
     whether a positive quantity pays its price, a float_float's second leg alone."""
@@ -812,7 +842,7 @@ def _the_second_leg(
     occurrence: NDArray[np.intp],
     occurrences: int,
     subtracted: bool,
-) -> LegTerms:
+) -> CodedLegTerms:
     """The second leg over the pair's rules and its own, since two-index-fixed-float.md, in
     this order: another index than the first, by identity and by name; on a fixed_float the
     first's quote currency, quote quantity and settlement currency units, its two prices adding
@@ -2006,14 +2036,23 @@ def booked_words(
     one source of the label a readback, a group and a refusal give it, made when asked and kept
     by nothing: period_words over this leg's schedule and the components' contracts, calculation
     periods and frequency, its contract's code under monthly, `K26`, and its two dates under
-    onetime, `2026-05-26 to 2026-06-25`."""
-    return period_words(
-        leg.schedule.codes,
-        leg.contract[components],
-        onetime_components(terms)[components],
-        terms.period_start[components],
-        terms.period_end[components],
-    )
+    onetime, `2026-05-26 to 2026-06-25`. On an LME index a component is its two dates whatever
+    else: an LME contract is a prompt date, and no code stands for one."""
+    match leg.schedule:
+        case LmeSchedule():
+            return window_words(
+                terms.period_start[components], terms.period_end[components]
+            ).astype(object)
+        case FuturesSchedule() | PublishedSchedule() | GasDailySchedule():
+            return period_words(
+                leg.schedule.codes,
+                leg.contract[components],
+                onetime_components(terms)[components],
+                terms.period_start[components],
+                terms.period_end[components],
+            )
+        case _:
+            assert_never(leg.schedule)
 
 
 def period_words(
@@ -2032,11 +2071,17 @@ def period_words(
     array; components without a window make no text but the codes'."""
     words = np.array(codes, dtype=object)[contract]
     if window.any():
-        words[window] = np.strings.add(
-            np.strings.add(np.datetime_as_string(first[window]), " to "),
-            np.datetime_as_string(last[window]),
-        )
+        words[window] = window_words(first[window], last[window])
     return words
+
+
+def window_words(first: NDArray[np.datetime64], last: NDArray[np.datetime64]) -> NDArray[np.str_]:
+    """A window in words, its first and its last day, `2026-05-26 to 2026-06-25`: the one form
+    of it, period_words' for a onetime component on a schedule with codes and booked_words'
+    for every component on an LME index. Two date-to-text conversions and two joins."""
+    return np.strings.add(
+        np.strings.add(np.datetime_as_string(first), " to "), np.datetime_as_string(last)
+    )
 
 
 def _frozen_rows(column: NDArray[np.intp]) -> NDArray[np.intp]:

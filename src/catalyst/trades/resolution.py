@@ -19,7 +19,7 @@ docs/library/trades/create-trades.md is the page."""
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import partial
-from typing import Any, Final, assert_never, cast
+from typing import Any, Final, Generic, TypeVar, assert_never, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -38,7 +38,15 @@ from catalyst.index_definitions.holiday_calendars import (
     keyed_calendar,
     no_collection,
 )
-from catalyst.index_definitions.index import CodedIndex, Index, all_with_codes
+from catalyst.index_definitions.index import (
+    CodedIndex,
+    CodedSchedule,
+    Index,
+    Schedule,
+    all_with_codes,
+)
+from catalyst.index_definitions.kind import CodedKind, Kind
+from catalyst.index_definitions.lme_schedule import LmeSchedule
 from catalyst.index_definitions.power_block import (
     ONE_DAY,
     PowerBlock,
@@ -67,6 +75,7 @@ from catalyst.trades.template import (
 from catalyst.trades.terms import (
     BASES,
     FREQUENCIES,
+    CodedTerms,
     LegInputs,
     PaymentTerms,
     PriceUnit,
@@ -94,6 +103,16 @@ from catalyst.trades.terms import (
     whole_nearbys,
     whole_trade_ids,
 )
+
+# The schedule and the kind of the index a leg prices on, the index's own two type parameters
+# declared again here, since a batch's records are typed by their legs' indexes.
+S_co = TypeVar(
+    "S_co",
+    bound=FuturesSchedule | GasDailySchedule | PublishedSchedule | LmeSchedule,
+    covariant=True,
+    default=Schedule,
+)
+K_co = TypeVar("K_co", bound=Kind, covariant=True, default=Kind)
 
 RESOLVED_OCCURRENCES = "resolved_occurrences"  # ticket rows completed and typed
 RESOLVED_COMPONENTS = "resolved_components"  # contract months resolved to schedule rows
@@ -126,7 +145,7 @@ CONDITIONS: Final[dict[str, tuple[str, Route | Settlement]]] = {
 
 
 @dataclass(frozen=True, slots=True)
-class Trades:
+class Trades(Generic[S_co, K_co]):
     """A batch of trades as _CreateTrades publishes it: the resolved terms and their encoding, the
     encoding holding the terms by reference as well, so each fact is kept once and the two
     sections are read together or apart; and since #172 what each row entered for its
@@ -136,12 +155,21 @@ class Trades:
     mask read-only; kept apart from the contracts the components resolved to, so that a reader
     tells a label a row booked by from one its dates overrode, and read by nothing that prices.
     Nothing of a market, a history or a valuation date is
-    here; preparation and evaluation make their own records over this one."""
+    here; preparation and evaluation make their own records over this one.
 
-    resolved: ResolvedTrades
-    encoded: Encoded
+    Written `Trades` it is a batch on an index of any kind, what a handle resolves to;
+    `CodedTrades` is one on indexes whose schedules list their contracts by code, its terms
+    and its encoding typed the same."""
+
+    resolved: ResolvedTrades[S_co, K_co]
+    encoded: Encoded[S_co, K_co]
     code_entered: NDArray[np.bool_]
     entered_codes: tuple[str, ...]
+
+
+# A batch on indexes whose schedules list their contracts by code, the one every batch made
+# today is. Written bare, `Trades` is a batch on an index of any kind, what a handle resolves to.
+type CodedTrades = Trades[CodedSchedule, CodedKind]
 
 
 def trades(
@@ -151,7 +179,7 @@ def trades(
     units: UnitConversions,
     counter: WorkCounter,
     calendars: HolidayCalendars | None = None,
-) -> Trades:
+) -> CodedTrades:
     """The one way to make Trades: resolution, which makes each leg's schedule methods'
     observations on the way to the payment days, one index or since two-index-fixed-float.md
     two, then encoding over the terms and those observations, the unit tables and the counter
@@ -166,7 +194,7 @@ def resolved(
     template: TradeTemplate,
     counter: WorkCounter,
     calendars: HolidayCalendars | None = None,
-) -> tuple[ResolvedTrades, tuple[Observations, ...], tuple[NDArray[np.bool_], tuple[str, ...]]]:
+) -> tuple[CodedTerms, tuple[Observations, ...], tuple[NDArray[np.bool_], tuple[str, ...]]]:
     """The resolution child: the terms of a batch from a template and a ticket, checked in this
     order, the first failure being the message, and then the kernel's own rules; with them the
     observations the schedule method gave the components, one Observations per leg, made once

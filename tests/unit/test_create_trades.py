@@ -38,7 +38,14 @@ from catalyst.index_definitions.published_schedule import published_schedule
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FIXED_FLOAT, NONE, FieldType, Instrument
 from catalyst.instruments.fields import DatesOrTexts, FieldValues
-from catalyst.trades.resolution import CONDITIONS, PERIOD_FIELDS, Trades, resolved, trades
+from catalyst.trades.resolution import (
+    CONDITIONS,
+    PERIOD_FIELDS,
+    CodedTrades,
+    Trades,
+    resolved,
+    trades,
+)
 from catalyst.trades.schedule_methods import METHODS, ScheduleMethod
 from catalyst.trades.template import TradeTemplate, trade_template
 from catalyst.trades.terms import (
@@ -270,7 +277,7 @@ def created(
     ix: CodedIndex = NG,
     ticket: Mapping[str, list[object]] = NG_TICKET,
     template: Mapping[str, object] = NG_TEMPLATE,
-) -> tuple[Trades, WorkCounter]:
+) -> tuple[CodedTrades, WorkCounter]:
     counter = WorkCounter()
     made = trades((ix,), a_ticket(ticket), a_template(template), UNITS, counter, the_calendars())
     return made, counter
@@ -1174,7 +1181,9 @@ def dated(
     }
 
 
-def components_of(batch: Trades) -> tuple[list[str], list[str], list[str], list[int], list[float]]:
+def components_of(
+    batch: CodedTrades,
+) -> tuple[list[str], list[str], list[str], list[int], list[float]]:
     """A batch's components as it retains them: the contract codes, the days covered and the
     quantities the basis gave."""
     terms = batch.resolved
@@ -3330,7 +3339,7 @@ def chained(
     rows: list[tuple[str, str]],
     template_rule: str | None = None,
     calendars: tuple[HolidayCalendar, ...] | None = None,
-) -> tuple[Trades, WorkCounter]:
+) -> tuple[CodedTrades, WorkCounter]:
     """A batch on CHAIN of one lot per row, each row its code and, unless the template gives one
     rule for all, its own payment rule, on the weekday calendar unless each row's is given."""
     ticket: dict[str, list[object]] = {
@@ -3352,7 +3361,7 @@ def chained(
     return created(CHAIN, ticket, template)
 
 
-def paid_on(batch: Trades) -> NDArray[np.datetime64]:
+def paid_on(batch: CodedTrades) -> NDArray[np.datetime64]:
     assert batch.resolved.payment is not None
     return batch.resolved.payment.date
 

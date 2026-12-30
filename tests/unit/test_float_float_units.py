@@ -61,7 +61,7 @@ from catalyst.market_data.futures_fixings import futures_fixings
 from catalyst.trades.aggregation import aggregate_results
 from catalyst.trades.evaluation import trade_results
 from catalyst.trades.preparation import prepared_trades
-from catalyst.trades.resolution import Trades, trades
+from catalyst.trades.resolution import CodedTrades, trades
 from catalyst.trades.results import TradeResults
 from catalyst.trades.terms import PriceUnit, spread_unit
 
@@ -135,7 +135,7 @@ def booked(
     template: Mapping[str, object] = CRACK,
     ticket: Mapping[str, list[object]] = TICKET,
     indexes: Sequence[CodedIndex] = (RB, WTI),
-) -> Trades:
+) -> CodedTrades:
     return trades(
         indexes,
         a_ticket(ticket, FLOAT_FLOAT),
@@ -157,7 +157,7 @@ def refused(
 
 
 def valued(
-    batch: Trades,
+    batch: CodedTrades,
     prices: Prices = LIVE,
     curve: DiscountCurve = SOFR,
     as_of: str = AS_OF,
@@ -319,7 +319,7 @@ LIFECYCLE: dict[str, object] = {**CRACK, "payment_day": "+2bd"}
 F27: dict[str, list[object]] = {**TICKET, "contract_code": ["F27"]}
 
 
-def a_less_b() -> Trades:
+def a_less_b() -> CodedTrades:
     return booked(LIFECYCLE, F27, (A_GAL, B_BBL))
 
 

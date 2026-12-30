@@ -44,7 +44,7 @@ from catalyst.quoting.risk import quote_risk
 from catalyst.quoting.template import QuoteTemplate
 from catalyst.trades.evaluation import trade_results
 from catalyst.trades.preparation import prepared_trades
-from catalyst.trades.resolution import Trades, trades
+from catalyst.trades.resolution import CodedTrades, trades
 from catalyst.trades.results import TradeResults
 from catalyst.trades.template import DayOrRule
 
@@ -182,22 +182,24 @@ def history(
 
 def booked(
     method: str, ticket: Mapping[str, list[object]] = THREE_DAYS, ix: CodedIndex = BRENT
-) -> Trades:
+) -> CodedTrades:
     return created(ix, ticket, window(method, ix))[0]
 
 
-def codes_of(batch: Trades, leg: int = 0) -> list[str]:
+def codes_of(batch: CodedTrades, leg: int = 0) -> list[str]:
     """The contract each slot reads, in slot order: by group, by day and by contract."""
     held = batch.encoded.legs[leg]
     codes = batch.resolved.legs[leg].schedule.codes
     return [codes[int(r)] for r in held.slot_reference]
 
 
-def days_of(batch: Trades, leg: int = 0) -> list[str]:
+def days_of(batch: CodedTrades, leg: int = 0) -> list[str]:
     return [str(d) for d in batch.encoded.legs[leg].slot_date]
 
 
-def valued(batch: Trades, market: CodedMarket, counter: WorkCounter | None = None) -> TradeResults:
+def valued(
+    batch: CodedTrades, market: CodedMarket, counter: WorkCounter | None = None
+) -> TradeResults:
     prepared = prepared_trades(batch.encoded, (market.market_history,), counter or WorkCounter())
     return trade_results(prepared, (market,), WorkCounter())
 
@@ -302,7 +304,7 @@ def test_on_the_roll_day_both_live_days_point_to_h27_and_the_outright_prompt_is_
     assert valued(outright, market).mark == pytest.approx(6_500.0)  # 66.5 against 60
 
 
-def an_outright(ix: CodedIndex = BRENT, code: str = "G27") -> Trades:
+def an_outright(ix: CodedIndex = BRENT, code: str = "G27") -> CodedTrades:
     """1,000 barrels of the contract itself against 60, settled on its last trading day."""
     ticket: dict[str, list[object]] = {
         "trade_id": [7],
@@ -471,7 +473,7 @@ DECEMBER = {"icenearby": {"G27": 20, "H27": 2}, "asian": {"G27": 21, "H27": 1}}
 JANUARY = {"icenearby": {"H27": 19, "J27": 1}, "asian": {"H27": 20}}
 
 
-def counted(batch: Trades, group: int, leg: int = 0) -> dict[str, int]:
+def counted(batch: CodedTrades, group: int, leg: int = 0) -> dict[str, int]:
     """How many of a payment group's days each contract prices."""
     held = batch.encoded.legs[leg]
     codes = batch.resolved.legs[leg].schedule.codes
@@ -606,7 +608,7 @@ A_SPREAD: dict[str, list[object]] = {
 }
 
 
-def a_spread(first: tuple[CodedIndex, str], second: tuple[CodedIndex, str]) -> Trades:
+def a_spread(first: tuple[CodedIndex, str], second: tuple[CodedIndex, str]) -> CodedTrades:
     template = {
         **SPREAD,
         "schedule_method": first[1],

@@ -48,7 +48,7 @@ from catalyst.trades.contributions import RateContribution
 from catalyst.trades.encoding import encoded
 from catalyst.trades.evaluation import trade_results
 from catalyst.trades.preparation import prepared_trades
-from catalyst.trades.resolution import ResolvedTrades
+from catalyst.trades.resolution import CodedTerms
 from catalyst.trades.results import TradeResults, risk_view
 from catalyst.trades.risk_report import (
     Bucket,
@@ -92,7 +92,7 @@ WTI_CLEARED_CROSS = "WTI cleared cross_gamma [LOT per basis point]"
 
 
 def valued_on(
-    terms: ResolvedTrades, history: MarketHistory, quoted_on: Market, curve: DiscountCurve | None
+    terms: CodedTerms, history: MarketHistory, quoted_on: Market, curve: DiscountCurve | None
 ) -> TradeResults:
     """The terms prepared against that history and valued against that market, the same objects
     for every source that is to combine."""
@@ -110,13 +110,13 @@ def hng(
     route: Route,
     fixed: float = 70.0,
     key: str = "SOFR",
-) -> ResolvedTrades:
+) -> CodedTerms:
     return terms_of(
         quantities, pays, (261,) * len(quantities), route=route, fixed=fixed, ix=HNG, key=key
     )
 
 
-def wti(quantities: tuple[float, ...], route: Route) -> ResolvedTrades:
+def wti(quantities: tuple[float, ...], route: Route) -> CodedTerms:
     return terms_of(
         quantities,
         (A_YEAR,) * len(quantities),

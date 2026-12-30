@@ -19,13 +19,15 @@ from catalyst.globals.payments import compensated, time_fractions
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
 from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.index_conventions import IndexConventions
+from catalyst.index_definitions.kind import CODED, Kind, described
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market_history import CodedHistory, MarketHistory
 from catalyst.trades.display_axes import EarlyRisk, PeriodAxis, early_risk, period_axis
 from catalyst.trades.encoding import (
+    CodedEncodedLeg,
+    CodedEncoding,
     Encoded,
-    EncodedLeg,
     PaymentAxes,
     group_words,
     position_counts,
@@ -109,7 +111,7 @@ class PreparedLeg:
     start, or none, which a reader words with the measure asked for and raises, scanning
     nothing; a cleared result's delta, the same lots, is refused from the same facts."""
 
-    encoded: EncodedLeg
+    encoded: CodedEncodedLeg
     history: CodedHistory
     is_fixed: NDArray[np.bool_]
     dated_live_exposure: NDArray[np.float64]
@@ -154,7 +156,7 @@ class PreparedTrades:
     the valuation date change only when a batch is prepared again, so that a tick gathers the
     curve's factors and sorts nothing; None for a cleared batch and for a physical one."""
 
-    encoded: Encoded
+    encoded: CodedEncoding
     legs: tuple[PreparedLeg, ...]
     is_settled: NDArray[np.bool_]
     offset_unsettled: float
@@ -163,7 +165,7 @@ class PreparedTrades:
     unpaid_payments: UnpaidPayments | None
 
 
-def _the_slot_rows(leg: EncodedLeg, calendar: Calendar) -> NDArray[np.intp]:
+def _the_slot_rows(leg: CodedEncodedLeg, calendar: Calendar) -> NDArray[np.intp]:
     """Each slot's row of the calendar: calendar_rows over the leg's slots' days, a slot named by
     its first trade."""
     return calendar_rows(leg.leg.schedule, leg.slot_date, calendar, leg.slot_trade)
@@ -251,7 +253,7 @@ def _before_the_calendar(
 
 
 def _unpaid_payments(
-    encoded: Encoded, unsettled: NDArray[np.bool_], as_of: np.datetime64, counter: WorkCounter
+    encoded: CodedEncoding, unsettled: NDArray[np.bool_], as_of: np.datetime64, counter: WorkCounter
 ) -> UnpaidPayments | None:
     """The mapping a bilateral batch's ticks gather the curves' factors by, since #176, made once
     here, where the groups settled and the valuation date are decided, and for a bilateral batch
@@ -292,8 +294,8 @@ def _unpaid_payments(
 
 
 def _the_set_amounts(
-    encoded: Encoded,
-    leg: EncodedLeg,
+    encoded: CodedEncoding,
+    leg: CodedEncodedLeg,
     is_fixed: NDArray[np.bool_],
     settles: NDArray[np.float64],
     currency_unit: str,
@@ -341,7 +343,7 @@ def _the_set_amounts(
 
 
 def _the_sensitivity(
-    leg: EncodedLeg, dated_live_exposure: NDArray[np.float64], conventions: IndexConventions
+    leg: CodedEncodedLeg, dated_live_exposure: NDArray[np.float64], conventions: IndexConventions
 ) -> NDArray[np.float64]:
     """The price sensitivity by reference, the live exposure summed over the batch's whole axis,
     one bincount, zero where every slot of a reference has fixed; since #190 finite by contract,
@@ -367,7 +369,7 @@ def _the_sensitivity(
 
 
 def _the_totals(
-    encoded: Encoded,
+    encoded: CodedEncoding,
     legs: tuple[PreparedLeg, ...],
     is_settled: NDArray[np.bool_],
     unsettled: NDArray[np.bool_],
@@ -427,7 +429,9 @@ def _the_totals(
     return cash, offset_unsettled, set_unsettled
 
 
-def _open_past_expiry(encoded: Encoded, g: int, expiry: np.datetime64, as_of: np.datetime64) -> str:
+def _open_past_expiry(
+    encoded: CodedEncoding, g: int, expiry: np.datetime64, as_of: np.datetime64
+) -> str:
     """The words for a physical contract past its expiry with a position left, since
     expired-physical-cash.md: the contract, its expiry and the valuation date, the first quantity
     unit whose count is not zero with that count, signed, and the first trade entered in that
@@ -450,8 +454,13 @@ def _open_past_expiry(encoded: Encoded, g: int, expiry: np.datetime64, as_of: np
 def prepared_trades(
     encoded: Encoded, histories: Sequence[MarketHistory], counter: WorkCounter
 ) -> PreparedTrades:
-    """The one way to make a PreparedTrades: four rules, checked once, in this order, the first
+    """The one way to make a PreparedTrades: five rules, checked once, in this order, the first
     failure being the message; then the arrays, one pass over the slots and one read per fixed slot.
+
+    The batch is on indexes whose schedules list their contracts by code, a futures, a Gas
+    Daily or a published one: a batch on an LME index, whose contracts are prompt dates, is
+    refused by its index's name before a history is matched, and from here on the batch is
+    typed as one with codes.
 
     The histories are one per leg of the trades, since two-index-fixed-float.md, matched to the
     legs by the exact index object whatever their order, else refused: one history more or
@@ -511,6 +520,20 @@ def prepared_trades(
     counter, and since #186 the periods of the two display axes made; nothing per component,
     nothing per observation, nothing per day of the calendar.
     """
+    # The one place a batch is held to indexes with contract codes before it is prepared.
+    # An LME index is booked alone, the resolution's rule, so the first leg's kind is the
+    # batch's; its contracts are prompt dates, and no history is read by one yet.
+    index = encoded.legs[0].leg.index
+    match index.kind:
+        case Kind.FUTURES | Kind.GAS_DAILY | Kind.PUBLISHED:
+            encoded = cast(CodedEncoding, encoded)  # what the kind just said
+        case Kind.LME:
+            raise ValueError(
+                f"the trades' index {index.name!r} is {described(index.kind, 'index')}, "
+                f"expected {CODED} index; preparing trades on an LME index is not supported"
+            )
+        case _:
+            assert_never(index.kind)
     terms = encoded.terms
     legs = encoded.legs
     if len(histories) != len(legs):
@@ -570,7 +593,7 @@ def prepared_trades(
 
 
 def _the_histories(
-    legs: tuple[EncodedLeg, ...], histories: Sequence[MarketHistory]
+    legs: tuple[CodedEncodedLeg, ...], histories: Sequence[MarketHistory]
 ) -> tuple[CodedHistory, ...]:
     """Each leg's history among those given, in leg order: with one leg the one history, over the
     leg's index, the one object, else refused; with two, since two-index-fixed-float.md, each
@@ -619,8 +642,8 @@ def _the_histories(
 
 
 def _the_prepared_leg(
-    encoded: Encoded,
-    leg: EncodedLeg,
+    encoded: CodedEncoding,
+    leg: CodedEncodedLeg,
     history: CodedHistory,
     slot_rows: NDArray[np.intp],
     is_fixed: NDArray[np.bool_],

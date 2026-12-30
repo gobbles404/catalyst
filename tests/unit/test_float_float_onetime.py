@@ -53,7 +53,7 @@ from catalyst.excel.bridge import Cells
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.trades.evaluation import trade_results
 from catalyst.trades.preparation import prepared_trades
-from catalyst.trades.resolution import Trades
+from catalyst.trades.resolution import CodedTrades
 from catalyst.trades.results import TradeResults
 from catalyst.trades.terms import FREQUENCIES, SettlementFrequency
 
@@ -90,7 +90,7 @@ PAYMENT = 3_650.0
 
 def a_window(
     template: Mapping[str, object] = ONETIME, ticket: Mapping[str, list[object]] = WINDOW
-) -> Trades:
+) -> CodedTrades:
     return booked(template, ticket, (RB, WTI))
 
 
@@ -193,7 +193,7 @@ def test_the_window_pays_once_counted_from_the_later_legs_last_pricing_day() -> 
 # pays on 12 February.
 
 
-def at(as_of: str, batch: Trades) -> TradeResults:
+def at(as_of: str, batch: CodedTrades) -> TradeResults:
     """The window valued on the day: each leg's history as above, H27 quoted 2.14 and 71."""
     rb, wti = batch.resolved.legs
     histories = [

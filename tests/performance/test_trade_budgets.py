@@ -35,7 +35,7 @@ from catalyst.market.market_history import MarketHistory, market_history
 from catalyst.market_data.futures_fixings import futures_fixings
 from catalyst.market_data.price_vector import price_vector
 from catalyst.market_data.published_fixings import published_fixings
-from catalyst.trades.encoding import Encoded, encoded
+from catalyst.trades.encoding import CodedEncoding, encoded
 from catalyst.trades.evaluation import trade_results
 from catalyst.trades.observations import Observations, observations, observed
 from catalyst.trades.preparation import PreparedTrades, prepared_trades
@@ -43,9 +43,9 @@ from catalyst.trades.schedule_methods import METHODS, ScheduleMethod
 from catalyst.trades.terms import (
     BASES,
     FREQUENCIES,
+    CodedTerms,
     PaymentTerms,
     QuantityPer,
-    ResolvedTrades,
     Route,
     Settlement,
     SettlementFrequency,
@@ -63,7 +63,7 @@ def dates(*texts: str) -> NDArray[np.datetime64]:
     return np.array(texts, dtype="datetime64[D]")
 
 
-def observed_of(terms: ResolvedTrades) -> Observations:
+def observed_of(terms: CodedTerms) -> Observations:
     """The observations the terms' schedule method gives them over the days each component
     covers, as resolution makes them."""
     return observed(
@@ -113,7 +113,7 @@ GAS = index_on(
 AS_OF = "2027-03-10"
 
 
-def a_batch(components: int, contracts: int) -> Encoded:
+def a_batch(components: int, contracts: int) -> CodedEncoding:
     """That many single-month trades spread over the first contracts after the boundary, lots
     and prices varying, encoded on a counter of its own."""
     terms = some_terms(components, contracts)
@@ -125,7 +125,7 @@ def some_terms(
     contracts: int,
     method: ScheduleMethod = ScheduleMethod.LASTDAY,
     basis: QuantityPer = QuantityPer.MONTH,
-) -> ResolvedTrades:
+) -> CodedTerms:
     rows = 1 + np.arange(components, dtype=np.intp) % contracts
     return resolved_trades(
         FIXED_FLOAT,
@@ -171,7 +171,7 @@ def daily_days(components: int, contracts: int, days: int) -> NDArray[np.datetim
     )
 
 
-def a_daily_batch(components: int, contracts: int, days: int) -> Encoded:
+def a_daily_batch(components: int, contracts: int, days: int) -> CodedEncoding:
     terms = some_terms(components, contracts)
     obs = observations(
         np.repeat(np.arange(components, dtype=np.intp), days),
@@ -501,7 +501,7 @@ MONTH_DAYS = np.busday_count(
 )
 
 
-def asian_terms(components: int, contracts: int) -> ResolvedTrades:
+def asian_terms(components: int, contracts: int) -> CodedTerms:
     rows = 1 + np.arange(components, dtype=np.intp) % contracts
     return resolved_trades(
         FIXED_FLOAT,
@@ -916,7 +916,7 @@ def test_a_calday_batch_encodes_prepares_and_ticks_like_a_month_one(
 # a tick reads and the functions and numpy calls every step runs are the one-group batch's.
 
 
-def two_day_terms(components: int, contracts: int) -> ResolvedTrades:
+def two_day_terms(components: int, contracts: int) -> CodedTerms:
     """The budgets' trades, the second lap over the contracts at +3bd paying a day after the
     first lap's +2bd, so that every contract has two payment groups."""
     rows = 1 + np.arange(components, dtype=np.intp) % contracts
@@ -1088,7 +1088,7 @@ METHOD_LAPS = np.array(
 )
 
 
-def mixed_terms(components: int, contracts: int) -> ResolvedTrades:
+def mixed_terms(components: int, contracts: int) -> CodedTerms:
     """The budgets' trades on MIXED_GAS, each lap over the contracts the next method, the unit
     turning every row and the basis every two, the payment days the fixture's own arithmetic."""
     rows = 1 + np.arange(components, dtype=np.intp) % contracts
@@ -1276,7 +1276,7 @@ ROLLING_GAS = index_on(
 )
 
 
-def rolling_terms(components: int, contracts: int) -> ResolvedTrades:
+def rolling_terms(components: int, contracts: int) -> CodedTerms:
     rows = 1 + np.arange(components, dtype=np.intp) % contracts
     return resolved_trades(
         FIXED_FLOAT,
@@ -1408,7 +1408,7 @@ BASIS = index_on(
 )
 
 
-def monthly_terms(components: int, contracts: int) -> ResolvedTrades:
+def monthly_terms(components: int, contracts: int) -> CodedTerms:
     """That many single-month lastday trades spread over the first contracts, lots and prices
     varying, cleared and financial, each paying its month's day."""
     rows = np.arange(components, dtype=np.intp) % contracts
@@ -1637,7 +1637,7 @@ WEEKLY = index_on(
 )
 
 
-def published_terms(components: int, contracts: int) -> ResolvedTrades:
+def published_terms(components: int, contracts: int) -> CodedTerms:
     """That many single-month asian trades spread over the first contracts, lots and prices
     varying, cleared and financial, each paying its month's day."""
     rows = np.arange(components, dtype=np.intp) % contracts

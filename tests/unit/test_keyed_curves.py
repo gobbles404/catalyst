@@ -39,13 +39,13 @@ from catalyst.market.market import Market
 from catalyst.market.market_history import MarketHistory, market_history
 from catalyst.market_data.futures_fixings import futures_fixings
 from catalyst.trades.aggregation import aggregate_view
-from catalyst.trades.encoding import Encoded, encoded
+from catalyst.trades.encoding import CodedEncoding, encoded
 from catalyst.trades.evaluation import trade_results
 from catalyst.trades.preparation import PreparedTrades, prepared_trades
 from catalyst.trades.results import TradeResults, risk_view
 from catalyst.trades.risk_report import Bucket, Risk
 from catalyst.trades.schedule_methods import ScheduleMethod
-from catalyst.trades.terms import ResolvedTrades
+from catalyst.trades.terms import CodedTerms
 
 # The parent's index: a reporting lot of 10,000 barrels, G27 expiring 1 February 2027 so that its
 # lastday observation is live on the valuation day, and F29 keeping a quote in every market.
@@ -76,7 +76,7 @@ def keyed(
     pays: tuple[str, ...] | None = None,
     lags: tuple[int, ...] | None = None,
     contracts: tuple[int, ...] | None = None,
-) -> ResolvedTrades:
+) -> CodedTerms:
     """The parent's rows at 4.00 on G27 of TENK, each naming its curve: A and B by default."""
     n = len(quantities)
     terms = terms_of(
@@ -90,7 +90,7 @@ def keyed(
     return replace(terms, discount_curve_key=keys)
 
 
-def prepared(terms: ResolvedTrades, history: MarketHistory = HISTORY) -> PreparedTrades:
+def prepared(terms: CodedTerms, history: MarketHistory = HISTORY) -> PreparedTrades:
     return prepared_trades(
         encoded(terms, (observed_of(terms),), UNITS, WorkCounter()), (history,), WorkCounter()
     )
@@ -113,7 +113,7 @@ def cross_gammas(result: TradeResults) -> tuple[float, ...]:
     return tuple(c.cross_gamma_total for c in result.legs[0].cross_contributions)
 
 
-def keys_of_groups(encoding: Encoded) -> NDArray[np.intp]:
+def keys_of_groups(encoding: CodedEncoding) -> NDArray[np.intp]:
     """Each group's key, which a keyed batch always holds."""
     assert encoding.key_of_group is not None
     return encoding.key_of_group
@@ -247,7 +247,7 @@ def test_the_mixed_batch_reports_what_its_parts_collected_together_report(order:
     # and year, with the rows reversed and with A booked twice as well.
     a = keyed((TEN_LOTS,), ("SOFR",))
     b = keyed((FIVE_SHORT,), ("FFOIS",))
-    parts: dict[str, tuple[tuple[ResolvedTrades, DiscountCurve], ...]] = {
+    parts: dict[str, tuple[tuple[CodedTerms, DiscountCurve], ...]] = {
         "as booked": ((a, SOFR), (b, FFOIS)),
         "reversed": ((b, FFOIS), (a, SOFR)),
         "A repeated": ((a, SOFR), (a, SOFR), (b, FFOIS)),
@@ -498,7 +498,7 @@ NEAR = ("2027-01-05", "2027-02-02", "2027-03-02", "2027-04-02")  # the day after
 BIG = 1.6e308  # lots: finite, and 0.287 of it a curve's share from a payment 2,872 years out
 
 
-def far_and_near(keys: tuple[str, ...], lots: float = BIG) -> ResolvedTrades:
+def far_and_near(keys: tuple[str, ...], lots: float = BIG) -> CodedTerms:
     """Per contract a row of BIG lots paying on FAR and one of -BIG paying the next day, at 1
     against a quote of 1 so that every amount is nothing: the deltas cancel on every axis while
     each curve's cross-gamma is 0.287 of twice BIG, its two far payments' weight, finite; the
@@ -579,7 +579,7 @@ PAY = "2027-10-15"
 ETH_QUOTES = (4.0, 3.5)  # V26 and X26, V26 one over the fixed price of 3
 
 
-def asians(keys: tuple[str, ...], quantities: tuple[float, ...] = (10.0, -10.0)) -> ResolvedTrades:
+def asians(keys: tuple[str, ...], quantities: tuple[float, ...] = (10.0, -10.0)) -> CodedTerms:
     """A +10 lots of V26 by the month and B -10, at 3, both paying 15 October 2027, booked on 1
     October 2026, each under its own key: the same averaging days and the same payment day."""
     terms = trades_on(
