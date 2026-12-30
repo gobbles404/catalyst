@@ -32,7 +32,7 @@ from catalyst.index_definitions.contract_codes import code_of_month
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
 from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.index_conventions import (
     CURRENCY,
     ELECTRICITY,
@@ -767,7 +767,7 @@ def _the_amounts(
 
 
 def the_sizes(
-    index: Index, selected: NDArray[np.intp], unit: str, units: UnitConversions
+    index: CodedIndex, selected: NDArray[np.intp], unit: str, units: UnitConversions
 ) -> NDArray[np.float64]:
     """The size of each of an index's specifications in one unit of its quantity type, by
     specification row: the lot size times the unit tables' factor from the lot unit, formed

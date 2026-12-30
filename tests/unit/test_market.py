@@ -28,9 +28,10 @@ from catalyst.index_definitions.contract_specifications import contract_specific
 from catalyst.index_definitions.futures_schedule import FuturesSchedule, futures_schedule
 from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex, CodedSchedule
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.published_schedule import PublishedSchedule, published_schedule
+from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market import Market, market
 from catalyst.market.market_history import MarketHistory, market_history
 from catalyst.market_data.futures_fixings import futures_fixings
@@ -71,8 +72,8 @@ SPECIFICATIONS = contract_specifications(
 
 
 def an_index(
-    schedule: object = SCHEDULE, holidays: HolidayCalendar | None = CLOSED_MAY_25
-) -> Index:
+    schedule: CodedSchedule = SCHEDULE, holidays: HolidayCalendar | None = CLOSED_MAY_25
+) -> CodedIndex:
     """The index of that schedule and holiday calendar, with one set of conventions and
     specifications throughout, since nothing here reads either."""
     return index_on(
@@ -97,7 +98,9 @@ def a_history(
     the calendar's first day to the day before the valuation date, 70 on the oldest and one more
     each day, handed to the builder as the sheet gives a series: the newest day in the first
     row, each settle beside its own day."""
-    made = calendar(valuation_date(day(as_of), fraction), an_index(schedule, holidays))
+    made = calendar(
+        valuation_date(day(as_of), fraction), an_index(schedule, holidays), WorkCounter()
+    )
     first = made.dates[0] - np.timedelta64(10, "D")
     days = np.arange(first, day(as_of), dtype="datetime64[D]")
     days = days[np.is_busday(days, holidays=holidays.holiday)]
@@ -130,7 +133,9 @@ def a_gas_daily_history(
     before the calendar's first day, or from the valuation day when that is earlier, through
     the last flow day whose price is set, 2.80 on the oldest and a cent more each day, handed
     to the builder newest first, each print beside its own flow day."""
-    made = calendar(valuation_date(day(as_of), fraction), an_index(schedule, publication))
+    made = calendar(
+        valuation_date(day(as_of), fraction), an_index(schedule, publication), WorkCounter()
+    )
     start = min(made.dates[0] - np.timedelta64(10, "D"), day(as_of))
     days = np.arange(
         start, last_known_flow_day(made) + np.timedelta64(1, "D"), dtype="datetime64[D]"
@@ -147,7 +152,7 @@ def a_monthly_history(
     published before the valuation day, 1.80 for the oldest and ten cents more each month,
     handed to the builder as the desk keeps its months, the newest in the first row, each
     price beside its own publication date."""
-    made = calendar(valuation_date(day(as_of), fraction), an_index(schedule, None))
+    made = calendar(valuation_date(day(as_of), fraction), an_index(schedule, None), WorkCounter())
     fixed = np.flatnonzero(made.is_fixed)
     prices = 1.8 + np.arange(fixed.size, dtype=np.float64) / 10
     indices = published_fixings(made.dates[fixed][::-1], prices[::-1], made.index)
@@ -567,7 +572,9 @@ def test_the_monthly_sample_quotes_the_unpublished_month() -> None:
 # months from them in the calendar's order, and a market over it the unpublished month from
 # the vector.
 def test_months_given_newest_first_price_the_history_and_the_market() -> None:
-    made = calendar(valuation_date(day("2026-11-15"), 0.5), an_index(MONTHLY_SCHEDULE, None))
+    made = calendar(
+        valuation_date(day("2026-11-15"), 0.5), an_index(MONTHLY_SCHEDULE, None), WorkCounter()
+    )
     indices = published_fixings(
         dates("2026-11-02", "2026-10-01"), np.array([2.10, 1.85]), made.index
     )
@@ -636,7 +643,7 @@ def a_published_history(as_of: str, *stand_ins: float) -> MarketHistory:
     """The diesel index's history valued on that day: the page's price for every print dated
     before it, the newest first, the newest ones replaced by the stand-ins given, the first
     stand-in the newest print's."""
-    made = calendar(valuation_date(day(as_of), 0.5), PUBLISHED_INDEX)
+    made = calendar(valuation_date(day(as_of), 0.5), PUBLISHED_INDEX, WorkCounter())
     fixed = made.first_unfixed
     prices = PUBLISHED_PRICES[:fixed][::-1].copy()
     prices[: len(stand_ins)] = stand_ins
@@ -759,6 +766,7 @@ def any_history(data: st.DataObject) -> MarketHistory:
     made = calendar(
         valuation_date(as_of, data.draw(st.sampled_from((0.0, 0.5, 1.0)))),
         an_index(schedule, holidays),
+        WorkCounter(),
     )
     days = np.arange(made.dates[0] - np.timedelta64(10, "D"), as_of, dtype="datetime64[D]")
     days = days[np.is_busday(days, holidays=listed)]
@@ -805,7 +813,7 @@ def any_gas_daily_history(data: st.DataObject) -> MarketHistory:
     first = schedule.first_date[0]
     latest = int((plain_last_pricing(codes)[-1] - first).astype(np.int64))
     as_of = first + np.timedelta64(data.draw(st.integers(-10, latest)), "D")
-    made = calendar(valuation_date(as_of, 0.5), an_index(schedule, EVERY_WEEKDAY))
+    made = calendar(valuation_date(as_of, 0.5), an_index(schedule, EVERY_WEEKDAY), WorkCounter())
     days = np.arange(
         min(first, as_of) - one_day, last_known_flow_day(made) + one_day, dtype="datetime64[D]"
     )
@@ -829,7 +837,7 @@ def any_monthly_history(data: st.DataObject) -> MarketHistory:
     codes = tuple(f"c{i}" for i in range(count))
     schedule = published_schedule(codes, published)
     as_of = published[0] + np.timedelta64(data.draw(st.integers(-10, int(gaps[1:].sum()))), "D")
-    made = calendar(valuation_date(as_of, 0.5), an_index(schedule, None))
+    made = calendar(valuation_date(as_of, 0.5), an_index(schedule, None), WorkCounter())
     fixed = np.flatnonzero(made.is_fixed)[::-1]  # the newest month first, as the desk keeps them
     indices = published_fixings(
         published[fixed],
@@ -856,7 +864,7 @@ def any_published_history(data: st.DataObject) -> MarketHistory:
     codes = tuple(f"c{m}" for m, count in enumerate(prints) for _ in range(count))
     schedule = published_schedule(codes, published)
     as_of = published[0] + np.timedelta64(data.draw(st.integers(-10, int(gaps[1:].sum()))), "D")
-    made = calendar(valuation_date(as_of, 0.5), an_index(schedule, None))
+    made = calendar(valuation_date(as_of, 0.5), an_index(schedule, None), WorkCounter())
     fixed = np.flatnonzero(made.is_fixed)[::-1]  # the newest print first, as the desk keeps them
     prices = published_fixings(published[fixed], 100.0 + fixed.astype(np.float64), made.index)
     return market_history(made, prices)

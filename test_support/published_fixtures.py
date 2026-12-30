@@ -10,14 +10,14 @@ import numpy as np
 from numpy.typing import NDArray
 
 from catalyst.excel.bridge import Cells
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.market_data.published_fixings import PublishedFixings, published_fixings
 
 EXCEL_EPOCH = np.datetime64("1899-12-30", "D")
 
 
-def publication_dates(codes: Sequence[str], index: Index) -> NDArray[np.datetime64]:
+def publication_dates(codes: Sequence[str], index: CodedIndex) -> NDArray[np.datetime64]:
     """The publication date of each of those months of an index of one print a month, in the
     order given."""
     schedule = cast(PublishedSchedule, index.schedule)
@@ -26,7 +26,7 @@ def publication_dates(codes: Sequence[str], index: Index) -> NDArray[np.datetime
 
 
 def fixings_by_code(
-    codes: Sequence[str], prices: NDArray[np.float64], index: Index
+    codes: Sequence[str], prices: NDArray[np.float64], index: CodedIndex
 ) -> PublishedFixings:
     """The fixings of an index of one print a month, each named by its month's code: made by the
     library's one way, on the dates the index's schedule gives those months."""

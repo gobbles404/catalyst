@@ -61,7 +61,7 @@ from catalyst.globals.discount_curve import DiscountCurve, bump_discount_curve
 from catalyst.globals.unit_conversions import UNITS
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.futures_schedule import futures_schedule
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FIXED_FLOAT
@@ -95,7 +95,7 @@ def an_index(
     measure: str = "MASS",
     reports: str = "MT",
     fees: tuple[float, float] = (0.0, 0.0),
-) -> Index:
+) -> CodedIndex:
     """A futures index quoted in that currency unit per that quantity unit and settled in
     dollars, with those specifications; the two fees are per unit of a specification's lot."""
     sizes = numbers(*(size for _, size, _ in specs))
@@ -172,7 +172,7 @@ def ticket(*rows: Row, code: str = "G27", **more: list[object]) -> dict[str, lis
 
 def booked(
     *rows: Row,
-    index: Index = MWP,
+    index: CodedIndex = MWP,
     template: Mapping[str, object] = BILATERAL,
     code: str = "G27",
     **more: list[object],
@@ -183,14 +183,14 @@ def booked(
 def made(
     columns: Mapping[str, list[object]],
     template: Mapping[str, object] = BILATERAL,
-    indexes: Sequence[Index] = (MWP,),
+    indexes: Sequence[CodedIndex] = (MWP,),
 ) -> Trades:
     return trades(
         indexes, a_ticket(columns), a_template(template), UNITS, WorkCounter(), the_calendars()
     )
 
 
-def refused(*rows: Row, index: Index = MWP, template: Mapping[str, object] = BILATERAL) -> str:
+def refused(*rows: Row, index: CodedIndex = MWP, template: Mapping[str, object] = BILATERAL) -> str:
     with pytest.raises(ValueError) as refusal:
         booked(*rows, index=index, template=template)
     return str(refusal.value)

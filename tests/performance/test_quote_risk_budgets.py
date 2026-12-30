@@ -39,7 +39,7 @@ from catalyst.globals.unit_conversions import UNITS
 from catalyst.globals.valuation_date import valuation_date
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.futures_schedule import futures_schedule
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.quoting.rfq import Rfq, rfq
@@ -57,7 +57,9 @@ MONTH_ENDS = (
 ).astype("datetime64[D]")
 
 
-def month_matching(name: str, codes: tuple[str, ...], expiries: NDArray[np.datetime64]) -> Index:
+def month_matching(
+    name: str, codes: tuple[str, ...], expiries: NDArray[np.datetime64]
+) -> CodedIndex:
     """An oil index of those contracts, open every weekday, in lots of 1,000 BBL with a barrel
     beside them."""
     return index_on(

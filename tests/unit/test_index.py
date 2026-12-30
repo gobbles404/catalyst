@@ -9,6 +9,7 @@ import pytest
 from holiday_fixtures import index_on
 from hypothesis import given
 from hypothesis import strategies as st
+from lme_fixtures import an_lme_schedule
 from numpy.typing import NDArray
 
 from catalyst.calendar.calendar import calendar
@@ -25,7 +26,7 @@ from catalyst.index_definitions.holiday_calendars import (
     HolidayCalendars,
     collect_holiday_calendars,
 )
-from catalyst.index_definitions.index import Index, index
+from catalyst.index_definitions.index import CodedIndex, CodedSchedule, Index, index
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.kind import Kind
 from catalyst.index_definitions.published_schedule import published_schedule
@@ -86,11 +87,11 @@ SPECIFICATIONS = contract_specifications(
 
 def an_index(
     name: str = "Henry Hub NYMEX",
-    schedule: object = FUTURES,
+    schedule: CodedSchedule = FUTURES,
     specifications: ContractSpecifications = SPECIFICATIONS,
     holidays: HolidayCalendar | None = HOLIDAYS,
     reporting_lot: str | None = None,
-) -> Index:
+) -> CodedIndex:
     return index_on(
         name, f"{name} index", schedule, CONVENTIONS, specifications, holidays, reporting_lot, UNITS
     )
@@ -185,7 +186,7 @@ def test_a_published_index_reads_its_kind_off_the_schedule_and_takes_no_holiday_
 
 
 def test_an_object_that_is_not_a_schedule_is_refused_naming_what_it_is() -> None:
-    made = calendar(valuation_date(day("2026-06-01"), 0.5), an_index())
+    made = calendar(valuation_date(day("2026-06-01"), 0.5), an_index(), WorkCounter())
     fixings = futures_fixings(dates("2026-05-29"), np.array([[2.9]]), an_index())
     for wrong, what in (
         (HOLIDAYS, "a holiday calendar"),
@@ -209,7 +210,7 @@ def test_an_object_that_is_not_a_schedule_is_refused_naming_what_it_is() -> None
                 WorkCounter(),
             )
         assert str(failure.value) == (
-            f"schedule is {what}, expected a futures, Gas Daily or published schedule"
+            f"schedule is {what}, expected a futures, Gas Daily, published or LME schedule"
         )
 
 
@@ -658,6 +659,8 @@ def test_making_an_index_changes_no_input_and_a_second_index_leaves_the_first() 
 
 # --- the general rule ---------------------------------------------------------
 
+LME = an_lme_schedule()
+
 
 @given(
     name=st.text(min_size=1, max_size=30),
@@ -671,6 +674,7 @@ def test_any_kind_of_schedule_and_any_name_make_an_index_of_that_kind(
         Kind.FUTURES: FUTURES,
         Kind.GAS_DAILY: GAS_DAILY,
         Kind.PUBLISHED: PUBLISHED,
+        Kind.LME: LME,
     }[kind]
     specifications = contract_specifications(
         tuple(f"contract {i}" for i in range(count)),
@@ -680,7 +684,8 @@ def test_any_kind_of_schedule_and_any_name_make_an_index_of_that_kind(
         np.zeros(count),
         UNITS,
     )
-    key = None if kind is Kind.PUBLISHED else "NYMEX"
+    keyless = kind in (Kind.PUBLISHED, Kind.LME)  # the two that take no key of their own
+    key = None if keyless else "NYMEX"
     made = index(
         name,
         f"{name} index",
@@ -696,7 +701,7 @@ def test_any_kind_of_schedule_and_any_name_make_an_index_of_that_kind(
     )
     assert made.name == name and made.kind is kind
     assert made.schedule is schedule
-    assert made.holiday_calendar is (None if kind is Kind.PUBLISHED else HOLIDAYS)
+    assert made.holiday_calendar is (None if keyless else HOLIDAYS)
     assert made.conventions is CONVENTIONS and made.specifications is specifications
     with pytest.raises(ValueError):
         index(
@@ -732,7 +737,7 @@ def ete(
     quote: tuple[str, str] = ("CENT", "GAL"),
     settled: str = "DOLLAR",
     reporting_lot: str | None = "LOT",
-) -> Index:
+) -> CodedIndex:
     conventions = index_conventions(quote[0], quote[1], settled, "VOLUME", "GAL", UNITS)
     return index(
         "ETE",

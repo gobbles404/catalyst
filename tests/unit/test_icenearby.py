@@ -31,7 +31,7 @@ from catalyst.globals.unit_conversions import UNITS
 from catalyst.globals.valuation_date import valuation_date
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.futures_schedule import FuturesSchedule, futures_schedule
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FLOAT_FLOAT
@@ -80,7 +80,7 @@ def an_index(
     contracts: Sequence[tuple[str, str]],
     unit: tuple[str, str] = ("VOLUME", "BBL"),
     closed: tuple[str, ...] = ICE_CLOSED,
-) -> Index:
+) -> CodedIndex:
     """A futures index of those contracts quoted in dollars a unit: one of the unit the
     reporting lot, so a delta reads in barrels or tonnes, and a lot of 1,000 beside it."""
     sizes = numbers(1.0, 1_000.0)
@@ -139,7 +139,7 @@ THREE_DAYS: dict[str, list[object]] = {
 }
 
 
-def window(method: str, ix: Index = BRENT, unit: str = "BBL") -> dict[str, object]:
+def window(method: str, ix: CodedIndex = BRENT, unit: str = "BBL") -> dict[str, object]:
     """A cleared window's terms: one average over the row's days, paid two business days after
     the last of them."""
     return {
@@ -156,13 +156,13 @@ def window(method: str, ix: Index = BRENT, unit: str = "BBL") -> dict[str, objec
     }
 
 
-def monthly(method: str, ix: Index = BRENT, unit: str = "BBL") -> dict[str, object]:
+def monthly(method: str, ix: CodedIndex = BRENT, unit: str = "BBL") -> dict[str, object]:
     """A cleared month's terms: each month its own average."""
     return {**window(method, ix, unit), "quantity_per": "month", "settlement_frequency": "monthly"}
 
 
 def history(
-    ix: Index,
+    ix: CodedIndex,
     as_of: str,
     across: Mapping[str, tuple[float, ...]] = SETTLES,
     columns: int = 2,
@@ -170,7 +170,7 @@ def history(
     """The index's history valued that day, two settles a day unless told otherwise: every fixed
     pricing day at 60 and 61 but the days given, newest first as the fixings creator takes
     them. A day given that has not fixed yet is no part of it."""
-    cal = calendar(valuation_date(day(as_of), 0.5), ix)
+    cal = calendar(valuation_date(day(as_of), 0.5), ix, WorkCounter())
     priced = cal.dates[cal.is_fixed & cal.is_priced]
     grid = np.tile(np.array([60.0, 61.0]), (priced.size, 1))
     for text, settles in across.items():
@@ -181,7 +181,7 @@ def history(
 
 
 def booked(
-    method: str, ticket: Mapping[str, list[object]] = THREE_DAYS, ix: Index = BRENT
+    method: str, ticket: Mapping[str, list[object]] = THREE_DAYS, ix: CodedIndex = BRENT
 ) -> Trades:
     return created(ix, ticket, window(method, ix))[0]
 
@@ -208,7 +208,7 @@ def deltas(results: TradeResults, leg: int = 0) -> dict[str, float]:
     return dict(zip(held.codes(), held.nominal_delta.tolist(), strict=True))
 
 
-def a_quote(method: str, ix: Index = BRENT, **terms: object) -> QuoteTemplate:
+def a_quote(method: str, ix: CodedIndex = BRENT, **terms: object) -> QuoteTemplate:
     """A cleared quote's terms under the method: a window's unless told otherwise."""
     values: dict[str, object] = {
         "route": "cleared",
@@ -224,7 +224,7 @@ def a_quote(method: str, ix: Index = BRENT, **terms: object) -> QuoteTemplate:
     return a_quote_template(**values)
 
 
-def a_month(method: str, ix: Index = BRENT, **terms: object) -> QuoteTemplate:
+def a_month(method: str, ix: CodedIndex = BRENT, **terms: object) -> QuoteTemplate:
     return a_quote(method, ix, quantity_per="month", settlement_frequency="monthly", **terms)
 
 
@@ -302,7 +302,7 @@ def test_on_the_roll_day_both_live_days_point_to_h27_and_the_outright_prompt_is_
     assert valued(outright, market).mark == pytest.approx(6_500.0)  # 66.5 against 60
 
 
-def an_outright(ix: Index = BRENT, code: str = "G27") -> Trades:
+def an_outright(ix: CodedIndex = BRENT, code: str = "G27") -> Trades:
     """1,000 barrels of the contract itself against 60, settled on its last trading day."""
     ticket: dict[str, list[object]] = {
         "trade_id": [7],
@@ -606,7 +606,7 @@ A_SPREAD: dict[str, list[object]] = {
 }
 
 
-def a_spread(first: tuple[Index, str], second: tuple[Index, str]) -> Trades:
+def a_spread(first: tuple[CodedIndex, str], second: tuple[CodedIndex, str]) -> Trades:
     template = {
         **SPREAD,
         "schedule_method": first[1],
@@ -834,7 +834,7 @@ def test_the_expiry_based_methods_and_the_calendar_are_as_they_were() -> None:
     np.testing.assert_array_equal(
         schedule.future_expiry, dates(*(expiry for _, expiry in BRENT_CONTRACTS))
     )
-    cal = calendar(valuation_date(day(DEC_30), 0.5), BRENT)
+    cal = calendar(valuation_date(day(DEC_30), 0.5), BRENT, WorkCounter())
     on_the_30th = int((day(DEC_30) - cal.dates[0]).astype(np.int64))
     assert schedule.codes[int(cal.contract[on_the_30th])] == "G27"
     assert schedule.codes[int(cal.contract[on_the_30th + 1])] == "H27"

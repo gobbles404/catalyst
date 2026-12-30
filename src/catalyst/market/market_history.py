@@ -13,6 +13,8 @@ from numpy.typing import NDArray
 
 from catalyst.calendar.calendar import (
     Calendar,
+    CodedCalendar,
+    calendar_with_codes,
     flow_days_known,
     pricing_days,
     publishing_day_before,
@@ -41,7 +43,7 @@ class MarketHistory:
     every one and no other, so a period absent from fixed_rows has no price, a futures weekend
     or holiday or a period not yet fixed, and no number stands for absence."""
 
-    calendar: Calendar
+    calendar: CodedCalendar
     fixed_rows: NDArray[np.intp]
     fixing_prices: NDArray[np.float64]
 
@@ -134,18 +136,25 @@ def market_history(calendar: Calendar, fixings: object) -> MarketHistory:
     prices copied out of the fixings' rows, a column for each nearby a futures series carries
     and one for a month's index or a day's print, and both are frozen. Nothing is sorted but an
     index's place, which is its month's row, and no calendar is rebuilt.
+
+    A calendar over an LME index is refused first, calendar_with_codes: a history holds each
+    fixing by its period's contract, a row of the schedule's codes, and an LME contract is a
+    prompt date, issue 332, whose history is issue 334's to build.
     """
-    return _bind(fixings, calendar)
+    return _bind(
+        fixings,
+        calendar_with_codes(calendar, "a market history is not supported on an LME calendar"),
+    )
 
 
 @singledispatch
-def _bind(fixings: object, calendar: Calendar) -> MarketHistory:
+def _bind(fixings: object, calendar: CodedCalendar) -> MarketHistory:
     raise ValueError(
         f"fixings is {named(fixings)}, expected futures, Gas Daily or published fixings"
     )
 
 
-def _over_the_calendars_index(calendar: Calendar, index: Index) -> None:
+def _over_the_calendars_index(calendar: CodedCalendar, index: Index) -> None:
     """The fixings are over the calendar's index, the one object _CreateIndex made, else refused
     naming the two: another index of the same name is another index, made by a call with other
     arguments or by an equal call made again after the first index was released, and fixings of
@@ -159,7 +168,7 @@ def _over_the_calendars_index(calendar: Calendar, index: Index) -> None:
 
 
 @_bind.register
-def futures_history(fixings: FuturesFixings, calendar: Calendar) -> MarketHistory:
+def futures_history(fixings: FuturesFixings, calendar: CodedCalendar) -> MarketHistory:
     """Two of the three rules of #84: no settle on or after the valuation date's day, and a
     settle on every fixed business day; the third, no settle on a day the calendar closes, has
     nothing left to catch once the two are one index's. And since nearby-selection.md every
@@ -189,7 +198,7 @@ def futures_history(fixings: FuturesFixings, calendar: Calendar) -> MarketHistor
 
 
 @_bind.register
-def gas_daily_history(fixings: GasDailyFixings, calendar: Calendar) -> MarketHistory:
+def gas_daily_history(fixings: GasDailyFixings, calendar: CodedCalendar) -> MarketHistory:
     """Two rules, every flow day being priced: no price for a flow day whose price is not yet
     set, and a price on every fixed day, the days after the valuation day that an earlier
     publishing day priced among them, a weekend's or a holiday's.
@@ -225,7 +234,7 @@ def gas_daily_history(fixings: GasDailyFixings, calendar: Calendar) -> MarketHis
 
 
 @_bind.register
-def published_history(fixings: PublishedFixings, calendar: Calendar) -> MarketHistory:
+def published_history(fixings: PublishedFixings, calendar: CodedCalendar) -> MarketHistory:
     """Two rules by print, every print being priced and every price a print of the index, so of
     the calendar: every price is of a print already fixed, and every fixed print has its price.
 
@@ -260,7 +269,7 @@ def published_history(fixings: PublishedFixings, calendar: Calendar) -> MarketHi
     return _frozen(calendar, rows, fixings.prices[:, None])
 
 
-def _every_fixed_day(calendar: Calendar, rows: NDArray[np.intp]) -> None:
+def _every_fixed_day(calendar: CodedCalendar, rows: NDArray[np.intp]) -> None:
     """Every fixed and priced day of the calendar is among the rows, else the first without a
     fixing is named."""
     covered = np.zeros(calendar.dates.size, dtype=bool)
@@ -274,7 +283,7 @@ def _every_fixed_day(calendar: Calendar, rows: NDArray[np.intp]) -> None:
         )
 
 
-def _unverified(calendar: Calendar, day: NDArray[np.datetime64]) -> ValueError:
+def _unverified(calendar: CodedCalendar, day: NDArray[np.datetime64]) -> ValueError:
     """The refusal of a print for a flow day outside the schedule's months, the one day given,
     which the publishing day before it has not priced by the valuation date. The day's own
     month is not in the schedule, so its last pricing date is not known here, and that date
@@ -306,7 +315,7 @@ def _unverified(calendar: Calendar, day: NDArray[np.datetime64]) -> ValueError:
     )
 
 
-def _every_fixed_flow_day(calendar: Calendar, rows: NDArray[np.intp]) -> None:
+def _every_fixed_flow_day(calendar: CodedCalendar, rows: NDArray[np.intp]) -> None:
     """Every fixed flow day of a Gas Daily calendar is among the rows, every flow day being
     priced, else the first without a print is named with the day its price was set: a fixed
     day may be after the valuation day, a weekend's or a holiday's that an earlier publishing
@@ -328,7 +337,7 @@ def _every_fixed_flow_day(calendar: Calendar, rows: NDArray[np.intp]) -> None:
         )
 
 
-def _every_nearby_listed(calendar: Calendar, rows: NDArray[np.intp], nearbys: int) -> None:
+def _every_nearby_listed(calendar: CodedCalendar, rows: NDArray[np.intp], nearbys: int) -> None:
     """Every nearby a futures series carries a settle of is a contract the schedule lists, on
     every fixed day: the contract `nearbys` less one places after the day's prompt is within
     the schedule, else the first fixed day it is not is named with the settles a day the
@@ -352,7 +361,7 @@ def _every_nearby_listed(calendar: Calendar, rows: NDArray[np.intp], nearbys: in
 
 
 def _frozen(
-    calendar: Calendar, rows: NDArray[np.intp], prices: NDArray[np.float64]
+    calendar: CodedCalendar, rows: NDArray[np.intp], prices: NDArray[np.float64]
 ) -> MarketHistory:
     rows.setflags(write=False)
     prices.setflags(write=False)

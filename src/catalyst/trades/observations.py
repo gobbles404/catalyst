@@ -21,7 +21,7 @@ from catalyst.calendar.calendar import open_days
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
 from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.kind import Kind, with_holiday_calendar
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.trades.schedule_methods import (
@@ -129,7 +129,7 @@ def last_days(observations: Observations, components: int) -> NDArray[np.datetim
 
 def observed(
     method: NDArray[np.intp],
-    index: Index,
+    index: CodedIndex,
     contract: NDArray[np.intp],
     start: NDArray[np.datetime64],
     end: NDArray[np.datetime64],

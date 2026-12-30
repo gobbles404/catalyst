@@ -1267,7 +1267,7 @@ def test_the_librarys_rules_reach_the_sheet_in_its_words_for_the_index() -> None
             ],
         ) == (
             f"#ERROR _CreateIndex: ValueError: schedule is {what}, "
-            "expected a futures, Gas Daily or published schedule"
+            "expected a futures, Gas Daily, published or LME schedule"
         )
     made = an_index(
         "Henry Hub NYMEX",
@@ -1293,7 +1293,7 @@ def test_the_librarys_rules_reach_the_sheet_in_its_words_for_the_index() -> None
         ],
     ) == (
         "#ERROR _CreateIndex: ValueError: schedule is an index, "
-        "expected a futures, Gas Daily or published schedule"
+        "expected a futures, Gas Daily, published or LME schedule"
     )
 
 

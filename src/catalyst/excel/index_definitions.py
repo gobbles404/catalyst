@@ -10,7 +10,9 @@ docs/library/conventions.md under Excel help; the pages quote the lines.
 from typing import Annotated
 
 from catalyst.excel.bridge import (
+    Date,
     DateColumn,
+    DateOrTextColumn,
     Handle,
     Handles,
     NumberColumn,
@@ -33,6 +35,7 @@ from catalyst.index_definitions.holiday_calendars import (
 )
 from catalyst.index_definitions.index import Index, index
 from catalyst.index_definitions.index_conventions import IndexConventions, index_conventions
+from catalyst.index_definitions.lme_schedule import LmeSchedule, lme_schedule
 from catalyst.index_definitions.power_block import PowerBlock, power_block
 from catalyst.index_definitions.published_schedule import PublishedSchedule, published_schedule
 from catalyst.instrumentation.work_counts import WorkCounter
@@ -47,6 +50,7 @@ __all__ = [
     "_CreateHolidayCalendar",
     "_CreateIndex",
     "_CreateIndexConventions",
+    "_CreateLMESchedule",
     "_CreatePowerBlock",
     "_CreatePublishedSchedule",
 ]
@@ -171,6 +175,60 @@ def _CreatePublishedSchedule(
 
 
 @excel_function
+def _CreateLMESchedule(
+    metal: Annotated[
+        str,
+        "The metal, exactly aluminium, copper, lead, zinc or nickel: it selects the months the "
+        "exchange lists its prompts to, which no other argument states.",
+    ],
+    trading_holiday_key: Annotated[
+        str,
+        "The LME's holiday calendar by key, one calendar's name, such as LME, or several joined "
+        "by +: the days the exchange does not trade.",
+    ],
+    settlement_holiday_key: Annotated[
+        str,
+        "The holiday calendar of the days dollars do not settle, by key, such as NYFED: a "
+        "prompt settles on a day neither calendar closes.",
+    ],
+    holiday_calendars: Annotated[
+        Handle[HolidayCalendars],
+        "The collection both keys select from: the cell showing _CollectHolidayCalendars's "
+        "result, such as B4, or a name for it.",
+    ],
+    first_date: Annotated[
+        Date,
+        "The first day the index's calendar holds, a date cell such as 2-Nov-2026, on or "
+        "before every valuation date used with it.",
+    ],
+    retained_prompt: Annotated[
+        DateColumn | None,
+        "The column of prompt dates the exchange retains on a day that is no settlement day, "
+        "such as D2:D3, each once.",
+    ] = None,
+    retained_settlement: Annotated[
+        DateOrTextColumn | None,
+        "The column beside the retained prompts, such as E2:E3, one per prompt: its settlement "
+        "date, or the word unresolved where the exchange has not set one.",
+    ] = None,
+) -> Handle[LmeSchedule]:
+    """Creates the LME schedule of one metal from the metal, its two holiday calendars, the
+    first day of its calendar and any prompts the exchange retains, and shows its handle, the
+    text other formulas take as the schedule."""
+    settlement = retained_settlement
+    return lme_schedule(
+        metal,
+        trading_holiday_key,
+        settlement_holiday_key,
+        holiday_calendars,
+        first_date,
+        retained_prompt,
+        None if settlement is None else (settlement.is_date, settlement.dates, settlement.texts),
+        WorkCounter(),
+    )
+
+
+@excel_function
 def _CreateIndexConventions(
     quote_currency_unit: Annotated[
         str, "The currency unit a price of the index is quoted in: DOLLAR or CENT."
@@ -215,8 +273,8 @@ def _CreateIndex(
     ],
     schedule: Annotated[
         Handle[object],
-        "The index's schedule handle, futures, Gas Daily or published: the cell showing its "
-        "creator's result, such as B2, or a name for it.",
+        "The index's schedule handle, futures, Gas Daily, published or LME: the cell showing "
+        "its creator's result, such as B2, or a name for it.",
     ],
     index_conventions: Annotated[
         Handle[IndexConventions],
@@ -231,8 +289,8 @@ def _CreateIndex(
     holiday_key: Annotated[
         str | None,
         "The holiday calendar by key, one calendar's name, such as NYMEX, or several joined by "
-        "+, such as NYMEX+ICE, closed when any is: the market's with a futures schedule, the "
-        "days no price is published with a Gas Daily one; left out with a published one.",
+        "+, NYMEX+ICE, closed when any is: the market's with a futures schedule, the days no "
+        "price is published with a Gas Daily one; left out with a published or an LME one.",
     ] = None,
     reporting_lot: Annotated[
         str | None,

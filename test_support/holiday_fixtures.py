@@ -4,6 +4,7 @@ that holds the calendar it wants an index to price on, says so through here.
 """
 
 from itertools import count
+from typing import overload
 
 import numpy as np
 from numpy.typing import NDArray
@@ -16,7 +17,7 @@ from catalyst.index_definitions.holiday_calendars import (
     HolidayCalendars,
     collect_holiday_calendars,
 )
-from catalyst.index_definitions.index import Index, index
+from catalyst.index_definitions.index import CodedIndex, CodedSchedule, Index, index
 from catalyst.index_definitions.index_conventions import IndexConventions
 from catalyst.instrumentation.work_counts import WorkCounter
 
@@ -57,6 +58,28 @@ def holding(calendar: HolidayCalendar | None) -> HolidayCalendars | None:
     return None if calendar is None else collect_holiday_calendars((calendar,), WorkCounter())
 
 
+@overload
+def index_on(
+    name: str,
+    display_name: str,
+    schedule: CodedSchedule,
+    conventions: IndexConventions,
+    specifications: ContractSpecifications,
+    calendar: HolidayCalendar | None,
+    reporting_lot: str | None,
+    units: UnitConversions,
+) -> CodedIndex: ...
+@overload
+def index_on(
+    name: str,
+    display_name: str,
+    schedule: object,
+    conventions: IndexConventions,
+    specifications: ContractSpecifications,
+    calendar: HolidayCalendar | None,
+    reporting_lot: str | None,
+    units: UnitConversions,
+) -> Index: ...
 def index_on(
     name: str,
     display_name: str,

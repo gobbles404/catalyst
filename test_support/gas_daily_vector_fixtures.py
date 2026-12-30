@@ -21,9 +21,10 @@ from catalyst.index_definitions.contract_specifications import contract_specific
 from catalyst.index_definitions.futures_schedule import futures_schedule
 from catalyst.index_definitions.gas_daily_schedule import gas_daily_schedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex, CodedSchedule
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.published_schedule import published_schedule
+from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market import Market, market
 from catalyst.market.market_history import MarketHistory, market_history
 from catalyst.market_data.futures_fixings import futures_fixings
@@ -54,11 +55,11 @@ def days(*texts: str) -> NDArray[np.datetime64]:
 
 def an_index(
     name: str,
-    schedule: object,
+    schedule: CodedSchedule,
     closed: HolidayCalendar | None = None,
     lot: float = 2_500.0,
     quoted_in: str = "DOLLAR",
-) -> Index:
+) -> CodedIndex:
     """An index over that schedule, quoted in that currency unit per MMBTU, with a reporting
     lot of that many MMBTU, on a holiday calendar where its kind takes one."""
     return index_on(
@@ -125,11 +126,11 @@ def gdd_print(day: np.datetime64) -> float:
 
 
 def gdd_history(
-    as_of: str, index: Index = GDD, prints: dict[str, float] | None = None
+    as_of: str, index: CodedIndex = GDD, prints: dict[str, float] | None = None
 ) -> MarketHistory:
     """Gas Daily's history that morning: every flow day whose price is set at its print, the
     prints given standing on their days."""
-    made = calendar(valuation_date(np.datetime64(as_of, "D"), 0.5), index)
+    made = calendar(valuation_date(np.datetime64(as_of, "D"), 0.5), index, WorkCounter())
     flowed = made.dates[made.is_fixed]
     prices = np.array([gdd_print(day) for day in flowed])
     for text, price in (prints or {}).items():
@@ -140,13 +141,13 @@ def gdd_history(
 def futures_market(
     as_of: str,
     quotes: Sequence[float],
-    index: Index = NG,
+    index: CodedIndex = NG,
     settles: dict[str, float] | None = None,
 ) -> Market:
     """A futures market that morning: 3.00 on every business day from the calendar's first to
     the day before, the settles given standing on their days, and the quotes from the prompt
     contract on."""
-    made = calendar(valuation_date(np.datetime64(as_of, "D"), 0.5), index)
+    made = calendar(valuation_date(np.datetime64(as_of, "D"), 0.5), index, WorkCounter())
     fixed = made.dates[made.is_fixed & made.is_priced]
     prices = np.full(fixed.size, 3.0)
     for text, price in (NG_SETTLES if settles is None else settles).items():
@@ -158,11 +159,11 @@ def futures_market(
 
 
 def published_market(
-    as_of: str, quotes: Sequence[float], index: Index, fixed: dict[str, float]
+    as_of: str, quotes: Sequence[float], index: CodedIndex, fixed: dict[str, float]
 ) -> Market:
     """A published market that morning: each print dated before it at the price given for its
     date, and the quotes from the first month still to publish on."""
-    made = calendar(valuation_date(np.datetime64(as_of, "D"), 0.5), index)
+    made = calendar(valuation_date(np.datetime64(as_of, "D"), 0.5), index, WorkCounter())
     printed = made.dates[made.is_fixed]
     prices = np.array([fixed[str(day)] for day in printed])
     history = market_history(

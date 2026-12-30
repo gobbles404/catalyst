@@ -69,7 +69,7 @@ In this order, the first failure being the message, which names the argument and
 
 | Rule | Named |
 |---|---|
-| the index is a futures index or a published index | the index's kind |
+| the index is a futures index or a published index; a Gas Daily and an LME index are refused, the second before any code is read | the index's kind |
 | a published index has one print in every month of its schedule | the first month of more, and the number of its prints |
 | one price per anchor | the counts |
 | at least two anchors | the count |

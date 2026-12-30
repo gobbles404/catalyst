@@ -14,7 +14,7 @@ from catalyst.globals.unit_conversions import UNITS
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.futures_schedule import futures_schedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex, CodedSchedule
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.published_schedule import published_schedule
 from catalyst.market_data.gas_daily_fixings import gas_daily_fixings
@@ -37,10 +37,10 @@ SPECIFICATIONS = contract_specifications(
 
 
 def an_index(
-    schedule: object,
+    schedule: CodedSchedule,
     name: str = "Henry Hub Gas Daily",
     holidays: HolidayCalendar | None = EVERY_WEEKDAY,
-) -> Index:
+) -> CodedIndex:
     """The index of that schedule with one set of conventions and specifications throughout,
     since nothing here reads either, on a publication calendar of no holidays, which a Gas
     Daily index names and the fixings read nothing of; none for a published index."""

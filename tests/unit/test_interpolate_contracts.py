@@ -30,7 +30,7 @@ from catalyst.excel.bridge import Cells
 from catalyst.globals.unit_conversions import UNITS
 from catalyst.index_definitions.contract_codes import code_of_month
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.published_schedule import PublishedSchedule, published_schedule
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market_data.interpolated_contracts import (
@@ -44,7 +44,7 @@ MAY = 70.0 + 29.0 / 59.0 * 6.0  # 72.94915254237289, the ticket's hand figure
 PREMIUM = 20.00 + 29.0 / 59.0 * 0.59  # 20.29, issue #341's hand figure for May
 
 
-def futures(name: str, *contracts: tuple[str, str]) -> Index:
+def futures(name: str, *contracts: tuple[str, str]) -> CodedIndex:
     """A one-thousand-barrel index of those contracts, dollars a barrel, closed on nothing that
     matters."""
     return an_index(
@@ -78,7 +78,7 @@ YEAR = futures(
 )
 
 
-def published(name: str, *prints: tuple[str, str]) -> Index:
+def published(name: str, *prints: tuple[str, str]) -> CodedIndex:
     """A published index of those prints, each the code of the month it counts toward and the
     date on it, under the futures index's conventions and lot; it takes no holiday calendar."""
     schedule = published_schedule(
@@ -95,7 +95,7 @@ AUP = published("AUP", ("J27", "2027-05-03"), ("K27", "2027-06-01"), ("M27", "20
 
 
 def made(
-    ix: Index, anchors: tuple[str, ...], *prices: float, counter: WorkCounter | None = None
+    ix: CodedIndex, anchors: tuple[str, ...], *prices: float, counter: WorkCounter | None = None
 ) -> InterpolatedContracts:
     return interpolate_contracts(
         ix, anchors, np.array(prices, dtype=np.float64), counter or WorkCounter()
@@ -370,7 +370,7 @@ def test_a_published_index_is_held_to_one_print_a_month_and_the_shared_rules() -
 # --- the rules ---------------------------------------------------------------------------------
 
 
-def refused(ix: Index, anchors: tuple[str, ...], *prices: float) -> str:
+def refused(ix: CodedIndex, anchors: tuple[str, ...], *prices: float) -> str:
     with pytest.raises(ValueError) as caught:
         made(ix, anchors, *prices)
     return str(caught.value)

@@ -39,6 +39,7 @@ from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
 from catalyst.index_definitions.index import Index
 from catalyst.index_definitions.index_conventions import IndexConventions
+from catalyst.index_definitions.lme_schedule import LmeSchedule
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.market.market import Market, market
 from catalyst.market.market_history import MarketHistory
@@ -1349,6 +1350,7 @@ def test_every_kind_a_creator_publishes_has_a_table() -> None:
         GasDailySchedule,
         HolidayCalendar,
         PublishedSchedule,
+        LmeSchedule,
         IndexConventions,
         ContractSpecifications,
         Index,

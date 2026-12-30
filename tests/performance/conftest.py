@@ -9,7 +9,7 @@ import pytest
 
 import catalyst
 import catalyst_probes
-from catalyst.excel.bridge import DateColumn, NumberColumn, TextColumn
+from catalyst.excel.bridge import DateColumn, DateOrTextColumn, NumberColumn, TextColumn
 from catalyst_probes import probe
 
 # The library and the probes that drive it: a ledger counts the functions of both, as it did
@@ -20,8 +20,8 @@ COUNTED_DIRS = (
 )
 
 
-# The column, date, and text looks have no probe, because the host cannot tell those ranges
-# from any other; these three exist only to count the Python side of each look. Defined
+# The column, date, text and date-or-text looks have no probe, because the host cannot tell
+# those ranges from any other; these four exist only to count the Python side of each look. Defined
 # here, outside both packages, they are not themselves counted, and pytest registers them
 # before any budget module builds its table of prepared paths.
 @probe
@@ -37,6 +37,11 @@ def FirstOfDates(dates: DateColumn) -> str:
 @probe
 def FirstOfNames(names: TextColumn) -> str:
     return names[0]
+
+
+@probe
+def CountOfDates(values: DateOrTextColumn) -> float:
+    return float(values.dates.size)
 
 
 def _call_profile(fn: Callable[[], object]) -> dict[str, int]:

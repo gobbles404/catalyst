@@ -13,8 +13,8 @@ from catalyst.excel.bridge import MISSING, Cells
 CallProfile = Callable[[Callable[[], object]], dict[str, int]]
 
 # Each registered function's prepared path, fetched once as the host does at registration; the
-# three looks in conftest.py (FirstOfNumbers, FirstOfDates, FirstOfNames) are registered
-# when pytest loads it, so they are in it too.
+# four looks in conftest.py (FirstOfNumbers, FirstOfDates, FirstOfNames, CountOfDates) are
+# registered when pytest loads it, so they are in it too.
 PATH = {name: bridge.entry(name) for name, *_ in bridge.function_specs()}
 
 
@@ -111,6 +111,38 @@ def test_accepted_text_column_call_itemized(
     # The host's tuple of text cells is the column itself, handed over as it is: nothing is
     # asked of numpy. Before, the tuple went into an object array and back out of one.
     assert numpy_calls(lambda: PATH["FirstOfNames"](names)) == {}
+
+
+# A column of a date or a text a cell, inputs.md's own section: the shape, then one look at
+# the kinds and one at the slots, the dated cells converted once and the host's tuple of texts
+# handed over as it is; no cell is visited, whatever the column's length.
+def test_accepted_date_or_text_column_call_itemized(
+    call_profile: CallProfile, numpy_calls: CallProfile
+) -> None:
+    column = Cells.from_rows(
+        [[float(61 + i)] if i % 100 else ["unresolved"] for i in range(10_000)]
+    )
+    assert PATH["CountOfDates"](column) == 9_900.0
+    assert call_profile(lambda: PATH["CountOfDates"](column)) == {
+        "Registered.run": 1,
+        "_arguments": 1,
+        "_validate": 1,
+        "_date_or_text_column": 1,
+        "_one_column": 1,
+        "_shape": 1,
+        "_not_dates": 1,  # the helpers the date rule and a table's column of dates share
+        "_as_days": 1,
+        "_dates_or_texts": 1,
+        "_number_out": 1,
+        "_scalar": 1,
+    }
+    # No text is asked of numpy: the dated cells are converted, two casts, and frozen.
+    assert numpy_calls(lambda: PATH["CountOfDates"](column)) == {
+        "ndarray.any": 1,
+        "ndarray.astype": 2,
+        "ndarray.setflags": 2,
+        "ufunc.reduce": 1,
+    }
 
 
 # A bad cell deep inside a range is found and named without a walk, whatever it holds.
@@ -1707,6 +1739,8 @@ def test_a_calendar_is_two_handles_in_and_four_columns_out(
         "open_days": 1,  # which days price, and the pricing contract of each: the two rules the
         "contract_on": 1,  # encoding of a batch's observations reads by too
         "_frozen": 1,
+        "WorkCounter.__init__": 1,  # the counter the creator hands the calendar, issue 332,
+        "WorkCounter.hit": 1,  # and the periods made reported to it, once
         "_publish": 1,
     }
     assert numpy_calls(lambda: PATH["_CreateCalendar"](valuation, index)) == {
@@ -1735,7 +1769,8 @@ def test_reading_a_calendar_back_rebuilds_nothing(
         "_text": 1,
         "_resolve": 1,
         "util_ReadHandle": 1,
-        "calendar_table": 1,
+        "calendar_table": 1,  # the calendar's kind read once, issue 332
+        "coded_calendar_table": 1,  # and the table of a calendar whose schedule has codes
         "MixedArray.table": 1,
         "_table_column": 3,  # the days, then the two flags; the codes are a tuple of text
         "_unit": 1,
@@ -1775,6 +1810,7 @@ def test_reading_the_prompt_is_three_reads_and_no_array(
         "_text": 1,
         "_resolve": 1,
         "util_ReadPrompt": 1,
+        "calendar_with_codes": 1,  # the calendar held to a schedule with codes, issue 332
         "Calendar.prompt_code": 1,
         "_text_out": 1,  # the way out for text
         "_scalar": 1,
@@ -1834,6 +1870,8 @@ def test_a_gas_daily_calendar_is_an_index_and_a_valuation_date_in_and_four_colum
         "pricing_days": 1,
         "publishing_day_before": 1,
         "_frozen": 1,
+        "WorkCounter.__init__": 1,  # the counter the creator hands the calendar, issue 332,
+        "WorkCounter.hit": 1,  # and the periods made reported to it, once
         "_publish": 1,
     }
     assert numpy_calls(lambda: PATH["_CreateCalendar"](valuation, index)) == {
@@ -1870,6 +1908,8 @@ def test_a_published_calendar_is_an_index_and_a_valuation_date_in_and_two_flags_
         "_at_least_one": 1,
         "fixed_days": 1,  # the fixed flag's rule, a futures calendar's too
         "_frozen": 1,
+        "WorkCounter.__init__": 1,  # the counter the creator hands the calendar, issue 332,
+        "WorkCounter.hit": 1,  # and the periods made reported to it, once
         "_publish": 1,
     }
     assert numpy_calls(lambda: PATH["_CreateCalendar"](valuation, index)) == {
@@ -1917,6 +1957,7 @@ def test_a_market_history_is_two_handles_in_and_the_calendar_kept(
         "_resolve": 2,  # and its one lookup
         "_CreateMarketHistory": 1,
         "market_history": 1,
+        "calendar_with_codes": 1,  # the calendar held to a schedule with codes, issue 332
         "futures_history": 1,
         "_over_the_calendars_index": 1,
         "_every_fixed_day": 1,
@@ -1978,6 +2019,7 @@ def test_a_gas_daily_history_is_two_handles_in_and_the_calendar_kept(
         "_resolve": 2,
         "_CreateMarketHistory": 1,
         "market_history": 1,
+        "calendar_with_codes": 1,  # the calendar held to a schedule with codes, issue 332
         "gas_daily_history": 1,
         "_over_the_calendars_index": 1,
         "flow_days_known": 1,  # the last print's flow day alone
@@ -2038,6 +2080,7 @@ def test_a_published_history_is_two_handles_in_and_one_look(
         "_resolve": 2,
         "_CreateMarketHistory": 1,
         "market_history": 1,
+        "calendar_with_codes": 1,  # the calendar held to a schedule with codes, issue 332
         "published_history": 1,
         "_over_the_calendars_index": 1,
         "_frozen": 1,
@@ -2068,7 +2111,7 @@ def test_reading_a_market_history_back_rebuilds_nothing(
         "util_ReadHandle": 1,
         "market_history_table": 1,
         "_priced_columns": 1,  # the fifth column, through the helper the market's reader shares
-        "calendar_table": 1,  # the calendar's own table, as the calendar shows
+        "coded_calendar_table": 1,  # the calendar's own table, as the calendar shows
         "MixedArray.table": 1,
         "_table_column": 3,
         "_unit": 1,
@@ -2270,7 +2313,7 @@ def test_reading_a_market_back_rebuilds_nothing(
         "Market.last_contract": 1,  # where the coverage ends, read off the vector's length
         "Market.live_prices": 1,  # the quotes of the live rows' contracts, the coverage checked
         "_priced_columns": 1,
-        "calendar_table": 1,  # the calendar's own table, cut at the last row covered
+        "coded_calendar_table": 1,  # the calendar's own table, cut at the last row covered
         "MixedArray.table": 1,
         "_table_column": 3,
         "_unit": 1,

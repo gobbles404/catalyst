@@ -20,7 +20,7 @@ from catalyst.globals.unit_conversions import UNITS
 from catalyst.index_definitions.contract_codes import code_of_month
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.futures_schedule import futures_schedule
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.published_schedule import published_schedule
 from catalyst.instrumentation.work_counts import WorkCounter
@@ -33,7 +33,7 @@ SPECIFICATIONS = contract_specifications(
 )
 
 
-def futures_index(name: str, codes: tuple[str, ...], expiries: np.ndarray) -> Index:
+def futures_index(name: str, codes: tuple[str, ...], expiries: np.ndarray) -> CodedIndex:
     return index_on(
         name,
         f"{name} index",
@@ -46,7 +46,7 @@ def futures_index(name: str, codes: tuple[str, ...], expiries: np.ndarray) -> In
     )
 
 
-def published_index(name: str, codes: tuple[str, ...], publications: np.ndarray) -> Index:
+def published_index(name: str, codes: tuple[str, ...], publications: np.ndarray) -> CodedIndex:
     """A published index of one print for each code given, which takes no holiday calendar; a
     code given twice running is a month of two prints."""
     return index_on(
@@ -100,7 +100,7 @@ def prices_of(*values: float) -> np.ndarray:
 
 @pytest.mark.parametrize(("ix", "anchors", "prices", "months"), CASES, ids=IDS)
 def test_the_counter_reports_anchors_rows_months_and_one_interpolation(
-    ix: Index, anchors: tuple[str, ...], prices: tuple[float, ...], months: int
+    ix: CodedIndex, anchors: tuple[str, ...], prices: tuple[float, ...], months: int
 ) -> None:
     counter = WorkCounter()
     made = interpolate_contracts(ix, anchors, prices_of(*prices), counter)
@@ -121,7 +121,7 @@ def test_the_counter_reports_anchors_rows_months_and_one_interpolation(
 def test_the_same_functions_and_numpy_calls_at_any_size(
     call_profile: CallProfile,
     numpy_calls: CallProfile,
-    ix: Index,
+    ix: CodedIndex,
     anchors: tuple[str, ...],
     prices: tuple[float, ...],
     months: int,
@@ -168,7 +168,7 @@ def test_the_same_functions_and_numpy_calls_at_any_size(
 # published index of one print a month, its dates being a column as long as its codes.
 @pytest.mark.parametrize(("ix", "anchors", "prices", "months"), CASES, ids=IDS)
 def test_the_peak_follows_the_rows_and_the_months_and_the_retained_bytes_are_the_arrays(
-    ix: Index, anchors: tuple[str, ...], prices: tuple[float, ...], months: int
+    ix: CodedIndex, anchors: tuple[str, ...], prices: tuple[float, ...], months: int
 ) -> None:
     given = prices_of(*prices)
     rows = len(ix.schedule.codes)

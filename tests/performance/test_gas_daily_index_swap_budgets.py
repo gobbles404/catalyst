@@ -24,7 +24,7 @@ from catalyst.globals.valuation_date import valuation_date
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar, holiday_calendar
 from catalyst.index_definitions.holiday_calendars import collect_holiday_calendars
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex, CodedSchedule
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.published_schedule import published_schedule
 from catalyst.instrumentation.work_counts import WorkCounter
@@ -52,7 +52,9 @@ def days(*texts: str) -> np.ndarray:
     return np.array(texts, dtype="datetime64[D]")
 
 
-def an_index(name: str, schedule: object, publishes: HolidayCalendar | None = None) -> Index:
+def an_index(
+    name: str, schedule: CodedSchedule, publishes: HolidayCalendar | None = None
+) -> CodedIndex:
     """An index over that schedule in MMBTU, a specification of one MMBTU and a reporting lot
     of 2,500, on a publication calendar where its kind takes one."""
     return index_on(
@@ -96,13 +98,13 @@ CALENDARS = collect_holiday_calendars((PAYS,), WorkCounter())
 def on_the_14th() -> tuple[Market, Market]:
     """The two markets that morning: 2.00 on every fixed flow day and the two published
     prints; Gas Daily's balance and January, and the index's January."""
-    gas_calendar = calendar(THE_14TH, GAS)
+    gas_calendar = calendar(THE_14TH, GAS, WorkCounter())
     flowed = gas_calendar.dates[gas_calendar.is_fixed]
     gas_history = market_history(
         gas_calendar, gas_daily_fixings(flowed[::-1].copy(), np.full(flowed.size, 2.0), GAS)
     )
     index_history = market_history(
-        calendar(THE_14TH, INDEX),
+        calendar(THE_14TH, INDEX, WorkCounter()),
         published_fixings(days("2026-12-01", "2026-11-02"), np.array([2.50, 2.40]), INDEX),
     )
     return (

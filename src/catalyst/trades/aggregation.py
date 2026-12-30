@@ -52,7 +52,7 @@ from numpy.typing import NDArray
 
 from catalyst.cashflows.valuation import CashflowResults
 from catalyst.globals.discount_curve import DiscountCurve
-from catalyst.index_definitions.index import Index, ReportingLot
+from catalyst.index_definitions.index import CodedIndex, ReportingLot
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market_history import MarketHistory
 from catalyst.market_data.price_vector import PriceVector
@@ -127,7 +127,7 @@ class IndexGroup:
     with no such leg the two lists are one and the totals equal. Which groups a view shows,
     and in what order, is the collection's to say, shown."""
 
-    index: Index
+    index: CodedIndex
     reporting_lot: ReportingLot
     history: MarketHistory
     price_vector: PriceVector
@@ -195,7 +195,7 @@ class CrossGroup:
     with period_cross_gamma_total their totals summed; which groups a view shows is the
     collection's to say, crosses_shown."""
 
-    index: Index
+    index: CodedIndex
     reporting_lot: ReportingLot
     curve: DiscountCurve | None
     word: str | None
@@ -220,7 +220,7 @@ class _Gathered:
     result valued on quotes typed in or a period risk of a result with a derived leg."""
 
     place: int
-    index: Index
+    index: CodedIndex
     reporting_lot: ReportingLot
     history: MarketHistory
     price_vector: PriceVector
@@ -236,7 +236,7 @@ class _GatheredCross:
     contributions by reference and by day and those by month and by year, and whether any
     occurrence stands on each, a cleared one having no contribution to show for it."""
 
-    index: Index
+    index: CodedIndex
     reporting_lot: ReportingLot
     curve: DiscountCurve | None
     positions: list[int]
@@ -515,7 +515,7 @@ def _joined(
     by_identity: dict[int, int],
     by_name: dict[str, int],
     k: int,
-    ix: Index,
+    ix: CodedIndex,
     lot: ReportingLot,
     history: MarketHistory,
     vector: PriceVector,
@@ -894,7 +894,7 @@ def _joined_cross(
     where: dict[tuple[int, int | None], int],
     shown: tuple[list[int], list[int]],
     k: int,
-    ix: Index,
+    ix: CodedIndex,
     lot: ReportingLot,
     c: CrossContribution | None,
     *,

@@ -134,6 +134,15 @@ def test_a_column_of_text_in_makes_no_temporary() -> None:
     assert least_peak(lambda: ENTRY["FirstOfNames"](names)) <= SLACK
 
 
+# A column of a date or a text a cell is told apart by two looks, and keeps what the function
+# receives: the mask, a byte a cell, and the dates, eight bytes a dated cell. On the way it
+# pays the date rule's own temporaries, the whole serials and their conversion to days, as a
+# column of dates does: measured 269,208 bytes at ten thousand cells on 2026-12-28, 27 a cell.
+def test_a_column_of_dates_or_text_in_keeps_its_mask_and_its_dates() -> None:
+    column = Cells.from_rows([[float(61 + i)] if i % 100 else ["unresolved"] for i in range(N)])
+    assert least_peak(lambda: ENTRY["CountOfDates"](column)) <= 28 * N + SLACK
+
+
 # A rejected range still takes the look that names the bad cell: one 1-byte mask over the
 # kinds, and a second one while the bad cell's text is found by counting the text cells before
 # it. Measured 20,640 at ten thousand cells with the bad cell last, down from 87,239 when the

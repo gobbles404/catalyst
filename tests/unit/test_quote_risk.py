@@ -45,7 +45,7 @@ from catalyst.globals.unit_conversions import UNITS
 from catalyst.globals.valuation_date import ValuationDate, valuation_date
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.futures_schedule import futures_schedule
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FIXED_FLOAT
@@ -85,7 +85,7 @@ def an_index(
     lots: tuple[tuple[str, float], ...],
     reporting_lot: str | None,
     lot_units: tuple[str, ...] | None = None,
-) -> Index:
+) -> CodedIndex:
     """A futures index of those contracts, closed on weekends and New Year's Day 2027, with one
     specification per name given, that many of the measure's unit a lot, or of the units given,
     one per specification."""
@@ -240,7 +240,7 @@ def january(
     template: QuoteTemplate | None = None,
     quantity: float = 100_000.0,
     curves: DiscountCurveSet | None = None,
-    ix: Index = OIL,
+    ix: CodedIndex = OIL,
 ) -> Rfq:
     """The issue's one row: F27, the January month, at that many of the template's unit,
     barrels unless it names another, made beside the curves given."""
@@ -740,7 +740,7 @@ def test_any_days_lots_are_what_a_calendar_made_for_that_day_flags(
     (risk,) = quote_risk(saved, valued, WorkCounter())
     leg = saved.request.legs[0]
     observations = leg.observations
-    made = calendar(valued, OIL)
+    made = calendar(valued, OIL, WorkCounter())
     is_fixed = made.is_fixed[calendar_rows(leg.schedule, observations.date, made, lambda _: "")]
     each = (saved.request.quantity / 1_000.0)[observations.component] * observations.weight
     place = np.unique(leg.references, return_inverse=True)[1]
@@ -758,7 +758,7 @@ def test_a_day_before_the_calendar_is_refused_by_its_component() -> None:
     short = an_index(
         "SHORT", OIL_CONTRACTS[1:], ("DOLLAR", "BBL"), ("VOLUME", "BBL"), (("BBL", 1.0),), "BBL"
     )
-    assert calendar(at(DEC_1), short).dates[0] == day("2026-12-22")
+    assert calendar(at(DEC_1), short, WorkCounter()).dates[0] == day("2026-12-22")
     for as_of in (DEC_1, JAN_12):
         refused(
             january(cleared("lastday"), ix=short),
@@ -773,7 +773,7 @@ def test_a_day_before_the_calendar_is_refused_by_its_component() -> None:
     )
     no_calendar = re.escape("index has 1 contract, expected at least 2")
     with pytest.raises(ValueError, match=f"^{no_calendar}$"):
-        calendar(at(DEC_1), alone)
+        calendar(at(DEC_1), alone, WorkCounter())
     refused(
         january(cleared("lastday"), ix=alone),
         "F27 observes 2026-12-21, before the calendar begins on 2026-12-22; the schedule's first "
@@ -788,7 +788,7 @@ def test_a_schedule_no_calendar_can_be_made_over_shows_no_lots() -> None:
     # request for G27, priced on that day, showed ten live lots on 11 February 2027 all the
     # same, the review of pull request 328. The lots hold a futures schedule to the calendar's
     # own rule, in its words, off the first expiry and the last, and no calendar is made.
-    def gas_ending(last: str) -> Index:
+    def gas_ending(last: str) -> CodedIndex:
         return an_index(
             "NG",
             (("Z26", "2026-11-25"), ("F27", "2026-12-29"), ("G27", last)),
@@ -798,7 +798,7 @@ def test_a_schedule_no_calendar_can_be_made_over_shows_no_lots() -> None:
             "LOT",
         )
 
-    def ten_lots(code: str, ix: Index) -> Rfq:
+    def ten_lots(code: str, ix: CodedIndex) -> Rfq:
         return request((code,), (100_000.0,), cleared("lastday", unit="MMBTU"), ix=ix)
 
     mistyped = gas_ending("5027-01-26")
@@ -806,7 +806,7 @@ def test_a_schedule_no_calendar_can_be_made_over_shows_no_lots() -> None:
         "future_expiry row 3 is 5027-01-26, expected within 1048574 days of row 1's 2026-11-25"
     )
     with pytest.raises(ValueError, match=f"^{re.escape(too_long)}$"):
-        calendar(at("2027-02-11"), mistyped)
+        calendar(at("2027-02-11"), mistyped, WorkCounter())
     refused(ten_lots("G27", mistyped), too_long, "2027-02-11")
     # A month whose own days are in order is refused too: the schedule is what is wrong.
     refused(ten_lots("F27", mistyped), too_long, DEC_1)

@@ -44,7 +44,7 @@ from catalyst.globals.unit_conversions import UNITS
 from catalyst.globals.valuation_date import valuation_date
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.futures_schedule import futures_schedule
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.published_schedule import published_schedule
 from catalyst.instrumentation.work_counts import WorkCounter
@@ -85,7 +85,7 @@ def futures(
     quote_currency: str = "DOLLAR",
     extra: tuple[str, ...] = (),
     spec: tuple[str, float, str] | None = None,
-) -> Index:
+) -> CodedIndex:
     contracts = (
         ("X26", "2026-10-28"),
         ("Z26", "2026-11-25"),
@@ -123,7 +123,7 @@ def iferc(
     lot_size: float,
     quote_currency: str = "DOLLAR",
     spec: tuple[str, float, str] | None = None,
-) -> Index:
+) -> CodedIndex:
     names: tuple[str, ...] = ("LOT", "MMBTU")
     sizes = numbers(lot_size, 1.0)
     units: tuple[str, ...] = ("MMBTU", "MMBTU")
@@ -185,7 +185,7 @@ TICKET: dict[str, list[object]] = {
 def booked(
     template: Mapping[str, object] = BILATERAL,
     ticket: Mapping[str, list[object]] = TICKET,
-    indexes: Sequence[Index] = (A, B),
+    indexes: Sequence[CodedIndex] = (A, B),
 ) -> Trades:
     return trades(
         indexes, a_ticket(ticket), a_template(template), UNITS, WorkCounter(), the_calendars()
@@ -195,7 +195,7 @@ def booked(
 def refused(
     template: Mapping[str, object] = BILATERAL,
     ticket: Mapping[str, list[object]] = TICKET,
-    indexes: Sequence[Index] = (A, B),
+    indexes: Sequence[CodedIndex] = (A, B),
 ) -> str:
     with pytest.raises(ValueError) as refusal:
         booked(template, ticket, indexes)
@@ -948,7 +948,7 @@ def test_rows_of_a_pair_paying_one_day_are_cash_by_the_later_of_their_legs_final
 
 
 def one_index(
-    ix: Index,
+    ix: CodedIndex,
     fixed_price: float,
     template: Mapping[str, object] = BILATERAL,
     quantity: float = 10_000,

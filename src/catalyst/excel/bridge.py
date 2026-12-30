@@ -90,6 +90,11 @@ DateRow = NewType("DateRow", NDArray[np.datetime64])
 TextColumn = NewType("TextColumn", tuple[str, ...])
 TextRow = NewType("TextRow", tuple[str, ...])
 BooleanColumn = NewType("BooleanColumn", NDArray[np.bool_])  # one column, handed over 1-D
+# One column whose cells each hold a date or a text, told apart cell by cell by type and read for
+# no meaning: handed over as the library's DatesOrTexts, which rows hold a date, those dates and
+# the other rows' texts. What a text may say is the library's rule; docs/seam/inputs.md, A
+# column of dates or text.
+DateOrTextColumn = NewType("DateOrTextColumn", DatesOrTexts)
 
 # A handle: text in a cell that stands for an object the seam holds. Declared around a class the
 # library defines, `-> Handle[DiscountCurve]` returns the object and the cell shows its handle,
@@ -782,6 +787,42 @@ def _boolean_column(value: object) -> NDArray[np.bool_]:
     return _booleans(value)[:, 0]
 
 
+def _date_or_text_column(value: object) -> DatesOrTexts:
+    """One column, every cell a date or a nonempty text, kept in sheet order; docs/seam/inputs.md
+    under A column of dates or text. The cells are told apart by type and nothing else, as a
+    field of a date or a text is, decision 42: a number that is a whole serial inside the
+    calendar is a date, a nonempty text is a text, and any other cell, a blank, an empty text,
+    a boolean, a fraction of a day or a number outside the calendar, is refused, the first such
+    cell down the column being named. A text that reads like a date is a text. The shape is
+    checked before any cell, as every column's is, and a scalar is a column of one row. The
+    mask and the dates are read-only."""
+    _one_column(value)
+    if not isinstance(value, Cells):
+        if isinstance(value, str) and value:
+            return DatesOrTexts.of_texts((value,))
+        return _dates_or_texts(np.ones(1, dtype=bool), np.array([_date(value)]), ())
+    kinds = value.kinds[:, 0]
+    is_date = kinds == NUMBER_CODE
+    is_date &= ~_not_dates(value.numbers[:, 0])
+    is_text = kinds == TEXT_CODE
+    if "" in value.texts:
+        # An empty text is not a kind: its place among the texts is its place among the text cells.
+        empty = np.fromiter((not text for text in value.texts), dtype=bool, count=len(value.texts))
+        is_text[np.flatnonzero(is_text)[empty]] = False
+    bad = ~(is_date | is_text)
+    if bad.any():
+        raise _first_bad(value, bad, "date or text")
+    return _dates_or_texts(is_date, _as_days(value.numbers[is_date, 0]), value.texts)
+
+
+def _dates_or_texts(
+    is_date: NDArray[np.bool_], dates: NDArray[np.datetime64], texts: tuple[str, ...]
+) -> DatesOrTexts:
+    is_date.setflags(write=False)
+    dates.setflags(write=False)
+    return DatesOrTexts(is_date, dates, texts)
+
+
 # Every declared type, in the words of the sheet, and the rule that accepts it.
 _DECLARED: Final[dict[object, tuple[str, Callable[[object], object]]]] = {
     float: ("number", _number),
@@ -797,6 +838,7 @@ _DECLARED: Final[dict[object, tuple[str, Callable[[object], object]]]] = {
     TextColumn: ("column of text", _text_column),
     TextRow: ("row of text", _text_row),
     BooleanColumn: ("column of booleans", _boolean_column),
+    DateOrTextColumn: ("column of dates or text", _date_or_text_column),
     MixedArray: ("mixed array", _mixed),
 }
 

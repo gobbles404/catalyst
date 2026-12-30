@@ -323,6 +323,8 @@ def test_creation_runs_the_resolution_once_and_nothing_of_the_pricing(
         "choice": 5,
         "payment_rule_of": 1,
         "read_offset": 1,
+        "all_with_codes": 1,  # the request's indexes held to schedules with codes, issue 332,
+        "with_codes": 1,  # once an index, here one
         "the_pair": 1,  # one index or two, issue 294: here one, and no second method
         "the_second_method": 1,
         "the_frequency": 1,  # the kernel's rule over the template's one set of terms

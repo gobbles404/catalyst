@@ -43,7 +43,7 @@ from catalyst.excel.bridge import Cells
 from catalyst.globals.discount_curve_set import DiscountCurveSet
 from catalyst.globals.unit_conversions import UNITS
 from catalyst.index_definitions.contract_specifications import contract_specifications
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.published_schedule import published_schedule
 from catalyst.instrumentation.work_counts import WorkCounter
@@ -71,7 +71,7 @@ def request(
     quantities: Sequence[float] = (1.0, 3.0),
     template: QuoteTemplate | None = None,
     pays: Sequence[str] | None = None,
-    indexes: tuple[Index, ...] = (A, B),
+    indexes: tuple[CodedIndex, ...] = (A, B),
     counter: WorkCounter | None = None,
     starts: Sequence[str] | None = None,
     ends: Sequence[str] | None = None,

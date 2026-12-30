@@ -31,7 +31,7 @@ from numpy.typing import NDArray
 from catalyst.globals.discount_curve import DiscountCurve
 from catalyst.globals.discount_curve_set import DiscountCurveSet, curve_named, no_curve_named
 from catalyst.globals.payments import compensated, curve_starts_on, discounted, factors_on
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.index_conventions import CURRENCY
 from catalyst.instrumentation.work_counts import KERNEL, WorkCounter
 from catalyst.market.market import Market
@@ -266,7 +266,7 @@ def _one_market_per_index(legs: tuple[PreparedLeg, ...], markets: tuple[Market, 
     leg's price was made from another market of it would value the basis two ways in one
     number. The first that is not is refused by the index and the two places it stands, in
     leg order, a leg's own market before the markets its price was made from."""
-    met: dict[str, tuple[Index, MarketHistory, PriceVector, str]] = {}
+    met: dict[str, tuple[CodedIndex, MarketHistory, PriceVector, str]] = {}
     for leg, market in zip(legs, markets, strict=True):
         made_from = f"the one the market of index {leg.encoded.leg.index.name!r} is made from"
         stood = [(market, "the one of the market given for it")]

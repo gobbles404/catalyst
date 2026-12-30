@@ -258,6 +258,8 @@ def test_creation_reports_its_rows_its_components_and_every_schedule_code(
 def resolution_ledger(distinct: int) -> dict[str, int]:
     return {
         "resolved": 1,
+        "all_with_codes": 1,  # the batch's indexes held to schedules with codes, issue 332,
+        "with_codes": 1,  # once an index, here one
         "_fields": 1,
         "_the_required": 1,
         "_the_required.<locals>.<genexpr>": 2,  # a period field looked for, the code found first

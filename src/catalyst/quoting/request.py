@@ -42,7 +42,7 @@ from catalyst.index_definitions.date_offsets import Instruction, shift_days
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
 from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.index_conventions import CURRENCY, POWER
 from catalyst.index_definitions.kind import Kind, named
 from catalyst.index_definitions.published_schedule import PublishedSchedule
@@ -206,7 +206,7 @@ class Leg:
     restates the leg's price in the unit the answer is in, and its negative on the second
     leg, the one taken away, the_coefficients."""
 
-    index: Index
+    index: CodedIndex
     schedule: TradeSchedule
     contract: NDArray[np.intp]
     observations: Observations
@@ -367,7 +367,7 @@ def unquoted_megawatts(found: str, expected: str) -> ValueError:
     )
 
 
-def no_megawatts(terms: Terms, indexes: Sequence[Index]) -> None:
+def no_megawatts(terms: Terms, indexes: Sequence[CodedIndex]) -> None:
     """A quote template's quantity unit names no specification in MW on an index it is priced
     on, since issue 353. A quote reads no quantity unit and a request reads it by name, so
     the name is looked for among each index's specifications and nothing is asked of one
@@ -455,7 +455,7 @@ def the_second_method(terms: Terms, indexes: int, what: str) -> None:
         )
 
 
-def the_pair(indexes: tuple[Index, ...], terms: Terms, what: str) -> bool:
+def the_pair(indexes: tuple[CodedIndex, ...], terms: Terms, what: str) -> bool:
     """Whether a quote or a request is on a pair of indexes, the rules in this order, the first
     failure being the message: with two, a Gas Daily index among them stands beside a
     published index under a float_float's template and nowhere else, issues 211 and 330,
@@ -677,12 +677,12 @@ _EVERY_COMPONENT.setflags(write=False)
 # A leg as a quote is asked to make it: the index, its schedule, the words a refusal names that
 # schedule by, the method the leg's observations are made by and the field that method came
 # from, which a refusal of the method names.
-Side = tuple[Index, TradeSchedule, str, ScheduleMethod, str]
+Side = tuple[CodedIndex, TradeSchedule, str, ScheduleMethod, str]
 # The field each leg's method is the template's value of, in leg order.
 _METHOD_FIELDS: Final = ("schedule_method", "second_schedule_method")
 
 
-def the_sides(indexes: tuple[Index, ...], terms: Terms) -> tuple[Side, ...]:
+def the_sides(indexes: tuple[CodedIndex, ...], terms: Terms) -> tuple[Side, ...]:
     """Each index's side of a quote or a request, in leg order, one index or two, the count
     held before by the_second_method: the index; its schedule as its kind gives it, a futures,
     a published or a Gas Daily index's; the words a refusal names that schedule by, the
@@ -771,7 +771,7 @@ def the_period(
 
 
 def the_coefficients(
-    indexes: tuple[Index, ...], terms: Terms, units: UnitConversions
+    indexes: tuple[CodedIndex, ...], terms: Terms, units: UnitConversions
 ) -> tuple[float, ...]:
     """What each leg's price is multiplied by in the price of a quote or a request, in leg
     order: one on a fixed_float's legs, whose prices are in one unit and add as they are,

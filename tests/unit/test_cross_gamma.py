@@ -48,7 +48,7 @@ from test_trades import (
 
 from catalyst.globals.discount_curve import DiscountCurve, discount_curve
 from catalyst.globals.unit_conversions import UNITS
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FIXED_FLOAT
 from catalyst.instruments.fields import DatesOrTexts
@@ -102,7 +102,7 @@ HNG_LABELS = (
 
 
 def trades_on(
-    ix: Index,
+    ix: CodedIndex,
     quantities: tuple[float, ...],
     fixed: tuple[float, ...],
     pays: tuple[str, ...],

@@ -52,7 +52,7 @@ from catalyst.globals.unit_conversions import UNITS
 from catalyst.globals.valuation_date import valuation_date
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.futures_schedule import futures_schedule
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.index_conventions import ELECTRICITY, index_conventions
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FLOAT_FLOAT
@@ -85,7 +85,7 @@ def an_index(
     f27: str = "2026-12-29",
     holidays: tuple[str, ...] = ("2026-12-25", "2027-01-01"),
     later: tuple[tuple[str, str], ...] = (),
-) -> Index:
+) -> CodedIndex:
     """A futures index over the contracts above, and any later ones given with their
     expiries."""
     codes = CODES + tuple(code for code, _ in later)
@@ -134,7 +134,7 @@ LIVE: Prices = ((2.10,), (70.00,))  # G27 on each, the first live contract on th
 def booked(
     template: Mapping[str, object] = CRACK,
     ticket: Mapping[str, list[object]] = TICKET,
-    indexes: Sequence[Index] = (RB, WTI),
+    indexes: Sequence[CodedIndex] = (RB, WTI),
 ) -> Trades:
     return trades(
         indexes,
@@ -149,7 +149,7 @@ def booked(
 def refused(
     template: Mapping[str, object] = CRACK,
     ticket: Mapping[str, list[object]] = TICKET,
-    indexes: Sequence[Index] = (RB, WTI),
+    indexes: Sequence[CodedIndex] = (RB, WTI),
 ) -> str:
     with pytest.raises(ValueError) as refusal:
         booked(template, ticket, indexes)
@@ -428,10 +428,12 @@ def test_the_two_averages_pay_the_issues_c5_example(crude: float, payment: float
     assert [leg.nominal_delta_total for leg in results.legs] == pytest.approx([1.0, -1.0])
 
 
-def history_at(ix: Index, as_of: str, settle: float, moved: Mapping[str, float]) -> MarketHistory:
+def history_at(
+    ix: CodedIndex, as_of: str, settle: float, moved: Mapping[str, float]
+) -> MarketHistory:
     """The index's history on the day: one settle on every fixed pricing day but the days
     given, newest first as the fixings creator takes them."""
-    cal = calendar(valuation_date(day(as_of), 0.5), ix)
+    cal = calendar(valuation_date(day(as_of), 0.5), ix, WorkCounter())
     priced = cal.dates[cal.is_fixed & cal.is_priced]
     settles = np.full(priced.size, settle)
     for text, price in moved.items():

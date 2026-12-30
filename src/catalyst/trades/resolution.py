@@ -38,7 +38,7 @@ from catalyst.index_definitions.holiday_calendars import (
     keyed_calendar,
     no_collection,
 )
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex, Index, all_with_codes
 from catalyst.index_definitions.power_block import (
     ONE_DAY,
     PowerBlock,
@@ -300,6 +300,9 @@ def resolved(
             f"indexes are {len(indexes)}, expected one or two; a batch is on one index or, since "
             "two-index-fixed-float.md, on a pair"
         )
+    # The one place a batch's indexes are held to schedules with contract codes: an LME index,
+    # whose contracts are prompt dates, is refused here, before any code is read.
+    indexes = all_with_codes(indexes, "trades are not supported on an LME index")
     index = indexes[0]
     paired = len(indexes) == 2
     spread = template.instrument is FLOAT_FLOAT
@@ -522,7 +525,7 @@ def _the_hourly_prints(
 
 
 def _the_delivery_hours(
-    index: Index,
+    index: CodedIndex,
     hourly: NDArray[np.bool_] | None,
     occurrence: NDArray[np.intp],
     start: NDArray[np.datetime64],
@@ -809,7 +812,7 @@ def _the_fixed_units(
 
 
 def the_specification(
-    index: Index, where: str, name: str, owner: str = "the index's specifications"
+    index: CodedIndex, where: str, name: str, owner: str = "the index's specifications"
 ) -> int:
     """The row of the index's specifications the quantity unit names, exactly: no trimming, no
     case folding, no alias and no first row taken for want of a match, the index's names being
@@ -1118,14 +1121,14 @@ def _the_contracts(
     return contract
 
 
-def specification_words(index: Index, paired: bool) -> str:
+def specification_words(index: CodedIndex, paired: bool) -> str:
     """The words a refusal names an index's specifications by: the index's, or with two indexes
     the index's by name, since a batch on a pair must say whose, and since issue 321 a request
     for quote on one, rfq.py."""
     return f"the specifications of index {index.name!r}" if paired else "the index's specifications"
 
 
-def _schedule_of(index: Index, paired: bool) -> str:
+def _schedule_of(index: CodedIndex, paired: bool) -> str:
     """The words a refusal names an index's schedule by, as specification_words names its
     specifications."""
     return f"the schedule of index {index.name!r}" if paired else "the index's schedule"
@@ -1143,8 +1146,8 @@ def _the_leg_fields(fields: _Fields, paired: bool) -> None:
 
 
 def _the_second_schedule(
-    index: Index, counter: WorkCounter
-) -> tuple[Index, NDArray[np.int64], TradeSchedule]:
+    index: CodedIndex, counter: WorkCounter
+) -> tuple[CodedIndex, NDArray[np.int64], TradeSchedule]:
     """The second index, its schedule's months and, since #279, the schedule itself, since
     two-index-fixed-float.md read before the rows' periods are resolved against it: a futures
     or a published index, or since issue 330 a Gas Daily one on a float_float, made with a
@@ -1157,7 +1160,7 @@ def _the_second_schedule(
 
 
 def _the_second_leg(
-    index: Index,
+    index: CodedIndex,
     fields: _Fields,
     contract: NDArray[np.intp],
     occurrence: NDArray[np.intp],

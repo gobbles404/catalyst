@@ -16,17 +16,24 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 from numpy.typing import NDArray
 
-from catalyst.calendar.calendar import Calendar, calendar, fixed_days, pricing_days
+from catalyst.calendar.calendar import (
+    PERIODS_MADE,
+    CodedCalendar,
+    calendar,
+    fixed_days,
+    pricing_days,
+)
 from catalyst.globals.unit_conversions import UNITS
 from catalyst.globals.valuation_date import ValuationDate, valuation_date
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.futures_schedule import FuturesSchedule, futures_schedule
 from catalyst.index_definitions.gas_daily_schedule import gas_daily_schedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex, CodedSchedule
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.kind import Kind
 from catalyst.index_definitions.published_schedule import PublishedSchedule, published_schedule
+from catalyst.instrumentation.work_counts import WorkCounter
 
 
 def dates(*texts: str) -> NDArray[np.datetime64]:
@@ -42,7 +49,7 @@ def a_schedule(*contracts: tuple[str, str]) -> FuturesSchedule:
     return futures_schedule(codes, dates(*(expiry for _, expiry in contracts)), None)
 
 
-def codes_of(made: Calendar) -> list[str]:
+def codes_of(made: CodedCalendar) -> list[str]:
     return [made.index.schedule.codes[row] for row in made.contract.tolist()]
 
 
@@ -61,8 +68,8 @@ SPECIFICATIONS = contract_specifications(
 
 
 def an_index(
-    schedule: object = SCHEDULE, holidays: HolidayCalendar | None = CLOSED_MAY_25
-) -> Index:
+    schedule: CodedSchedule = SCHEDULE, holidays: HolidayCalendar | None = CLOSED_MAY_25
+) -> CodedIndex:
     """The index of that schedule and holiday calendar, with one set of conventions and
     specifications throughout, since nothing here reads either."""
     return index_on(
@@ -81,8 +88,8 @@ def a_calendar(
     valuation: ValuationDate = MAY_25,
     schedule: FuturesSchedule = SCHEDULE,
     holidays: HolidayCalendar | None = CLOSED_MAY_25,
-) -> Calendar:
-    return calendar(valuation, an_index(schedule, holidays))
+) -> CodedCalendar:
+    return calendar(valuation, an_index(schedule, holidays), WorkCounter())
 
 
 # --- the sample ---------------------------------------------------------------
@@ -278,7 +285,7 @@ def test_every_calendar_day_between_the_expiries_is_a_row(
 # --- the business-day flag ----------------------------------------------------
 
 
-def flags(made: Calendar) -> dict[str, tuple[bool, bool]]:
+def flags(made: CodedCalendar) -> dict[str, tuple[bool, bool]]:
     return {
         str(date): (bool(open_), bool(past))
         for date, open_, past in zip(made.dates, made.is_priced, made.is_fixed, strict=True)
@@ -455,7 +462,9 @@ def test_every_day_between_the_first_expiry_and_the_last_is_one_row_with_one_pro
         data.draw(st.lists(st.integers(-10, 2500), max_size=30)), dtype="timedelta64[D]"
     )
     as_of = expiries[0] + np.timedelta64(data.draw(st.integers(-10, 2500)), "D")
-    made = calendar(valuation_date(as_of, 0.5), an_index(schedule, closed_on(listed)))
+    made = calendar(
+        valuation_date(as_of, 0.5), an_index(schedule, closed_on(listed)), WorkCounter()
+    )
     span = int((expiries[-1] - expiries[0]).astype(np.int64))
     assert made.dates.size == span
     assert np.all(np.diff(made.dates) == np.timedelta64(1, "D"))
@@ -483,7 +492,7 @@ def test_the_calendar_keeps_its_sources_by_reference_and_its_columns_read_only()
     assert made.index.schedule is SCHEDULE
     assert made.index.holiday_calendar is CLOSED_MAY_25
     the_index = an_index()
-    assert calendar(MAY_25, the_index).index is the_index
+    assert calendar(MAY_25, the_index, WorkCounter()).index is the_index
     for column in (made.dates, made.contract, made.is_priced, made.is_fixed):
         assert not column.flags.writeable
     with pytest.raises(ValueError):
@@ -520,7 +529,7 @@ SEP_25 = valuation_date(day("2026-09-25"), 0.5)
 
 
 def test_the_gas_daily_sample_runs_from_the_first_months_first_day_to_the_lasts_last() -> None:
-    made = calendar(SEP_25, an_index(GAS_DAILY, GDD))
+    made = calendar(SEP_25, an_index(GAS_DAILY, GDD), WorkCounter())
     assert made.index.kind is Kind.GAS_DAILY
     assert made.dates.size == 91
     assert made.dates[0] == day("2026-09-01") and made.dates[-1] == day("2026-11-30")
@@ -538,25 +547,31 @@ def test_the_gas_daily_sample_runs_from_the_first_months_first_day_to_the_lasts_
 
 
 def test_a_gas_daily_schedule_of_one_month_is_a_calendar() -> None:
-    one = calendar(SEP_25, an_index(flow_months("U26"), EVERY_WEEKDAY))
+    one = calendar(SEP_25, an_index(flow_months("U26"), EVERY_WEEKDAY), WorkCounter())
     assert one.dates.size == 30 and codes_of(one) == ["U26"] * 30
 
 
 def test_gas_daily_months_across_a_year_end_are_a_row_per_day() -> None:
-    made = calendar(SEP_25, an_index(ice_months("Z26", "F27"), GDD))
+    made = calendar(SEP_25, an_index(ice_months("Z26", "F27"), GDD), WorkCounter())
     assert made.dates.size == 62
     assert codes_of(made)[30:32] == ["Z26", "F27"]
     assert not made.is_fixed.any()
 
 
 def test_a_gas_daily_calendar_prices_every_day_wherever_the_valuation_date_falls() -> None:
-    before = calendar(valuation_date(day("2026-01-01"), 0.5), an_index(GAS_DAILY, GDD))
+    before = calendar(
+        valuation_date(day("2026-01-01"), 0.5), an_index(GAS_DAILY, GDD), WorkCounter()
+    )
     assert before.is_priced.all() and not before.is_fixed.any()
     assert before.first_unfixed == 0
-    after = calendar(valuation_date(day("2027-01-01"), 0.0), an_index(GAS_DAILY, GDD))
+    after = calendar(
+        valuation_date(day("2027-01-01"), 0.0), an_index(GAS_DAILY, GDD), WorkCounter()
+    )
     assert after.is_priced.all() and after.is_fixed.all()
     assert after.first_unfixed == 91
-    on_the_first = calendar(valuation_date(day("2026-09-01"), 0.0), an_index(GAS_DAILY, GDD))
+    on_the_first = calendar(
+        valuation_date(day("2026-09-01"), 0.0), an_index(GAS_DAILY, GDD), WorkCounter()
+    )
     assert on_the_first.is_fixed.tolist()[:2] == [True, False]
     assert on_the_first.first_unfixed == 1
 
@@ -565,7 +580,7 @@ def test_a_gas_daily_calendar_prices_every_day_wherever_the_valuation_date_falls
 # the index was, so the one rule left to the calendar is a month to make a row of.
 def test_a_gas_daily_schedule_of_no_month_cannot_make_a_calendar() -> None:
     with pytest.raises(ValueError) as failure:
-        calendar(SEP_25, an_index(gas_daily_schedule((), dates()), EVERY_WEEKDAY))
+        calendar(SEP_25, an_index(gas_daily_schedule((), dates()), EVERY_WEEKDAY), WorkCounter())
     assert str(failure.value) == "index has 0 contracts, expected at least 1"
 
 
@@ -573,7 +588,7 @@ def test_a_gas_daily_schedule_of_no_month_cannot_make_a_calendar() -> None:
 # sheet's rows bound it, as they bound a futures calendar.
 def test_the_longest_gas_daily_schedule_is_a_calendar() -> None:
     century = codes_from("F00", 1200)
-    made = calendar(SEP_25, an_index(flow_months(*century), EVERY_WEEKDAY))
+    made = calendar(SEP_25, an_index(flow_months(*century), EVERY_WEEKDAY), WorkCounter())
     assert made.dates.size == 36_525
     assert made.dates[0] == day("2000-01-01") and made.dates[-1] == day("2099-12-31")
     assert codes_of(made)[0] == "F00" and codes_of(made)[-1] == "Z99"
@@ -582,10 +597,12 @@ def test_the_longest_gas_daily_schedule_is_a_calendar() -> None:
 # --- which flow days have fixed: the publishing day before, or the month's last pricing date --
 
 
-def flow_calendar(as_of: str) -> Calendar:
+def flow_calendar(as_of: str) -> CodedCalendar:
     """The sample's months and December on ICE's calendar, valued that morning."""
     return calendar(
-        valuation_date(day(as_of), 0.0), an_index(ice_months("U26", "V26", "X26", "Z26"), GDD)
+        valuation_date(day(as_of), 0.0),
+        an_index(ice_months("U26", "V26", "X26", "Z26"), GDD),
+        WorkCounter(),
     )
 
 
@@ -651,7 +668,9 @@ def test_the_last_pricing_date_is_what_fixes_a_month_ends_weekend_early() -> Non
         day("2026-10-30"),
         day("2026-11-27"),
     ]
-    made = calendar(valuation_date(day("2026-10-30"), 0.0), an_index(plain, EVERY_WEEKDAY))
+    made = calendar(
+        valuation_date(day("2026-10-30"), 0.0), an_index(plain, EVERY_WEEKDAY), WorkCounter()
+    )
     assert made.dates[made.first_unfixed] == day("2026-10-31")
     assert made.prompt_code() == "V26"
 
@@ -695,7 +714,9 @@ def test_a_flow_day_on_the_valuation_day_has_fixed_and_a_futures_day_has_not() -
 
 def test_the_fraction_of_the_valuation_day_fixes_no_flow_day() -> None:
     flags = [
-        calendar(valuation_date(day("2026-10-09"), fraction), an_index(GAS_DAILY, GDD)).is_fixed
+        calendar(
+            valuation_date(day("2026-10-09"), fraction), an_index(GAS_DAILY, GDD), WorkCounter()
+        ).is_fixed
         for fraction in (0.0, 0.5, 1.0)
     ]
     assert np.array_equal(flags[0], flags[1]) and np.array_equal(flags[1], flags[2])
@@ -727,7 +748,7 @@ MONTHLY = a_published_schedule(("V26", "2026-10-01"), ("X26", "2026-11-02"), ("Z
 
 
 def test_the_published_sample_is_one_row_per_print_on_the_month_it_counts_toward() -> None:
-    made = calendar(SEP_16, an_index(PUBLISHED, None))
+    made = calendar(SEP_16, an_index(PUBLISHED, None), WorkCounter())
     assert made.index.kind is Kind.PUBLISHED
     assert [str(date) for date in made.dates] == [
         "2026-08-31",
@@ -749,12 +770,12 @@ def test_the_published_sample_is_one_row_per_print_on_the_month_it_counts_toward
 # has elapsed and whether or not its publisher has released it.
 def test_a_print_is_fixed_from_the_day_after_its_publication_date() -> None:
     index = an_index(PUBLISHED, None)
-    on_the_day = calendar(valuation_date(day("2026-09-14"), 1.0), index)
+    on_the_day = calendar(valuation_date(day("2026-09-14"), 1.0), index, WorkCounter())
     assert on_the_day.is_fixed.tolist() == [True, True, False, False, False, False]
     assert on_the_day.first_unfixed == 2
-    the_day_after = calendar(valuation_date(day("2026-09-15"), 0.0), index)
+    the_day_after = calendar(valuation_date(day("2026-09-15"), 0.0), index, WorkCounter())
     assert the_day_after.is_fixed.tolist() == [True, True, True, False, False, False]
-    before_any = calendar(valuation_date(day("2026-08-31"), 0.5), index)
+    before_any = calendar(valuation_date(day("2026-08-31"), 0.5), index, WorkCounter())
     assert not before_any.is_fixed.any()
 
 
@@ -764,16 +785,20 @@ def test_a_months_last_print_is_fixed_on_the_first_day_of_the_next_month() -> No
     november = a_published_schedule(
         ("X26", "2026-11-23"), ("X26", "2026-11-30"), ("Z26", "2026-12-07")
     )
-    made = calendar(valuation_date(day("2026-12-01"), 0.5), an_index(november, None))
+    made = calendar(valuation_date(day("2026-12-01"), 0.5), an_index(november, None), WorkCounter())
     assert made.is_fixed.tolist() == [True, True, False]
     assert made.prompt_code() == "Z26"
-    on_the_day = calendar(valuation_date(day("2026-11-30"), 0.5), an_index(november, None))
+    on_the_day = calendar(
+        valuation_date(day("2026-11-30"), 0.5), an_index(november, None), WorkCounter()
+    )
     assert on_the_day.is_fixed.tolist() == [True, False, False]
     assert on_the_day.prompt_code() == "X26"
 
 
 def test_a_published_schedule_of_one_print_is_a_calendar() -> None:
-    one = calendar(SEP_16, an_index(a_published_schedule(("U26", "2026-09-07")), None))
+    one = calendar(
+        SEP_16, an_index(a_published_schedule(("U26", "2026-09-07")), None), WorkCounter()
+    )
     assert codes_of(one) == ["U26"] and one.is_fixed.tolist() == [True]
     assert one.dates.tolist() == [day("2026-09-07")]
 
@@ -782,7 +807,7 @@ def test_a_published_schedule_of_one_print_is_a_calendar() -> None:
 # calendar is a print to make a row of.
 def test_a_published_schedule_of_no_print_cannot_make_a_calendar() -> None:
     with pytest.raises(ValueError) as failure:
-        calendar(SEP_16, an_index(published_schedule((), dates()), None))
+        calendar(SEP_16, an_index(published_schedule((), dates()), None), WorkCounter())
     assert str(failure.value) == "index has 0 contracts, expected at least 1"
 
 
@@ -818,7 +843,7 @@ def test_every_flow_day_of_gas_daily_months_laid_end_to_end_is_one_row_on_its_mo
     last_pricing = np.busday_offset(natural, -early, roll="backward", holidays=closed)
     schedule = gas_daily_schedule(codes, last_pricing)
     as_of = firsts[0] + np.timedelta64(data.draw(st.integers(-10, span + 10)), "D")
-    made = calendar(valuation_date(as_of, 0.5), an_index(schedule, publication))
+    made = calendar(valuation_date(as_of, 0.5), an_index(schedule, publication), WorkCounter())
     assert made.dates.size == span + 1
     assert np.all(np.diff(made.dates) == one_day)
     assert made.dates[0] == firsts[0] and made.dates[-1] == lasts[-1]
@@ -859,7 +884,7 @@ def test_every_published_print_is_one_row_on_its_month_dated_by_its_publication_
     by_print = tuple(code for code, count in zip(codes, prints, strict=True) for _ in range(count))
     schedule = published_schedule(by_print, published)
     as_of = start + np.timedelta64(data.draw(st.integers(-10, 3700)), "D")
-    made = calendar(valuation_date(as_of, 0.5), an_index(schedule, None))
+    made = calendar(valuation_date(as_of, 0.5), an_index(schedule, None), WorkCounter())
     assert np.array_equal(made.dates, published)
     assert codes_of(made) == list(by_print)
     assert np.bincount(made.contract, minlength=months).tolist() == prints
@@ -943,9 +968,9 @@ def test_every_published_print_is_one_row_on_its_month_dated_by_its_publication_
     ],
 )
 def test_the_prompt_code_is_the_contract_of_the_first_unfixed_period(
-    schedule: object, holidays: HolidayCalendar | None, as_of: str, code: str
+    schedule: CodedSchedule, holidays: HolidayCalendar | None, as_of: str, code: str
 ) -> None:
-    made = calendar(valuation_date(day(as_of), 0.5), an_index(schedule, holidays))
+    made = calendar(valuation_date(day(as_of), 0.5), an_index(schedule, holidays), WorkCounter())
     assert made.prompt_code() == code
     assert made.prompt_code() == made.index.schedule.codes[int(made.contract[made.first_unfixed])]
 
@@ -958,7 +983,9 @@ def test_the_fraction_of_the_valuation_day_changes_the_prompt_code_of_no_kind() 
         (PUBLISHED, None, "2026-09-28"),
     ):
         codes = {
-            calendar(valuation_date(day(as_of), f), an_index(schedule, holidays)).prompt_code()
+            calendar(
+                valuation_date(day(as_of), f), an_index(schedule, holidays), WorkCounter()
+            ).prompt_code()
             for f in (0.0, 0.5, 1.0)
         }
         assert len(codes) == 1
@@ -982,9 +1009,9 @@ def test_the_fraction_of_the_valuation_day_changes_the_prompt_code_of_no_kind() 
     ],
 )
 def test_a_calendar_whose_every_period_has_fixed_has_no_prompt_code(
-    schedule: object, holidays: HolidayCalendar | None, as_of: str
+    schedule: CodedSchedule, holidays: HolidayCalendar | None, as_of: str
 ) -> None:
-    made = calendar(valuation_date(day(as_of), 0.5), an_index(schedule, holidays))
+    made = calendar(valuation_date(day(as_of), 0.5), an_index(schedule, holidays), WorkCounter())
     assert made.first_unfixed == made.dates.size
     with pytest.raises(ValueError) as failure:
         made.prompt_code()
@@ -995,11 +1022,30 @@ def test_a_calendar_whose_every_period_has_fixed_has_no_prompt_code(
 # label with a space, a year in full.
 def test_the_prompt_code_is_the_schedules_spelling() -> None:
     labels = a_schedule(("front", "2026-05-19"), ("Jul 2026", "2026-06-22"), ("q-26", "2026-07-21"))
-    made = calendar(valuation_date(day("2026-06-22"), 0.5), an_index(labels, CLOSED_MAY_25))
+    made = calendar(
+        valuation_date(day("2026-06-22"), 0.5), an_index(labels, CLOSED_MAY_25), WorkCounter()
+    )
     assert made.prompt_code() == "Jul 2026"
     assert (
         calendar(
-            valuation_date(day("2026-06-23"), 0.5), an_index(labels, CLOSED_MAY_25)
+            valuation_date(day("2026-06-23"), 0.5), an_index(labels, CLOSED_MAY_25), WorkCounter()
         ).prompt_code()
         == "q-26"
     )
+
+
+# --- the work a calendar reports ----------------------------------------------------------------
+
+
+def test_a_calendar_of_any_kind_reports_the_periods_it_made_and_nothing_else() -> None:
+    # One count, the rows of the columns, whatever the kind: 63 days between the futures
+    # sample's first expiry and its last, 91 flow days of three months, six prints.
+    for index, rows in (
+        (an_index(SCHEDULE, CLOSED_MAY_25), 63),
+        (an_index(GAS_DAILY, GDD), 91),
+        (an_index(PUBLISHED, None), 6),
+    ):
+        counter = WorkCounter()
+        made = calendar(valuation_date(day("2026-05-25"), 0.5), index, counter)
+        assert made.dates.size == rows
+        assert counter.freeze().as_dict() == {PERIODS_MADE: rows}

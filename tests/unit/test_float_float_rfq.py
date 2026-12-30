@@ -49,7 +49,7 @@ from catalyst.excel import bridge
 from catalyst.excel.bridge import Cells
 from catalyst.globals.discount_curve_set import DiscountCurveSet
 from catalyst.globals.unit_conversions import UNITS
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FLOAT_FLOAT
 from catalyst.market.market import Market
@@ -87,7 +87,7 @@ def gas(
 
 
 def request(
-    indexes: tuple[Index, ...] = (NTO, PAN),
+    indexes: tuple[CodedIndex, ...] = (NTO, PAN),
     codes: Sequence[str] | None = ("F27", "G27"),
     quantities: Sequence[float] = (1.0, 3.0),
     template: QuoteTemplate | None = None,

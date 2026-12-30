@@ -24,7 +24,7 @@ from catalyst.globals.valuation_date import valuation_date
 from catalyst.index_definitions.contract_codes import schedule_months
 from catalyst.index_definitions.contract_specifications import contract_specifications
 from catalyst.index_definitions.futures_schedule import futures_schedule
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.published_schedule import published_schedule
 from catalyst.instrumentation.work_counts import WorkCounter
@@ -188,8 +188,8 @@ def daily_fixed_slots(components: int, contracts: int, days: int, as_of: str = A
     return int((np.unique(daily_days(components, contracts, days)) < np.datetime64(as_of)).sum())
 
 
-def a_history(as_of: str = AS_OF, ix: Index = GAS) -> MarketHistory:
-    cal = calendar(valuation_date(np.datetime64(as_of, "D"), 0.5), ix)
+def a_history(as_of: str = AS_OF, ix: CodedIndex = GAS) -> MarketHistory:
+    cal = calendar(valuation_date(np.datetime64(as_of, "D"), 0.5), ix, WorkCounter())
     priced = cal.dates[cal.is_fixed & cal.is_priced]
     settles = 3.0 + (np.arange(priced.size) % 11) / 100
     return market_history(cal, futures_fixings(priced[::-1].copy(), settles[::-1, None].copy(), ix))
@@ -1432,7 +1432,7 @@ def monthly_terms(components: int, contracts: int) -> ResolvedTrades:
 def monthly_history(as_of: str = AS_OF) -> MarketHistory:
     """The monthly index's history valued on that day, a price for every published month,
     newest first as the desk keeps them."""
-    cal = calendar(valuation_date(np.datetime64(as_of, "D"), 0.5), BASIS)
+    cal = calendar(valuation_date(np.datetime64(as_of, "D"), 0.5), BASIS, WorkCounter())
     published = np.flatnonzero(cal.is_fixed)[::-1]
     return market_history(
         cal, published_fixings(MONTHLY_PUBLICATION[published], 3.0 + published / 100, BASIS)
@@ -1658,7 +1658,7 @@ def published_terms(components: int, contracts: int) -> ResolvedTrades:
 def published_history(as_of: str = AS_OF) -> MarketHistory:
     """The published index's history valued on that day, a price for every print dated before
     it, newest first as the desk keeps them."""
-    cal = calendar(valuation_date(np.datetime64(as_of, "D"), 0.5), WEEKLY)
+    cal = calendar(valuation_date(np.datetime64(as_of, "D"), 0.5), WEEKLY, WorkCounter())
     fixed = np.flatnonzero(cal.is_fixed)[::-1]
     return market_history(cal, published_fixings(PRINT_DAYS[fixed], 3.0 + fixed / 100, WEEKLY))
 

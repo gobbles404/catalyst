@@ -37,7 +37,7 @@ from numpy.typing import NDArray
 
 from catalyst.cashflows.valuation import CashflowResults
 from catalyst.globals.unit_conversions import UnitConversions
-from catalyst.index_definitions.index import Index
+from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.index_conventions import POWER_HOUR
 from catalyst.index_definitions.power_block import (
     NO_HOURS,
@@ -80,7 +80,7 @@ class OperatorExposure:
     operator: Operator
     local_start: NDArray[np.datetime64]
     utc_offset: NDArray[np.int64]
-    indexes: tuple[Index, ...]
+    indexes: tuple[CodedIndex, ...]
     megawatts: tuple[NDArray[np.float64], ...]
 
 
@@ -104,7 +104,7 @@ class _Positions:
     hour, and energy, the megawatt hours of a row booked per month, each zero on a
     component of the other basis and on one that has fixed."""
 
-    index: Index
+    index: CodedIndex
     block: PowerBlock
     place: int
     month: NDArray[np.int64]
@@ -337,7 +337,7 @@ def exact_sums(values: list[float], spans: Sequence[tuple[int, int]]) -> list[fl
     return sums
 
 
-def _past(index: Index, month: int) -> ValueError:
+def _past(index: CodedIndex, month: int) -> ValueError:
     """The refusal of a month whose megawatts sum past the largest number, by its index and
     its own month."""
     return ValueError(
