@@ -74,7 +74,7 @@ After the seam, in this order, the first failure being the cell's text, each in 
 | Each `payment_day` is a date or a rule, since [payment-day-date-or-rule.md](../../engineering-tickets/trade-valuation-pipeline/payment-day-date-or-rule.md): a date, as the seam typed it, is the row's one payment day, every component of the row paying on it as entered, never rolled, and must fall after the row's last observation, the latest of its components' anchors, or with a bilateral route on it, [kernel.md](kernel.md), else the row is refused by its trade with the day and that observation; a rule is one or more instructions, a sign, a whole count and `bd`, `cd` or `em`, read whole as [util_ShiftDate](../utilities/shift-date.md) reads an offset and in its words, since #181; zero and negative counts are steps like any other, the final day the kernel's to hold after the last observation | `trade 1002 at row 2 pays on 2027-01-29, expected a day after its last observation, 2027-01-29, when its final price exists`; `payment_day is '2bd', expected one or more of a sign, a whole count and bd, cd or em, such as +1bd, -1bd, +7cd, +0em or +3em+25cd-1bd+1bd`; `payment_day row 2 is '+2bd+', expected one or more of a sign, a whole count and bd, cd or em, such as +1bd, -1bd, +7cd, +0em or +3em+25cd-1bd+1bd; from character 5, '+' begins with no instruction` |
 | Each count has at most seven significant digits, checked before any day is counted, so that a rule of thousands of digits, which a cell holds and Python's own conversion refuses past 4,300, is named by its digits, since #181 where #149 held a lag to 2,113,146 business days | `payment_day has a count of 20 digits, expected at most 7; the sheet's calendar runs 1900-03-01 to 9999-12-31` |
 | Each day an instruction makes lies within the sheet's calendar, 1 March 1900 to 31 December 9999, named with the rule that left it, its row when the ticket gave it, the anchor, the day and the instruction when the rule has more than one, the first offending row of the ticket whatever order the rules are applied in: representability, not a term of business, since #149 and in these words since #181 | `payment_day is '+2100000bd', counted from 2026-11-25 to 10076-05-06, expected a payment day within the sheet's calendar, 1900-03-01 to 9999-12-31`; `payment_day row 1 is '+9999999cd-9999999cd', counted from 2026-11-25 to 29405-12-20 at instruction 1, '+9999999cd', expected a payment day within the sheet's calendar, 1900-03-01 to 9999-12-31` |
-| Each index has a schedule with contract codes, a futures, a Gas Daily or a published one: an [LME index](../index-definitions/index.md#an-lme-index)'s contracts are prompt dates, and trades on one are not built, [issue 230](https://github.com/gobbles404/catalyst/issues/230). It is refused before any code is read, and named by its place beside a second index, `index 2 'LME Lead'` | `index 'LME Lead' is an LME index, expected a futures, Gas Daily or published index; trades are not supported on an LME index` |
+| On an [LME index](../index-definitions/index.md#an-lme-index), [issue 383](https://github.com/gobbles404/catalyst/issues/383), a row is an average of the exchange's Official Cash prices over its two dates, [below](#on-an-lme-index): one index, the bilateral route, a financial settlement, `onetime`, `asian`, a quantity of the whole `period` and a nearby of 1, each row booked by `start_date` and `end_date`. Beside another index it is refused before any code is read, named by its place; the rest are refused by the trade | `index 2 'LME Lead' is an LME index, expected a futures, Gas Daily or published index; an LME index is booked alone, and a pair with one is not built`; `settlement_frequency of trade 1001 at row 1 is 'monthly', expected 'onetime' on an LME index; an average of Official Cash prices is one period across its two dates, and a month is booked by its first and last day`; the others [below](#what-an-lme-index-refuses) |
 | With two indexes, since [two-index-fixed-float.md](../../engineering-tickets/trade-valuation-pipeline/two-index-fixed-float.md): one or two indexes and no more; `second_schedule_method` present exactly with two, the one field a second leg adds since [two-index-one-price.md](../../engineering-tickets/trade-valuation-pipeline/two-index-one-price.md), the row's `fixed_price` the outright price of the two indexes' sum; the second leg's unit, methods and months on its own index, named by the index | `indexes are 3, expected one or two; a batch is on one index or, since two-index-fixed-float.md, on a pair`; `second_schedule_method is 'lastday', expected none unless two indexes`; `second_schedule_method is missing, expected it with two indexes`; `quantity_unit is 'THERM10', expected one of the specifications of index 'B': 'LOT', 'MMBTU'`; `contract_code row 1 is 'X26', expected months the schedule of index 'B' has a contract for; it has none for 2026-11` |
 | Under a `float_float` template, [float-float-spread.md](../../engineering-tickets/trade-valuation-pipeline/float-float-spread.md): two indexes, checked before a leg's field is read; the bilateral route and no named broker, `none` in any case naming none, checked before a conditional field is, so a cleared spread is refused as that and never as a missing clearing house; `spread_price` and `second_schedule_method` always required, and since [float-float-units.md](../../engineering-tickets/trade-valuation-pipeline/float-float-units.md) the spread price's two units, each one for the batch as the route is, and the spread's pair rules over the two indexes' conventions checked with the first, so an energy index beside a volume one is refused as two measures and never as a quantity unit the second does not define; the unit's codes are read against the unit tables when the batch is encoded, the kernel's messages. `fixed_price` is no field of it and `spread_price` none of a `fixed_float`: each is refused by the seam at its header, as any unknown field is. A row may be `onetime`, [#279](https://github.com/gobbles404/catalyst/issues/279), on two futures indexes with each method `asian` or `icenearby`: one period across its two dates, each leg averaged over its own pricing days and one net payment, its quantity the window's total or a quantity a calendar day; the kernel's rules refuse a published index on either leg and an expiry-based method on either | `indexes are 1, expected two with a float_float; a spread is the first index's price less the second's`; `route is 'cleared', expected 'bilateral' on a float_float; a cleared spread is not built`; `broker of trade 1 at row 1 is 'ICAP', expected none on a float_float; a brokered spread is not built`; `spread_price is missing, expected a value in the template or a column in the ticket`; `spread_price_quantity_unit is missing, expected a value in the template or a column in the ticket`; `spread_price_quantity_unit row 2 is 'GAL', expected 'BBL' as at row 1; a batch has one spread_price_quantity_unit`; `fields cell (1, 5) is text 'fixed_price', expected a field of float_float: trade_id, ...` |
 | A `fixed_float`'s `fixed_price_currency_unit` and `fixed_price_quantity_unit`, [#273](https://github.com/gobbles404/catalyst/issues/273), the unit of its fixed price as two codes in two fields, optional and each row's own: each from the template's one value or the ticket's column, never both, and either from one while the other is from the other, `DOLLAR` on the template beside a ticket's column of `LB` and `MT`. Both or neither: one without the other is refused by the name of the one to supply, and the index's unit is never taken for the missing half. A column on the ticket holds a code on every row, a blank cell or an empty text refused by the seam as for any field but the three of a period, so a row priced in the index's own unit beside others says so, `DOLLAR` and `LB`. Left out of both, every fixed price is in the unit the index quotes in. The batch's distinct pairs are found in one pass over the two fields, nothing trimmed and no case changed; what the two codes mean is read against the unit tables when the batch is encoded, the kernel's messages, each named by its field and its trade. They are no fields of a `float_float`, whose spread price has its own two, and none of a quote template | `fixed_price_quantity_unit is missing, expected a value in the template or a column in the ticket beside fixed_price_currency_unit; a fixed price's unit is both fields, or neither for the index's quote units`; `fixed_price_currency_unit is supplied by the template and by the ticket, expected by one of them`; `fixed_price_currency_unit of trade 2 at row 2 is 'USD', expected DOLLAR or CENT` |
@@ -170,6 +170,94 @@ The spread is `2.85 - 2.50 = 0.35`. Booked at 0.35 the swap is worth nothing; at
 | a `fixed_float` on the pair | `index 1 'WAHA_GDD' is a Gas Daily index, expected a futures or a published index with two indexes on a fixed_float; a Gas Daily index is paired on a float_float alone, its average against a monthly published index` |
 | a cleared route, a named broker, a physical settlement | as on any spread and any Gas Daily index, [kernel.md](kernel.md) |
 
+## On an LME index
+
+A swap on an LME index pays a fixed price against the average of the exchange's **Official Cash** prices over a period, from [issue 383](https://github.com/gobbles404/catalyst/issues/383). It is a bilateral, financially settled `fixed_float` under `asian`: one average and one payment. The period is the row's `start_date` to its `end_date`, both days counted, and a calendar month is booked by its first and last day. The two functions and every field are the ones any batch uses.
+
+By name: `AH_index` is the cell showing the aluminium index's handle, made as [lme-schedule.md](../index-definitions/lme-schedule.md#worksheet-contract) makes one, with the three specifications below and `LOTS` named as its reporting lot; `calendars` is the cell showing the [collection](../index-definitions/collect-holiday-calendars.md) of holiday calendars; `AH_terms` is a worksheet table of one row, the fields every ticket shares, a column a field; and `AH_tickets` is the table of the tickets. `AH_terms` is shown here down the page, a line or two fields to a row.
+
+| `AH_index`'s specifications: name | lot_size | lot_unit |
+|---|---|---|
+| MT | 1 | MT |
+| LB | 1 | LB |
+| LOTS | 25 | MT |
+
+| `AH_terms`: field | value |
+|---|---|
+| trade_date | 11/02/2026 |
+| start_date, end_date | 11/09/2026, 11/13/2026 |
+| schedule_method | asian |
+| route, settlement_method | bilateral, financial |
+| settlement_frequency, quantity_per | onetime, period |
+| nearby | 1 |
+| counterparty, discount_curve_key | ACME Metals, SOFR |
+| payment_day, payment_holiday_key | 11/20/2026, NYFED |
+
+| `AH_tickets`: trade_id | quantity | quantity_unit | fixed_price | fixed_price_currency_unit | fixed_price_quantity_unit |
+|---|---|---|---|---|---|
+| 1001 | 100 | MT | 2500 | DOLLAR | MT |
+| 1002 | `=100000/0.45359237` | LB | 1.133980925 | DOLLAR | LB |
+| 1003 | `=100000/0.45359237` | LB | 2500 | DOLLAR | MT |
+| 1004 | 100 | MT | 1.133980925 | DOLLAR | LB |
+
+| Name the result | Formula | Shows |
+|---|---|---|
+| `AH_template` | `=_CreateTradeTemplate("fixed_float", AH_terms[#Headers], AH_terms)` | `30512:trade_template:14` |
+| `AH_swaps` | `=_CreateTrades(AH_template, AH_index, AH_tickets[#Headers], AH_tickets, calendars)` | `30512:trades:LME Aluminium:15` |
+| | `=util_ReadHandle(AH_swaps)` | a row a ticket |
+
+The four tickets are one trade written four ways, 100 MT at 2,500 dollars a tonne. The readback shows each as entered and, beside it, the same deal in the index's units. Some columns:
+
+| trade_id | booked_period | quantity | quantity_unit | fixed_price | fixed_price_quantity_unit | payment_date | quote_quantity | offset |
+|---|---|---|---|---|---|---|---|---|
+| 1001 | 2026-11-09 to 2026-11-13 | 100 | MT | 2500 | MT | 11/20/2026 | 100 | -250000 |
+| 1002 | 2026-11-09 to 2026-11-13 | 220462.262 | LB | 1.133980925 | LB | 11/20/2026 | 100 | -250000 |
+| 1003 | 2026-11-09 to 2026-11-13 | 220462.262 | LB | 2500 | MT | 11/20/2026 | 100 | -250000 |
+| 1004 | 2026-11-09 to 2026-11-13 | 100 | MT | 1.133980925 | LB | 11/20/2026 | 100 | -250000 |
+
+- **`quote_quantity` is tonnes**, the unit the index is quoted per, whatever word the row typed its quantity in. `quantity_unit` names a specification of the index, and the [unit tables](../globals/unit-conversions.md) restate a pound as 0.45359237 kg.
+- **`offset` is the fixed cost in dollars**, the entered price times the quantity in the price's own unit. The price's unit is the row's two fields, or dollars a tonne where the ticket types neither, as [on any index](#the-library-checks).
+- **Nothing is rounded.** Three of the four fixed costs are 250,000 exactly. Ticket 1002's, pounds times a price per pound, is the number just below it, which a cell shows as 250000.
+- **`payment_date` is the date entered**, kept as typed. A rule such as `+2bd` counts from the period's last observation on the row's payment calendar, as on any index. A prompt's own settlement date plays no part in it.
+
+### What a ticket observes
+
+Every LME trading day of its period, an equal share each: Monday to Friday less the days the exchange is closed, by the schedule's trading calendar. Each day is read on its own Cash prompt, by [the exchange's two-step rule](../index-definitions/lme-schedule.md#the-cash-prompt-of-a-day).
+
+| Observation | Cash prompt | Share | Of 100 MT |
+|---|---|---|---|
+| 11/09/2026 | 11/12/2026 | 1/5 | 20 |
+| 11/10/2026 | 11/12/2026 | 1/5 | 20 |
+| 11/11/2026 | 11/13/2026 | 1/5 | 20 |
+| 11/12/2026 | 11/16/2026 | 1/5 | 20 |
+| 11/13/2026 | 11/17/2026 | 1/5 | 20 |
+
+- **A US holiday the LME trades through is observed.** 11/11/2026 is Veterans Day: dollars do not settle, the exchange publishes its price, and the day counts.
+- **Two days may share a prompt and stay two observations.** 11/09 and 11/10 are both priced by the 11/12/2026 prompt, and each fixes on its own day.
+- **The batch keeps both dates.** Each observation holds its day and its Cash prompt, a date made from the schedule's two calendars when the batch is made. No valuation date, no listing and no price is read: a period years ahead books, and what a prompt is worth is asked by its date when the batch is valued.
+- **One average, one payment.** A period across a month end or a year end is one set of equal shares and one payment: 11/25/2026 to 12/04/2026 is eight observations of an eighth each.
+- **The readback lists no observation.** It is a row a ticket.
+
+### What an LME index refuses
+
+| Asked for | Refused as |
+|---|---|
+| `monthly` | `settlement_frequency of trade 1001 at row 1 is 'monthly', expected 'onetime' on an LME index; an average of Official Cash prices is one period across its two dates, and a month is booked by its first and last day` |
+| a method other than `asian` | `schedule_method of trade 1001 at row 1 is 'lastday', expected 'asian' on an LME index; an LME average takes the Official Cash price of every trading day of its period, and no day is a contract code's expiry` |
+| a quantity per `calday` or `month` | `quantity_per of trade 1001 at row 1 is 'calday', expected 'period' on an LME index; the quantity is the metal of the whole period` |
+| a nearby other than 1 | `nearby of trade 1001 at row 1 is 2, expected 1 on an LME index; a day is priced by its Cash prompt, and there is no contract to roll` |
+| the cleared route | `route is 'cleared', expected 'bilateral' on an LME index; a cleared average on an LME index is not built` |
+| a physical settlement | `settlement_method is 'physical', expected 'financial' with settlement_frequency = onetime of trade 1001 at row 1; a onetime period is cash settled on its average` |
+| a row with no dates, a contract code beside it or not | `trade 1001 at row 1 has no start_date and end_date, expected both on an LME index; an LME contract is a prompt date, so a period is booked by its first and last day and never by a contract_code` |
+| a period with no LME trading day, a weekend | `the window of trade 1001 at row 1 has no LME trading day from 2026-11-14 to 2026-11-15, expected a Monday to Friday the exchange is open on among the days it covers; an average observes the Official Cash price of each trading day` |
+| an observation before the schedule's `first_date` | `trade 1001 at row 1 observes 2025-12-29, before the schedule's first date, 2026-01-02; a calendar over the schedule begins there, and nothing fixes an earlier day` |
+| a second index beside it | `index 2 'LME Aluminium' is an LME index, expected a futures, Gas Daily or published index; an LME index is booked alone, and a pair with one is not built` |
+
+- **Nothing bounds a period's end.** Whether its last days are priced is the valuation's to say on the day.
+- **A period may open before `first_date`** on days the exchange is closed: 01/01/2026 to 01/09/2026 books on a schedule begun 01/02/2026.
+- **The usual refusals stand.** One date without the other, an end before its start, a quantity unit the index does not define and a price in a unit of another measure are refused as on any index, [above](#the-library-checks). A code beside both dates is kept as typed and read for nothing.
+- **The batch is not prepared or valued.** [`_PrepareTrades`](prepare-trades.md#the-library-checks) refuses it by its index, and a quote and a request for quote refuse the index, [quote.md](../quoting/quote.md#the-library-checks) and [rfq.md](../quoting/rfq.md).
+
 ## A megawatt level on a power index
 
 A flat level of power is booked in megawatts, from [issue 353](https://github.com/gobbles404/catalyst/issues/353). The desk enters the megawatts, the index's [power block](../index-definitions/power-block.md) supplies the hours, and each delivery month is valued, paid and reported in megawatt hours. A megawatt is a megawatt hour in every hour it is held, as a knot is a nautical mile in every hour sailed, so 10 MW is no amount of energy until the hours are known.
@@ -236,6 +324,8 @@ Trades
     code_entered   per row, since #172, whether it entered a contract_code, a read-only mask
     entered_codes  the texts of the rows that did, in row order, as typed, apart from the contracts
 ```
+
+On an LME index a leg holds one thing more, its own list of Cash prompt dates, in date order, each once, where a leg of another kind counts along its schedule's codes. Each observation holds the row of its prompt, and each component the row of its first observation's. They are dates and nothing of a valuation day.
 
 Every array is owned and read-only; the index, the schedule, the payment calendars and the instrument definition are held by reference, never copied. The payment terms travel with the days they gave, so a batch explains its own payment days without the template or the ticket; the template and the raw ticket themselves are not retained. The fees on the specification are read by nothing: reserves, never a contribution to value. The handle's text names the index, `30512:trades:Henry Hub NYMEX:41`, and the batch retains it as an object.
 

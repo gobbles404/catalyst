@@ -141,4 +141,4 @@ The listing rule refuses four kinds of date in the same words: a day that is no 
 - **Another curve shape.** A spline, a carry or a rate between prompts is a discussion, not a default.
 - **A unit conversion or a rounding.** The prices are in the index's quote convention as supplied.
 - **The monthly functions.** [`_CreatePriceVector`](../market-data/price-vector.md) and [`util_InterpolateContracts`](../utilities/interpolate-contracts.md) are as they were, and neither takes an LME index.
-- **Settlement, trades, quotes and risk** on an LME index.
+- **Settlement, valuation, quotes and risk** on an LME index. A batch of trades [books an average](../trades/create-trades.md#on-an-lme-index) and reads no vector.
