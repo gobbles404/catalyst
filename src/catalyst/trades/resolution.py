@@ -1149,7 +1149,7 @@ def _resolved_on_lme(
     the quantity unit a specification of the index by its exact name, the method, the
     route, the settlement, the basis and the frequency from their lists, a fixed price's
     unit both fields or neither, and each conditional field present exactly when its
-    condition holds. The index was made with a reporting lot.
+    condition holds.
 
     Each row is a window, its start_date to its end_date inclusive, _the_lme_windows: an LME
     contract is a prompt date, and no contract code names a period. Its observations are
@@ -1159,9 +1159,9 @@ def _resolved_on_lme(
     A row's payment is its date, or its rule counted from its last observation on its own
     payment calendar, as on any index; a prompt's settlement date has no part in it.
 
-    Then the kernel's rules, resolved_trades, lme_rules first among them: one index, the
-    bilateral route, `onetime`, `asian`, a quantity of the whole period and a nearby of 1,
-    each refused there, once, by its trade. Each component's contract is the row among the
+    Then the kernel's rules, resolved_trades, each applied there, once: the index was made
+    with a reporting lot, and lme_rules, one index, the bilateral route, `onetime`, `asian`,
+    a quantity of the whole period and a nearby of 1, each refused by its trade. Each component's contract is the row among the
     prompts of its first observation's Cash prompt.
 
     Work: one occurrence and one component per ticket row; `lme_days_mapped`, one per
@@ -1188,7 +1188,6 @@ def _resolved_on_lme(
     price_units, price_unit = _the_fixed_units(fields)
     _the_conditions(fields, route, settlement)
     _the_leg_fields(fields, False)
-    reporting_lot_of(index)
     trade_ids = fields.ids("trade_id")
     periods = _the_lme_windows(fields, trade_ids)
     occurrence = periods.occurrence

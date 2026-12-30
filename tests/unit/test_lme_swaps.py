@@ -718,7 +718,7 @@ def test_an_lme_index_is_booked_alone() -> None:
     )
 
 
-def test_an_index_with_no_reporting_lot_is_refused_before_any_row_is_read() -> None:
+def test_an_index_with_no_reporting_lot_is_refused_by_its_name() -> None:
     lotless = a_swap_index("aluminium", reporting_lot=None)
     assert refused(indexes=(lotless,)) == (
         "index 'LME Aluminium' has no reporting_lot, expected one of its specifications named "
