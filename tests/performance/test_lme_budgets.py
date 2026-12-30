@@ -12,6 +12,7 @@ import pytest
 from lme_fixtures import (
     CALENDARS,
     RETAINED,
+    a_swap_index,
     an_lme_index,
     dates,
     day,
@@ -22,10 +23,12 @@ from lme_fixtures import (
 )
 from lme_reference import LME_CLOSED
 from test_seam_allocation import SLACK, least_peak
+from test_trade_creation_budgets import one_row
 
 from catalyst.calendar.calendar import PERIODS_MADE, LmeCalendar, calendar
 from catalyst.excel import bridge
 from catalyst.excel.bridge import Cells
+from catalyst.globals.unit_conversions import UNITS
 from catalyst.globals.valuation_date import valuation_date
 from catalyst.index_definitions.holiday_calendar import (
     CALENDARS_COMBINED,
@@ -36,11 +39,30 @@ from catalyst.index_definitions.holiday_calendars import KEYS_BOUND
 from catalyst.index_definitions.lme_prompts import CANDIDATES_NAMED, DAYS_MAPPED, PROMPTS_LISTED
 from catalyst.index_definitions.lme_schedule import RETAINED_READ, lme_schedule
 from catalyst.instrumentation.work_counts import WorkCounter
+from catalyst.instruments.definitions import FIXED_FLOAT
+from catalyst.instruments.fields import FieldValues
 from catalyst.market.lme_price_vector import PROMPTS_PRICED, lme_price_vector
 from catalyst.market.market import lme_market
 from catalyst.market.market_history import FIXINGS_BOUND, market_history
 from catalyst.market_data.futures_fixings import futures_fixings
 from catalyst.market_data.straight_line import ANCHORS_READ, INTERPOLATIONS
+from catalyst.trades.encoding import (
+    ENCODED_COMPONENTS,
+    ENCODED_GROUPS,
+    ENCODED_OBSERVATIONS,
+    ENCODED_PAYMENT_DAYS,
+    ENCODED_SLOTS,
+)
+from catalyst.trades.preparation import prepared_trades
+from catalyst.trades.reserves import RESERVED_FEE_COMPONENTS
+from catalyst.trades.resolution import (
+    PAYMENT_RULES_READ,
+    PAYMENT_SHIFTS,
+    RESOLVED_COMPONENTS,
+    RESOLVED_OCCURRENCES,
+    trades,
+)
+from catalyst.trades.template import TradeTemplate, trade_template
 
 CallProfile = Callable[[Callable[[], object]], dict[str, int]]
 # Valued 24 December 2026 over a calendar begun 2 November: aluminium to month 123 and lead to
@@ -894,3 +916,285 @@ def test_each_step_of_the_walkthrough_makes_again_only_what_it_changed() -> None
     assert moved[PERIODS_MADE] == eleventh.dates.size and moved[DAYS_MAPPED] == built[DAYS_MAPPED]
     assert (moved[FIXINGS_BOUND], moved[ANCHORS_READ], moved[PROMPTS_PRICED]) == (2, 2, 2)
     assert set(moved) == set(built)
+
+
+# --- a batch of averages, issue 383 -------------------------------------------------------------
+# Four tickets over the week of 9 November 2026, and two thousand over the exchange's own year
+# of trading days, 1 April 2026 to 31 March 2027: the rows, the days each observes and the days
+# the batch observes in all.
+SWAPS = [(4, "2026-11-09", "2026-11-13", 5), (2_000, "2026-04-01", "2027-03-31", 251)]
+SWAP_IDS = ["four tickets over a week", "two thousand tickets over a year"]
+POUNDS = 100000 / 0.45359237
+ALUMINIUM = a_swap_index("aluminium")
+
+
+def swap_template(start: str, end: str) -> TradeTemplate:
+    """The issue's template over those two dates, paid two business days after the last."""
+    return trade_template(
+        one_row(
+            {
+                "trade_date": day("2026-11-02"),
+                "start_date": day(start),
+                "end_date": day(end),
+                "schedule_method": "asian",
+                "route": "bilateral",
+                "settlement_method": "financial",
+                "settlement_frequency": "onetime",
+                "quantity_per": "period",
+                "nearby": 1.0,
+                "counterparty": "ACME Metals",
+                "discount_curve_key": "SOFR",
+                "payment_day": "+2bd",
+                "payment_holiday_key": "NYFED",
+            }
+        )
+    )
+
+
+def swap_ticket(rows: int) -> FieldValues:
+    """That many rows, the issue's four tickets over and over: tonnes and pounds, at a price
+    per tonne and per pound."""
+    laps = rows // 4
+    return FieldValues(
+        FIXED_FLOAT,
+        rows,
+        (
+            "trade_id",
+            "quantity",
+            "quantity_unit",
+            "fixed_price",
+            "fixed_price_currency_unit",
+            "fixed_price_quantity_unit",
+        ),
+        {
+            "trade_id": np.arange(1.0, rows + 1.0),
+            "quantity": np.tile([100.0, POUNDS, POUNDS, 100.0], laps),
+            "quantity_unit": ("MT", "LB", "LB", "MT") * laps,
+            "fixed_price": np.tile([2500.0, 1.133980925, 2500.0, 1.133980925], laps),
+            "fixed_price_currency_unit": ("DOLLAR",) * rows,
+            "fixed_price_quantity_unit": ("MT", "LB", "MT", "LB") * laps,
+        },
+    )
+
+
+# The calls that make a batch, the same at four rows over a week and two thousand over a year:
+# nothing runs per row, per day or per prompt.
+SWAP_CALLS = {
+    "DatesOrTexts.of_texts": 1,
+    "FieldValues.has": 14,
+    "FieldValues.numbers": 3,
+    "FieldValues.texts": 3,
+    "UnitConversions.category": 9,
+    "UnitConversions.factor": 9,
+    "WorkCounter.__init__": 1,
+    "WorkCounter.hit": 12,
+    "_Fields.amounts": 2,
+    "_Fields.dates": 1,
+    "_Fields.days_or_rules": 1,
+    "_Fields.has": 28,
+    "_Fields.ids": 1,
+    "_Fields.keys": 1,
+    "_Fields.labels": 4,
+    "_Fields.nearbys": 1,
+    "_Fields.numbers": 2,
+    "_Fields.one_text": 2,
+    "_Fields.period_dates": 2,
+    "_Fields.period_texts": 1,
+    "_Fields.rows": 17,
+    "_Fields.texts": 9,
+    "_Fields.where": 9,
+    "_business_days_on": 1,
+    "_distinct": 2,
+    "_distinct_texts": 7,
+    "_each_distinct": 5,
+    "_each_distinct.<locals>.<lambda>": 6,
+    "_fields": 1,
+    "_frozen_days": 5,
+    "_frozen_ids": 1,
+    "_frozen_numbers": 2,
+    "_frozen_rows": 8,
+    "_live_on_the_payment_day": 1,
+    "_payments_after_observations": 1,
+    "_resolved_on_lme": 1,  # the LME resolution, once: no schedule code and no ticket code read
+    "_summed_once": 2,
+    "_the_amounts": 1,
+    "_the_averaged": 1,
+    "_the_brokered": 1,
+    "_the_calculation_periods": 1,
+    "_the_calendars": 1,
+    "_the_choices": 3,
+    "_the_clearing_house": 1,
+    "_the_component_column": 2,
+    "_the_component_quantity": 1,
+    "_the_components": 1,
+    "_the_conditions": 1,
+    "_the_contract_column": 1,
+    "_the_contract_periods": 1,
+    "_the_curve_axes": 1,
+    "_the_day_axis": 1,
+    "_the_exposures": 1,
+    "_the_fixed_coefficient": 1,
+    "_the_fixed_unit": 2,  # dollars a tonne and dollars a pound, read once each
+    "_the_fixed_units": 1,
+    "_the_group_offsets": 1,
+    "_the_groups": 1,
+    "_the_hourly_components": 1,
+    "_the_keys": 1,
+    "_the_leg": 1,
+    "_the_leg_fields": 1,
+    "_the_leg_selections": 1,
+    "_the_lme_windows": 1,  # each row its two dates,
+    "_the_method": 1,
+    "_the_monthly_components": 1,
+    "_the_nearbys": 1,
+    "_the_occurrences": 1,
+    "_the_payment": 1,
+    "_the_payment_axes": 1,
+    "_the_payment_terms": 1,
+    "_the_payments": 1,
+    "_the_price_leg": 1,
+    "_the_price_units": 1,
+    "_the_prices": 1,
+    "_the_references": 1,  # the encoding reads each observation's prompt row and derives nothing
+    "_the_required": 1,
+    "_the_required.<locals>.<genexpr>": 3,
+    "_the_selections": 1,
+    "_the_slots": 1,
+    "_the_union": 1,
+    "averages_an_lme_window": 1,  # its method's rule, one comparison
+    "averages_pricing_days": 1,
+    "calendar_key": 1,
+    "calendar_named": 1,
+    "cash_prompts": 1,  # and the Cash rule over every day at once, never again in the encoding
+    "choice": 5,
+    "encoded": 1,
+    "fee_lots": 1,
+    "finite_prices": 1,
+    "finite_quantities": 1,
+    "frequency_rules": 1,
+    "hourly_rules": 1,
+    "keyed_calendar": 1,
+    "last_days": 2,
+    "lme_observations": 1,  # every window's trading days in one count and one offset,
+    "lme_rules": 1,  # what a batch on an LME index is, held once, in the kernel
+    "month_bounds": 3,
+    "nearby_rules": 1,
+    "observations": 1,
+    "onetime_components": 1,
+    "payment_rule_of": 1,
+    "payments_after_observations": 1,
+    "price_words": 2,
+    "quantity_per_of": 1,
+    "read_offset": 1,
+    "reporting_lot_of": 1,  # the kernel's, the one look at the index's lot
+    "reserves": 1,
+    "resolve_periods": 1,  # by the periods' own step, with no schedule to look a month up in
+    "resolved": 1,
+    "resolved_trades": 1,
+    "route_of": 1,
+    "schedule_method_of": 1,
+    "settled_quantities": 1,
+    "settlement_frequency_of": 1,
+    "settlement_of": 1,
+    "shift_days": 1,
+    "specification_words": 1,
+    "spread_unit": 1,
+    "the_ruled_days": 1,
+    "the_ruled_days.<locals>.<lambda>": 1,
+    "the_ruled_days.<locals>.row_of": 2,
+    "the_sizes": 3,  # a tonne and a pound in the quote unit, and each in each price's unit
+    "the_specification": 2,  # MT and LB, each distinct word once
+    "trade_schedule_of": 1,  # the kernel's
+    "trades": 1,
+    "whole_trade_ids": 1,
+}
+SWAP_NUMPY = {
+    "ndarray.all": 2,
+    "ndarray.any": 48,
+    "ndarray.argsort": 27,
+    "ndarray.astype": 45,
+    "ndarray.cumsum": 26,
+    "ndarray.flatten": 23,
+    "ndarray.nonzero": 2,
+    "ndarray.ravel": 2,
+    "ndarray.repeat": 5,
+    "ndarray.reshape": 20,
+    "ndarray.round": 1,
+    "ndarray.searchsorted": 5,
+    "ndarray.setflags": 59,
+    "ndarray.sort": 4,
+    "ndarray.sum": 1,
+    "ndarray.tolist": 1,
+    "ndarray.transpose": 2,
+    "ndarray.view": 2,
+    "numpy._is_view_safe_cast": 2,
+    "numpy._make_extobj": 8,
+    "numpy._unique_hash": 4,
+    "numpy.arange": 7,
+    "numpy.array": 35,
+    "numpy.asanyarray": 49,
+    "numpy.asarray": 1,
+    "numpy.ascontiguousarray": 1,
+    "numpy.empty": 57,
+    "numpy.fromiter": 1,
+    "numpy.normalize_axis_index": 5,
+    "numpy.promote_types": 2,
+    "numpy.zeros": 8,
+    "ufunc.reduce": 52,
+}
+
+
+@pytest.mark.parametrize(("rows", "start", "end", "days"), SWAPS, ids=SWAP_IDS)
+def test_a_batch_of_averages_is_made_in_the_same_calls_whatever_its_rows_and_days(
+    rows: int,
+    start: str,
+    end: str,
+    days: int,
+    call_profile: CallProfile,
+    numpy_calls: CallProfile,
+) -> None:
+    template, ticket = swap_template(start, end), swap_ticket(rows)
+    counter = WorkCounter()
+    batch = trades((ALUMINIUM,), ticket, template, UNITS, counter, CALENDARS)
+    observed = rows * days
+    assert batch.encoded.legs[0].observations.date.size == observed
+    # The work it reports: a row is one component, a day of a row one observation, mapped to
+    # its Cash prompt once, and a day of the batch one slot whatever rows observe it.
+    assert counter.freeze().as_dict() == {
+        RESOLVED_OCCURRENCES: rows,
+        RESOLVED_COMPONENTS: rows,
+        DAYS_MAPPED: observed,
+        ENCODED_COMPONENTS: rows,
+        ENCODED_OBSERVATIONS: observed,
+        ENCODED_SLOTS: days,
+        ENCODED_GROUPS: 1,
+        ENCODED_PAYMENT_DAYS: 1,
+        KEYS_BOUND: 1,
+        PAYMENT_RULES_READ: 1,
+        PAYMENT_SHIFTS: 1,
+        RESERVED_FEE_COMPONENTS: 0,
+    }
+
+    def make() -> object:
+        return trades((ALUMINIUM,), ticket, template, UNITS, WorkCounter(), CALENDARS)
+
+    assert call_profile(make) == SWAP_CALLS
+    assert numpy_calls(make) == SWAP_NUMPY
+    # A batch's transient peak, the observations' columns and the temporaries over them: 98
+    # bytes an observation, measured 24,855 at 20 observations and 49,164,261 at 502,000.
+    assert least_peak(make) <= 98 * observed + 26 * SLACK
+
+
+def test_a_refused_preparation_reads_nothing() -> None:
+    batch = trades(
+        (ALUMINIUM,),
+        swap_ticket(4),
+        swap_template("2026-11-09", "2026-11-13"),
+        UNITS,
+        WorkCounter(),
+        CALENDARS,
+    )
+    counter = WorkCounter()
+    with pytest.raises(ValueError, match="preparing trades on an LME index is not supported"):
+        prepared_trades(batch.encoded, (), counter)
+    assert counter.freeze().as_dict() == {}
