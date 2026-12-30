@@ -1626,6 +1626,14 @@ def _words(kind: type[object]) -> str:
     return re.sub(r"(?<!^)(?=[A-Z])", " ", kind.__name__).lower()
 
 
+def _one_of(kinds: tuple[type[object], ...]) -> str:
+    """The kinds a handle may be of, named as a choice in a message: one alone, `curve`, two
+    joined by or, `curve or other`, and three or more with commas and one last or, `curve,
+    other or third`, the way a list is said aloud."""
+    *first, last = [_words(kind) for kind in kinds]
+    return f"{', '.join(first)} or {last}" if first else last
+
+
 def _publish(
     kind: type[object],
     tag: str,
@@ -2070,11 +2078,11 @@ def _handle_form(
             # A vector names the kinds it collects: the seam's own types are no kind, and a
             # vector of any kind would hand a function objects it could not take together.
             return None
-        one = f"{' or '.join(_words(kind) for kind in kinds)} handle"
+        one = f"{_one_of(kinds)} handle"
         return f"{one}s in a cell, a row or a column", partial(_resolve_each, kinds, one, spec.name)
     kinds = _handle_kinds(spec.annotation)
     if kinds is not None:
-        expected = f"{' or '.join(_words(kind) for kind in kinds)} handle"
+        expected = f"{_one_of(kinds)} handle"
         return expected, partial(_resolve, kinds, expected, spec.name)
     kind = _handle_kind(spec.annotation)
     if kind is None:

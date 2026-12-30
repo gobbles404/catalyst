@@ -423,7 +423,7 @@ namespace Catalyst.Host.Tests
             yield return new object[] { "_PrepareTrades", new object[] { "x:trades:gas:9", "y:market_history:gas:9" }, "#ERROR _PrepareTrades: trades is text 'x:trades:gas:9' naming no live object, expected trades handle" };
             yield return new object[] { "_EvaluateTrades", new object[] { ExcelEmpty.Value, ExcelMissing.Value, ExcelMissing.Value }, "#ERROR _EvaluateTrades: prepared is blank, expected prepared trades handle" };
             yield return new object[] { "_ReportValues", new object[] { 1.0 }, "#ERROR _ReportValues: results is number 1.0, expected trade results or cashflow results handle" };
-            yield return new object[] { "_ReportRisk", new object[] { ExcelEmpty.Value, "all", "day" }, "#ERROR _ReportRisk: results is blank, expected trade results or aggregate results or cashflow results handle" };
+            yield return new object[] { "_ReportRisk", new object[] { ExcelEmpty.Value, "all", "day" }, "#ERROR _ReportRisk: results is blank, expected trade results, aggregate results or cashflow results handle" };
             yield return new object[] { "_ReportReserves", new object[] { ExcelEmpty.Value }, "#ERROR _ReportReserves: results is blank, expected trade results handle" };
             yield return new object[] { "_ReportPowerExposure", new object[] { ExcelEmpty.Value }, "#ERROR _ReportPowerExposure: results is blank, expected trade results or aggregate results handle" };
             yield return new object[] { "_ReportPowerExposure", new object[] { ExcelMissing.Value }, "#ERROR _ReportPowerExposure: results is missing, expected trade results or aggregate results handle" };
@@ -2003,7 +2003,7 @@ namespace Catalyst.Host.Tests
             Assert.Equal(36000.0, (double)((object[,])Seam.Call("_ReportValues", later))[2, 0], 6);
             Assert.Equal(34000.0, (double)((object[,])Seam.Call("_ReportValues", results))[2, 0], 6);
             Assert.Equal("#ERROR _EvaluateTrades: prepared is trades handle '" + trades + "', expected prepared trades handle", Seam.Call("_EvaluateTrades", trades, market, ExcelMissing.Value));
-            Assert.Equal("#ERROR _ReportRisk: results is prepared trades handle '" + prepared + "', expected trade results or aggregate results or cashflow results handle", Seam.Call("_ReportRisk", prepared, "all", "day"));
+            Assert.Equal("#ERROR _ReportRisk: results is prepared trades handle '" + prepared + "', expected trade results, aggregate results or cashflow results handle", Seam.Call("_ReportRisk", prepared, "all", "day"));
             // Since #180, aggregate-risk-excel-integration.md: the results collected twice down a column,
             // one collection handle of its own kind, and the same reader over it, every Total doubled on
             // the same axis under the same labels; one result alone collected as itself; the readback's
@@ -2066,7 +2066,7 @@ namespace Catalyst.Host.Tests
             // whole, and the reader over the failed collection shows that text once behind its own wrapper.
             var broken = (string)Seam.Call("_AggregateResults", Column(results, "#ERROR _EvaluateTrades: ValueError: x"));
             Assert.Equal("#ERROR _AggregateResults: result_handles cell (2, 1) is the creator's failure, expected trade results or cashflow results handle: #ERROR _EvaluateTrades: ValueError: x", broken);
-            Assert.Equal("#ERROR _ReportRisk: results is the creator's failure, expected trade results or aggregate results or cashflow results handle: #ERROR _EvaluateTrades: ValueError: x", Seam.Call("_ReportRisk", broken, "all", "day"));
+            Assert.Equal("#ERROR _ReportRisk: results is the creator's failure, expected trade results, aggregate results or cashflow results handle: #ERROR _EvaluateTrades: ValueError: x", Seam.Call("_ReportRisk", broken, "all", "day"));
         }
 
         // A key of two names, holiday-keys.md: the ticket's calendars A, listing 14 October 2026 twice

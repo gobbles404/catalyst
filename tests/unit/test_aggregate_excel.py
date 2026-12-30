@@ -504,7 +504,7 @@ def test_a_failed_source_shows_the_creators_failure_once_through_the_collection(
         f"trade results or cashflow results handle: {failed}"
     )
     assert ENTRY["_ReportRisk"](collection, "all", "day") == (
-        "#ERROR _ReportRisk: results is the creator's failure, expected trade results or "
+        "#ERROR _ReportRisk: results is the creator's failure, expected trade results, "
         f"aggregate results or cashflow results handle: {failed}"
     )
     assert ENTRY["util_ReadHandle"](collection) == (
@@ -650,11 +650,11 @@ def test_the_collector_refuses_its_inputs_at_their_cells_and_publishes_nothing(
 def test_the_reader_takes_either_kind_and_the_other_reports_take_one(sheet: dict[str, Any]) -> None:
     agg = collected(sheet["b2"], sheet["b3"])
     assert ENTRY["_ReportRisk"](sheet["hng"], "all", "day") == (
-        f"#ERROR _ReportRisk: results is index handle {sheet['hng']!r}, expected trade results or "
+        f"#ERROR _ReportRisk: results is index handle {sheet['hng']!r}, expected trade results, "
         "aggregate results or cashflow results handle"
     )
     assert ENTRY["_ReportRisk"](None, "all", "day") == (
-        "#ERROR _ReportRisk: results is blank, expected trade results or aggregate results or "
+        "#ERROR _ReportRisk: results is blank, expected trade results, aggregate results or "
         "cashflow results handle"
     )
     assert ENTRY["_ReportValues"](agg) == (
