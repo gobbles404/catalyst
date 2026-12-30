@@ -23,6 +23,7 @@ from lme_fixtures import (
     CALENDARS,
     FIRST,
     LOT_TONNES,
+    NYFED,
     a_swap_index,
     an_lme_calendar,
     dates,
@@ -31,7 +32,7 @@ from lme_fixtures import (
     serial,
     swap_index_on_the_sheet,
 )
-from lme_reference import CASH, DOLLARS_CLOSED, LME_CLOSED, OBSERVATION
+from lme_reference import CASH, DOLLARS_CLOSED, LME_CLOSED, NYFED_CLOSED, OBSERVATION
 from numpy.typing import NDArray
 from test_create_trades import NG, a_template, a_ticket
 from test_fixed_price_unit import an_index
@@ -61,6 +62,19 @@ from catalyst.trades.terms import (
 )
 
 ALUMINIUM = a_swap_index("aluminium")
+# A futures index quoted as aluminium is, dollars a tonne, with the same three specifications:
+# what the same fields and rows do on an index with contract codes.
+AH_LIKE = an_index(
+    "AH_LIKE",
+    ("DOLLAR", "MT"),
+    (("MT", 1.0, "MT"), ("LB", 1.0, "LB"), ("LOTS", 25.0, "MT")),
+    reports="LOTS",
+)
+# What every refusal of a row's dates on an LME index ends in.
+LME_DATES = (
+    "expected both on an LME index; an LME contract is a prompt date, so a period is booked by "
+    "its first and last day and never by a contract_code"
+)
 EXPECTED = "expected a futures, Gas Daily or published index"
 # The issue's ticket: the fields the four rows share, 9 to 13 November 2026, paid on the 20th.
 TEMPLATE: dict[str, object] = {
@@ -307,6 +321,46 @@ def test_a_payment_rule_counts_from_the_last_observation_on_the_payment_calendar
     assert paid(booked(fields=on_lme)) == ["2026-11-11"]
 
 
+def test_a_payment_counted_on_the_dollars_calendar_steps_over_a_holiday_it_shares() -> None:
+    # The payment is counted on the row's calendar and on no other. From Thursday 24 December
+    # 2026 a business day on NYFED steps over Christmas Day, a holiday of New York's and the
+    # LME's both, and lands on Monday the 28th, a holiday in London alone, when dollars settle.
+    assert paid(windowed("2026-12-21", "2026-12-24")) == ["2026-12-28"]
+    # From Thursday 31 December 2026 it steps over New Year's Day, both's again.
+    assert paid(windowed("2026-12-29", "2026-12-31")) == ["2027-01-04"]
+    # And from Friday 28 May 2027 over Memorial Day, the LME's spring holiday too.
+    assert paid(windowed("2027-05-24", "2027-05-28")) == ["2027-06-01"]
+    # A date typed on a holiday is the row's own all the same, never rolled.
+    typed = template(end_date=day("2026-12-24"), payment_day=day("2026-12-25"))
+    assert paid(booked(fields={**typed, "start_date": day("2026-12-21")})) == ["2026-12-25"]
+
+
+def test_the_lmes_calendar_or_the_two_joined_would_keep_a_payment_off_a_london_holiday() -> None:
+    # Why the dollar's calendar is named alone and whole: on the LME's, or on the two joined,
+    # a payment waits out Monday 28 December 2026 as well, a day dollars do settle.
+    week = {"start_date": day("2026-12-21"), "end_date": day("2026-12-24"), "payment_day": "+1bd"}
+    for key in ("LME", "LME+NYFED", "NYFED+LME"):
+        fields = template(**week, payment_holiday_key=key)
+        assert paid(booked(fields=fields)) == ["2026-12-29"], key
+    assert paid(booked(fields=template(**week))) == ["2026-12-28"]
+
+
+def test_the_dollars_calendar_is_whole_and_no_settlement_day_moves_for_it() -> None:
+    # NYFED lists every Federal Reserve holiday, the 22 the LME is closed on among them:
+    # Christmas Day and New Year's Day, and Memorial Day, the LME's spring holiday.
+    np.testing.assert_array_equal(NYFED.holiday, NYFED_CLOSED)
+    shared = np.intersect1d(NYFED_CLOSED, LME_CLOSED)
+    assert shared.size == 22
+    assert {"2026-12-25", "2027-01-01", "2027-05-31"} <= {str(d) for d in shared}
+    assert np.datetime64("2026-12-28") not in NYFED_CLOSED  # London's alone
+    # Less the LME's days it is the list archived with the exchange's checker, to the day, so
+    # the days a prompt can settle on, the two calendars together, are as they were.
+    np.testing.assert_array_equal(np.setdiff1d(NYFED_CLOSED, LME_CLOSED), DOLLARS_CLOSED)
+    np.testing.assert_array_equal(
+        np.union1d(LME_CLOSED, NYFED_CLOSED), np.union1d(LME_CLOSED, DOLLARS_CLOSED)
+    )
+
+
 def test_a_payment_before_the_last_observation_is_refused_by_its_trade() -> None:
     assert refused(fields=template(payment_day=day("2026-11-12"))) == (
         "trade 1001 at row 1 pays on 2026-11-12, expected its last observation, 2026-11-13, "
@@ -524,14 +578,8 @@ def test_a_unit_the_index_or_the_tables_do_not_hold_is_refused_in_the_usual_word
 def test_the_same_four_tickets_on_a_futures_index_are_the_same_quantities_and_costs() -> None:
     # The fields, the units and the fixed cost are the instrument's and no index's: on a
     # futures index quoted in dollars a tonne the four rows make the numbers they make here.
-    futures = an_index(
-        "AH_LIKE",
-        ("DOLLAR", "MT"),
-        (("MT", 1.0, "MT"), ("LB", 1.0, "LB"), ("LOTS", 25.0, "MT")),
-        reports="LOTS",
-    )
     there = trades(
-        (futures,), a_ticket(ticket(*FOUR)), a_template(TEMPLATE), UNITS, WorkCounter(), CALENDARS
+        (AH_LIKE,), a_ticket(ticket(*FOUR)), a_template(TEMPLATE), UNITS, WorkCounter(), CALENDARS
     )
     here = booked(*FOUR)
     assert there.encoded.offset.tolist() == here.encoded.offset.tolist()
@@ -641,9 +689,11 @@ def test_a_row_books_by_its_two_dates_and_never_by_a_code() -> None:
         "LME contract is a prompt date, so a period is booked by its first and last day and "
         "never by a contract_code"
     )
+    # No period field anywhere: the two dates are asked for, and no code in their place.
     assert refused(fields=no_dates) == (
-        "contract_code is missing, expected a value in the template or a column in the ticket, "
-        "or start_date and end_date in its place"
+        "start_date and end_date are missing, expected both in the template or the ticket on an "
+        "LME index; an LME contract is a prompt date, so a period is booked by its first and "
+        "last day and never by a contract_code"
     )
     # A code beside both dates is kept as typed and read for nothing, as on any index.
     labelled = booked(fields={**TEMPLATE, "contract_code": "November average"})
@@ -651,11 +701,58 @@ def test_a_row_books_by_its_two_dates_and_never_by_a_code() -> None:
     assert observed_days(labelled) == list(WEEK)
 
 
-def test_half_a_pair_and_a_reversed_pair_are_refused_in_the_periods_own_words() -> None:
+def test_one_date_without_the_other_is_refused_by_its_trade_and_asks_for_no_code() -> None:
     assert refused(fields=template(end_date=None)) == (
+        f"trade 1001 at row 1 has a start_date, 2026-11-09, and no end_date, {LME_DATES}"
+    )
+    assert refused(fields=template(start_date=None)) == (
+        f"trade 1001 at row 1 has an end_date, 2026-11-13, and no start_date, {LME_DATES}"
+    )
+    # Down a ticket's columns, the first row short of a date is the one named, with its date.
+    assert (
+        refused(
+            TONNES_AT_TONNE,
+            TONNES_AT_TONNE,
+            TONNES_AT_TONNE,
+            fields=template(start_date=None, end_date=None),
+            start_date=[day("2026-11-09"), day("2026-11-16"), None],
+            end_date=[day("2026-11-13"), None, day("2026-11-20")],
+        )
+        == f"trade 1002 at row 2 has a start_date, 2026-11-16, and no end_date, {LME_DATES}"
+    )
+
+
+def test_no_refusal_of_a_rows_dates_on_an_lme_index_offers_a_contract_code() -> None:
+    # A code cannot be booked by here, so no refusal may send the desk to one: each says the
+    # two dates are wanted and that a code is not.
+    no_dates = template(start_date=None, end_date=None)
+    said = [
+        refused(fields=no_dates),
+        refused(fields={**no_dates, "contract_code": "X26"}),
+        refused(fields=template(end_date=None)),
+        refused(fields=template(start_date=None)),
+    ]
+    for message in said:
+        assert "expected both" in message and "on an LME index" in message
+        assert message.endswith("and never by a contract_code")
+        assert "or neither and a contract_code" not in message
+        assert "contract_code is missing" not in message
+
+
+def test_an_index_with_codes_keeps_the_periods_own_words_for_its_dates() -> None:
+    # There a code does stand in for the dates, and the words that say so are as they were.
+    assert refused(indexes=(AH_LIKE,), fields=template(end_date=None)) == (
         "start_date is 2026-11-09 without end_date row 1, expected both dates, the period's "
         "first and last day, or neither and a contract_code"
     )
+    no_dates = template(start_date=None, end_date=None)
+    assert refused(indexes=(AH_LIKE,), fields=no_dates) == (
+        "contract_code is missing, expected a value in the template or a column in the ticket, "
+        "or start_date and end_date in its place"
+    )
+
+
+def test_an_end_before_its_start_is_refused_in_the_periods_own_words() -> None:
     backwards = template(start_date=day("2026-11-13"), end_date=day("2026-11-09"))
     assert refused(fields=backwards) == (
         "end_date is 2026-11-09, expected a day on or after start_date, 2026-11-13"

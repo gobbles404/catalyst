@@ -127,6 +127,23 @@ SCHEDULE_CODES_READ = "schedule_codes_read"  # codes of the index's schedule rea
 # books by its dates has its code, if any, read for nothing and counted here for nothing.
 TICKET_CODES_READ = "ticket_codes_read"
 PERIOD_FIELDS: Final = ("contract_code", "start_date", "end_date")
+# What a batch that names no period field is told: on an index with contract codes, a code or
+# the two dates; on an LME index, issue 383, the two dates alone, since an LME contract is a
+# prompt date and no code names a period. LME_DATES is what every refusal of a row's dates on
+# an LME index ends in, so that none sends the desk to a contract code it cannot book by.
+NO_PERIOD: Final = (
+    "contract_code is missing, expected a value in the template or a column in the ticket, or "
+    "start_date and end_date in its place"
+)
+LME_DATES: Final = (
+    "expected both on an LME index; an LME contract is a prompt date, so a period is booked by "
+    "its first and last day and never by a contract_code"
+)
+NO_LME_PERIOD: Final = (
+    "start_date and end_date are missing, expected both in the template or the ticket on an LME "
+    "index; an LME contract is a prompt date, so a period is booked by its first and last day "
+    "and never by a contract_code"
+)
 # The second leg's two fields, since two-index-fixed-float.md, present exactly with two indexes.
 # The field a second leg adds, since two-index-one-price.md the one: the second index's method;
 # the fixed price is the trade's, entered once.
@@ -847,18 +864,17 @@ def _fields(template: TradeTemplate, ticket: FieldValues) -> _Fields:
     return _Fields(template, ticket)
 
 
-def _the_required(fields: _Fields) -> None:
+def _the_required(fields: _Fields, no_period: str = NO_PERIOD) -> None:
     """Every field the definition always requires, present in one of the two, in the definition's
     order; at the contract code's place some period field, a code or a date, named by either,
     since the code was the required field before the dates could stand in for it: which rows
-    hold which, and whether each holds a whole period, is the periods' own rule since #172."""
+    hold which, and whether each holds a whole period, is the periods' own rule since #172.
+    `no_period` is what a batch naming none of the three is told, the caller's words for its
+    index: a code or the two dates, or on an LME index the two dates alone."""
     for field in fields.template.instrument.fields:
         if field.name == "contract_code":
             if not any(fields.has(name) for name in PERIOD_FIELDS):
-                raise ValueError(
-                    "contract_code is missing, expected a value in the template or a column in "
-                    "the ticket, or start_date and end_date in its place"
-                )
+                raise ValueError(no_period)
         elif field.required and not fields.has(field.name):
             raise ValueError(
                 f"{field.name} is missing, expected a value in the template or a column in the "
@@ -1152,7 +1168,8 @@ def _resolved_on_lme(
     condition holds.
 
     Each row is a window, its start_date to its end_date inclusive, _the_lme_windows: an LME
-    contract is a prompt date, and no contract code names a period. Its observations are
+    contract is a prompt date, and no contract code names a period, so a batch or a row
+    without both dates is refused in words that ask for the dates alone. Its observations are
     the window's LME trading days, an equal share each, each holding its Cash prompt, and
     the batch's prompts are the distinct ones in date order, lme_observations, made from
     the schedule's two calendars alone, with no valuation date and no price vector read.
@@ -1171,7 +1188,7 @@ def _resolved_on_lme(
     fields = _fields(template, ticket)
     if template.instrument is FLOAT_FLOAT:
         spread_legs(1)
-    _the_required(fields)
+    _the_required(fields, NO_LME_PERIOD)
     specifications, by_unit = _each_distinct(
         fields,
         "quantity_unit",
@@ -1245,22 +1262,28 @@ def _the_lme_windows(fields: _Fields, trade_ids: NDArray[np.int64] | None) -> Ro
     """Each row's period on an LME index, issue 383: the days from its start_date to its
     end_date inclusive, one component a row whatever months it crosses. A row holds both
     dates: an LME contract is a prompt date, so no contract code names a period, and the
-    first row with neither date is refused by its trade before any code is read. A code
-    beside both dates is kept as entered text and read for nothing, as on any index. Then
-    the periods' own rules, resolve_periods, in its words: one date without the other, and
-    an end before its start, each by its row. No schedule is read, a window being bound to
-    no contract: its days' Cash prompts are the observations' to make."""
+    first row that does not hold both is refused by its trade, before any code is read and
+    in words that ask for the dates alone, LME_DATES: a row with neither, a contract code
+    beside it or not, and a row with one of the two, named with the date it holds. The
+    periods' own refusal of half a pair offers a contract code in the dates' place, which no
+    row here can book by, so it is never reached. A code beside both dates is kept as
+    entered text and read for nothing, as on any index. Then the periods' own rule,
+    resolve_periods, in its words: an end before its start, by its row. No schedule is
+    read, a window being bound to no contract: its days' Cash prompts are the observations'
+    to make."""
     code_on, codes = fields.period_texts("contract_code")
     start_on, starts = fields.period_dates("start_date")
     end_on, ends = fields.period_dates("end_date")
-    undated = ~(start_on | end_on)
+    undated = ~(start_on & end_on)
     if undated.any():
         i = int(undated.argmax())
-        raise ValueError(
-            f"{named_trade(trade_ids, i)} has no start_date and end_date, expected both on an "
-            "LME index; an LME contract is a prompt date, so a period is booked by its first "
-            "and last day and never by a contract_code"
-        )
+        if start_on[i]:
+            held = f"a start_date, {starts[int(np.count_nonzero(start_on[:i]))]}, and no end_date"
+        elif end_on[i]:
+            held = f"an end_date, {ends[int(np.count_nonzero(end_on[:i]))]}, and no start_date"
+        else:
+            held = "no start_date and end_date"
+        raise ValueError(f"{named_trade(trade_ids, i)} has {held}, {LME_DATES}")
     every = np.ones(fields.rows, dtype=np.bool_)  # each row one window
     return resolve_periods(code_on, codes, start_on, starts, end_on, ends, fields.where, every, ())
 

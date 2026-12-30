@@ -5648,7 +5648,10 @@ namespace Catalyst.Host.Tests
         private static string LmeHolidays()
         {
             var lme = (string)Seam.Call("_CreateHolidayCalendar", "LME", Column(46381.0, 46384.0, 46388.0, 46472.0, 46475.0, 46510.0, 46538.0, 46629.0, 46748.0, 46749.0, 46755.0, 46857.0, 46860.0, 46874.0, 46902.0, 46993.0, 47112.0, 47113.0, 47119.0, 47207.0, 47210.0, 47245.0, 47266.0, 47357.0, 47477.0, 47478.0, 47484.0, 47592.0, 47595.0, 47609.0, 47630.0, 47721.0, 47842.0, 47843.0));
-            var nyfed = (string)Seam.Call("_CreateHolidayCalendar", "NYFED", Column(46337.0, 46352.0, 46405.0, 46433.0, 46573.0, 46636.0, 46671.0, 46702.0, 46716.0, 46769.0, 46804.0, 46923.0, 46938.0, 47000.0, 47035.0, 47080.0, 47133.0, 47168.0, 47288.0, 47303.0, 47364.0, 47399.0, 47434.0, 47444.0, 47504.0, 47532.0, 47653.0, 47668.0, 47728.0, 47770.0, 47798.0, 47815.0));
+            var nyfed = (string)Seam.Call("_CreateHolidayCalendar", "NYFED", Column(46337.0, 46352.0, 46405.0, 46433.0, 46573.0, 46636.0, 46671.0, 46702.0, 46716.0, 46769.0, 46804.0, 46923.0, 46938.0, 47000.0, 47035.0, 47080.0, 47133.0, 47168.0, 47288.0, 47303.0, 47364.0, 47399.0, 47434.0, 47444.0, 47504.0, 47532.0, 47653.0, 47668.0, 47728.0, 47770.0, 47798.0, 47815.0,
+                // and the dollar's holidays the LME is closed on too, from Christmas Day 2026: the
+                // Federal Reserve's list whole, since a payment is counted on it alone.
+                46381.0, 46388.0, 46538.0, 46902.0, 47112.0, 47119.0, 47266.0, 47477.0, 47484.0, 47630.0, 47842.0));
             return (string)Seam.Call("_CollectHolidayCalendars", Column(lme, nyfed));
         }
 
@@ -5930,6 +5933,23 @@ namespace Catalyst.Host.Tests
             // What an LME index refuses, by the trade: a monthly strip, and a weekend.
             Assert.Equal("#ERROR _CreateTrades: ValueError: settlement_frequency of trade 1001 at row 1 is 'monthly', expected 'onetime' on an LME index; an average of Official Cash prices is one period across its two dates, and a month is booked by its first and last day", Book(Template(46335.0, 46339.0, "monthly")));
             Assert.Equal("#ERROR _CreateTrades: ValueError: the window of trade 1001 at row 1 has no LME trading day from 2026-11-14 to 2026-11-15, expected a Monday to Friday the exchange is open on among the days it covers; an average observes the Official Cash price of each trading day", Book(Template(46340.0, 46341.0, "onetime")));
+            // A payment rule is counted on the dollar's calendar alone, which is whole: from
+            // Thursday 24 December 2026 a business day steps over Christmas Day, both calendars'
+            // holiday, onto Monday the 28th, London's alone; from the 31st over New Year's Day.
+            // The two calendars joined would hold the first payment to the 29th.
+            object Paid(double start, double end, string key)
+            {
+                var ruled = (string)Seam.Call("_CreateTradeTemplate", "fixed_float", fields, Row(46328.0, start, end, "asian", "bilateral", "financial", "onetime", "period", 1.0, "ACME Metals", "SOFR", "+1bd", key));
+                var read = (object[,])Seam.Call("util_ReadHandle", (string)Book(ruled));
+                return read[2, Enumerable.Range(0, read.GetLength(1)).First(j => (read[0, j] as string) == "payment_date")];
+            }
+            Assert.Equal(46384.0, Paid(46377.0, 46380.0, "NYFED"));
+            Assert.Equal(46391.0, Paid(46385.0, 46387.0, "NYFED"));
+            Assert.Equal(46385.0, Paid(46377.0, 46380.0, "LME+NYFED"));
+            // A missing date is refused in the LME's own words, which offer no contract code.
+            var short_fields = Row("trade_date", "start_date", "schedule_method", "route", "settlement_method", "settlement_frequency", "quantity_per", "nearby", "counterparty", "discount_curve_key", "payment_day", "payment_holiday_key");
+            var no_end = (string)Seam.Call("_CreateTradeTemplate", "fixed_float", short_fields, Row(46328.0, 46335.0, "asian", "bilateral", "financial", "onetime", "period", 1.0, "ACME Metals", "SOFR", 46346.0, "NYFED"));
+            Assert.Equal("#ERROR _CreateTrades: ValueError: trade 1001 at row 1 has a start_date, 2026-11-09, and no end_date, expected both on an LME index; an LME contract is a prompt date, so a period is booked by its first and last day and never by a contract_code", Book(no_end));
             // And the one function that takes the batch refuses it by its index, over the
             // index's own history, valued the 10th with Monday's price fixed.
             var tenth = (string)Seam.Call("_CreateCalendar", (string)Seam.Call("_CreateValuationDate", 46336.0, 0.0), index);

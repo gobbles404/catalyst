@@ -4060,6 +4060,17 @@ $formulas = [ordered]@{
     '=_CreateTrades(AOK10,HSTACK(AOK3,ANC22),APA1:APF1,APA2:APF5,ANC3)' = "#ERROR _CreateTrades: ValueError: index 1 'LME Aluminium' is an LME index, expected a futures, Gas Daily or published index; an LME index is booked alone, and a pair with one is not built"
     # And the one function that takes the batch refuses it by its index.
     '=_PrepareTrades(AOK11,ANS9)' = "#ERROR _PrepareTrades: ValueError: the trades' index 'LME Aluminium' is an LME index, expected a futures, Gas Daily or published index; preparing trades on an LME index is not supported"
+    # The payment calendar is the dollar's, whole and alone, ANC2: a business day on it from
+    # Thursday 24 December 2026 steps over Christmas Day, a holiday of both calendars, and
+    # lands on Monday the 28th, a holiday in London alone; from the 31st over New Year's Day.
+    # The two calendars joined would hold the first payment a day longer.
+    '=TEXT(INDEX(DROP(CHOOSECOLS(util_ReadHandle(_CreateTrades(_CreateTradeTemplate("fixed_float",AOM1:AOY1,HSTACK(AOM2,DATE(2026,12,21),DATE(2026,12,24),AOP2:AOW2,"+1bd",AOY2)),AOK3,APA1:APF1,APA2:APF5,ANC3)),MATCH("payment_date",TAKE(util_ReadHandle(_CreateTrades(_CreateTradeTemplate("fixed_float",AOM1:AOY1,HSTACK(AOM2,DATE(2026,12,21),DATE(2026,12,24),AOP2:AOW2,"+1bd",AOY2)),AOK3,APA1:APF1,APA2:APF5,ANC3)),1),0)),2),1),"mm/dd/yyyy")' = "12/28/2026"
+    '=TEXT(INDEX(DROP(CHOOSECOLS(util_ReadHandle(_CreateTrades(_CreateTradeTemplate("fixed_float",AOM1:AOY1,HSTACK(AOM2,DATE(2026,12,29),DATE(2026,12,31),AOP2:AOW2,"+1bd",AOY2)),AOK3,APA1:APF1,APA2:APF5,ANC3)),MATCH("payment_date",TAKE(util_ReadHandle(_CreateTrades(_CreateTradeTemplate("fixed_float",AOM1:AOY1,HSTACK(AOM2,DATE(2026,12,29),DATE(2026,12,31),AOP2:AOW2,"+1bd",AOY2)),AOK3,APA1:APF1,APA2:APF5,ANC3)),1),0)),2),1),"mm/dd/yyyy")' = "01/04/2027"
+    '=TEXT(INDEX(DROP(CHOOSECOLS(util_ReadHandle(_CreateTrades(_CreateTradeTemplate("fixed_float",AOM1:AOY1,HSTACK(AOM2,DATE(2026,12,21),DATE(2026,12,24),AOP2:AOW2,"+1bd","LME+NYFED")),AOK3,APA1:APF1,APA2:APF5,ANC3)),MATCH("payment_date",TAKE(util_ReadHandle(_CreateTrades(_CreateTradeTemplate("fixed_float",AOM1:AOY1,HSTACK(AOM2,DATE(2026,12,21),DATE(2026,12,24),AOP2:AOW2,"+1bd","LME+NYFED")),AOK3,APA1:APF1,APA2:APF5,ANC3)),1),0)),2),1),"mm/dd/yyyy")' = "12/29/2026"
+    # A missing date is refused in the LME's own words, which ask for the two dates and
+    # offer no contract code: one date without the other, and no period field at all.
+    '=_CreateTrades(_CreateTradeTemplate("fixed_float",HSTACK(AOM1:AON1,AOP1:AOY1),HSTACK(AOM2:AON2,AOP2:AOY2)),AOK3,APA1:APF1,APA2:APF5,ANC3)' = "#ERROR _CreateTrades: ValueError: trade 1001 at row 1 has a start_date, 2026-11-09, and no end_date, expected both on an LME index; an LME contract is a prompt date, so a period is booked by its first and last day and never by a contract_code"
+    '=_CreateTrades(_CreateTradeTemplate("fixed_float",HSTACK(AOM1,AOP1:AOY1),HSTACK(AOM2,AOP2:AOY2)),AOK3,APA1:APF1,APA2:APF5,ANC3)' = "#ERROR _CreateTrades: ValueError: start_date and end_date are missing, expected both in the template or the ticket on an LME index; an LME contract is a prompt date, so a period is booked by its first and last day and never by a contract_code"
 }
 
 # Formulas typed as today's Excel takes them from the keyboard, where a range inside IF or
@@ -6376,8 +6387,11 @@ $cells = [ordered]@{
     "ANB1" = "11-Nov-2026"; "ANB2" = "26-Nov-2026"; "ANB3" = "18-Jan-2027"; "ANB4" = "15-Feb-2027"; "ANB5" = "5-Jul-2027"; "ANB6" = "6-Sep-2027"; "ANB7" = "11-Oct-2027"; "ANB8" = "11-Nov-2027"; "ANB9" = "25-Nov-2027"; "ANB10" = "17-Jan-2028"; "ANB11" = "21-Feb-2028"
     "ANB12" = "19-Jun-2028"; "ANB13" = "4-Jul-2028"; "ANB14" = "4-Sep-2028"; "ANB15" = "9-Oct-2028"; "ANB16" = "23-Nov-2028"; "ANB17" = "15-Jan-2029"; "ANB18" = "19-Feb-2029"; "ANB19" = "19-Jun-2029"; "ANB20" = "4-Jul-2029"; "ANB21" = "3-Sep-2029"; "ANB22" = "8-Oct-2029"
     "ANB23" = "12-Nov-2029"; "ANB24" = "22-Nov-2029"; "ANB25" = "21-Jan-2030"; "ANB26" = "18-Feb-2030"; "ANB27" = "19-Jun-2030"; "ANB28" = "4-Jul-2030"; "ANB29" = "2-Sep-2030"; "ANB30" = "14-Oct-2030"; "ANB31" = "11-Nov-2030"; "ANB32" = "28-Nov-2030"
+    # The dollar's holidays the LME is closed on too, from Christmas Day 2026 on: the list is
+    # the Federal Reserve's whole, since a payment is counted on it alone.
+    "ANB33" = "25-Dec-2026"; "ANB34" = "1-Jan-2027"; "ANB35" = "31-May-2027"; "ANB36" = "29-May-2028"; "ANB37" = "25-Dec-2028"; "ANB38" = "1-Jan-2029"; "ANB39" = "28-May-2029"; "ANB40" = "25-Dec-2029"; "ANB41" = "1-Jan-2030"; "ANB42" = "27-May-2030"; "ANB43" = "25-Dec-2030"
     "ANC1" = '=_CreateHolidayCalendar("LME",ANA1:ANA34)'
-    "ANC2" = '=_CreateHolidayCalendar("NYFED",ANB1:ANB32)'
+    "ANC2" = '=_CreateHolidayCalendar("NYFED",ANB1:ANB43)'
     "ANC3" = "=_CollectHolidayCalendars(ANC1:ANC2)"
     "ANC4" = '=_CreateIndexConventions("DOLLAR","MT","DOLLAR","MASS","MT")'
     "ANH1" = "name"; "ANI1" = "lot_size"; "ANJ1" = "lot_unit"; "ANK1" = "brokerage_rate_per_lot"; "ANL1" = "clearing_rate_per_lot"

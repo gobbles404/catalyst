@@ -294,8 +294,8 @@ def test_the_schedule_reports_the_keys_the_union_and_the_rows() -> None:
     assert counter.freeze().as_dict() == {
         KEYS_BOUND: 2,
         CALENDARS_COMBINED: 2,
-        HOLIDAYS_READ: 125,  # 65 of the LME's and 60 of the dollar's
-        HOLIDAYS_KEPT: 125,
+        HOLIDAYS_READ: 147,  # 65 of the LME's and the dollar's 82, 22 of them the LME's too
+        HOLIDAYS_KEPT: 125,  # each day once: the settlement days are as they were
         RETAINED_READ: 2,
     }
 

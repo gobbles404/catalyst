@@ -71,7 +71,7 @@ The exchange's rulebook has two kinds of day, and the rules below use both.
 | LME business day | a day the exchange trades | Monday to Friday less the trading calendar |
 | settlement day | an LME business day on which dollars settle too | Monday to Friday less both calendars |
 
-The desk gives the two lists apart, and the library makes the settlement days itself, so the LME's own holidays cannot be left out of the second. A US bank holiday the LME trades through, Veterans Day or Juneteenth, is an LME business day and no settlement day.
+The desk gives the two lists apart, and the library makes the settlement days itself, so the LME's own holidays cannot be left out of the second. Give the dollar's calendar whole all the same, every day dollars do not settle, Christmas Day and New Year's Day among them though the LME is closed on those too. The days the two share move no prompt, and the same calendar then serves where it is read alone, as a swap's [payment calendar](../trades/create-trades.md#on-an-lme-index): a list of only the days the LME trades through would let a payment fall on Christmas Day. A US bank holiday the LME trades through, Veterans Day or Juneteenth, is an LME business day and no settlement day.
 
 So the two keys are two selections, and one selection given for both is refused. It is the one input typed in two places, and it would make every LME business day a settlement day:
 

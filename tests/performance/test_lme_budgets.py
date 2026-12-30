@@ -119,8 +119,8 @@ def test_a_schedule_is_two_keys_one_union_and_one_look_at_its_retained_rows(
     assert once.freeze().as_dict() == {
         KEYS_BOUND: 2,
         CALENDARS_COMBINED: 2,
-        HOLIDAYS_READ: 125,
-        HOLIDAYS_KEPT: 125,
+        HOLIDAYS_READ: 147,  # the dollar's calendar whole, 22 of its days the LME's too,
+        HOLIDAYS_KEPT: 125,  # and each day kept once
         RETAINED_READ: 2,
     }
     # Measured 2026-12-28: 9,850 bytes, the two calendars' days sorted once for the union.

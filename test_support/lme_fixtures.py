@@ -4,7 +4,7 @@ lists, lme_reference.py: the one kind of index whose schedule lists no contract 
 from collections.abc import Mapping
 
 import numpy as np
-from lme_reference import DOLLARS_CLOSED, LME_CLOSED
+from lme_reference import LME_CLOSED, NYFED_CLOSED
 from numpy.typing import NDArray
 
 from catalyst.calendar.calendar import LmeCalendar, calendar
@@ -61,8 +61,12 @@ def swap_specifications_of(metal: str) -> ContractSpecifications:
 
 
 # The two calendars apart, as the desk keeps them, and the collection the keys select from.
+# NYFED is the dollar's calendar whole, every Federal Reserve holiday, the ones the LME is
+# closed on among them: a schedule makes its settlement days from the two together, so the
+# days they share change no prompt, and a payment counted on NYFED alone is not left to fall
+# on Christmas Day.
 LME = holiday_calendar("LME", LME_CLOSED)
-NYFED = holiday_calendar("NYFED", DOLLARS_CLOSED)
+NYFED = holiday_calendar("NYFED", NYFED_CLOSED)
 CALENDARS = collect_holiday_calendars((LME, NYFED), WorkCounter())
 # The prompt the exchange retains: Wednesday 19 June 2030, a US bank holiday the LME trades on.
 RETAINED = {"2030-06-19": None}
@@ -181,7 +185,7 @@ def seam_collection() -> object:
         return bridge.entry("_CreateHolidayCalendar")(name, cells)
 
     return bridge.entry("_CollectHolidayCalendars")(
-        Cells.from_rows([[a_calendar("LME", LME_CLOSED)], [a_calendar("NYFED", DOLLARS_CLOSED)]])
+        Cells.from_rows([[a_calendar("LME", LME_CLOSED)], [a_calendar("NYFED", NYFED_CLOSED)]])
     )
 
 

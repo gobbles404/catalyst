@@ -176,11 +176,13 @@ A swap on an LME index pays a fixed price against the average of the exchange's 
 
 By name: `AH_index` is the cell showing the aluminium index's handle, made as [lme-schedule.md](../index-definitions/lme-schedule.md#worksheet-contract) makes one, with the three specifications below and `LOTS` named as its reporting lot; `calendars` is the cell showing the [collection](../index-definitions/collect-holiday-calendars.md) of holiday calendars; `AH_terms` is a worksheet table of one row, the fields every ticket shares, a column a field; and `AH_tickets` is the table of the tickets. `AH_terms` is shown here down the page, a line or two fields to a row.
 
-| `AH_index`'s specifications: name | lot_size | lot_unit |
-|---|---|---|
-| MT | 1 | MT |
-| LB | 1 | LB |
-| LOTS | 25 | MT |
+| `AH_index`'s specifications: name | lot_size | lot_unit | brokerage_rate_per_lot | clearing_rate_per_lot |
+|---|---|---|---|---|
+| MT | 1 | MT | 0 | 0 |
+| LB | 1 | LB | 0 | 0 |
+| LOTS | 25 | MT | 0 | 0 |
+
+The five columns are the ones [`_CreateContractSpecifications`](../index-definitions/contract-specifications.md) takes; the two fee rates are required, and are zero here.
 
 | `AH_terms`: field | value |
 |---|---|
@@ -219,6 +221,7 @@ The four tickets are one trade written four ways, 100 MT at 2,500 dollars a tonn
 - **`offset` is the fixed cost in dollars**, the entered price times the quantity in the price's own unit. The price's unit is the row's two fields, or dollars a tonne where the ticket types neither, as [on any index](#the-library-checks).
 - **Nothing is rounded.** Three of the four fixed costs are 250,000 exactly. Ticket 1002's, pounds times a price per pound, is the number just below it, which a cell shows as 250000.
 - **`payment_date` is the date entered**, kept as typed. A rule such as `+2bd` counts from the period's last observation on the row's payment calendar, as on any index. A prompt's own settlement date plays no part in it.
+- **The payment calendar is the dollar's, whole and alone.** `payment_holiday_key` names the calendar a rule's business days are counted on, `NYFED` here, and it is read by itself. So it lists every day dollars do not settle, Christmas Day and New Year's Day among them though the LME is closed on those too. `+1bd` from 12/24/2026 pays 12/28/2026: over Christmas Day and onto a holiday in London alone, when dollars settle. From 12/31/2026 it pays 01/04/2027. The LME's own calendar, or `LME+NYFED`, would hold the first payment to 12/29/2026.
 
 ### What a ticket observes
 
@@ -249,13 +252,16 @@ Every LME trading day of its period, an equal share each: Monday to Friday less 
 | the cleared route | `route is 'cleared', expected 'bilateral' on an LME index; a cleared average on an LME index is not built` |
 | a physical settlement | `settlement_method is 'physical', expected 'financial' with settlement_frequency = onetime of trade 1001 at row 1; a onetime period is cash settled on its average` |
 | a row with no dates, a contract code beside it or not | `trade 1001 at row 1 has no start_date and end_date, expected both on an LME index; an LME contract is a prompt date, so a period is booked by its first and last day and never by a contract_code` |
+| a row with one date and not the other | `trade 1001 at row 1 has a start_date, 2026-11-09, and no end_date, expected both on an LME index; an LME contract is a prompt date, so a period is booked by its first and last day and never by a contract_code` |
+| no `start_date` and `end_date` anywhere, in the template or the ticket | `start_date and end_date are missing, expected both in the template or the ticket on an LME index; an LME contract is a prompt date, so a period is booked by its first and last day and never by a contract_code` |
 | a period with no LME trading day, a weekend | `the window of trade 1001 at row 1 has no LME trading day from 2026-11-14 to 2026-11-15, expected a Monday to Friday the exchange is open on among the days it covers; an average observes the Official Cash price of each trading day` |
 | an observation before the schedule's `first_date` | `trade 1001 at row 1 observes 2025-12-29, before the schedule's first date, 2026-01-02; a calendar over the schedule begins there, and nothing fixes an earlier day` |
 | a second index beside it | `index 2 'LME Aluminium' is an LME index, expected a futures, Gas Daily or published index; an LME index is booked alone, and a pair with one is not built` |
 
 - **Nothing bounds a period's end.** Whether its last days are priced is the valuation's to say on the day.
 - **A period may open before `first_date`** on days the exchange is closed: 01/01/2026 to 01/09/2026 books on a schedule begun 01/02/2026.
-- **The usual refusals stand.** One date without the other, an end before its start, a quantity unit the index does not define and a price in a unit of another measure are refused as on any index, [above](#the-library-checks). A code beside both dates is kept as typed and read for nothing.
+- **A missing date is refused in the LME's own words.** On an index with contract codes the same faults are told that a code may stand in for the dates; here none can, so no refusal offers one.
+- **The usual refusals stand.** An end before its start, a quantity unit the index does not define and a price in a unit of another measure are refused as on any index, [above](#the-library-checks). A code beside both dates is kept as typed and read for nothing.
 - **The batch is not prepared or valued.** [`_PrepareTrades`](prepare-trades.md#the-library-checks) refuses it by its index, and a quote and a request for quote refuse the index, [quote.md](../quoting/quote.md#the-library-checks) and [rfq.md](../quoting/rfq.md).
 
 ## A megawatt level on a power index
