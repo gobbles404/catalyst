@@ -1161,8 +1161,9 @@ def _resolved_on_lme(
 
     Then the kernel's rules, resolved_trades, each applied there, once: the index was made
     with a reporting lot, and lme_rules, one index, the bilateral route, `onetime`, `asian`,
-    a quantity of the whole period and a nearby of 1, each refused by its trade. Each component's contract is the row among the
-    prompts of its first observation's Cash prompt.
+    a quantity of the whole period and a nearby of 1, each refused by its trade. Each
+    component's contract is the row among the prompts of its first observation's Cash
+    prompt.
 
     Work: one occurrence and one component per ticket row; `lme_days_mapped`, one per
     observation; the payment rules and keys as on any index; no schedule code and no ticket
