@@ -2644,6 +2644,8 @@ def test_an_interpolation_resolves_one_handle_reads_two_columns_and_lays_out_thr
         "_month_of": 2,  # one reading per anchor label
         "month_and_year": 3,  # the schedule's three codes; the anchors are CME months
         "schedule_months": 1,
+        "straight_line": 1,  # the line every caller draws, and its one look for a price
+        "first_not_finite": 1,  # that is no number
         "WorkCounter.hit": 4,
         "MixedArray.table": 1,
         "_table_column": 2,

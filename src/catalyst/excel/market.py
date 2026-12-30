@@ -1,9 +1,10 @@
 """The worksheet functions of the market: the history of one index, its calendar bound to the
 price fixed on each of its periods that has fixed, created once from two objects the sheet
 already holds; a Gas Daily index's price vector made from three markets the sheet already
-holds, as often as any of them moves; and the market, the history with the quotes of its
-periods to come as far as the desk has them, created as often as the quotes move, each reached
-by handle.
+holds, as often as any of them moves; an LME index's price vector made from its calendar and
+the few dated quotes the desk has, as often as a quote moves; and the market, the history with
+the quotes of its periods to come as far as the desk has them, created as often as the quotes
+move, each reached by handle.
 docs/library/market/ holds a page per function.
 
 The docstring is what Excel shows about the function, and the words beside each parameter are
@@ -14,20 +15,26 @@ docs/library/conventions.md under Excel help; the page quotes the lines.
 from typing import Annotated, assert_never
 
 from catalyst.calendar.calendar import Calendar
-from catalyst.excel.bridge import Handle, excel_function
+from catalyst.excel.bridge import DateColumn, Handle, NumberColumn, excel_function
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.gas_daily_price_vector import (
     GasDailyPriceVector,
     gas_daily_market,
     gas_daily_price_vector,
 )
+from catalyst.market.lme_price_vector import LmePriceVector, lme_price_vector
 from catalyst.market.market import Market, market
 from catalyst.market.market_history import MarketHistory, market_history
 from catalyst.market_data.price_vector import PriceVector
 
 # The worksheet functions this module registers, named here so that their leading underscore
 # reads as Excel's filter, docs/library/conventions.md under Names, and not as Python's privacy.
-__all__ = ["_CreateGasDailyPriceVector", "_CreateMarket", "_CreateMarketHistory"]
+__all__ = [
+    "_CreateGasDailyPriceVector",
+    "_CreateLMEPriceVector",
+    "_CreateMarket",
+    "_CreateMarketHistory",
+]
 
 
 @excel_function
@@ -79,6 +86,30 @@ def _CreateGasDailyPriceVector(
     return gas_daily_price_vector(
         gdd_history, ng_market, basis_market, index_future_market, WorkCounter()
     )
+
+
+@excel_function
+def _CreateLMEPriceVector(
+    calendar: Annotated[
+        Handle[Calendar],
+        "The calendar handle of an LME index: the cell showing _CreateCalendar's result, such "
+        "as A9, or a name for it.",
+    ],
+    anchor_dates: Annotated[
+        DateColumn,
+        "The column of quoted prompt dates, earliest first, such as D5:D6, without a header, "
+        "each a prompt util_ReadLMEPrompts lists for the calendar.",
+    ],
+    anchor_prices: Annotated[
+        NumberColumn,
+        "The column of quotes beside the dates, such as E5:E6, one per date, in the index's "
+        "quote convention.",
+    ],
+) -> Handle[LmePriceVector]:
+    """Creates an LME index's price vector from its calendar and the dated quotes the desk has,
+    each prompt between two quotes on the straight line between them by calendar days, and
+    shows its handle, the text other formulas take as the price vector."""
+    return lme_price_vector(calendar, anchor_dates, anchor_prices, WorkCounter())
 
 
 @excel_function

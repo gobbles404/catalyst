@@ -134,6 +134,8 @@ def test_the_same_functions_and_numpy_calls_at_any_size(
         "_month_of": len(anchors),  # one reading per label
         "month_and_year": len(anchors) + len(ix.schedule.codes),  # the codes' own reading
         "schedule_months": 1,  # every row of the schedule, once
+        "straight_line": 1,  # the line every caller draws, once, and one look for a price
+        "first_not_finite": 1,  # that is no number
         "WorkCounter.__init__": 1,
         "WorkCounter.hit": 4,
     }

@@ -710,6 +710,33 @@ def test_the_market_creator_explains_itself() -> None:
     ]
 
 
+def test_the_lme_price_vector_creator_explains_itself() -> None:
+    description, arguments, hidden = SPECS["_CreateLMEPriceVector"]
+    assert not hidden
+    assert description == (
+        "Creates an LME index's price vector from its calendar and the dated quotes the desk "
+        "has, each prompt between two quotes on the straight line between them by calendar "
+        "days, and shows its handle, the text other formulas take as the price vector."
+    )
+    assert arguments == [
+        (
+            "calendar",
+            "The calendar handle of an LME index: the cell showing _CreateCalendar's result, "
+            "such as A9, or a name for it.",
+        ),
+        (
+            "anchor_dates",
+            "The column of quoted prompt dates, earliest first, such as D5:D6, without a "
+            "header, each a prompt util_ReadLMEPrompts lists for the calendar.",
+        ),
+        (
+            "anchor_prices",
+            "The column of quotes beside the dates, such as E5:E6, one per date, in the index's "
+            "quote convention.",
+        ),
+    ]
+
+
 def test_the_gas_daily_price_vector_creator_explains_itself() -> None:
     description, arguments, hidden = SPECS["_CreateGasDailyPriceVector"]
     assert not hidden

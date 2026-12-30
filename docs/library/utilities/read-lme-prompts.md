@@ -39,7 +39,7 @@ One argument, the calendar's handle. The result is a table under the repository'
 - **`prompt_date`** is in date order, each prompt once. The first is the valuation day's Cash prompt.
 - **`settlement_date`** is the prompt's own date, but for a prompt the exchange retains: the date its schedule gives it, or the word `unresolved`.
 
-A date that is some day's Cash prompt and no listed contract is not in this list. Valued 10/30/2026, the 06/08/2027 observation's Cash prompt is 06/10/2027, between the listed 06/02 and 06/16: it shows in the calendar's own readback, beside its day, and not here.
+A date that is some day's Cash prompt and no listed contract is not in this list. Valued 10/30/2026, the 06/08/2027 observation's Cash prompt is 06/10/2027, between the listed 06/02 and 06/16: it shows in the calendar's own readback, beside its day, and in a [price vector](../market/lme-price-vector.md) that covers it, marked not listed, and not here.
 
 Two metals whose rules give the same dates spill the same table. Zinc and nickel do; the calendar's handle names the index, `30512:calendar:LME Zinc:12`.
 
@@ -64,4 +64,4 @@ Anything that is no calendar's handle is refused by the seam before the function
 
 ## Not here
 
-A price beside a prompt, [issue 333](https://github.com/gobbles404/catalyst/issues/333)'s. Why a prompt is listed, the rule that names it: the dates are checked against the [schedule's page](../index-definitions/lme-schedule.md#the-prompts-listed-on-a-day). The metal, which the schedule's own readback shows. A vendor's symbol for a prompt, and a filter or a count of rows: the whole list spills, every time.
+A price beside a prompt: [`_CreateLMEPriceVector`](../market/lme-price-vector.md) takes the quotes a desk types beside these dates and prices the prompts between them. Why a prompt is listed, the rule that names it: the dates are checked against the [schedule's page](../index-definitions/lme-schedule.md#the-prompts-listed-on-a-day). The metal, which the schedule's own readback shows. A vendor's symbol for a prompt, and a filter or a count of rows: the whole list spills, every time.
