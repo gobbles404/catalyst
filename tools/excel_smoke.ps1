@@ -1355,7 +1355,7 @@ $formulas = [ordered]@{
     '=_ReportRisk(MY8,"delta",C2)'          = "#ERROR _ReportRisk: bucket is blank, expected text"
     '=_ReportRisk(MY8,"delta")'             = "#ERROR _ReportRisk: bucket is missing, expected text"
     "=_ReportRisk(MY8)"                     = "#ERROR _ReportRisk: risk is missing, expected text"
-    '=_ReportRisk(C2,"delta","day")'        = "#ERROR _ReportRisk: results is blank, expected trade results or aggregate results or cashflow results handle"
+    '=_ReportRisk(C2,"delta","day")'        = "#ERROR _ReportRisk: results is blank, expected trade results, aggregate results or cashflow results handle"
     # IFERC basis futures, iferc-basis-futures.md: the Waha-like index in NH5, a published index
     # of one print a month, its fixings typed by publication date, X26, Z26 and F27
     # published 2 November, 1 December and 4 January, 46328, 46357 and 46391, dollars an MMBtu, a
@@ -1691,7 +1691,7 @@ $formulas = [ordered]@{
     "=COLUMNS(util_ReadHandle(CW1))"   = "5"
     "=_CreateMarket(CT7,CV1)" = "#ERROR _CreateMarket: ValueError: price_vector has 4 prices, expected at most 1, one per contract from 'n26' through 'n26'"
     "=_CreateMarket(CT7,CW8)" = "#ERROR _CreateMarket: ValueError: price_vector names index 'Brent', expected market_history's index 'Henry Hub NYMEX'"
-    "=_CreateMarket(CT7)" = "#ERROR _CreateMarket: price_vector is missing, expected price vector or gas daily price vector handle"
+    "=_CreateMarket(CT7)" = "#ERROR _CreateMarket: price_vector is missing, expected price vector, gas daily price vector or lme price vector handle"
     # The market over the other two histories, and a futures history valued before its calendar:
     # the Gas Daily market in EA2 read back, the valuation day's print, the balance-of-month quote
     # the day after, October's quote on its first day and November's on the last; the monthly
@@ -2450,7 +2450,7 @@ $formulas = [ordered]@{
     '=_CreateTrades(SA16,SA15,SD7:SH7,{3003,46357,"0H27",1,3},ZU1)' = "#ERROR _CreateTrades: ValueError: contract_code row 1 is '0H27', expected a contract or strip with two-digit years, such as F26, 1Q27, 1H27, CAL28, W29, S28 or F26-Z28"
     '=_CreateTrades(SA16,SA15,SD7:SH7,{3003,46357,"2H27",1,3},ZU1)' = "#ERROR _CreateTrades: ValueError: contract_code row 1 is '2H27', expected months the index's schedule has a contract for; it has none for 2027-08"
     "=RY4"                                = "#ERROR _AggregateResults: result_handles cell (2, 1) is the creator's failure, expected trade results or cashflow results handle: #ERROR _EvaluateTrades: ValueError: discount_curve_set is missing, expected a collection of discount curves with a bilateral batch, whose payments it discounts"
-    '=_ReportRisk(RY4,"all","day")'       = "#ERROR _ReportRisk: results is the creator's failure, expected trade results or aggregate results or cashflow results handle: #ERROR _EvaluateTrades: ValueError: discount_curve_set is missing, expected a collection of discount curves with a bilateral batch, whose payments it discounts"
+    '=_ReportRisk(RY4,"all","day")'       = "#ERROR _ReportRisk: results is the creator's failure, expected trade results, aggregate results or cashflow results handle: #ERROR _EvaluateTrades: ValueError: discount_curve_set is missing, expected a collection of discount curves with a bilateral batch, whose payments it discounts"
     "=util_ReadHandle(RY4)"               = "#ERROR util_ReadHandle: handle is the creator's failure, expected a handle: #ERROR _EvaluateTrades: ValueError: discount_curve_set is missing, expected a collection of discount curves with a bilateral batch, whose payments it discounts"
     # Contract prices interpolated between anchors, interpolate-contract-prices.md, on the half-year
     # index HALF: Z26 at 3 and H27 at 4.8, expiring 29 December and 29 March, give F27 and G27 29 and
@@ -3949,15 +3949,13 @@ $formulas = [ordered]@{
     '=TEXTJOIN(",",TRUE,INDEX(util_ReadHandle(_CreateLMEPriceVector(ANC34,VSTACK(DATE(2026,12,30),DATE(2027,3,24)),VSTACK(100,184))),MATCH(DATE(2027,1,29),INDEX(util_ReadHandle(_CreateLMEPriceVector(ANC34,VSTACK(DATE(2026,12,30),DATE(2027,3,24)),VSTACK(100,184))),0,1),0),0))' = "46416,130,TRUE,FALSE"
     '=ROWS(util_ReadHandle(_CreateLMEPriceVector(ANC34,VSTACK(DATE(2026,12,30),DATE(2027,3,24)),VSTACK(100,184))))-2' = "58"
     # What is refused: a later day's Cash prompt as an anchor, the dates newest first, a date
-    # twice, a price short, a blank price, a calendar of another kind; and the market, which
-    # does not take this vector yet, the handle's own text put aside to compare the rest.
+    # twice, a price short, a blank price and a calendar of another kind.
     '=_CreateLMEPriceVector(ANC32,ANN15:ANN16,ANO15:ANO16)' = "#ERROR _CreateLMEPriceVector: ValueError: anchor_dates row 2 is 2027-06-10, expected a prompt the exchange lists for the calendar's valuation date, 2026-12-24, from 2026-12-30 to 2032-03-17; util_ReadLMEPrompts lists them"
     '=_CreateLMEPriceVector(ANC32,ANN18:ANN19,ANO1:ANO2)' = "#ERROR _CreateLMEPriceVector: ValueError: anchor_dates row 2 is 2027-06-02, expected a date after row 1's 2027-06-16"
     '=_CreateLMEPriceVector(ANC32,VSTACK(ANN1,ANN1),ANO1:ANO2)' = "#ERROR _CreateLMEPriceVector: ValueError: anchor_dates rows 1 and 2 are both 2027-06-02, expected each prompt once"
     '=_CreateLMEPriceVector(ANC32,ANN1:ANN2,ANO1)' = "#ERROR _CreateLMEPriceVector: ValueError: anchor_prices has 1 price, expected 2, one per anchor date"
     '=_CreateLMEPriceVector(ANC32,ANN1:ANN2,ANO2:ANO3)' = "#ERROR _CreateLMEPriceVector: anchor_prices cell (2, 1) is blank, expected number"
     '=_CreateLMEPriceVector(_CreateCalendar(ALC37,AMC30),ANN1:ANN2,ANO1:ANO2)' = "#ERROR _CreateLMEPriceVector: ValueError: calendar is a published calendar, expected an LME calendar, whose contracts are prompt dates"
-    '=SUBSTITUTE(_CreateMarket(FM9,ANQ1),ANQ1,"<handle>")' = "#ERROR _CreateMarket: price_vector is lme price vector handle '<handle>', expected price vector or gas daily price vector handle"
     # The LME history, issue 334: aluminium on a calendar begun 9 November 2026, its index in
     # ANS2 and its calendars valued the 10th, the 11th and the 12th in ANS3 to ANS5. The prints
     # run newest first down ANU and ANV, 11 November, Veterans Day, at the top. ANS6 to ANS8
@@ -3990,10 +3988,41 @@ $formulas = [ordered]@{
     '=_CreateFuturesFixings(VSTACK(DATE(2026,11,14),DATE(2026,11,13)),VSTACK(1,2),ANS2)' = "#ERROR _CreateFuturesFixings: ValueError: date row 1 is 2026-11-14, a Saturday, expected a business day"
     '=_CreateMarketHistory(ANS3,_CreateFuturesFixings(ANU3,ANV3,ANS12))' = "#ERROR _CreateMarketHistory: ValueError: fixings is over another index, 'LME Aluminium', expected the calendar's, 'LME Aluminium'"
     '=_CreateMarketHistory(ANS3,_CreateFuturesFixings(DATE(2026,11,9),100,ANC22))' = "#ERROR _CreateMarketHistory: ValueError: fixings is over another index, 'LME Lead', expected the calendar's, 'LME Aluminium'"
-    # The three functions that take a history refuse an LME one until the market is built.
-    '=_CreateMarket(ANS9,_CreatePriceVector("LME Aluminium",2600))' = "#ERROR _CreateMarket: ValueError: market_history is an LME history, expected a futures, Gas Daily or published history; a market is not supported on an LME history"
+    # The two functions that take a history of another kind refuse an LME one.
     '=_CreateGasDailyPriceVector(ANS9,AHC14,AKC10,AKC15)' = "#ERROR _CreateGasDailyPriceVector: ValueError: gdd_history's index 'LME Aluminium' is an LME index, expected a Gas Daily index"
     '=_PrepareTrades(FG5,ANS9)' = "#ERROR _PrepareTrades: ValueError: history is over another index, 'LME Aluminium', expected the trades', 'Henry Hub NYMEX'"
+    # The LME market, issue 335: the history of the 10th and the curve made over its calendar.
+    # The 9th reads its fixing and the 10th the curve, both on the prompt of the 12th.
+    '=MID(AOC2,FIND(":",AOC2)+1,21)' = "market:LME Aluminium:"
+    '=TEXTJOIN(",",TRUE,util_ReadHandle(AOC2))' = "date,contract,is_priced,is_fixed,price,datetime64[D],datetime64[D],bool,bool,float64,46335,46338,TRUE,TRUE,100,46336,46338,TRUE,FALSE,102,46337,46339,TRUE,FALSE,104"
+    # A quote ticks: a new vector and a new market over the same history, the fixing as it was.
+    '=TEXTJOIN(",",TRUE,DROP(util_ReadHandle(AOC4),2,4))' = "100,103,104"
+    # Rolled to the 11th: both days on the prompt of the 12th have fixed, and the live days
+    # take the prompts of the new curve. The curve of the 10th is refused on the new history
+    # by its calendar, though it is the index's own.
+    '=TEXTJOIN(",",TRUE,DROP(util_ReadHandle(AOC6),2))' = "46335,46338,TRUE,TRUE,100,46336,46338,TRUE,TRUE,101,46337,46339,TRUE,FALSE,104,46338,46342,TRUE,FALSE,105"
+    '=_CreateMarket(ANS10,AOC1)' = "#ERROR _CreateMarket: ValueError: price_vector was made over another calendar of index 'LME Aluminium', one valued on 2026-11-10, expected market_history's, valued on 2026-11-11; a calendar made again, a valuation date moved among them, wants its price vector made again"
+    # Two calendar cells with the same arguments are one calendar, so a history over one and
+    # a curve over the other bind, and the market is the one AOC2 shows.
+    '=AOC7=ANS3' = "TRUE"
+    '=_CreateMarket(ANS9,AOC8)=AOC2' = "TRUE"
+    # What is refused: a curve that begins after Cash, a vector of quotes by contract code,
+    # another index's curve, of the same name or another metal's, and the curve on a history
+    # with contract codes.
+    '=_CreateMarket(ANS9,_CreateLMEPriceVector(ANS3,ANY4:ANY5,ANZ4:ANZ5))' = "#ERROR _CreateMarket: ValueError: price_vector begins at prompt 2026-11-13, expected 2026-11-12, the Cash prompt of 2026-11-10, the first day market_history has not fixed; a market prices every day from that one on"
+    '=_CreateMarket(ANS9,_CreatePriceVector("LME Aluminium",2600))' = "#ERROR _CreateMarket: ValueError: market_history is an LME history, expected a futures, Gas Daily or published history; price_vector holds a quote per contract code, where an LME history takes an LME price vector, made by _CreateLMEPriceVector"
+    '=_CreateMarket(ANS9,ANQ3)' = "#ERROR _CreateMarket: ValueError: price_vector is over another index, 'LME Aluminium', expected market_history's, 'LME Aluminium'"
+    '=_CreateMarket(ANS9,ANQ2)' = "#ERROR _CreateMarket: ValueError: price_vector is over another index, 'LME Copper', expected market_history's, 'LME Aluminium'"
+    '=_CreateMarket(FM9,AOC1)' = "#ERROR _CreateMarket: ValueError: price_vector is over another index, 'LME Aluminium', expected market_history's, 'TOY_GAS'"
+    # The six functions that take a market refuse an LME one by name, and by its place beside
+    # a market with contract codes.
+    '=_Quote(AAP39,AOC2,"U26","flat")' = "#ERROR _Quote: ValueError: market 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; a quote is not supported on an LME market"
+    '=_Quote(AAP39,HSTACK(AAP11,AOC2),"U26","flat")' = "#ERROR _Quote: ValueError: market 2 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; a quote is not supported on an LME market"
+    '=_QuoteByDates(AAP39,AOC2,DATE(2026,9,16),DATE(2026,9,30),"ftc")' = "#ERROR _QuoteByDates: ValueError: market 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; a quote is not supported on an LME market"
+    '=_QuoteRFQ(XD1,AOC2,"flat")' = "#ERROR _QuoteRFQ: ValueError: market 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; a request for quote is not supported on an LME market"
+    '=_QuoteFTCPrices(XD1,AOC2,15,2)' = "#ERROR _QuoteFTCPrices: ValueError: market 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; a request for quote is not supported on an LME market"
+    '=_EvaluateTrades(FG6,AOC2)' = "#ERROR _EvaluateTrades: ValueError: market 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; trades are not supported on an LME market"
+    '=_CreateGasDailyPriceVector(AHC12,AOC2,AKC10,AKC15)' = "#ERROR _CreateGasDailyPriceVector: ValueError: ng_market's index 'LME Aluminium' is an LME index, expected a futures index or a published index with one print per contract month"
 }
 
 # Formulas typed as today's Excel takes them from the keyboard, where a range inside IF or
@@ -6395,6 +6424,23 @@ $cells = [ordered]@{
     "ANS33" = '=_CreateIndex("LME Zinc","LME zinc",ANS23,ANC4,ANC5,,"LOT")'
     "ANS24" = '=_CreateLMESchedule("nickel","LME","NYFED",ANC3,DATE(2026,11,9))'
     "ANS34" = '=_CreateIndex("LME Nickel","LME nickel",ANS24,ANC4,ANC6,,"LOT")'
+    # The LME market, issue 335, over the history's calendars and histories: the quotes of the
+    # 10th down ANY and ANZ, Cash and the next prompt, with the first ticked in AOA, and the
+    # quotes of the 11th below them. AOC1 is the curve of the 10th and AOC2 its market, AOC3
+    # and AOC4 the same after the tick, AOC5 and AOC6 the curve and the market of the 11th,
+    # and AOC7 a second calendar cell equal to ANS3 with the curve made over it in AOC8.
+    "ANY1" = "12-Nov-2026"; "ANZ1" = "102"; "AOA1" = "103"
+    "ANY2" = "13-Nov-2026"; "ANZ2" = "104"; "AOA2" = "104"
+    "ANY4" = "13-Nov-2026"; "ANZ4" = "104"
+    "ANY5" = "16-Nov-2026"; "ANZ5" = "105"
+    "AOC1" = "=_CreateLMEPriceVector(ANS3,ANY1:ANY2,ANZ1:ANZ2)"
+    "AOC2" = "=_CreateMarket(ANS9,AOC1)"
+    "AOC3" = "=_CreateLMEPriceVector(ANS3,ANY1:ANY2,AOA1:AOA2)"
+    "AOC4" = "=_CreateMarket(ANS9,AOC3)"
+    "AOC5" = "=_CreateLMEPriceVector(ANS4,ANY4:ANY5,ANZ4:ANZ5)"
+    "AOC6" = "=_CreateMarket(ANS10,AOC5)"
+    "AOC7" = "=_CreateCalendar(_CreateValuationDate(DATE(2026,11,10),0),ANS2)"
+    "AOC8" = "=_CreateLMEPriceVector(AOC7,ANY1:ANY2,ANZ1:ANZ2)"
 }
 # The one receivable's paid state, bilateral-excel-integration.md: synthetic fixings generated on the
 # UNIT index's own calendar, a settle of 3 on every business day from 1 January 2027 to 3 January

@@ -3,7 +3,8 @@ the exchange traded, held to the schedule's trading calendar, and its history bi
 its own trading day by date, the day's Cash prompt staying the calendar's to say. Two days
 that share a prompt keep two prices, a missing day fails by its date, and nothing of a live
 quote is read. Then the two worksheet functions and their readbacks through the seam, and
-the three functions that take a history refusing an LME one until the market is built."""
+the two functions that take a history of another kind refusing an LME one; the market an LME
+history makes is test_lme_market.py's."""
 
 from functools import cache
 from typing import cast
@@ -40,10 +41,8 @@ from catalyst.index_definitions.lme_prompts import CANDIDATES_NAMED, DAYS_MAPPED
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.gas_daily_price_vector import gas_daily_price_vector
 from catalyst.market.lme_price_vector import lme_price_vector
-from catalyst.market.market import market
 from catalyst.market.market_history import FIXINGS_BOUND, LmeHistory, market_history
 from catalyst.market_data.futures_fixings import FuturesFixings, futures_fixings
-from catalyst.market_data.price_vector import price_vector
 
 # The issue's desk check: aluminium on a calendar begun Monday 9 November 2026. Wednesday the
 # 11th is Veterans Day, a day the LME trades and dollars do not settle.
@@ -426,17 +425,7 @@ def test_a_history_reads_no_live_price() -> None:
     assert 2600.0 not in after.fixing_prices and 2740.0 not in after.fixing_prices
 
 
-# --- the functions that take a history, until the market is built --------------------------------
-
-
-def test_a_market_refuses_an_lme_history_by_name() -> None:
-    history = history_of(valued("2026-11-10"), prints(ALUMINIUM, d20261109=100.0))
-    with pytest.raises(ValueError) as refused:
-        market(history, price_vector("LME Aluminium", np.array([2600.0])))
-    assert str(refused.value) == (
-        "market_history is an LME history, expected a futures, Gas Daily or published history; "
-        "a market is not supported on an LME history"
-    )
+# --- the functions that take a history of another kind ------------------------------------------
 
 
 def test_a_gas_daily_price_vector_refuses_an_lme_history_by_its_index() -> None:
@@ -664,24 +653,10 @@ def test_what_the_two_functions_refuse_through_the_seam() -> None:
     )
 
 
-def test_the_functions_that_take_a_history_refuse_an_lme_one_through_the_seam() -> None:
+def test_a_batch_and_a_futures_calendar_refuse_an_lme_indexs_through_the_seam() -> None:
     index, tenth = on_the_sheet("2026-11-10", "aluminium", "2026-11-09")
     fixings = ENTRY["_CreateFuturesFixings"](column([serial("2026-11-09")]), column([100.0]), index)
     history = ENTRY["_CreateMarketHistory"](tenth, fixings)
-    # The market, with an ordinary vector named for the index: refused before a code is read.
-    quotes = ENTRY["_CreatePriceVector"]("LME aluminium", column([2600.0]))
-    assert ENTRY["_CreateMarket"](history, quotes) == (
-        "#ERROR _CreateMarket: ValueError: market_history is an LME history, expected a "
-        "futures, Gas Daily or published history; a market is not supported on an LME history"
-    )
-    # The market, with the index's own dated vector: the seam's refusal of the handle, still.
-    dated = ENTRY["_CreateLMEPriceVector"](
-        tenth, column([serial("2026-11-12"), serial("2026-11-18")]), column([2600.0, 2606.0])
-    )
-    assert ENTRY["_CreateMarket"](history, dated) == (
-        f"#ERROR _CreateMarket: price_vector is lme price vector handle '{dated}', expected "
-        "price vector or gas daily price vector handle"
-    )
     # A batch of trades is over an index with contract codes, so an LME history is another
     # index's and is refused by name, as any other index's history is.
     holidays = ["2026-11-26", "2026-12-25"]

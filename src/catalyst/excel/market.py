@@ -23,7 +23,7 @@ from catalyst.market.gas_daily_price_vector import (
     gas_daily_price_vector,
 )
 from catalyst.market.lme_price_vector import LmePriceVector, lme_price_vector
-from catalyst.market.market import Market, market
+from catalyst.market.market import Market, lme_market, market
 from catalyst.market.market_history import MarketHistory, market_history
 from catalyst.market_data.price_vector import PriceVector
 
@@ -120,20 +120,24 @@ def _CreateMarket(
         "or a name for it.",
     ],
     price_vector: Annotated[
-        Handle[PriceVector] | Handle[GasDailyPriceVector],
-        "The price-vector handle from _CreatePriceVector or _CreateGasDailyPriceVector, such as "
-        "B12, named for this index: one quote per contract in schedule order, from the first "
-        "period not yet fixed, stopping at or before the last contract.",
+        Handle[PriceVector] | Handle[GasDailyPriceVector] | Handle[LmePriceVector],
+        "The price-vector handle, such as B12: from _CreatePriceVector or "
+        "_CreateGasDailyPriceVector, one quote per contract from the first period not yet "
+        "fixed; or from _CreateLMEPriceVector, made over the history's calendar and "
+        "beginning at its Cash prompt.",
     ],
 ) -> Handle[Market]:
     """Creates the market of one index from its history and the quotes of the periods still to
     come, and shows its handle, the text other formulas take as the market."""
-    # The two kinds of vector the seam hands over: an ordinary one is held to the market's
-    # three rules, and a derived one to the history it was made over.
+    # The three kinds of vector the seam hands over: an ordinary one is held to the market's
+    # three rules, a derived one to the history it was made over, and an LME one to the
+    # calendar it was made over.
     match price_vector:
         case PriceVector():
             return market(market_history, price_vector)
         case GasDailyPriceVector():
             return gas_daily_market(market_history, price_vector)
+        case LmePriceVector():
+            return lme_market(market_history, price_vector)
         case _:
             assert_never(price_vector)

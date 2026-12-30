@@ -41,7 +41,7 @@ from catalyst.index_definitions.holiday_calendar import HolidayCalendar
 from catalyst.index_definitions.index import CodedIndex, Index, all_with_codes
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.fields import FieldValues
-from catalyst.market.market import Market
+from catalyst.market.market import CodedMarket, Market, markets_with_codes
 from catalyst.quoting.request import (
     MONTHS_RESOLVED,
     OBSERVATIONS_MADE,
@@ -446,10 +446,12 @@ def quote_rfq(
     return priced(request.request, ordered, curve, chosen, counter)
 
 
-def its_markets(markets: tuple[Market, ...], request: Rfq) -> tuple[Market, ...]:
+def its_markets(markets: tuple[Market, ...], request: Rfq) -> tuple[CodedMarket, ...]:
     """Each leg's market among those given, in leg order, the check every reading of a saved
     request on its markets makes before any data is gathered, its quote and since
-    ftc-monthly-prices.md its fit-to-curve prices: one market per index of the request; on one
+    ftc-monthly-prices.md its fit-to-curve prices: one market per index of the request; each
+    one with contract codes, an LME market refused by name and its place, markets_with_codes,
+    issue 335; on one
     index the market over it, the one object and no other of the same name; on a pair, since
     issue 294, each market matched to the leg whose index it is over whatever the order given,
     as a batch's markets are matched to its legs, a market over neither index or a second over
@@ -459,19 +461,20 @@ def its_markets(markets: tuple[Market, ...], request: Rfq) -> tuple[Market, ...]
         raise ValueError(
             f"markets are {len(markets)}, expected {len(legs)}, one per index of the request"
         )
+    coded = markets_with_codes(markets, "a request for quote is not supported on an LME market")
     if len(legs) == 1:
-        index = markets[0].market_history.calendar.index
+        index = coded[0].market_history.calendar.index
         mine = legs[0].index
         if index is not mine:
             raise ValueError(
                 f"market is over another index, {index.name!r}, expected the request's, "
                 f"{mine.name!r}"
             )
-        return markets
+        return coded
     names = " and ".join([repr(leg.index.name) for leg in legs])
     place: dict[int, int] = {}
-    for k in range(len(markets)):
-        index = markets[k].market_history.calendar.index
+    for k in range(len(coded)):
+        index = coded[k].market_history.calendar.index
         if index is not legs[0].index and index is not legs[1].index:
             raise ValueError(
                 f"market {k + 1} is over another index, {index.name!r}, expected the "
@@ -483,7 +486,7 @@ def its_markets(markets: tuple[Market, ...], request: Rfq) -> tuple[Market, ...]
                 "is, expected one market per index of the request"
             )
         place[id(index)] = k
-    ordered = (markets[place[id(legs[0].index)]], markets[place[id(legs[1].index)]])
+    ordered = (coded[place[id(legs[0].index)]], coded[place[id(legs[1].index)]])
     on_one_day(ordered)
     return ordered
 

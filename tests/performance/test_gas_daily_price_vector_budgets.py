@@ -36,7 +36,7 @@ from catalyst.index_definitions.index import CodedIndex
 from catalyst.index_definitions.published_schedule import PublishedSchedule, published_schedule
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.gas_daily_price_vector import gas_daily_market, gas_daily_price_vector
-from catalyst.market.market import Market
+from catalyst.market.market import CodedMarket
 from catalyst.market.market_history import CodedHistory
 
 CallProfile = Callable[[Callable[[], object]], dict[str, int]]
@@ -296,7 +296,7 @@ def history_and_index_on_the_sheet(history: CodedHistory) -> tuple[object, objec
     return PATH["_CreateMarketHistory"](PATH["_CreateCalendar"](valuation, index), fixings), index
 
 
-def market_on_the_sheet(made: Market) -> tuple[object, object]:
+def market_on_the_sheet(made: CodedMarket) -> tuple[object, object]:
     """The market made again through the seam, and its history's handle."""
     history = history_on_the_sheet(made.market_history)
     name = made.market_history.calendar.index.name

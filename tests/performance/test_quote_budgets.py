@@ -267,6 +267,7 @@ LEDGER = {
     "quote.<locals>.<lambda>": 1,  # the span read once the terms are checked; the period's
     # words never, nothing refused
     "_priced": 1,  # the steps a label and two dates share, since dated-quotes.md
+    "markets_with_codes": 1,  # issue 335: the markets held to ones with codes, one call
     "_readied": 1,  # what a call settles once whatever its periods, and since issue 281
     "_period_priced": 1,  # one period priced on it, the two steps a spread of quotes shares
     "the_terms": 1,

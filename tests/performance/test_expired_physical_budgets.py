@@ -295,6 +295,7 @@ def test_a_tick_over_settled_contracts_runs_what_any_cleared_tick_runs(
     assert counter.freeze().as_dict() == {"kernel": 1, "live_prices_read": live}
     assert call_profile(lambda: trade_results(prep, (quoted,), WorkCounter())) == {
         "trade_results": 1,
+        "markets_with_codes": 1,  # issue 335: the markets held to ones with codes, one call
         "_the_markets": 1,
         "_the_contributions": 1,
         "compensated": 1,  # the mark's signed terms, as on any cleared tick

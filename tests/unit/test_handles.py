@@ -513,6 +513,12 @@ def ReadEither(handle: Handle[Curve] | Handle[Other]) -> str:
     return type(handle).__name__
 
 
+@probe
+def ReadAnyOfThree(handle: Handle[Curve] | Handle[Other] | Handle[Third]) -> str:
+    """Probe: the class of a curve, an other or a third, whichever the handle stands for."""
+    return type(handle).__name__
+
+
 def test_a_vector_of_handles_hands_the_objects_in_sheet_order_every_cell_counted() -> None:
     one = cast(str, bridge.call("MakeCurve", [1.0]))
     two = cast(str, bridge.call("MakeCurve", [2.0]))
@@ -631,6 +637,21 @@ def test_a_handle_of_one_of_two_kinds_resolves_either_and_names_both_when_refusi
     )
     assert bridge.call("ReadEither", [2.0]) == (
         "#ERROR ReadEither: handle is number 2.0, expected curve or other handle"
+    )
+
+
+def test_a_handle_of_one_of_three_kinds_names_them_as_a_list_is_said() -> None:
+    # Two kinds are joined by or; three take commas and one last or, never "or" twice.
+    curve = cast(str, bridge.call("MakeCurve", [1.0]))
+    third = cast(str, bridge.call("MakeThird", []))
+    assert bridge.call("ReadAnyOfThree", [curve]) == "Curve"
+    assert bridge.call("ReadAnyOfThree", [third]) == "Third"
+    assert bridge.call("ReadAnyOfThree", [None]) == (
+        "#ERROR ReadAnyOfThree: handle is blank, expected curve, other or third handle"
+    )
+    assert bridge.call("ReadAnyOfThree", ["x"]) == (
+        "#ERROR ReadAnyOfThree: handle is text 'x' naming no live object, expected curve, other "
+        "or third handle"
     )
 
 

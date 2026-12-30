@@ -2316,6 +2316,7 @@ def test_reading_a_market_back_rebuilds_nothing(
         "_resolve": 1,
         "util_ReadHandle": 1,
         "market_table": 1,
+        "coded_market_table": 1,  # issue 335: a market of any kind, this one with contract codes
         "Market.last_contract": 1,  # where the coverage ends, read off the vector's length
         "Market.live_prices": 1,  # the quotes of the live rows' contracts, the coverage checked
         "_priced_columns": 1,

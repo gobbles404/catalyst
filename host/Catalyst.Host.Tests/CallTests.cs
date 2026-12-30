@@ -423,7 +423,7 @@ namespace Catalyst.Host.Tests
             yield return new object[] { "_PrepareTrades", new object[] { "x:trades:gas:9", "y:market_history:gas:9" }, "#ERROR _PrepareTrades: trades is text 'x:trades:gas:9' naming no live object, expected trades handle" };
             yield return new object[] { "_EvaluateTrades", new object[] { ExcelEmpty.Value, ExcelMissing.Value, ExcelMissing.Value }, "#ERROR _EvaluateTrades: prepared is blank, expected prepared trades handle" };
             yield return new object[] { "_ReportValues", new object[] { 1.0 }, "#ERROR _ReportValues: results is number 1.0, expected trade results or cashflow results handle" };
-            yield return new object[] { "_ReportRisk", new object[] { ExcelEmpty.Value, "all", "day" }, "#ERROR _ReportRisk: results is blank, expected trade results or aggregate results or cashflow results handle" };
+            yield return new object[] { "_ReportRisk", new object[] { ExcelEmpty.Value, "all", "day" }, "#ERROR _ReportRisk: results is blank, expected trade results, aggregate results or cashflow results handle" };
             yield return new object[] { "_ReportReserves", new object[] { ExcelEmpty.Value }, "#ERROR _ReportReserves: results is blank, expected trade results handle" };
             yield return new object[] { "_ReportPowerExposure", new object[] { ExcelEmpty.Value }, "#ERROR _ReportPowerExposure: results is blank, expected trade results or aggregate results handle" };
             yield return new object[] { "_ReportPowerExposure", new object[] { ExcelMissing.Value }, "#ERROR _ReportPowerExposure: results is missing, expected trade results or aggregate results handle" };
@@ -2003,7 +2003,7 @@ namespace Catalyst.Host.Tests
             Assert.Equal(36000.0, (double)((object[,])Seam.Call("_ReportValues", later))[2, 0], 6);
             Assert.Equal(34000.0, (double)((object[,])Seam.Call("_ReportValues", results))[2, 0], 6);
             Assert.Equal("#ERROR _EvaluateTrades: prepared is trades handle '" + trades + "', expected prepared trades handle", Seam.Call("_EvaluateTrades", trades, market, ExcelMissing.Value));
-            Assert.Equal("#ERROR _ReportRisk: results is prepared trades handle '" + prepared + "', expected trade results or aggregate results or cashflow results handle", Seam.Call("_ReportRisk", prepared, "all", "day"));
+            Assert.Equal("#ERROR _ReportRisk: results is prepared trades handle '" + prepared + "', expected trade results, aggregate results or cashflow results handle", Seam.Call("_ReportRisk", prepared, "all", "day"));
             // Since #180, aggregate-risk-excel-integration.md: the results collected twice down a column,
             // one collection handle of its own kind, and the same reader over it, every Total doubled on
             // the same axis under the same labels; one result alone collected as itself; the readback's
@@ -2066,7 +2066,7 @@ namespace Catalyst.Host.Tests
             // whole, and the reader over the failed collection shows that text once behind its own wrapper.
             var broken = (string)Seam.Call("_AggregateResults", Column(results, "#ERROR _EvaluateTrades: ValueError: x"));
             Assert.Equal("#ERROR _AggregateResults: result_handles cell (2, 1) is the creator's failure, expected trade results or cashflow results handle: #ERROR _EvaluateTrades: ValueError: x", broken);
-            Assert.Equal("#ERROR _ReportRisk: results is the creator's failure, expected trade results or aggregate results or cashflow results handle: #ERROR _EvaluateTrades: ValueError: x", Seam.Call("_ReportRisk", broken, "all", "day"));
+            Assert.Equal("#ERROR _ReportRisk: results is the creator's failure, expected trade results, aggregate results or cashflow results handle: #ERROR _EvaluateTrades: ValueError: x", Seam.Call("_ReportRisk", broken, "all", "day"));
         }
 
         // A key of two names, holiday-keys.md: the ticket's calendars A, listing 14 October 2026 twice
@@ -3907,7 +3907,7 @@ namespace Catalyst.Host.Tests
             Assert.Equal(72.10, earlySpill[2, 4]);
             Assert.Equal(72.80, earlySpill[36, 4]);
             Assert.Equal("#ERROR _CreateMarket: market_history is price vector handle '" + quotes + "', expected market history handle", Seam.Call("_CreateMarket", quotes, quotes));
-            Assert.Equal("#ERROR _CreateMarket: price_vector is market history handle '" + history + "', expected price vector or gas daily price vector handle", Seam.Call("_CreateMarket", history, history));
+            Assert.Equal("#ERROR _CreateMarket: price_vector is market history handle '" + history + "', expected price vector, gas daily price vector or lme price vector handle", Seam.Call("_CreateMarket", history, history));
         }
 
         // The market over the other two histories: the Gas Daily history of September to November
@@ -5851,8 +5851,47 @@ namespace Catalyst.Host.Tests
             Assert.Equal("#ERROR _CreateMarketHistory: ValueError: fixings date 2026-11-10 is on or after valuation date 2026-11-10, expected dates before the valuation date", Seam.Call("_CreateMarketHistory", tenth, two));
             var twin = (string)Seam.Call("_CreateIndex", "LME Aluminium", "LME aluminium, USD", schedule, conventions, specifications, ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value, ExcelMissing.Value);
             Assert.Equal("#ERROR _CreateMarketHistory: ValueError: fixings is over another index, 'LME Aluminium', expected the calendar's, 'LME Aluminium'", Seam.Call("_CreateMarketHistory", tenth, (string)Seam.Call("_CreateFuturesFixings", 46335.0, 100.0, twin)));
-            // A market does not take an LME history yet, and says so by name.
-            Assert.Equal("#ERROR _CreateMarket: ValueError: market_history is an LME history, expected a futures, Gas Daily or published history; a market is not supported on an LME history", Seam.Call("_CreateMarket", history, (string)Seam.Call("_CreatePriceVector", "LME Aluminium", 2600.0)));
+        }
+
+        [Fact]
+        public void an_lme_market_reads_a_fixed_day_off_its_history_and_a_live_day_off_its_curve()
+        {
+            var holidays = LmeHolidays();
+            var conventions = (string)Seam.Call("_CreateIndexConventions", "DOLLAR", "MT", "DOLLAR", "MASS", "MT");
+            var specifications = (string)Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), Row("LOT", 25.0, "MT", 0.0, 0.0));
+            // Aluminium on a calendar begun Monday 9 November 2026; the 11th is Veterans Day, so
+            // the 9th and the 10th share the Cash prompt of the 12th.
+            var schedule = (string)Seam.Call("_CreateLMESchedule", "aluminium", "LME", "NYFED", holidays, 46335.0, ExcelMissing.Value, ExcelMissing.Value);
+            var index = (string)Seam.Call("_CreateIndex", "LME Aluminium", "LME aluminium, USD", schedule, conventions, specifications, ExcelMissing.Value, "LOT", ExcelMissing.Value, ExcelMissing.Value);
+            string CalendarOn(double asOf) => (string)Seam.Call("_CreateCalendar", (string)Seam.Call("_CreateValuationDate", asOf, 0.0), index);
+            object[] Line(object[,] table, int row) => Enumerable.Range(0, table.GetLength(1)).Select(j => table[row, j]).ToArray();
+            // Valued the 10th: the 9th's fixing, and a curve of Cash and the next prompt.
+            var tenth = CalendarOn(46336.0);
+            var history = (string)Seam.Call("_CreateMarketHistory", tenth, (string)Seam.Call("_CreateFuturesFixings", 46335.0, 100.0, index));
+            var curve = (string)Seam.Call("_CreateLMEPriceVector", tenth, Column(46338.0, 46339.0), Column(102.0, 104.0));
+            var market = (string)Seam.Call("_CreateMarket", history, curve);
+            Assert.StartsWith(Pid + ":market:LME Aluminium:", market);
+            var table = (object[,])Seam.Call("util_ReadHandle", market);
+            Assert.Equal(5, table.GetLength(0));
+            Assert.Equal(new object[] { "date", "contract", "is_priced", "is_fixed", "price" }, Line(table, 0));
+            Assert.Equal(new object[] { "datetime64[D]", "datetime64[D]", "bool", "bool", "float64" }, Line(table, 1));
+            Assert.Equal(new object[] { 46335.0, 46338.0, true, true, 100.0 }, Line(table, 2));
+            Assert.Equal(new object[] { 46336.0, 46338.0, true, false, 102.0 }, Line(table, 3));
+            Assert.Equal(new object[] { 46337.0, 46339.0, true, false, 104.0 }, Line(table, 4));
+            // Rolled to the 11th: the curve of the 10th is refused on the new history by its
+            // calendar, and a curve made over the new calendar makes the market.
+            var eleventh = CalendarOn(46337.0);
+            var rolled = (string)Seam.Call("_CreateMarketHistory", eleventh, (string)Seam.Call("_CreateFuturesFixings", Column(46336.0, 46335.0), Column(101.0, 100.0), index));
+            Assert.Equal("#ERROR _CreateMarket: ValueError: price_vector was made over another calendar of index 'LME Aluminium', one valued on 2026-11-10, expected market_history's, valued on 2026-11-11; a calendar made again, a valuation date moved among them, wants its price vector made again", Seam.Call("_CreateMarket", rolled, curve));
+            var again = (object[,])Seam.Call("util_ReadHandle", (string)Seam.Call("_CreateMarket", rolled, (string)Seam.Call("_CreateLMEPriceVector", eleventh, Column(46339.0, 46342.0), Column(104.0, 105.0))));
+            Assert.Equal(6, again.GetLength(0));
+            Assert.Equal(new object[] { 46335.0, 46338.0, true, true, 100.0 }, Line(again, 2));
+            Assert.Equal(new object[] { 46336.0, 46338.0, true, true, 101.0 }, Line(again, 3));
+            Assert.Equal(new object[] { 46337.0, 46339.0, true, false, 104.0 }, Line(again, 4));
+            Assert.Equal(new object[] { 46338.0, 46342.0, true, false, 105.0 }, Line(again, 5));
+            // What is refused: a curve that begins after Cash, and a vector of quotes by code.
+            Assert.Equal("#ERROR _CreateMarket: ValueError: price_vector begins at prompt 2026-11-13, expected 2026-11-12, the Cash prompt of 2026-11-10, the first day market_history has not fixed; a market prices every day from that one on", Seam.Call("_CreateMarket", history, (string)Seam.Call("_CreateLMEPriceVector", tenth, Column(46339.0, 46342.0), Column(104.0, 105.0))));
+            Assert.Equal("#ERROR _CreateMarket: ValueError: market_history is an LME history, expected a futures, Gas Daily or published history; price_vector holds a quote per contract code, where an LME history takes an LME price vector, made by _CreateLMEPriceVector", Seam.Call("_CreateMarket", history, (string)Seam.Call("_CreatePriceVector", "LME Aluminium", 2600.0)));
         }
     }
 }

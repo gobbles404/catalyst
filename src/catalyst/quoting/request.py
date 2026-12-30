@@ -49,7 +49,7 @@ from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.index_definitions.sheet_days import SHEET_FIRST_DAY, SHEET_LAST_DAY
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FLOAT_FLOAT, NONE, TWO_INDEXES
-from catalyst.market.market import Market
+from catalyst.market.market import CodedMarket
 from catalyst.quoting.template import QuoteTemplate
 from catalyst.trades.encoding import observation_references
 from catalyst.trades.evaluation import CURVES_SELECTED, LIVE_PRICES_READ, PAYMENT_FACTORS_READ
@@ -969,7 +969,7 @@ def the_anchors(legs: tuple[Observations, ...], components: int) -> NDArray[np.d
 # --- the price ---------------------------------------------------------------------------------
 
 
-def on_one_day(markets: tuple[Market, ...]) -> None:
+def on_one_day(markets: tuple[CodedMarket, ...]) -> None:
     """Two markets, in leg order, are valued on one day, the second's valuation day held to the
     first's, since a quote is priced on one day."""
     first, second = markets[0].market_history.calendar, markets[1].market_history.calendar
@@ -984,7 +984,7 @@ def on_one_day(markets: tuple[Market, ...]) -> None:
 
 def priced(
     request: Request,
-    markets: tuple[Market, ...],
+    markets: tuple[CodedMarket, ...],
     curve: DiscountCurve | None,
     pricing: Pricing,
     counter: WorkCounter,
@@ -1159,7 +1159,7 @@ def weighed_price(
 
 
 def component_prices(
-    request: Request, markets: tuple[Market, ...], counter: WorkCounter
+    request: Request, markets: tuple[CodedMarket, ...], counter: WorkCounter
 ) -> tuple[NDArray[np.float64], ...]:
     """Each leg's price of each component on the request's markets, one array per leg and one
     market per leg in leg order, the step
@@ -1253,7 +1253,7 @@ def shares(quantity: NDArray[np.float64], factor: NDArray[np.float64]) -> NDArra
 
 
 def _the_prices(
-    market: Market,
+    market: CodedMarket,
     references: NDArray[np.intp],
     rows: NDArray[np.intp],
     is_fixed: NDArray[np.bool_],

@@ -16,7 +16,7 @@ from numpy.typing import NDArray
 
 from catalyst.globals.discount_curve import DiscountCurve
 from catalyst.index_definitions.index import CodedIndex, ReportingLot
-from catalyst.market.market import Market
+from catalyst.market.market import CodedMarket
 from catalyst.trades.contributions import (
     CLEARED,
     CrossContribution,
@@ -67,7 +67,7 @@ class PeriodRisk:
     day here: the days a source's own price is read on are its own trades' to say, and a
     leg's days are its own index's."""
 
-    market: Market
+    market: CodedMarket
     reporting_lot: ReportingLot
     months: NDArray[np.datetime64]
     monthly_lots: NDArray[np.float64]
@@ -130,7 +130,7 @@ class LegResults:
     readback; nothing of the entry price is divided among the legs."""
 
     prepared: PreparedLeg
-    market: Market
+    market: CodedMarket
     dated_live_contribution: NDArray[np.float64]
     quote: NDArray[np.float64]
     contracts: NDArray[np.intp]

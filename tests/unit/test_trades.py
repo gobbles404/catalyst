@@ -34,7 +34,7 @@ from catalyst.index_definitions.published_schedule import published_schedule
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FIXED_FLOAT
 from catalyst.instruments.fields import DatesOrTexts
-from catalyst.market.market import Market, market
+from catalyst.market.market import CodedMarket, market
 from catalyst.market.market_history import MarketHistory, market_history
 from catalyst.market_data.futures_fixings import futures_fixings
 from catalyst.market_data.price_vector import price_vector
@@ -260,7 +260,7 @@ def history_on(ix: CodedIndex, as_of: str, finals: dict[str, float]) -> MarketHi
     )
 
 
-def quoted(history: MarketHistory, *quotes: float) -> Market:
+def quoted(history: MarketHistory, *quotes: float) -> CodedMarket:
     return market(history, price_vector(history.calendar.index.name, numbers(*quotes)))
 
 
@@ -1595,7 +1595,7 @@ def daily_evaluated(
     return trade_results(prep, (daily_market(history),), counter), counter
 
 
-def daily_market(history: MarketHistory) -> Market:
+def daily_market(history: MarketHistory) -> CodedMarket:
     """Z26 at 74 and G27 at 74.5, from whichever is prompt on the valuation day."""
     cal = history.calendar
     prompt = int(cal.contract[cal.first_unfixed])

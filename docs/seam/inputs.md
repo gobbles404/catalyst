@@ -136,7 +136,7 @@ Built in the handles pull request. A handle is text in a cell that stands for an
 | `Handle[Kind]`, a class the library defines inside the brackets | text that is the handle of a live object of that kind | a parameter `curve: Handle[DiscountCurve]` handed B5, a creator's cell | the object itself | a number, boolean, blank, missing or empty text, any array; text naming no live object; a handle of another kind; a creator's `#ERROR` text, relayed by a reference to its cell |
 | `Handle[object]`, any kind | text that is the handle of any live object | `=util_ReadHandle(B5)` with B5 any creator's cell | the object itself, whatever its kind | the same, less a handle of another kind, since there is none |
 | `Handles[Kind]`, since #180, a cell, a row or a column of handles of one kind, or of either of two written with a bar, `Handles[A \| B]`, decision 44 | one cell, one row or one column of texts, each the handle of a live object of that kind | a parameter `result_handles: Handles[TradeResults]` handed B2:B5, four creators' cells; since #183 `calendar_handles: Handles[HolidayCalendar]` | a tuple of the objects in sheet order, every cell, a repeat again | a true two-dimensional range, by its shape; a scalar that is no handle text, in the scalar's words; a blank, empty text, number, boolean, creator's failure, text naming nothing or handle of another kind in any cell, named by its cell: `result_handles cell (2, 1) is blank, expected trade results handle` |
-| `Handle[A] \| Handle[B]`, since #180, one handle of either of two kinds, decision 45 | text that is the handle of a live object of either kind | `results: Handle[TradeResults] \| Handle[AggregateResults]` handed A12 | the object itself, of either kind | the same as `Handle[Kind]`, the words naming both kinds: `expected trade results or aggregate results handle` |
+| `Handle[A] \| Handle[B]`, since #180, one handle of any of two kinds or more, decision 45 | text that is the handle of a live object of one of the kinds | `results: Handle[TradeResults] \| Handle[AggregateResults]` handed A12 | the object itself, of whichever kind | the same as `Handle[Kind]`, the words naming every kind: `expected trade results or aggregate results handle`, and for three `expected trade results, aggregate results or cashflow results handle` |
 
 A handle of any kind is a parameter's declaration only: a creator names what it makes, so `Handle[object]` as a result refuses to register, as a bare `Handle` does. A vector of handles names its kinds, one or two with a bar: `Handles[object]` and a vector of a seam type refuse to register, as does a choice of kinds that names `object` or a type that is no handle; neither form takes a default. A handle takes no default, the store holding nothing at registration, but since #103 it may be left out with nothing in its place, the form below. How the text is made and where the object lives is [bridge.md](bridge.md#a-handle-one-store-and-the-text); the way out is [outputs.md](outputs.md), and the parts of the handle contract still open are [handles.md](handles.md).
 
@@ -311,11 +311,12 @@ never the texts. The kinds are named: `Handles[object]` and a vector of a seam t
 register, a vector of any kind handing a function objects it could not take together, and no
 default is taken, the store holding nothing at registration. `CollectCurves` is the probe.
 
-45. A handle of one of two kinds is declared as the two written with a bar, `results:
+45. A handle of one of two kinds or more is declared as the kinds written with a bar, `results:
 Handle[TradeResults] | Handle[AggregateResults]`, a form over decision 34 and not a new type. The
-text is resolved once, by one lookup, and refused by its kind in both kinds' words, `results is
+text is resolved once, by one lookup, and refused by its kind in every kind's words, `results is
 prepared trades handle '1234:prepared_trades:UNIT:18', expected trade results or aggregate results
-handle`; every other refusal is decision 35's. The function receives the object and asks it for
+handle`; three kinds or more are named as a list is said, with commas and one last or, `expected
+trade results, aggregate results or cashflow results handle`; every other refusal is decision 35's. The function receives the object and asks it for
 what it needs; the seam does not say which kind it was, and the library checks no type. A choice
 naming `object` or a type that is no handle refuses to register, `ReadHandleOrText: handle declares
 Handle[Curve] | str, which the seam cannot receive`, and no default is taken. `ReadEither` is the

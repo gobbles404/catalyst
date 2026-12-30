@@ -2,14 +2,14 @@
 
 Built in #86 over a futures history, and in #106 over any history; the vector's name checked since #112; a vector that stops before the schedule's last contract taken since #127.
 
-The market of one index: its history, the calendar bound to the price fixed on each period that has fixed, together with the quotes of the periods still to come, one quote per contract from the contract of the first period not yet fixed on, in the schedule's order, through the schedule's last contract or stopping before it, so that every priced period the quotes cover has a price, the fixing where the period has fixed and its contract's quote where it has not, and every other period of those is closed. It is what the pricing will take: the history prepared once, and combined with the quotes as often as they move. Creating one is the hot operation, so it keeps the two objects as they are and finds one number, the schedule row of the first unfixed period's contract, that period's row being the calendar's own, held since it was made; the view by period is made only when the handle is read. Since #86 it has read a futures history alone, quoting each business day from the valuation day on by its prompt contract. From #106 it reads any history the [market history](market-history.md) makes, since #105 over any [calendar](../calendar/calendar.md), and the one rule serves the three markets: on a futures calendar the first unfixed period is the valuation day and its contract the prompt, as before; on a Gas Daily calendar it is the first flow day whose price is not yet set, the day after the valuation day on an ordinary morning, since yesterday priced today, so the first quote is the balance of that day's month, the whole month when none of it has fixed, and each later month's quote prices every day of that month; on a [published](../market-data/published-fixings.md) calendar it is the month of the first print dated on or after the valuation day, and a month's quote is the price of each of its prints still to come, however many of its prints have fixed, so on a monthly index it is the first month whose index has not published, the month publishing on the valuation day included. From #112 it first asks the vector whose it is: the [price vector](../market-data/price-vector.md) carries the name of the index it prices, ordinary text typed at its creator, and a vector named for another index is refused before anything is counted, since a count that matches cannot tell WTI's quotes from Brent's. The name is a label compared as text, so two indices of one name are not told apart; that much the sheet keeps right, as it keeps the order of the quotes. From #127 the vector may stop before the schedule does, so that a schedule can run years past the quotes the desk has: the market's live prices cover the contracts from the first required one, the contract of the first period not yet fixed, through the last one quoted, the readback ends there, and a contract past it is refused by name, never priced from another contract's quote. The code is `src/catalyst/market/market.py`, the record and its builder, and `src/catalyst/excel/market.py`, the worksheet function.
+The market of one index: its history, the calendar bound to the price fixed on each period that has fixed, together with the quotes of the periods still to come, one quote per contract from the contract of the first period not yet fixed on, in the schedule's order, through the schedule's last contract or stopping before it, so that every priced period the quotes cover has a price, the fixing where the period has fixed and its contract's quote where it has not, and every other period of those is closed. It is what the pricing will take: the history prepared once, and combined with the quotes as often as they move. Creating one is the hot operation, so it keeps the two objects as they are and finds one number, the schedule row of the first unfixed period's contract, that period's row being the calendar's own, held since it was made; the view by period is made only when the handle is read. Since #86 it has read a futures history alone, quoting each business day from the valuation day on by its prompt contract. From #106 it reads any history the [market history](market-history.md) makes, since #105 over any [calendar](../calendar/calendar.md), and the one rule serves the three markets: on a futures calendar the first unfixed period is the valuation day and its contract the prompt, as before; on a Gas Daily calendar it is the first flow day whose price is not yet set, the day after the valuation day on an ordinary morning, since yesterday priced today, so the first quote is the balance of that day's month, the whole month when none of it has fixed, and each later month's quote prices every day of that month; on a [published](../market-data/published-fixings.md) calendar it is the month of the first print dated on or after the valuation day, and a month's quote is the price of each of its prints still to come, however many of its prints have fixed, so on a monthly index it is the first month whose index has not published, the month publishing on the valuation day included. From #112 it first asks the vector whose it is: the [price vector](../market-data/price-vector.md) carries the name of the index it prices, ordinary text typed at its creator, and a vector named for another index is refused before anything is counted, since a count that matches cannot tell WTI's quotes from Brent's. The name is a label compared as text, so two indices of one name are not told apart; that much the sheet keeps right, as it keeps the order of the quotes. From #127 the vector may stop before the schedule does, so that a schedule can run years past the quotes the desk has: the market's live prices cover the contracts from the first required one, the contract of the first period not yet fixed, through the last one quoted, the readback ends there, and a contract past it is refused by name, never priced from another contract's quote. On an LME index a contract is a prompt date, and the market is the history with an [LME price vector](lme-price-vector.md), the two bound by the calendar both were made over: [An LME market](#an-lme-market). The code is `src/catalyst/market/market.py`, the record and its builders, and `src/catalyst/excel/market.py`, the worksheet function.
 
 ## Worksheet contract
 
 ```python
 def _CreateMarket(
     market_history: Handle[MarketHistory],
-    price_vector: Handle[PriceVector] | Handle[GasDailyPriceVector],
+    price_vector: Handle[PriceVector] | Handle[GasDailyPriceVector] | Handle[LmePriceVector],
 ) -> Handle[Market]: ...
 ```
 
@@ -58,9 +58,9 @@ The index's forwards alone, with no spread added, say the fair index spread of a
 
 ### A vector made from three markets
 
-The vector may also be a Gas Daily index's own kind, made by [`_CreateGasDailyPriceVector`](gas-daily-price-vector.md) from three markets and the Gas Daily history: `=_CreateMarket(GDDHistory, GDDPrices)`, the formula unchanged. Its first price is already the balance of the first month with a flow day still to set, and its order is the schedule's, so none of the lining up above is the sheet's. Such a vector makes a market with the history it was made over and no other, [as its page says](gas-daily-price-vector.md#the-market-takes-the-vector-with-its-own-history), and the three rules below, which it meets by how it is made, are not run on it. The market keeps the vector's three source markets by reference, so that a batch valued on it counts its risk on them, [report-risk.md](../trades/report-risk.md#a-batch-valued-on-a-derived-market); a market of quotes typed in keeps none. A cell that is neither kind of vector fails in the seam's words, `price_vector is market history handle '30512:market_history:WTI NYMEX:19', expected price vector or gas daily price vector handle`.
+The vector may also be a Gas Daily index's own kind, made by [`_CreateGasDailyPriceVector`](gas-daily-price-vector.md) from three markets and the Gas Daily history: `=_CreateMarket(GDDHistory, GDDPrices)`, the formula unchanged. Its first price is already the balance of the first month with a flow day still to set, and its order is the schedule's, so none of the lining up above is the sheet's. Such a vector makes a market with the history it was made over and no other, [as its page says](gas-daily-price-vector.md#the-market-takes-the-vector-with-its-own-history), and the three rules below, which it meets by how it is made, are not run on it. The market keeps the vector's three source markets by reference, so that a batch valued on it counts its risk on them, [report-risk.md](../trades/report-risk.md#a-batch-valued-on-a-derived-market); a market of quotes typed in keeps none.
 
-A third kind of vector, an LME index's from [`_CreateLMEPriceVector`](lme-price-vector.md), is not taken yet: the seam refuses its handle by kind, and binding it to a history is [issue 335](https://github.com/gobbles404/catalyst/issues/335)'s.
+A third kind of vector is an LME index's, from [`_CreateLMEPriceVector`](lme-price-vector.md): its prices are dated by prompt, it makes a market with an LME history alone, and its rules are its own, [An LME market](#an-lme-market). A cell that is none of the three kinds of vector fails in the seam's words, `price_vector is market history handle '30512:market_history:WTI NYMEX:19', expected price vector, gas daily price vector or lme price vector handle`.
 
 ### When the first contract rolls
 
@@ -99,15 +99,15 @@ Quoted from the declaration in `src/catalyst/excel/market.py`, which `tests/unit
 |---|---|
 | Function | Creates the market of one index from its history and the quotes of the periods still to come, and shows its handle, the text other formulas take as the market. |
 | `market_history` | The market-history handle: the cell showing _CreateMarketHistory's result, such as B10, or a name for it. |
-| `price_vector` | The price-vector handle from _CreatePriceVector or _CreateGasDailyPriceVector, such as B12, named for this index: one quote per contract in schedule order, from the first period not yet fixed, stopping at or before the last contract. |
+| `price_vector` | The price-vector handle, such as B12: from _CreatePriceVector or _CreateGasDailyPriceVector, one quote per contract from the first period not yet fixed; or from _CreateLMEPriceVector, made over the history's calendar and beginning at its Cash prompt. |
 
 ## The library checks
 
-Four rules, in this order, the first failure being the message; they are the market's, not its inputs', which were checked when they were made and are not checked again.
+Four rules on a vector of quotes by contract code, in this order, the first failure being the message; they are the market's, not its inputs', which were checked when they were made and are not checked again. An LME price vector's rules are [its own](#what-an-lme-market-refuses).
 
 | Rule | Message |
 |---|---|
-| the history is over an index whose schedule lists its contracts by code; an [LME history](market-history.md#an-lme-history)'s market is [issue 335](https://github.com/gobbles404/catalyst/issues/335)'s | `market_history is an LME history, expected a futures, Gas Daily or published history; a market is not supported on an LME history` |
+| the history is over an index whose schedule lists its contracts by code; an [LME history](market-history.md#an-lme-history) takes an LME price vector, [An LME market](#an-lme-market) | `market_history is an LME history, expected a futures, Gas Daily or published history; price_vector holds a quote per contract code, where an LME history takes an LME price vector, made by _CreateLMEPriceVector` |
 | the vector names the history's index: its `index_name` is the name the index was created with, compared as text, spelling and case as typed, since a vector labelled for another index is another market's quotes whatever its length; two indices of one name are not told apart, a name being a label | `price_vector names index 'Brent', expected market_history's index 'WTI NYMEX'` |
 | the history has a period not yet fixed, since a market is the history with the quotes of the periods to come, and a calendar fixed through its last period has nothing to quote; the sheet cannot hand over an empty vector, so such a history has no market | `market_history has no unfixed period, expected at least one to quote` |
 | the vector holds at least one price, and at most one per contract from the first unfixed period's contract through the schedule's last | `price_vector has 26 prices, expected at most 25, one per contract from 'Z26' through 'Z28'`, or `price_vector has 0 prices, expected at least 1, one per contract from 'Z26' through 'Z28'` |
@@ -193,6 +193,71 @@ A vector that stops before the schedule does ends the readback with it. `=util_R
 | 22-Jun-2026 | n26 | TRUE | FALSE | 72.1 |
 
 The last row is the last period of the last contract quoted: its expiry day on a futures calendar, the last day of its month on a Gas Daily one, the last print of its month on a published one. The history is always whole, since every fixed period comes before the first unfixed one, which the quotes always cover. The last contract quoted keeps all its rows, open or closed: one whose remaining days are a weekend or holidays alone still holds its place in the vector and its days in the readback. The reader finds the last row by one search down the calendar's contract column, which never decreases, and cuts the calendar's columns there before the table is made, each cut a view of the calendar's own column, and it takes the schedule's codes no further than the last contract quoted, so it builds the rows it shows and no others, however long the calendar and the schedule run on; a vector that reaches the schedule's end takes the same path and shows every row. The calendar is not changed, and reads in full through its own handle.
+
+## An LME market
+
+An LME index's market is its [history](market-history.md#an-lme-history) and its [LME price vector](lme-price-vector.md), bound by the one calendar both were made over. The formula is the same and so is the readback's shape. With the names of the history's page, and `AH_quotes` a table of the dated quotes the desk has, its columns `date` and `price`:
+
+| Name the result | Formula |
+|---|---|
+| `AH_curve` | `=_CreateLMEPriceVector(AH_calendar, AH_quotes[date], AH_quotes[price])` |
+| `AH_market` | `=_CreateMarket(AH_history, AH_curve)` |
+| | `=util_ReadHandle(AH_market)` |
+
+Aluminium on a calendar begun 11/09/2026 and valued **11/10/2026**, with 11/09 fixed at 100 and two quotes, 102 for the 11/12/2026 prompt and 104 for 11/13/2026. Wednesday 11/11/2026 is Veterans Day, so 11/09 and 11/10 share the 11/12/2026 prompt. The readback, whole:
+
+| date | contract | is_priced | is_fixed | price |
+|---|---|---|---|---|
+| datetime64[D] | datetime64[D] | bool | bool | float64 |
+| 11/09/2026 | 11/12/2026 | TRUE | TRUE | 100 |
+| 11/10/2026 | 11/12/2026 | TRUE | FALSE | 102 |
+| 11/11/2026 | 11/13/2026 | TRUE | FALSE | 104 |
+
+- **`is_fixed` says where a price comes from.** A fixed day shows its Official Cash price, off the history. A day not yet fixed shows the price of its Cash prompt, off the vector. 11/09 and 11/10 are on one prompt and show two prices: a quote never replaces a fixing, and a fixing never stands in for a quote.
+- **The curve begins at Cash.** The vector's first anchor is the Cash prompt of the first day not yet fixed: the valuation day, or the next trading day where the LME is closed on it. That is the first prompt [`util_ReadLMEPrompts`](../utilities/read-lme-prompts.md) lists.
+- **The rows stop with the curve.** The last row is the last day whose Cash prompt is on or before the vector's last anchor. A day past it has no price and no row, and a reader that asks for its prompt is refused by date, [as the vector's page says](lme-price-vector.md#the-interpolation). Nothing is extrapolated.
+- **No settlement is read.** A prompt the exchange [retains](../index-definitions/lme-schedule.md#a-prompt-the-exchange-retains) with its settlement `unresolved` is priced as any other and blocks no market. It is no day's Cash prompt, so it shows in the vector's readback and not in this one.
+
+The market keeps the history and the vector by reference and one number, the row of the Cash prompt the vector begins at. Nothing is copied: the index, the valuation day and the prompt dates are the calendar's, which both objects hold.
+
+### What binds the two
+
+The vector was made over the history's calendar, the same object. That one comparison holds the index, the valuation day and the prompt dates together. Nothing is compared by value, so a vector whose dates and length would still fit is refused all the same.
+
+Two `_CreateCalendar` cells with the same arguments are one calendar, as [handles.md](../../seam/handles.md#shared-objects-and-shared-dependencies) says, so a history over one and a vector over the other bind. A calendar made from another valuation date, or over another index, is another calendar.
+
+| You change | Made again | The market |
+|---|---|---|
+| a quote: 11/12 from 102 to 103 | the vector | a new one over the same history: 11/09 still shows 100 and 11/10 shows 103 |
+| a fixing: 11/09 corrected | the fixings and the history | a new one over the same vector: only 11/09 moves |
+| the valuation date: rolled to 11/11/2026 | the calendar, and the history and the vector over it | with 11/10 fixed at 101 and quotes of 104 and 105 for 11/13 and 11/16: four rows, 11/09 and 11/10 fixed at 100 and 101, 11/11 at 104 on the 11/13 prompt and 11/12 at 105 on 11/16 |
+
+Rolled to 11/11, the quotes typed on 11/10 no longer make a vector: 11/12/2026 has left the listing, and [the vector's creator](lme-price-vector.md#the-library-checks) says so by row. A vector made on 11/10 and kept, its handle pasted as text or its formula naming another calendar's cell, is refused here by its calendar.
+
+### What an LME market refuses
+
+In this order, the first failure being the message.
+
+| Rule | Message |
+|---|---|
+| the vector was made over the history's calendar; one made over a calendar of another index is named by the two indexes, whatever the history's kind, and two indexes of one name are two indexes | `price_vector is over another index, 'LME Copper', expected market_history's, 'LME Aluminium'` |
+| and one made over another calendar of the same index, by the two valuation days | `price_vector was made over another calendar of index 'LME Aluminium', one valued on 2026-11-10, expected market_history's, valued on 2026-11-11; a calendar made again, a valuation date moved among them, wants its price vector made again` |
+| the vector begins at the Cash prompt of the first day not yet fixed | `price_vector begins at prompt 2026-11-13, expected 2026-11-12, the Cash prompt of 2026-11-10, the first day market_history has not fixed; a market prices every day from that one on` |
+
+A vector of quotes by contract code on an LME history is refused by the first of [the library's checks](#the-library-checks), and a derived Gas Daily vector by the name it carries.
+
+### What takes an LME market
+
+`util_ReadHandle`, and nothing else yet. Every other function that takes a market reads a quote by its contract's code, and refuses an LME market by name before it reads one:
+
+| Function | Message |
+|---|---|
+| [`_Quote`](../quoting/quote.md), [`_QuoteByDates`](../quoting/quote-by-dates.md) | `market 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; a quote is not supported on an LME market` |
+| [`_QuoteRFQ`](../quoting/rfq.md), [`_QuoteFTCPrices`](../quoting/quote-ftc-prices.md) | the same, ending `a request for quote is not supported on an LME market` |
+| [`_EvaluateTrades`](../trades/evaluate-trades.md) | the same, ending `trades are not supported on an LME market` |
+| [`_CreateGasDailyPriceVector`](gas-daily-price-vector.md) | `ng_market's index 'LME Aluminium' is an LME index, expected a futures index or a published index with one print per contract month` |
+
+Beside a market with contract codes it is named by its place, `market 2 'LME Aluminium'`. Settlement, trades, quotes and risk on an LME index are later work of the [LME arc](https://github.com/gobbles404/catalyst/issues/230).
 
 ## Tests
 

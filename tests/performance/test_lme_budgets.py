@@ -23,7 +23,7 @@ from lme_fixtures import (
 from lme_reference import LME_CLOSED
 from test_seam_allocation import SLACK, least_peak
 
-from catalyst.calendar.calendar import PERIODS_MADE, calendar
+from catalyst.calendar.calendar import PERIODS_MADE, LmeCalendar, calendar
 from catalyst.excel import bridge
 from catalyst.excel.bridge import Cells
 from catalyst.globals.valuation_date import valuation_date
@@ -37,6 +37,7 @@ from catalyst.index_definitions.lme_prompts import CANDIDATES_NAMED, DAYS_MAPPED
 from catalyst.index_definitions.lme_schedule import RETAINED_READ, lme_schedule
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.lme_price_vector import PROMPTS_PRICED, lme_price_vector
+from catalyst.market.market import lme_market
 from catalyst.market.market_history import FIXINGS_BOUND, market_history
 from catalyst.market_data.futures_fixings import futures_fixings
 from catalyst.market_data.straight_line import ANCHORS_READ, INTERPOLATIONS
@@ -698,3 +699,198 @@ def test_the_fixings_and_the_history_through_the_seam_and_read_back(
     assert least_peak(make) <= 5 * rows + 10 * fixed + 2 * SLACK
     assert least_peak(read_fixings) <= 40 * fixed + 4 * SLACK
     assert least_peak(read_history) <= 112 * rows + 4 * SLACK
+
+
+# --- the market, issue 335 -----------------------------------------------------------------------
+
+# Aluminium again, on the history's two calendars: two fixings and a curve of two quotes, Cash
+# and the next prompt, which cover four of the calendar's 2,647 days; and three years of
+# fixings under a curve from Cash to the December 2036 prompt, ten years out, which covers
+# 3,325 of its 3,390.
+MARKETS = [
+    ("2026-11-09", "2026-11-11", ("2026-11-13", "2026-11-16"), 2, 4),
+    ("2024-01-02", "2026-12-24", ("2026-12-30", "2036-12-17"), 756, 3325),
+]
+MARKET_IDS = ["two fixings, two quotes", "three years of fixings, a curve ten years out"]
+
+
+@pytest.mark.parametrize(("first", "as_of", "anchors", "fixed", "covered"), MARKETS, ids=MARKET_IDS)
+def test_an_lme_market_is_made_in_one_call_whatever_the_days_and_the_curve(
+    call_profile: CallProfile,
+    numpy_calls: CallProfile,
+    first: str,
+    as_of: str,
+    anchors: tuple[str, str],
+    fixed: int,
+    covered: int,
+) -> None:
+    index = an_lme_index("aluminium", first=first)
+    made = calendar(valuation_date(day(as_of), 0.0), index, WorkCounter())
+    days = trading_days(first, as_of)
+    prices = (100.0 + np.arange(days.size, dtype=np.float64))[:, None]
+    history = market_history(made, futures_fixings(days, prices, index), WorkCounter())
+    curve = lme_price_vector(made, dates(*anchors), np.array([2600.0, 2740.0]), WorkCounter())
+    assert days.size == fixed
+
+    def make() -> object:
+        return lme_market(history, curve)
+
+    quoted = lme_market(history, curve)
+    assert int(made.contract.searchsorted(quoted.last_contract, side="right")) == covered
+    # The market: its one function, which compares two objects and two rows. No reader of a
+    # prompt's date runs unless it refuses, no array is made, and nothing is counted, the
+    # fixings and the prices staying where the history and the vector hold them.
+    assert call_profile(make) == {"lme_market": 1}
+    assert numpy_calls(make) == {}
+    # Measured 2026-12-30: 64 bytes and 96, the record of two references, a number and an
+    # empty tuple, whatever the calendar's rows, the fixings and the prompts priced.
+    assert least_peak(make) <= SLACK
+
+
+@pytest.mark.parametrize(("first", "as_of", "anchors", "fixed", "covered"), MARKETS, ids=MARKET_IDS)
+def test_the_market_through_the_seam_and_read_back(
+    call_profile: CallProfile,
+    numpy_calls: CallProfile,
+    first: str,
+    as_of: str,
+    anchors: tuple[str, str],
+    fixed: int,
+    covered: int,
+) -> None:
+    index, made = on_the_sheet(seam_collection(), as_of, "aluminium", first)
+    days = trading_days(first, as_of)
+    fixings = bridge.entry("_CreateFuturesFixings")(
+        Cells.from_rows([[serial(str(d))] for d in days]),
+        Cells.from_rows([[100.0 + k] for k in range(days.size)]),
+        index,
+    )
+    history = bridge.entry("_CreateMarketHistory")(made, fixings)
+    curve = bridge.entry("_CreateLMEPriceVector")(
+        made,
+        Cells.from_rows([[serial(text)] for text in anchors]),
+        Cells.from_rows([[2600.0], [2740.0]]),
+    )
+    create, read = bridge.entry("_CreateMarket"), bridge.entry("util_ReadHandle")
+
+    def make() -> object:
+        return create(history, curve)
+
+    quoted = make()
+    assert isinstance(quoted, str) and ":market:LME aluminium:" in quoted
+
+    def read_back() -> object:
+        return read(quoted)
+
+    table = read_back()
+    assert isinstance(table, tuple)
+    assert call_profile(make) == {
+        "Registered.run": 1,
+        "_arguments": 1,
+        "_validate": 2,
+        "_text": 2,
+        "_resolve": 2,
+        "_CreateMarket": 1,
+        "lme_market": 1,
+        "_publish": 1,
+    }
+    live = bridge.live_handles()
+    # The market read back: the calendar's four columns cut at the last day the curve covers,
+    # the fixings off the history and the live days' prices off the vector through its own
+    # reader, one gather; no prompt is searched for and no price is interpolated again.
+    assert call_profile(read_back) == {
+        "Registered.run": 1,
+        "_arguments": 1,
+        "_validate": 1,
+        "_text": 1,
+        "_resolve": 1,
+        "util_ReadHandle": 1,
+        "market_table": 1,
+        "lme_market_table": 1,
+        "Market.last_contract": 1,
+        "prices_at": 1,
+        "lme_calendar_table": 1,
+        "_priced_columns": 1,
+        "MixedArray.shape": 1,
+        "MixedArray.table": 1,
+        "_table_column": 4,
+        "_unit": 2,
+        "_serials": 2,
+        "_mixed_out": 1,
+        "_bad_mixed": 1,
+    }
+    shown = numpy_calls(read_back)
+    assert shown == {
+        "numpy.arange": 1,
+        "numpy.asarray": 2,
+        "numpy.ascontiguousarray": 2,
+        "numpy.count_nonzero": 1,
+        "numpy.empty": 6,
+        "numpy.datetime_data": 2,
+        "ndarray.any": 8,
+        "ndarray.searchsorted": 1,
+        "ufunc.reduce": 8,
+    }
+    assert "numpy.interp" not in shown and "numpy._unique_hash" not in shown
+    assert bridge.live_handles() == live
+    # Measured 2026-12-30: the market in 225 bytes and 257 through the seam; read back in
+    # 4,931 for the four days covered of 2,647 and 365,493 for 3,325, some 109 a row of five
+    # cells and nothing for a day past the curve.
+    assert least_peak(make) <= SLACK
+    assert least_peak(read_back) <= 109 * covered + 5 * SLACK
+
+
+def test_each_step_of_the_walkthrough_makes_again_only_what_it_changed() -> None:
+    # The issue's five steps, by the work each reports: a first construction, a quote that
+    # ticks, a fixing corrected and a roll. An unchanged repeat is the host's: Excel hands
+    # back the live call and runs nothing, which the smoke shows with an equal formula.
+    index = an_lme_index("aluminium", first="2026-11-09")
+
+    def on(as_of: str, counter: WorkCounter) -> LmeCalendar:
+        return calendar(valuation_date(day(as_of), 0.0), index, counter)
+
+    def worked(counter: WorkCounter) -> dict[str, int]:
+        return counter.freeze().as_dict()
+
+    first = WorkCounter()
+    tenth = on("2026-11-10", first)
+    history = market_history(
+        tenth, futures_fixings(dates("2026-11-09"), np.array([[100.0]]), index), first
+    )
+    curve = lme_price_vector(
+        tenth, dates("2026-11-12", "2026-11-13"), np.array([102.0, 104.0]), first
+    )
+    lme_market(history, curve)
+    built = worked(first)
+    assert built[PERIODS_MADE] == tenth.dates.size and built[DAYS_MAPPED] > 0
+    assert (built[FIXINGS_BOUND], built[ANCHORS_READ], built[PROMPTS_PRICED]) == (1, 2, 2)
+    # A quote ticks: the vector alone is made again, over the calendar it had. No day is
+    # mapped, no prompt listed and no fixing bound.
+    tick = WorkCounter()
+    ticked = lme_price_vector(
+        tenth, dates("2026-11-12", "2026-11-13"), np.array([103.0, 104.0]), tick
+    )
+    assert lme_market(history, ticked).market_history is history
+    assert worked(tick) == {ANCHORS_READ: 2, INTERPOLATIONS: 1, PROMPTS_PRICED: 2}
+    # A fixing corrected: the history alone, the calendar and the vector as they were.
+    correction = WorkCounter()
+    corrected = market_history(
+        tenth, futures_fixings(dates("2026-11-09"), np.array([[99.5]]), index), correction
+    )
+    assert lme_market(corrected, curve).price_vector is curve
+    assert worked(correction) == {FIXINGS_BOUND: 1}
+    # The roll: the calendar is made again, and so is everything over it.
+    roll = WorkCounter()
+    eleventh = on("2026-11-11", roll)
+    rolled = market_history(
+        eleventh,
+        futures_fixings(dates("2026-11-10", "2026-11-09"), np.array([[101.0], [100.0]]), index),
+        roll,
+    )
+    again = lme_price_vector(
+        eleventh, dates("2026-11-13", "2026-11-16"), np.array([104.0, 105.0]), roll
+    )
+    lme_market(rolled, again)
+    moved = worked(roll)
+    assert moved[PERIODS_MADE] == eleventh.dates.size and moved[DAYS_MAPPED] == built[DAYS_MAPPED]
+    assert (moved[FIXINGS_BOUND], moved[ANCHORS_READ], moved[PROMPTS_PRICED]) == (2, 2, 2)
+    assert set(moved) == set(built)

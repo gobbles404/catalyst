@@ -60,8 +60,8 @@ from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FLOAT_FLOAT, FieldType, Instrument
 from catalyst.instruments.fields import DatesOrTexts
 from catalyst.market.gas_daily_price_vector import GasDailyPriceVector
-from catalyst.market.lme_price_vector import LmePriceVector
-from catalyst.market.market import Market
+from catalyst.market.lme_price_vector import LmePriceVector, prices_at
+from catalyst.market.market import CodedMarket, LmeMarket, Market
 from catalyst.market.market_history import CodedHistory, MarketHistory
 from catalyst.market_data.futures_fixings import FuturesFixings
 from catalyst.market_data.gas_daily_fixings import GasDailyFixings
@@ -238,20 +238,23 @@ def calendar_table(obj: Calendar) -> MixedArray:
             assert_never(obj.index.kind)
 
 
-def lme_calendar_table(obj: Calendar) -> MixedArray:
+def lme_calendar_table(obj: Calendar, rows: int | None = None) -> MixedArray:
     # An LME calendar's four columns, the contract a date: each trading day's Cash prompt, read
     # off the calendar's own prompts by the row the calendar made, nothing dated again. The
     # calendar's own readback and, since issue 334, the first four columns of its history's.
+    # A market, since issue 335, asks for the first rows alone, those its prices cover: each
+    # column is cut there before anything is made of it, a view of the calendar's own column,
+    # so the table costs its own rows. Given no count, each cut is the whole column.
     prompts = cast(LmePrompts, obj.prompts)  # an LME calendar is made with them
     return MixedArray.table(
         [
             ("date", "contract", "is_priced", "is_fixed"),
             ("datetime64[D]", "datetime64[D]", "bool", "bool"),
         ],
-        obj.dates,
-        prompts.dates[obj.contract],
-        obj.is_priced,
-        obj.is_fixed,
+        obj.dates[:rows],
+        prompts.dates[obj.contract[:rows]],
+        obj.is_priced[:rows],
+        obj.is_fixed[:rows],
     )
 
 
@@ -376,6 +379,38 @@ def coded_history_table(obj: CodedHistory) -> MixedArray:
 
 @shown.register
 def market_table(obj: Market) -> MixedArray:
+    # A market of any kind, what a handle resolves to: one over a history with contract codes
+    # shows the code of each period's contract.
+    kind = obj.market_history.calendar.index.kind
+    match kind:
+        case Kind.FUTURES | Kind.GAS_DAILY | Kind.PUBLISHED:
+            return coded_market_table(cast(CodedMarket, obj))  # what the kind just said
+        case Kind.LME:
+            return lme_market_table(cast(LmeMarket, obj))  # what the kind just said
+        case _:
+            assert_never(kind)
+
+
+def lme_market_table(obj: LmeMarket) -> MixedArray:
+    # An LME market's five columns, the shape every market reads back in, the contract a date:
+    # the calendar's four over the days the vector's prices cover, every day through the last
+    # whose Cash prompt is on or before the vector's last anchor, found by one search down the
+    # calendar's contract column, which never decreases; then price, the Official Cash price
+    # on each fixed day, off the history, and on each day not yet fixed the price of its Cash
+    # prompt, off the vector through its own reader, which holds the coverage rule. is_fixed
+    # says which of the two a price is. Every LME day prices, so no row reads closed.
+    history = obj.market_history
+    calendar = history.calendar
+    rows = int(calendar.contract.searchsorted(obj.last_contract, side="right"))
+    live = np.arange(calendar.first_unfixed, rows, dtype=np.intp)
+    fixed = (history.fixed_rows, history.fixing_prices[:, 0])
+    quoted = (live, prices_at(obj.price_vector, calendar.contract[live]))
+    return _priced_columns(
+        lme_calendar_table(calendar, rows), [("price", "float64", "closed", (fixed, quoted))]
+    )
+
+
+def coded_market_table(obj: CodedMarket) -> MixedArray:
     # The calendar's four columns, then price, over the rows the market's prices cover: every
     # row through the last period of the last contract quoted, open or closed, the history
     # before it included. That row is found by one search down the calendar's contract column,
