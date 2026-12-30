@@ -26,7 +26,7 @@ from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.published_schedule import published_schedule
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market import Market, market
-from catalyst.market.market_history import MarketHistory, market_history
+from catalyst.market.market_history import CodedHistory, market_history
 from catalyst.market_data.futures_fixings import futures_fixings
 from catalyst.market_data.gas_daily_fixings import gas_daily_fixings
 from catalyst.market_data.price_vector import price_vector
@@ -96,12 +96,12 @@ WAI = an_index("WAI", published_schedule(MONTHS, days(*LAST_PRICING)))
 class Desk:
     """One morning: Gas Daily's history and the three markets, in the creator's order."""
 
-    gdd_history: MarketHistory
+    gdd_history: CodedHistory
     ng: Market
     basis: Market
     index_future: Market
 
-    def sources(self) -> tuple[MarketHistory, Market, Market, Market]:
+    def sources(self) -> tuple[CodedHistory, Market, Market, Market]:
         return self.gdd_history, self.ng, self.basis, self.index_future
 
     def ticked(self, **quotes: Sequence[float]) -> "Desk":
@@ -127,7 +127,7 @@ def gdd_print(day: np.datetime64) -> float:
 
 def gdd_history(
     as_of: str, index: CodedIndex = GDD, prints: dict[str, float] | None = None
-) -> MarketHistory:
+) -> CodedHistory:
     """Gas Daily's history that morning: every flow day whose price is set at its print, the
     prints given standing on their days."""
     made = calendar(valuation_date(np.datetime64(as_of, "D"), 0.5), index, WorkCounter())

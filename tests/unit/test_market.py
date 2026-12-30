@@ -33,7 +33,7 @@ from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.index_definitions.published_schedule import PublishedSchedule, published_schedule
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market import Market, market
-from catalyst.market.market_history import MarketHistory, market_history
+from catalyst.market.market_history import CodedHistory, market_history
 from catalyst.market_data.futures_fixings import futures_fixings
 from catalyst.market_data.gas_daily_fixings import gas_daily_fixings
 from catalyst.market_data.price_vector import PriceVector, price_vector
@@ -93,7 +93,7 @@ def a_history(
     schedule: FuturesSchedule = SCHEDULE,
     holidays: HolidayCalendar = CLOSED_MAY_25,
     fraction: float = 0.5,
-) -> MarketHistory:
+) -> CodedHistory:
     """The history of that calendar, with a fixing on every business day from ten days before
     the calendar's first day to the day before the valuation date, 70 on the oldest and one more
     each day, handed to the builder as the sheet gives a series: the newest day in the first
@@ -128,7 +128,7 @@ def a_gas_daily_history(
     schedule: GasDailySchedule = GAS_DAILY_SCHEDULE,
     fraction: float = 0.5,
     publication: HolidayCalendar = GDD,
-) -> MarketHistory:
+) -> CodedHistory:
     """The Gas Daily history of that calendar, with a print on every flow day from ten days
     before the calendar's first day, or from the valuation day when that is earlier, through
     the last flow day whose price is set, 2.80 on the oldest and a cent more each day, handed
@@ -147,7 +147,7 @@ def a_gas_daily_history(
 
 def a_monthly_history(
     as_of: str, schedule: PublishedSchedule = MONTHLY_SCHEDULE, fraction: float = 0.5
-) -> MarketHistory:
+) -> CodedHistory:
     """The history of that calendar of one print a month, with a price for every month
     published before the valuation day, 1.80 for the oldest and ten cents more each month,
     handed to the builder as the desk keeps its months, the newest in the first row, each
@@ -369,7 +369,7 @@ def test_a_market_that_cannot_be_made_says_why(
     ids=["another index", "another case", "a space after", "a space before", "no name"],
 )
 def test_a_vector_named_for_another_index_is_refused_first(
-    history: MarketHistory, quotes: tuple[float, ...], name: str
+    history: CodedHistory, quotes: tuple[float, ...], name: str
 ) -> None:
     with pytest.raises(ValueError) as failure:
         market(history, a_vector(*quotes, name=name))
@@ -639,7 +639,7 @@ PUBLISHED_INDEX = index_on(
 PUBLISHED_PRICES = np.array([2.95, 3.00, 3.20, 3.55, 3.60, 3.70])
 
 
-def a_published_history(as_of: str, *stand_ins: float) -> MarketHistory:
+def a_published_history(as_of: str, *stand_ins: float) -> CodedHistory:
     """The diesel index's history valued on that day: the page's price for every print dated
     before it, the newest first, the newest ones replaced by the stand-ins given, the first
     stand-in the newest print's."""
@@ -745,7 +745,7 @@ def september_average(made: Market) -> float:
 # --- the general rule ---------------------------------------------------------
 
 
-def any_history(data: st.DataObject) -> MarketHistory:
+def any_history(data: st.DataObject) -> CodedHistory:
     """A history of two to eight contracts up to 45 days apart, any holidays, valued on any day
     from ten days before its calendar to its last day, with a fixing on every past business
     day."""
@@ -800,7 +800,7 @@ def test_every_live_business_day_has_its_prompts_quote_and_no_past_day_reads_one
         market(history, a_vector(*(100.0 + i for i in range(quotes.prices.size + 1))))
 
 
-def any_gas_daily_history(data: st.DataObject) -> MarketHistory:
+def any_gas_daily_history(data: st.DataObject) -> CodedHistory:
     """A Gas Daily history of one to eight months publishing every weekday, valued on any day
     from ten days before its calendar to the last day a price of its last month is set, so a
     flow day is always left to quote, with a print on every flow day whose price is set."""
@@ -822,7 +822,7 @@ def any_gas_daily_history(data: st.DataObject) -> MarketHistory:
     return market_history(made, prints)
 
 
-def any_monthly_history(data: st.DataObject) -> MarketHistory:
+def any_monthly_history(data: st.DataObject) -> CodedHistory:
     """A history of one to eight months of one print each, publishing up to 60 days apart,
     valued on any day from ten days before the first publication day to the last one, with a
     price for every month published before it."""
@@ -847,7 +847,7 @@ def any_monthly_history(data: st.DataObject) -> MarketHistory:
     return market_history(made, indices)
 
 
-def any_published_history(data: st.DataObject) -> MarketHistory:
+def any_published_history(data: st.DataObject) -> CodedHistory:
     """A published history of one to eight months of one to five prints up to ten days apart,
     valued on any day from ten days before the first print to the last print's own date, with a
     price for every print dated before it."""
@@ -928,7 +928,7 @@ def rows_of(*contracts: int) -> NDArray[np.intp]:
     ids=["futures", "Gas Daily", "monthly"],
 )
 def test_a_vector_may_stop_at_any_contract_from_the_first_required_through_the_last(
-    history: MarketHistory, first: int, remaining: int
+    history: CodedHistory, first: int, remaining: int
 ) -> None:
     codes = history.calendar.index.schedule.codes
     assert len(codes) - first == remaining
@@ -951,7 +951,7 @@ def test_a_vector_may_stop_at_any_contract_from_the_first_required_through_the_l
 MONTH_CODES = "FGHJKMNQUVXZ"
 
 
-def a_history_of_months(first_year: int, last_year: int, as_of: str) -> MarketHistory:
+def a_history_of_months(first_year: int, last_year: int, as_of: str) -> CodedHistory:
     """A history of one print a month, every month from January of the first year through
     December of the last, coded F23 to Z30 as the desk codes months, each published on its
     first day."""

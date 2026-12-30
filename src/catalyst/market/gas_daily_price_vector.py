@@ -21,7 +21,7 @@ from catalyst.index_definitions.kind import Kind, described
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market import Market, Source
-from catalyst.market.market_history import MarketHistory
+from catalyst.market.market_history import CodedHistory, MarketHistory
 from catalyst.market_data.price_vector import PriceVector, price_vector
 
 SCHEDULE_ROWS_READ: Final = "schedule_rows_read"  # the sources' codes read for their months
@@ -41,7 +41,7 @@ class GasDailyPriceVector:
     vector with that history alone, gas_daily_market."""
 
     price_vector: PriceVector
-    market_history: MarketHistory
+    market_history: CodedHistory
     first_contract: int
     sources: tuple[Source, Source, Source]
 
@@ -114,6 +114,7 @@ def gas_daily_price_vector(
             f"gdd_history's index {index.name!r} is {described(index.kind, 'index')}, "
             "expected a Gas Daily index"
         )
+    history = cast(CodedHistory, gdd_history)  # what the kind said: its schedule has codes
     first = calendar.first_unfixed  # counted once when the calendar was made
     if first == calendar.dates.size:
         raise ValueError("gdd_history has no flow day still to set, expected at least one to price")
@@ -152,7 +153,7 @@ def gas_daily_price_vector(
     weight = 1.0
     if fixed:
         rows = np.arange(begins, first)
-        printed = gdd_history.fixed_prices(rows, calendar.contract[rows])
+        printed = history.fixed_prices(rows, calendar.contract[rows])
         counter.hit(FIXED_FLOW_DAYS_READ, fixed)
         with np.errstate(over="ignore", invalid="ignore"):
             prices[0] = (days * prices[0] - printed.sum()) / remaining
@@ -169,7 +170,7 @@ def gas_daily_price_vector(
     weights[0] = weight
     return GasDailyPriceVector(
         price_vector(index.name, prices),
-        gdd_history,
+        history,
         first_contract,
         (
             _source(reads[0], weights, months),
@@ -201,7 +202,7 @@ def gas_daily_market(market_history: MarketHistory, price_vector: GasDailyPriceV
             "vector made again"
         )
     return Market(
-        market_history,
+        price_vector.market_history,  # the history given, by the rule above, and one with codes
         price_vector.price_vector,
         price_vector.first_contract,
         price_vector.sources,

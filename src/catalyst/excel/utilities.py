@@ -326,7 +326,8 @@ def market_history_table(obj: MarketHistory) -> MixedArray:
     # where the schedule lists none; and nearby_N_fixing_price, its settle where the day is
     # fixed and priced and the same words elsewhere. A history of the prompt alone, and a
     # Gas Daily or a published one, spills the five columns it always did.
-    calendar = obj.calendar
+    # Every history made is over a calendar with codes, market_history's own first rule.
+    calendar = cast(CodedCalendar, obj.calendar)
     words = np.empty(calendar.dates.size, dtype=object)
     words[:] = "closed"
     words[calendar.is_priced] = "unfixed"

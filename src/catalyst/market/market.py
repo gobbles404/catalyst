@@ -10,7 +10,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
-from catalyst.market.market_history import MarketHistory
+from catalyst.market.market_history import CodedHistory, MarketHistory, history_with_codes
 from catalyst.market_data.price_vector import PriceVector
 
 
@@ -44,7 +44,7 @@ class Market:
     a derived price on the markets that move it. Nothing else is held: the periods, the
     contracts, the flags, the fixings and the quotes stay where they are."""
 
-    market_history: MarketHistory
+    market_history: CodedHistory
     price_vector: PriceVector
     first_contract: int
     sources: tuple[Source, ...]
@@ -123,8 +123,12 @@ def market(market_history: MarketHistory, price_vector: PriceVector) -> Market:
     so the first quote is the price of each print still to come in that print's month, on a
     calendar of one print a month the first month whose index has not published. The two
     objects are kept as they are.
+
+    A history over an LME calendar is refused first, history_with_codes: a market reads its
+    quotes by a contract's row of the schedule's codes, and an LME contract is a prompt date.
     """
-    calendar = market_history.calendar
+    history = history_with_codes(market_history, "a market is not supported on an LME history")
+    calendar = history.calendar
     if price_vector.index_name != calendar.index.name:
         raise ValueError(
             f"price_vector names index {price_vector.index_name!r}, "
@@ -143,4 +147,4 @@ def market(market_history: MarketHistory, price_vector: PriceVector) -> Market:
             f"price_vector has {given} prices, expected {bound}, "
             f"one per contract from {codes[first_contract]!r} through {codes[-1]!r}"
         )
-    return Market(market_history, price_vector, first_contract, ())
+    return Market(history, price_vector, first_contract, ())

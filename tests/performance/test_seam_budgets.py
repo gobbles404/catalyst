@@ -2190,6 +2190,7 @@ MARKET_LEDGER = {
     "_resolve": 2,  # and its one lookup
     "_CreateMarket": 1,
     "market": 1,
+    "history_with_codes": 1,  # the history held to a calendar with codes, issue 334
     "_publish": 1,
 }
 

@@ -19,7 +19,7 @@ from catalyst.excel.utilities import shown
 from catalyst.globals.unit_conversions import UNITS
 from catalyst.globals.valuation_date import valuation_date
 from catalyst.instrumentation.work_counts import WorkCounter
-from catalyst.market.market_history import MarketHistory, market_history, nth
+from catalyst.market.market_history import CodedHistory, market_history, nth
 from catalyst.market_data.futures_fixings import futures_fixings
 from catalyst.quoting.quote import quote_by_dates
 from catalyst.trades.evaluation import trade_results
@@ -48,7 +48,7 @@ JUNE_17 = "2026-06-17"
 
 def history_on(
     as_of: str, nearbys: int, across: dict[str, tuple[float, float, float]] = ACROSS
-) -> MarketHistory:
+) -> CodedHistory:
     """The index's history valued that day, its fixings a grid that many nearbys wide: every
     business day from Monday 18 May, the calendar's first priced day, to the day before, the
     ticket's settles on the two days across the expiry or the ones given in their place."""
@@ -64,7 +64,7 @@ def history_on(
     )
 
 
-def rows_of(history: MarketHistory, *days: str) -> np.ndarray:
+def rows_of(history: CodedHistory, *days: str) -> np.ndarray:
     return (np.array(days, dtype="datetime64[D]") - history.calendar.dates[0]).astype(np.intp)
 
 
