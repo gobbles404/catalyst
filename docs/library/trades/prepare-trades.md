@@ -57,6 +57,7 @@ By name: `AH_swap` is ticket 1001 of [create-trades.md](create-trades.md#on-an-l
 
 | Name | Formula | Shows |
 |---|---|---|
+| `AH_swap` | `=_CreateTrades(AH_template, AH_index, AH_tickets[#Headers], INDEX(AH_tickets, 1, 0), calendars)` | `30512:trades:LME Aluminium:19` |
 | `AH_prepared` | `=_PrepareTrades(AH_swap, AH_history)` | `30512:prepared_trades:LME Aluminium:23` |
 | | `=util_ReadHandle(AH_prepared)` | the two heading rows and five days |
 
