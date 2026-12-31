@@ -4083,8 +4083,9 @@ $formulas = [ordered]@{
     '=TEXTJOIN(",",TRUE,DROP(CHOOSECOLS(util_ReadHandle(AQA7),MATCH("payment_amount",TAKE(util_ReadHandle(AQA7),1),0)),2))' = "10000,-,-,-,-"
     '=TEXTJOIN(",",TRUE,DROP(CHOOSECOLS(util_ReadHandle(AQA7),MATCH("group_npv",TAKE(util_ReadHandle(AQA7),1),0)),2))' = "9500,-,-,-,-"
     '=AVERAGE(DROP(CHOOSECOLS(util_ReadHandle(AQA7),MATCH("observation_price",TAKE(util_ReadHandle(AQA7),1),0)),2))' = "2600"
-    # The four tickets in one batch are five rows of 80 tonnes and four times the value,
-    # and each of the other four metals values ticket 1001 alike on its own index.
+    # The four tickets in one batch are one payment group, five booked observations of 80
+    # tonnes of which Monday has fixed and four are live, and four times the value; and
+    # each of the other four metals values ticket 1001 alike on its own index.
     '=TEXTJOIN(",",TRUE,DROP(CHOOSECOLS(util_ReadHandle(_PrepareTrades(AOK11,AQA2)),7),2))' = "0,80,80,80,80"
     '=ROUND(INDEX(_ReportValues(_EvaluateTrades(_PrepareTrades(AOK11,AQA2),AQA3,AQA4)),3,1),6)' = "38000"
     '=TEXTJOIN(",",TRUE,INDEX(_ReportValues(AQP4),3,1),INDEX(_ReportValues(AQP5),3,1),INDEX(_ReportValues(AQP6),3,1),INDEX(_ReportValues(AQP7),3,1))' = "9500,9500,9500,9500"

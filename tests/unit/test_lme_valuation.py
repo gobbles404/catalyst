@@ -11,7 +11,7 @@ hand here from the fixings and the quotes a test types; the production code is n
 for one."""
 
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pytest
@@ -220,7 +220,7 @@ def test_the_preparation_tells_fixed_from_live_by_the_observation_day() -> None:
     prepared = prepared_trades(desk().encoded, (history_of("2026-11-10", MONDAY),), work)
     (leg,) = prepared.legs
     assert [str(d) for d in leg.encoded.slot_date] == list(WEEK)
-    # The valuation day itself is live, as on every calendar.
+    # On an LME calendar the valuation day itself is live.
     assert leg.is_fixed.tolist() == [True, False, False, False, False]
     assert leg.settle.tolist() == [2500.0]
     assert leg.set_amount.tolist() == [50000.0]
@@ -614,7 +614,8 @@ def test_each_of_the_four_tickets_is_the_same_value(written: Row) -> None:
 def test_the_four_in_one_batch_are_five_slots_and_four_times_the_value() -> None:
     results = valued(desk(*FOUR), "2026-11-10", MONDAY, TENTH)
     (leg,) = results.legs
-    # Four tickets that pay together on one day are one payment of five observations.
+    # Four tickets of one window, one payment day and one curve key are one payment
+    # group: five booked observations of 80 tonnes, whatever has fixed.
     assert leg.prepared.encoded.slot_exposure.tolist() == [80.0] * 5
     assert amount(results) == pytest.approx(40000.0, rel=1e-14)
     assert results.mark == pytest.approx(38000.0, rel=1e-14)
@@ -745,6 +746,11 @@ def read(handle: object) -> list[list[object]]:
     return spilled(ENTRY["util_ReadHandle"](handle))
 
 
+def numbers(table: list[list[object]], heading: str) -> list[float]:
+    """The numbers under a heading, as a column's SUM takes them: a dash is no number."""
+    return [cast(float, cell) for cell in under(table, heading) if cell != "-"]
+
+
 class Sheet:
     """The desk's cells for one metal: the index, the batch, and for a valuation day the
     calendar, the history, the market, the curves, the prepared batch and the results."""
@@ -754,10 +760,13 @@ class Sheet:
         metal: str = "aluminium",
         rows: Sequence[Sequence[object]] | None = None,
         headers: tuple[str, ...] = HEADERS,
+        on_the_ticket: str | None = None,
     ) -> None:
+        """`on_the_ticket` names a field the rows carry in a column of their own, so the
+        template leaves it out."""
         self.collection = seam_collection()
         self.index = swap_index_on_the_sheet(self.collection, metal, "2026-11-09")
-        fields = template()
+        fields = template(**{on_the_ticket: None}) if on_the_ticket else template()
         values = [serial(f"{v}") if isinstance(v, np.datetime64) else v for v in fields.values()]
         made = ENTRY["_CreateTradeTemplate"](
             "fixed_float", Cells.from_rows([list(fields)]), Cells.from_rows([values])
@@ -786,8 +795,11 @@ class Sheet:
         )
         return ENTRY["_CreateMarket"](history, vector)
 
-    def curves(self, as_of: str, factor: float = 0.95) -> object:
-        table = Cells.from_rows([[serial(as_of), 1.0], [serial(PAYS), factor]])
+    def curves(self, as_of: str, factor: float = 0.95, earlier: Prices | None = None) -> object:
+        """SOFR alone: 1 on the valuation day, `factor` on the 20th and any earlier day's
+        factor between them."""
+        anchors = {as_of: 1.0, **(earlier or {}), PAYS: factor}
+        table = Cells.from_rows([[serial(text), made] for text, made in anchors.items()])
         curve = ENTRY["_CreateDiscountCurve"]("SOFR", CURVE_HEADERS, table)
         return ENTRY["_CollectDiscountCurves"](curve)
 
@@ -887,6 +899,101 @@ def test_the_results_readback_tells_an_observations_own_from_its_prompts_repeate
     dv01 = under(table, "group_dv01")
     assert dv01[1:] == ["-"] * 4
     assert dv01[0] == pytest.approx(-0.0001 * (10 / 365) * 9500.0, rel=1e-12)
+
+
+TWICE = [DESK_ROW[0], [1002.0, *DESK_ROW[0][1:]]]
+
+
+def test_two_payment_days_are_two_groups_of_five_rows_and_each_column_is_counted_its_way() -> None:
+    # The desk's ticket booked twice in one batch, 1001 paid on the 19th at a factor of
+    # 0.955 and 1002 on the 20th at 0.95: one calculation window and two payment days, so
+    # two payment groups, and a row for each observation day of each.
+    rows = [[*TWICE[0], serial("2026-11-19")], [*TWICE[1], serial(PAYS)]]
+    sheet = Sheet(rows=rows, headers=(*HEADERS, "payment_day"), on_the_ticket="payment_day")
+    history = sheet.history("2026-11-10", MONDAY)
+    results = ENTRY["_EvaluateTrades"](
+        ENTRY["_PrepareTrades"](sheet.batch, history),
+        sheet.market(history, TENTH),
+        sheet.curves("2026-11-10", earlier={"2026-11-19": 0.955}),
+    )
+    table = read(results)
+    assert under(table, "observation_date") == [serial(text) for text in WEEK] * 2
+    assert under(table, "pricing_contract") == [serial(text) for text in WEEK_CASH] * 2
+    assert under(table, "booked_period") == ["2026-11-09 to 2026-11-13"] * 10
+    assert under(table, "payment_date") == [serial("2026-11-19")] * 5 + [serial(PAYS)] * 5
+    assert under(table, "discount_curve_key") == ["SOFR"] * 10
+    # An observation's own adds down the column: the live tonnes and the floating leg.
+    assert under(table, "live_coefficient") == [0.0, 20.0, 20.0, 20.0, 20.0] * 2
+    assert sum(numbers(table, "live_coefficient")) == 160.0
+    assert sum(numbers(table, "live_contribution")) == 420000.0
+    assert sum(numbers(table, "floating_contribution")) == 520000.0
+    # A prompt's is the batch's whole number for it, shown on every row read on that prompt
+    # in either group: 20 live tonnes of each group, 40, and 20 at 0.955 with 20 at 0.95.
+    assert under(table, "contract_sensitivity") == [40.0] * 10
+    assert numbers(table, "contract_discounted_sensitivity") == pytest.approx([38.1] * 10)
+    # Counted once a prompt, the four prompts' 40 are the 160 live tonnes. Summed down the
+    # column they are 400, which is nothing's exposure.
+    by_prompt = dict(
+        zip(under(table, "pricing_contract"), numbers(table, "contract_sensitivity"), strict=True)
+    )
+    assert (len(by_prompt), sum(by_prompt.values())) == (4, 160.0)
+    assert sum(numbers(table, "contract_sensitivity")) == 400.0
+    # A payment group's stands once, on the group's first row, and adds: the two amounts
+    # are the batch's 20,000 and the two NPVs are the mark.
+    assert under(table, "payment_factor") == [0.955] * 5 + [0.95] * 5
+    assert under(table, "payment_amount") == [10000.0, "-", "-", "-", "-"] * 2
+    assert under(table, "group_npv") == [9550.0, "-", "-", "-", "-", 9500.0, "-", "-", "-", "-"]
+    assert sum(numbers(table, "group_npv")) == 19050.0
+    assert spilled(ENTRY["_ReportValues"](results))[2][:2] == [19050.0, 0.0]
+    dv01 = numbers(table, "group_dv01")
+    assert dv01 == pytest.approx(
+        [-0.0001 * (9 / 365) * 9550.0, -0.0001 * (10 / 365) * 9500.0], rel=1e-12
+    )
+    # One calculation window: the average of a group's five prices is the desk's 2,600.
+    assert sum(numbers(table, "observation_price")[:5]) / 5 == 2600.0
+    assert sum(numbers(table, "observation_price")[5:]) / 5 == 2600.0
+
+
+def test_two_curve_keys_on_one_payment_day_are_two_groups_too() -> None:
+    rows = [[*TWICE[0], "SOFR"], [*TWICE[1], "OIS"]]
+    headers = (*HEADERS, "discount_curve_key")
+    sheet = Sheet(rows=rows, headers=headers, on_the_ticket="discount_curve_key")
+    history = sheet.history("2026-11-10", MONDAY)
+    made = [
+        ENTRY["_CreateDiscountCurve"](
+            name,
+            CURVE_HEADERS,
+            Cells.from_rows([[serial("2026-11-10"), 1.0], [serial(PAYS), factor]]),
+        )
+        for name, factor in (("SOFR", 0.955), ("OIS", 0.95))
+    ]
+    results = ENTRY["_EvaluateTrades"](
+        ENTRY["_PrepareTrades"](sheet.batch, history),
+        sheet.market(history, TENTH),
+        ENTRY["_CollectDiscountCurves"](Cells.from_rows([made])),
+    )
+    table = read(results)
+    assert under(table, "payment_date") == [serial(PAYS)] * 10
+    assert under(table, "discount_curve_key") == ["SOFR"] * 5 + ["OIS"] * 5
+    assert under(table, "contract_sensitivity") == [40.0] * 10
+    assert under(table, "group_npv") == [9550.0, "-", "-", "-", "-", 9500.0, "-", "-", "-", "-"]
+    assert spilled(ENTRY["_ReportValues"](results))[2][:2] == [19050.0, 0.0]
+
+
+def test_the_prepared_readback_is_a_row_for_each_day_of_each_payment_group() -> None:
+    # Four tickets that share the window, the payment day and the key are one group: five
+    # booked observations of 80 tonnes, of which Monday has fixed and four are live.
+    together = Sheet(rows=SHEET_ROWS)
+    table = read(ENTRY["_PrepareTrades"](together.batch, together.history("2026-11-10", MONDAY)))
+    assert under(table, "observation_date") == [serial(text) for text in WEEK]
+    assert under(table, "live_coefficient") == pytest.approx([0.0, 80.0, 80.0, 80.0, 80.0])
+    # The same ticket paid on two days is two groups, and ten rows.
+    rows = [[*TWICE[0], serial("2026-11-19")], [*TWICE[1], serial(PAYS)]]
+    apart = Sheet(rows=rows, headers=(*HEADERS, "payment_day"), on_the_ticket="payment_day")
+    table = read(ENTRY["_PrepareTrades"](apart.batch, apart.history("2026-11-10", MONDAY)))
+    assert under(table, "observation_date") == [serial(text) for text in WEEK] * 2
+    assert under(table, "payment_date") == [serial("2026-11-19")] * 5 + [serial(PAYS)] * 5
+    assert under(table, "live_coefficient") == [0.0, 20.0, 20.0, 20.0, 20.0] * 2
 
 
 @pytest.mark.parametrize("metal", list(LOT_TONNES))
