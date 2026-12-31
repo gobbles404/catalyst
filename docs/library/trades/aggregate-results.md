@@ -42,6 +42,7 @@ In the order given, each occurrence's day first, then its index's compatibility;
 | Rule | Refused as |
 |---|---|
 | Every occurrence is valued on the first's day | `results 2 is valued on 2027-01-05, expected 2027-01-04, the valuation day of results 1` |
+| A batch of trades is on indexes with contract codes, which a group's columns are read by. A result on an [LME index](evaluate-trades.md#on-an-lme-index) is refused by its place and its index's name until [issue 385](https://github.com/gobbles404/catalyst/issues/385) | `results 1 is on index 'LME Aluminium', an LME index, expected a futures, Gas Daily or published index; collecting results on an LME index is not supported` |
 | One index object per name: a distinct index object whose name a group already has is a mistake to show, not two columns `HNG 1` and `HNG 2` and not a silent merge | `results 2 is on another index named 'HNG' than results 1, expected one index for one name` |
 | One history object per index | `results 2 is on index 'HNG' over another history than results 1, expected one history for one index` |
 | One price-vector object per index; another `Market` wrapper over the same two objects combines | `results 2 is on index 'HNG' quoted off another price vector than results 1, expected one price vector for one index` |

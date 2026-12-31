@@ -35,7 +35,7 @@ The kernel's rules, in [kernel.md](kernel.md)'s words after `#ERROR _PrepareTrad
 
 | Rule | Refused as |
 |---|---|
-| The batch is on indexes with contract codes, a futures, a Gas Daily or a published one. A batch on an [LME index](create-trades.md#on-an-lme-index) is refused by its index's name before a history is read | `the trades' index 'LME Aluminium' is an LME index, expected a futures, Gas Daily or published index; preparing trades on an LME index is not supported` |
+| On an [LME index](#on-an-lme-index) every observation's day is a day of the calendar, found by its date. A calendar holds the days whose Cash prompt the exchange lists on its valuation day, so a day after its last is refused by its trade | `trade 1001 at row 1 observes 2033-01-10, after the calendar ends on 2032-02-16; a calendar valued on 2026-11-10 holds the days whose Cash prompt the exchange lists then, and nothing prices a later day` |
 | The history is over the batch's index, the one object: another index of the same facts and name is another index | `history is over another index, 'Henry Hub NYMEX', expected the trades', 'Henry Hub NYMEX'` |
 | For a pair, since [two-index-fixed-float.md](../../engineering-tickets/trade-valuation-pipeline/two-index-fixed-float.md)'s second pull request and from the sheet since its third: the histories are one per leg, matched to the legs by index whatever their order, and valued on one day; a group settles when every slot of both legs has fixed and its day has come | `histories are 1, expected 2, one per leg of the trades`; `history 2 is over another index, 'C', expected the trades', 'A' and 'B'`; `history 2 is over index 'A' as history 1 is, expected one history per index of the trades`; `the history of index 'B' is valued on 2027-01-05, expected 2027-01-04, the valuation day of the history of index 'A'; the trades are prepared on one day` |
 | On a futures index every slot's day is a day of the calendar, which begins the day after the schedule's first expiry; on a published index every slot's day is a print's publication date and its row that print's, the first print a print like any other; on a Gas Daily index every slot's day is a flow day of the schedule's months, which the calendar holds from the first to the last | `trade 3 at row 1 observes 2026-05-19, before the calendar begins on 2026-05-20; the schedule's first contract, m26, bounds the calendar and nothing prices its days` |
@@ -48,6 +48,37 @@ The kernel's rules, in [kernel.md](kernel.md)'s words after `#ERROR _PrepareTrad
 | The unsettled fixed legs in all and each leg's unsettled set amounts in all, the totals a tick sums with the legs' live amounts for the mark under one compensation, are finite amounts, since #190, for both routes, a pair's set amounts refused by the leg's index since [two-index-one-price.md](../../engineering-tickets/trade-valuation-pipeline/two-index-one-price.md) | `the batch has -inf of unsettled fixed leg in all, expected a finite amount of DOLLAR; the unsettled groups' fixed legs, each finite, sum past the largest number`; `the batch has inf of unsettled set amount in all, expected a finite amount of DOLLAR; the unsettled groups' set amounts, each finite, sum past the largest number` |
 
 A slot has fixed when the calendar marks its day fixed, the day after it at the earliest, so an observation stays live on its own day; a fixed slot's settle is the history's on that day, which the history holds for every fixed and priced day; a payment group is settled when every slot of it has fixed and its payment day is on or before the valuation date, the inclusive cutoff, fixed not being paid and a payment day alone not being cash, so a bilateral payment due on the day of its last observation is unsettled that day, [kernel.md](kernel.md); since #162 a payment group is a contract and the day it pays, so a contract whose components pay on two days is two groups, one of which may be cash while the other is live or unpaid, [multiple-payment-groups.md](../../engineering-tickets/trade-valuation-pipeline/multiple-payment-groups.md). A physical batch pays on no day: since [expired-physical-cash.md](../../engineering-tickets/trade-valuation-pipeline/expired-physical-cash.md) its group, one contract month, is settled when the contract has expired, which a batch reaches only with no position left on that contract, and the cash is such contracts' fixed legs, the locked-in amount of the buys and the sells, while the rows stay as booked with their reserves and a batch may prepare where each of its rows alone would be refused.
+
+## On an LME index
+
+A batch booked on an [LME index](create-trades.md#on-an-lme-index) is prepared against that index's [history](../market/market-history.md#an-lme-history), from [issue 384](https://github.com/gobbles404/catalyst/issues/384). The formula is the same. What differs is how a day finds its price.
+
+By name: `AH_swap` is ticket 1001 of [create-trades.md](create-trades.md#on-an-lme-index) booked alone, 100 tonnes of aluminium bought at 2,500 dollars a tonne over 11/09/2026 to 11/13/2026 and paid 11/20/2026. `AH_history` is the index's history valued **11/10/2026**, holding Monday's Official Cash price, 2,500.
+
+| Name | Formula | Shows |
+|---|---|---|
+| `AH_prepared` | `=_PrepareTrades(AH_swap, AH_history)` | `30512:prepared_trades:LME Aluminium:23` |
+| | `=util_ReadHandle(AH_prepared)` | the two heading rows and five days |
+
+| pricing_contract | booked_period | observation_date | payment_date | is_fixed | is_settled | live_coefficient | live_lots |
+|---|---|---|---|---|---|---:|---:|
+| datetime64[D] | str | datetime64[D] | datetime64[D] | bool | bool | float64 | float64 |
+| 11/12/2026 | 2026-11-09 to 2026-11-13 | 11/09/2026 | 11/20/2026 | TRUE | FALSE | 0 | 0 |
+| 11/12/2026 | 2026-11-09 to 2026-11-13 | 11/10/2026 | 11/20/2026 | FALSE | FALSE | 20 | 0.8 |
+| 11/13/2026 | 2026-11-09 to 2026-11-13 | 11/11/2026 | 11/20/2026 | FALSE | FALSE | 20 | 0.8 |
+| 11/16/2026 | 2026-11-09 to 2026-11-13 | 11/12/2026 | 11/20/2026 | FALSE | FALSE | 20 | 0.8 |
+| 11/17/2026 | 2026-11-09 to 2026-11-13 | 11/13/2026 | 11/20/2026 | FALSE | FALSE | 20 | 0.8 |
+
+- **Three dates a row, kept apart.** `observation_date` is the day the price is observed. `pricing_contract` is that day's Cash prompt, the date the batch was [booked with](create-trades.md#what-a-ticket-observes); on an LME index it goes out as an Excel date, a serial the sheet formats, where another index shows a contract code. `payment_date` is the day the ticket pays.
+- **A day is found by its date.** An LME calendar's rows are the exchange's trading days, so a row is never a count of calendar days.
+- **A day before the valuation date has fixed** and takes its own Official Cash price from the history. Monday and Tuesday share the 11/12/2026 prompt, and they are still two rows: Monday has fixed at 2,500, and Tuesday will fix at its own print. A corrected fixing moves its own day alone.
+- **The valuation day itself is live**, as on every calendar: Tuesday is not fixed on 11/10/2026.
+- **A live day waits on its booked Cash prompt.** The prompt is found in the calendar's prompts by date, once, here. A prompt the exchange does not list that day is a row like any other; whether the desk's curve reaches it is [`_EvaluateTrades`](evaluate-trades.md#on-an-lme-index)'s to say.
+- **Each day keeps its share.** Every row is a fifth of the 100 tonnes, 20, whatever has fixed: `live_coefficient` goes to 0 on a fixed row, and the count an average divides by does not shrink. `live_lots` is the same in the index's reporting lot, 20 tonnes over a 25 tonne lot.
+- **Paid on the ticket's day.** A payment is settled when every day has fixed and `payment_date` has come. No prompt's settlement date is read, so a prompt the exchange [retains](../index-definitions/lme-schedule.md#a-prompt-the-exchange-retains) with its settlement unresolved stops nothing.
+- **Tickets that pay together share their rows.** The four tickets of [create-trades.md](create-trades.md#on-an-lme-index) in one batch are five rows of 80, not twenty.
+
+What makes it again: a corrected or a new fixing makes a new history, and a valuation date that moves makes a new calendar and a new history, so `AH_prepared` recalculates. A quote that moves does not touch it. The batch, `AH_swap`, is made again by none of them.
 
 ## What it retains
 

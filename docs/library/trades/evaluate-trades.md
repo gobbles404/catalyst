@@ -38,7 +38,7 @@ The kernel's rules, in [kernel.md](kernel.md)'s words after `#ERROR _EvaluateTra
 
 | Rule | Refused as |
 |---|---|
-| Each market is over a history with contract codes; an [LME market](../market/market.md#what-takes-an-lme-market) is refused by name, and by its place beside another | `market 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; trades are not supported on an LME market` |
+| A batch on indexes with contract codes takes markets over histories with contract codes; an [LME market](../market/market.md#what-takes-an-lme-market) handed to one is refused by name, and by its place beside another | `market 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; the trades are on an index with contract codes` |
 | The market is over the history the batch was prepared against, the one object; a later history is a new preparation, never a silent one here | `market is over another history of index 'Henry Hub NYMEX', expected the one the trades were prepared against` |
 | For a pair, since [two-index-fixed-float.md](../../engineering-tickets/trade-valuation-pipeline/two-index-fixed-float.md)'s second pull request and from the sheet since its third: the markets are one per leg, matched to the legs by the history each is over whatever their order; each group's one payment is the trade's fixed leg, against its one outright price since [two-index-one-price.md](../../engineering-tickets/trade-valuation-pipeline/two-index-one-price.md), plus each leg's floating side, its own index's price on the common quantity, discounted once on its date, one NPV and one DV01 the trade's and no leg's | `markets are 1, expected 2, one per leg of the trades`; `market 2 is over another history of index 'B', expected the ones the trades were prepared against, of 'A' and 'B'`; `market 2 is over the history of index 'A' as market 1 is, expected one market per history of the trades` |
 | Since #176 a bilateral batch is financial, a physical delivery having no payment to discount | `settlement_method is 'physical', expected 'financial' with a bilateral batch; a physical delivery has no payment to discount` |
@@ -48,6 +48,7 @@ The kernel's rules, in [kernel.md](kernel.md)'s words after `#ERROR _EvaluateTra
 | Each selected curve starts on the valuation day, never rebased, in key order, a curve nobody selects read for nothing | `discount curve 'FFOIS' starts on 2027-01-05, expected 2027-01-04, the valuation date; a curve is never rebased` |
 | Each selected curve covers its own unpaid payment days, a fixed-but-unpaid group's included; a batch with every payment paid takes a curve of its day alone | `the payment of F27 on 2029-01-03 on SOFR is past the discount curve 'SOFR', which runs from 2027-01-04 to 2028-12-31; expected every unpaid payment day covered` |
 | Every live contract is quoted, the market's own rule | `requested contract 'F27' is beyond live-price coverage ending at 'Z26'` |
+| On an [LME index](#on-an-lme-index) every live Cash prompt has a price on the vector, the vector's own rule: a prompt before its first anchor or after its last is refused by its date | `prompt 2026-11-17 has no price, expected a prompt from 2026-11-12 to 2026-11-16, the price vector's first and last anchors; nothing is extrapolated past either` |
 | Every live slot's contribution, its exposure times its quote, is a finite amount, since #190, [reject-nonfinite-trade-arithmetic.md](../../engineering-tickets/trade-valuation-pipeline/reject-nonfinite-trade-arithmetic.md): checked before either route sums, the first slot past the largest number named with its quote, and nothing is published that a reader would then fail on | `trade 1001 at row 1 on 2026-11-25, a day Z26 prices, quoted at 1e+308, has inf of live contribution, expected a finite amount of DOLLAR; its exposure times the quote outruns the largest number` |
 | A cleared batch's live amount, the contributions summed, and its mark, the unsettled fixed legs, each leg's set amounts and each leg's live amount summed with Neumaier's compensation since [two-index-one-price.md](../../engineering-tickets/trade-valuation-pipeline/two-index-one-price.md), are finite amounts, since #190: two finite legs can sum past the largest number without a word, so the rule looks; a bilateral batch sums by payment group, [kernel.md](kernel.md#the-bilateral-path), and makes no live amount in all | `the batch has inf of live amount in all, expected a finite amount of DOLLAR; the live slots' contributions, each finite, sum past the largest number`; `the batch has inf of mark in all, expected a finite amount of DOLLAR; its unsettled fixed legs, set amounts and live amount, each finite, sum past the largest number` |
 
@@ -104,6 +105,61 @@ Such a batch stands on more indexes than its legs': each leg's own, on the marke
 | the index, another of the same name | `two indexes are named 'WAH', the one the market of index 'WAHA_GDD' is made from and the one of the market given for it, expected one index for one name in a valuation` |
 
 On a sheet the leg's market and `_CreateGasDailyPriceVector` name the same market cell. Where two legs stand on one index their lots by month and year are summed once, here, and saved as that index's: [one column](report-risk.md#a-batch-valued-on-a-derived-market), and nothing where they cancel. A monthly index supplied on its own is another index and keeps its own lots.
+
+## On an LME index
+
+A prepared [LME average](prepare-trades.md#on-an-lme-index) is valued against the index's [LME market](../market/market.md#an-lme-market) and the batch's discount curves, from [issue 384](https://github.com/gobbles404/catalyst/issues/384). A day that has fixed counts at its own Official Cash price. A day still live counts at the price of its Cash prompt on the market's [price vector](../market/lme-price-vector.md): an anchor's price as quoted, any other prompt's on the line between the anchors on either side. Nothing is extrapolated and no neighbouring prompt stands in.
+
+By name: `AH_prepared` is [prepare-trades.md](prepare-trades.md#on-an-lme-index)'s, ticket 1001 valued 11/10/2026. `AH_market` is the market over the same history, quoting 2,700 for the 11/12/2026 prompt and 2,600 for 11/13, 11/16 and 11/17. `curves` holds SOFR, whose factor on 11/20/2026 is 0.95.
+
+| Name | Formula | Shows |
+|---|---|---|
+| `AH_results` | `=_EvaluateTrades(AH_prepared, AH_market, curves)` | `30512:trade_results:LME Aluminium:27` |
+| | `=_ReportValues(AH_results)` | `bilateral_mark` 9,500, `bilateral_cash` 0, `USD`, 11/10/2026, `DOLLAR` |
+
+The desk's three checks, in dollars a tonne and dollars:
+
+| Valued | Fixed | Live | Average | Amount | NPV |
+|---|---|---|---:|---:|---:|
+| 11/10/2026 | Monday 2,500 | Tuesday 2,700 on the 11/12 prompt, the rest 2,600 | 2,600 | 10,000 | 9,500 |
+| 11/10/2026, the 11/12 prompt raised to 2,750 | Monday 2,500 | Tuesday 2,750, the rest 2,600 | 2,610 | 11,000 | 10,450 |
+| 11/11/2026 | Monday 2,500, Tuesday 2,550 | the three left at 2,600 | 2,570 | 7,000 | 6,650 |
+
+The amount is 100 tonnes times the average less 2,500; the NPV is the amount times 0.95. The average is no column: it is `=AVERAGE()` over the five `observation_price` cells below.
+
+- **A quote moves: the prepared batch is reused.** A new price makes a new vector and a new market over the same history, and `AH_results` recalculates from `AH_prepared` as it is. No day is placed, no fixing read and no prompt looked up again.
+- **A fixing is corrected, or the valuation date moves: the batch is prepared again, never booked again.** Either makes a new history. Results asked of the old prepared batch against the new market are refused: `market is over another history of index 'LME Aluminium', expected the one the trades were prepared against`. On a sheet the formulas name each other's cells, so this happens by itself.
+- **A curve of fewer anchors still prices.** With 2,700 quoted for 11/12 and 2,600 for 11/17 alone, 11/13 is 2,680 and 11/16 is 2,620, on the line by calendar days, and the amount is 12,000.
+- **A curve that stops short is refused** by the prompt it does not reach, in the vector's own words: `prompt 2026-11-17 has no price, expected a prompt from 2026-11-12 to 2026-11-16, the price vector's first and last anchors; nothing is extrapolated past either`. The prepared batch is untouched and values against a curve that reaches.
+- **A prompt the exchange does not list is priced on the line.** On the [price vector's example](../market/lme-price-vector.md#worksheet-contract), lead valued 12/24/2026, an observation on 06/08/2027 has the Cash prompt 06/10/2027, which is not listed that day, and reads its interpolated 2,680. Once 06/08/2027 has fixed, only that day's own print counts.
+- **Fixed in full and not yet paid**, the amount is known, is discounted to its payment day and reads no price. **On its payment day** it is cash and leaves the mark: valued 11/20/2026 the report shows `bilateral_mark` 0 and `bilateral_cash` the amount.
+- **The units are the ticket's.** Tonnes or pounds, at a price a tonne or a pound, value alike; a tonne ticket against a pound ticket of the same metal nets to nothing on every day before a price is read.
+
+### Reading an LME result back
+
+`util_ReadHandle(AH_results)` spills one row per observation day. Its columns are of three kinds, and only the first adds down a column.
+
+| Kind | Columns | How to read it |
+|---|---|---|
+| the observation's own | `observation_date`, `is_fixed`, `observation_coefficient`, `observation_price`, `floating_contribution`, `live_coefficient`, `live_lots`, `live_contribution` | this day's and no other's |
+| the Cash prompt's, repeated | `pricing_contract`, `contract_sensitivity`, `contract_discounted_sensitivity`, `contract_nominal_delta`, `contract_delta`, `contract_cross_gamma` | the prompt's whole number, shown again on every row read on that prompt; take it once a prompt and never sum it down the column |
+| the payment's, once | `payment_amount`, `group_npv`, `group_dv01` | on the payment's first row, a dash below |
+
+Valued 11/10/2026:
+
+| pricing_contract | observation_date | is_fixed | live_coefficient | observation_price | floating_contribution | contract_sensitivity | contract_discounted_sensitivity | payment_amount | group_npv |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 11/12/2026 | 11/09/2026 | TRUE | 0 | 2,500 | 50,000 | 20 | 19 | 10,000 | 9,500 |
+| 11/12/2026 | 11/10/2026 | FALSE | 20 | 2,700 | 54,000 | 20 | 19 | - | - |
+| 11/13/2026 | 11/11/2026 | FALSE | 20 | 2,600 | 52,000 | 20 | 19 | - | - |
+| 11/16/2026 | 11/12/2026 | FALSE | 20 | 2,600 | 52,000 | 20 | 19 | - | - |
+| 11/17/2026 | 11/13/2026 | FALSE | 20 | 2,600 | 52,000 | 20 | 19 | - | - |
+
+Monday and Tuesday are both read on the 11/12/2026 prompt, and only Tuesday is still live. So `live_coefficient` is 0 on Monday's row and 20 on Tuesday's: that is each day's own exposure. `contract_sensitivity` is the prompt's exposure, Tuesday's 20 tonnes alone, and it shows on both rows because both are read on that prompt; discounted at 0.95 it is 19. A move of one dollar a tonne in the 11/12/2026 prompt therefore moves the NPV by 19 dollars, not 38, and moves nothing of Monday's 50,000. On 11/09/2026, with both days live, the same two rows would each show 40.
+
+`contract_nominal_delta` and `contract_delta` are the same two numbers in lots of the index's reporting lot, 0.8 and 0.76 of a 25 tonne lot, and repeat the same way. `pricing_contract` is an Excel date, as in the prepared batch's readback, beside `observation_date` and never in its place.
+
+[`_ReportReserves`](report-reserves.md) shows what the tickets booked, as for any batch. [`_ReportRisk`](report-risk.md) and [`_AggregateResults`](aggregate-results.md) refuse an LME result by its index's name for now; the deltas and the DV01 are worked out and kept here, and reporting them is [issue 385](https://github.com/gobbles404/catalyst/issues/385)'s.
 
 ## Reading it back
 

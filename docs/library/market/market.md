@@ -248,16 +248,16 @@ A vector of quotes by contract code on an LME history is refused by the first of
 
 ### What takes an LME market
 
-`util_ReadHandle`, and nothing else yet. Every other function that takes a market reads a quote by its contract's code, and refuses an LME market by name before it reads one:
+`util_ReadHandle`, and [`_EvaluateTrades`](../trades/evaluate-trades.md#on-an-lme-index) for a batch prepared on the same LME index. Every other function that takes a market reads a quote by its contract's code, and refuses an LME market by name before it reads one:
 
 | Function | Message |
 |---|---|
 | [`_Quote`](../quoting/quote.md), [`_QuoteByDates`](../quoting/quote-by-dates.md) | `market 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; a quote is not supported on an LME market` |
 | [`_QuoteRFQ`](../quoting/rfq.md), [`_QuoteFTCPrices`](../quoting/quote-ftc-prices.md) | the same, ending `a request for quote is not supported on an LME market` |
-| [`_EvaluateTrades`](../trades/evaluate-trades.md) | the same, ending `trades are not supported on an LME market` |
+| [`_EvaluateTrades`](../trades/evaluate-trades.md), for a batch on an index with contract codes | the same, ending `the trades are on an index with contract codes` |
 | [`_CreateGasDailyPriceVector`](gas-daily-price-vector.md) | `ng_market's index 'LME Aluminium' is an LME index, expected a futures index or a published index with one print per contract month` |
 
-Beside a market with contract codes it is named by its place, `market 2 'LME Aluminium'`. A batch of trades [books an average](../trades/create-trades.md#on-an-lme-index) on an LME index and is not yet prepared or valued: that, with risk, is [issue 382](https://github.com/gobbles404/catalyst/issues/382)'s. Settlement and quotes on an LME index are later work.
+Beside a market with contract codes it is named by its place, `market 2 'LME Aluminium'`. A batch of trades [books an average](../trades/create-trades.md#on-an-lme-index) on an LME index, is [prepared](../trades/prepare-trades.md#on-an-lme-index) against its history and [valued](../trades/evaluate-trades.md#on-an-lme-index) on its market; its risk reports are [issue 382](https://github.com/gobbles404/catalyst/issues/382)'s next step. Settlement and quotes on an LME index are later work.
 
 ## Tests
 
