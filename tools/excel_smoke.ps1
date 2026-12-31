@@ -4020,7 +4020,7 @@ $formulas = [ordered]@{
     '=_QuoteByDates(AAP39,AOC2,DATE(2026,9,16),DATE(2026,9,30),"ftc")' = "#ERROR _QuoteByDates: ValueError: market 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; a quote is not supported on an LME market"
     '=_QuoteRFQ(XD1,AOC2,"flat")' = "#ERROR _QuoteRFQ: ValueError: market 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; a request for quote is not supported on an LME market"
     '=_QuoteFTCPrices(XD1,AOC2,15,2)' = "#ERROR _QuoteFTCPrices: ValueError: market 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; a request for quote is not supported on an LME market"
-    '=_EvaluateTrades(FG6,AOC2)' = "#ERROR _EvaluateTrades: ValueError: market 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; trades are not supported on an LME market"
+    '=_EvaluateTrades(FG6,AOC2)' = "#ERROR _EvaluateTrades: ValueError: market 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; the trades are on an index with contract codes"
     '=_CreateGasDailyPriceVector(AHC12,AOC2,AKC10,AKC15)' = "#ERROR _CreateGasDailyPriceVector: ValueError: ng_market's index 'LME Aluminium' is an LME index, expected a futures index or a published index with one print per contract month"
     # An average of Official Cash prices booked by its dates, issue 383: aluminium's schedule
     # begun 9 November 2026, ANS1, under an index of three specifications, a tonne, a pound
@@ -4058,8 +4058,47 @@ $formulas = [ordered]@{
     '=_CreateTrades(_CreateTradeTemplate("fixed_float",AOM1:AOY1,HSTACK(AOM2,DATE(2026,11,14),DATE(2026,11,15),AOP2:AOY2)),AOK3,APA1:APF1,APA2:APF5,ANC3)' = "#ERROR _CreateTrades: ValueError: the window of trade 1001 at row 1 has no LME trading day from 2026-11-14 to 2026-11-15, expected a Monday to Friday the exchange is open on among the days it covers; an average observes the Official Cash price of each trading day"
     '=_CreateTrades(_CreateTradeTemplate("fixed_float",AOM1:AOY1,HSTACK(AOM2,DATE(2026,11,2),AOO2:AOY2)),AOK3,APA1:APF1,APA2:APF5,ANC3)' = "#ERROR _CreateTrades: ValueError: trade 1001 at row 1 observes 2026-11-02, before the schedule's first date, 2026-11-09; a calendar over the schedule begins there, and nothing fixes an earlier day"
     '=_CreateTrades(AOK10,HSTACK(AOK3,ANC22),APA1:APF1,APA2:APF5,ANC3)' = "#ERROR _CreateTrades: ValueError: index 1 'LME Aluminium' is an LME index, expected a futures, Gas Daily or published index; an LME index is booked alone, and a pair with one is not built"
-    # And the one function that takes the batch refuses it by its index.
-    '=_PrepareTrades(AOK11,ANS9)' = "#ERROR _PrepareTrades: ValueError: the trades' index 'LME Aluminium' is an LME index, expected a futures, Gas Daily or published index; preparing trades on an LME index is not supported"
+    # An LME average prepared and valued, issue 384, on the swap index AOK3. The calendar,
+    # the history and the market of the 10th are AQA1 to AQA3 and SOFR's collection AQA4;
+    # ticket 1001 alone is AQA5, prepared in AQA6 and valued in AQA7; the 12th's prompt
+    # ticked is AQA8 and AQA9; rolled to the 11th is AQA10 to AQA15. The Cash prompt reads
+    # back a date beside the observation day, Monday and Tuesday on the 12th.
+    '=MID(AQA6,FIND(":",AQA6)+1,30)' = "prepared_trades:LME Aluminium:"
+    '=TEXTJOIN(",",TRUE,util_ReadHandle(AQA6))' = "pricing_contract,booked_period,observation_date,payment_date,is_fixed,is_settled,live_coefficient,live_lots,datetime64[D],str,datetime64[D],datetime64[D],bool,bool,float64,float64,46338,2026-11-09 to 2026-11-13,46335,46346,TRUE,FALSE,0,0,46338,2026-11-09 to 2026-11-13,46336,46346,FALSE,FALSE,20,0.8,46339,2026-11-09 to 2026-11-13,46337,46346,FALSE,FALSE,20,0.8,46342,2026-11-09 to 2026-11-13,46338,46346,FALSE,FALSE,20,0.8,46343,2026-11-09 to 2026-11-13,46339,46346,FALSE,FALSE,20,0.8"
+    '=MID(AQA7,FIND(":",AQA7)+1,28)' = "trade_results:LME Aluminium:"
+    # The desk's three checks: 9,500 on the 10th, 10,450 with the 12th's prompt at 2,750,
+    # and 6,650 rolled to the 11th with Tuesday fixed at 2,550.
+    '=TEXTJOIN(",",TRUE,_ReportValues(AQA7))' = "bilateral_mark,bilateral_cash,currency,as_of,currency_unit,float64,float64,str,datetime64[D],str,9500,0,USD,46336,DOLLAR"
+    '=INDEX(_ReportValues(AQA9),3,1)' = "10450"
+    '=TEXTJOIN(",",TRUE,DROP(_ReportValues(AQA15),2))' = "6650,0,USD,46337,DOLLAR"
+    # The results readback: each day's own price and amount, the payment's once, and the
+    # 12th's prompt, Tuesday's 20 tonnes alone, repeated on Monday's row and Tuesday's.
+    '=TEXTJOIN(",",TRUE,TEXT(DROP(CHOOSECOLS(util_ReadHandle(AQA7),MATCH("pricing_contract",TAKE(util_ReadHandle(AQA7),1),0)),2),"mm/dd/yyyy"))' = "11/12/2026,11/12/2026,11/13/2026,11/16/2026,11/17/2026"
+    '=TEXTJOIN(",",TRUE,TEXT(DROP(CHOOSECOLS(util_ReadHandle(AQA7),MATCH("observation_date",TAKE(util_ReadHandle(AQA7),1),0)),2),"mm/dd/yyyy"))' = "11/09/2026,11/10/2026,11/11/2026,11/12/2026,11/13/2026"
+    '=TEXTJOIN(",",TRUE,DROP(CHOOSECOLS(util_ReadHandle(AQA7),MATCH("observation_price",TAKE(util_ReadHandle(AQA7),1),0)),2))' = "2500,2700,2600,2600,2600"
+    '=TEXTJOIN(",",TRUE,DROP(CHOOSECOLS(util_ReadHandle(AQA7),MATCH("floating_contribution",TAKE(util_ReadHandle(AQA7),1),0)),2))' = "50000,54000,52000,52000,52000"
+    '=TEXTJOIN(",",TRUE,DROP(CHOOSECOLS(util_ReadHandle(AQA7),MATCH("live_coefficient",TAKE(util_ReadHandle(AQA7),1),0)),2))' = "0,20,20,20,20"
+    '=TEXTJOIN(",",TRUE,DROP(CHOOSECOLS(util_ReadHandle(AQA7),MATCH("contract_sensitivity",TAKE(util_ReadHandle(AQA7),1),0)),2))' = "20,20,20,20,20"
+    '=TEXTJOIN(",",TRUE,DROP(CHOOSECOLS(util_ReadHandle(AQA7),MATCH("contract_discounted_sensitivity",TAKE(util_ReadHandle(AQA7),1),0)),2))' = "19,19,19,19,19"
+    '=TEXTJOIN(",",TRUE,DROP(CHOOSECOLS(util_ReadHandle(AQA7),MATCH("payment_amount",TAKE(util_ReadHandle(AQA7),1),0)),2))' = "10000,-,-,-,-"
+    '=TEXTJOIN(",",TRUE,DROP(CHOOSECOLS(util_ReadHandle(AQA7),MATCH("group_npv",TAKE(util_ReadHandle(AQA7),1),0)),2))' = "9500,-,-,-,-"
+    '=AVERAGE(DROP(CHOOSECOLS(util_ReadHandle(AQA7),MATCH("observation_price",TAKE(util_ReadHandle(AQA7),1),0)),2))' = "2600"
+    # The four tickets in one batch are five rows of 80 tonnes and four times the value,
+    # and each of the other four metals values ticket 1001 alike on its own index.
+    '=TEXTJOIN(",",TRUE,DROP(CHOOSECOLS(util_ReadHandle(_PrepareTrades(AOK11,AQA2)),7),2))' = "0,80,80,80,80"
+    '=ROUND(INDEX(_ReportValues(_EvaluateTrades(_PrepareTrades(AOK11,AQA2),AQA3,AQA4)),3,1),6)' = "38000"
+    '=TEXTJOIN(",",TRUE,INDEX(_ReportValues(AQP4),3,1),INDEX(_ReportValues(AQP5),3,1),INDEX(_ReportValues(AQP6),3,1),INDEX(_ReportValues(AQP7),3,1))' = "9500,9500,9500,9500"
+    '=INDEX(DROP(CHOOSECOLS(util_ReadHandle(AQP7),MATCH("lot_unit",TAKE(util_ReadHandle(AQP7),1),0)),2),1)' = "lots of LOTS (6 MT)"
+    # A booked reserve is reported as on any batch.
+    '=TEXTJOIN(",",TRUE,DROP(_ReportReserves(_EvaluateTrades(_PrepareTrades(_CreateTrades(AOK10,AOK3,HSTACK(APA1:APF1,"marketing_reserve"),HSTACK(APA2:APF2,125),ANC3),AQA2),AQA3,AQA4)),2))' = "0,0,125,0,USD,DOLLAR"
+    # What is refused: the market of the 11th on the preparation of the 10th, a curve that
+    # stops before a live prompt, a history of another index object of the same name, and
+    # the two risk reports, which wait for the risk.
+    '=_EvaluateTrades(AQA6,AQA12,AQA13)' = "#ERROR _EvaluateTrades: ValueError: market is over another history of index 'LME Aluminium', expected the one the trades were prepared against"
+    '=_EvaluateTrades(AQA6,_CreateMarket(AQA2,_CreateLMEPriceVector(AQA1,AQF1:AQF3,AQG1:AQG3)),AQA4)' = "#ERROR _EvaluateTrades: ValueError: prompt 2026-11-17 has no price, expected a prompt from 2026-11-12 to 2026-11-16, the price vector's first and last anchors; nothing is extrapolated past either"
+    '=_PrepareTrades(AOK11,ANS9)' = "#ERROR _PrepareTrades: ValueError: history is over another index, 'LME Aluminium', expected the trades', 'LME Aluminium'"
+    '=_ReportRisk(AQA7,"delta","day")' = "#ERROR _ReportRisk: ValueError: the results' index 'LME Aluminium' is an LME index, expected a futures, Gas Daily or published index; a risk report on an LME index is not supported"
+    '=_AggregateResults(AQA7)' = "#ERROR _AggregateResults: ValueError: results 1 is on index 'LME Aluminium', an LME index, expected a futures, Gas Daily or published index; collecting results on an LME index is not supported"
     # The payment calendar is the dollar's, whole and alone, ANC2: a business day on it from
     # Thursday 24 December 2026 steps over Christmas Day, a holiday of both calendars, and
     # lands on Monday the 28th, a holiday in London alone; from the 31st over New Year's Day.
@@ -6519,6 +6558,53 @@ $cells = [ordered]@{
     "APA4" = "1003"; "APB4" = "=100000/0.45359237"; "APC4" = "LB"; "APD4" = "2500"; "APE4" = "DOLLAR"; "APF4" = "MT"
     "APA5" = "1004"; "APB5" = "100"; "APC5" = "MT"; "APD5" = "1.133980925"; "APE5" = "DOLLAR"; "APF5" = "LB"
     "AOK11" = "=_CreateTrades(AOK10,AOK3,APA1:APF1,APA2:APF5,ANC3)"
+    # An average prepared and valued, issue 384, on the swap index AOK3: the Official Cash
+    # prices of the 10th and the 9th down AQC and AQD, newest first; the quotes of the 10th
+    # down AQF and AQG, the 12th's prompt first, with the tick in AQH; SOFR's two anchors for
+    # the 10th in AQJ1:AQK2 and for the 11th in AQJ4:AQK5, under the headers of Y1:Z1.
+    "AQC1" = "10-Nov-2026"; "AQD1" = "2550"
+    "AQC2" = "9-Nov-2026"; "AQD2" = "2500"
+    "AQF1" = "12-Nov-2026"; "AQG1" = "2700"; "AQH1" = "2750"
+    "AQF2" = "13-Nov-2026"; "AQG2" = "2600"; "AQH2" = "2600"
+    "AQF3" = "16-Nov-2026"; "AQG3" = "2600"; "AQH3" = "2600"
+    "AQF4" = "17-Nov-2026"; "AQG4" = "2600"; "AQH4" = "2600"
+    "AQJ1" = "10-Nov-2026"; "AQK1" = "1"
+    "AQJ2" = "20-Nov-2026"; "AQK2" = "0.95"
+    "AQJ4" = "11-Nov-2026"; "AQK4" = "1"
+    "AQJ5" = "20-Nov-2026"; "AQK5" = "0.95"
+    "AQA1" = "=_CreateCalendar(_CreateValuationDate(DATE(2026,11,10),0),AOK3)"
+    "AQA2" = "=_CreateMarketHistory(AQA1,_CreateFuturesFixings(AQC2,AQD2,AOK3))"
+    "AQA3" = "=_CreateMarket(AQA2,_CreateLMEPriceVector(AQA1,AQF1:AQF4,AQG1:AQG4))"
+    "AQA4" = '=_CollectDiscountCurves(_CreateDiscountCurve("SOFR",Y1:Z1,AQJ1:AQK2))'
+    "AQA5" = "=_CreateTrades(AOK10,AOK3,APA1:APF1,APA2:APF2,ANC3)"
+    "AQA6" = "=_PrepareTrades(AQA5,AQA2)"
+    "AQA7" = "=_EvaluateTrades(AQA6,AQA3,AQA4)"
+    "AQA8" = "=_CreateMarket(AQA2,_CreateLMEPriceVector(AQA1,AQF1:AQF4,AQH1:AQH4))"
+    "AQA9" = "=_EvaluateTrades(AQA6,AQA8,AQA4)"
+    "AQA10" = "=_CreateCalendar(_CreateValuationDate(DATE(2026,11,11),0),AOK3)"
+    "AQA11" = "=_CreateMarketHistory(AQA10,_CreateFuturesFixings(AQC1:AQC2,AQD1:AQD2,AOK3))"
+    "AQA12" = "=_CreateMarket(AQA11,_CreateLMEPriceVector(AQA10,AQF2:AQF4,AQG2:AQG4))"
+    "AQA13" = '=_CollectDiscountCurves(_CreateDiscountCurve("SOFR",Y1:Z1,AQJ4:AQK5))'
+    "AQA14" = "=_PrepareTrades(AQA5,AQA11)"
+    "AQA15" = "=_EvaluateTrades(AQA14,AQA12,AQA13)"
+    # And ticket 1001 on each of the other four metals, valued the 10th on the same prices:
+    # the calendar, the history and the market along AQM to AQO, the results in AQP.
+    "AQM4" = "=_CreateCalendar(_CreateValuationDate(DATE(2026,11,10),0),AOK4)"
+    "AQN4" = "=_CreateMarketHistory(AQM4,_CreateFuturesFixings(AQC2,AQD2,AOK4))"
+    "AQO4" = "=_CreateMarket(AQN4,_CreateLMEPriceVector(AQM4,AQF1:AQF4,AQG1:AQG4))"
+    "AQP4" = "=_EvaluateTrades(_PrepareTrades(_CreateTrades(AOK10,AOK4,APA1:APF1,APA2:APF2,ANC3),AQN4),AQO4,AQA4)"
+    "AQM5" = "=_CreateCalendar(_CreateValuationDate(DATE(2026,11,10),0),AOK5)"
+    "AQN5" = "=_CreateMarketHistory(AQM5,_CreateFuturesFixings(AQC2,AQD2,AOK5))"
+    "AQO5" = "=_CreateMarket(AQN5,_CreateLMEPriceVector(AQM5,AQF1:AQF4,AQG1:AQG4))"
+    "AQP5" = "=_EvaluateTrades(_PrepareTrades(_CreateTrades(AOK10,AOK5,APA1:APF1,APA2:APF2,ANC3),AQN5),AQO5,AQA4)"
+    "AQM6" = "=_CreateCalendar(_CreateValuationDate(DATE(2026,11,10),0),AOK6)"
+    "AQN6" = "=_CreateMarketHistory(AQM6,_CreateFuturesFixings(AQC2,AQD2,AOK6))"
+    "AQO6" = "=_CreateMarket(AQN6,_CreateLMEPriceVector(AQM6,AQF1:AQF4,AQG1:AQG4))"
+    "AQP6" = "=_EvaluateTrades(_PrepareTrades(_CreateTrades(AOK10,AOK6,APA1:APF1,APA2:APF2,ANC3),AQN6),AQO6,AQA4)"
+    "AQM7" = "=_CreateCalendar(_CreateValuationDate(DATE(2026,11,10),0),AOK7)"
+    "AQN7" = "=_CreateMarketHistory(AQM7,_CreateFuturesFixings(AQC2,AQD2,AOK7))"
+    "AQO7" = "=_CreateMarket(AQN7,_CreateLMEPriceVector(AQM7,AQF1:AQF4,AQG1:AQG4))"
+    "AQP7" = "=_EvaluateTrades(_PrepareTrades(_CreateTrades(AOK10,AOK7,APA1:APF1,APA2:APF2,ANC3),AQN7),AQO7,AQA4)"
 }
 # The one receivable's paid state, bilateral-excel-integration.md: synthetic fixings generated on the
 # UNIT index's own calendar, a settle of 3 on every business day from 1 January 2027 to 3 January
