@@ -18,11 +18,14 @@ or the fit-to-curve one, the months' own prices averaged by quantity alone. Noth
 booked, retained or reported. Since issue 281 a quote's contract code may be two, three or
 four codes joined by slashes, a spread of quotes, _spread_priced: each priced as a quote of
 its own and the prices then added and taken away in the order typed, a calendar spread, a
-butterfly or a condor. docs/library/quoting/quote.md and
+butterfly or a condor. Since issue 393 the days between two dates are quoted on an LME
+market too, one average of the exchange's Official Cash prices, _lme_priced: an LME
+contract is a prompt date and no code names a period, so a quote by contract code stays
+refused there and says which function prices the dates. docs/library/quoting/quote.md and
 docs/library/quoting/quote-by-dates.md are the pages."""
 
 from collections.abc import Callable
-from typing import Final, assert_never
+from typing import Final, assert_never, cast
 
 import numpy as np
 
@@ -33,7 +36,7 @@ from catalyst.globals.unit_conversions import UnitConversions
 from catalyst.index_definitions.kind import Kind
 from catalyst.index_definitions.periods import balance_of, end_date, start_date
 from catalyst.instrumentation.work_counts import WorkCounter
-from catalyst.market.market import CodedMarket, Market, markets_with_codes
+from catalyst.market.market import CodedMarket, LmeMarket, Market, markets_with_codes
 from catalyst.quoting.request import (
     Pricing,
     Side,
@@ -46,6 +49,8 @@ from catalyst.quoting.request import (
     the_coefficients,
     the_curve,
     the_frequency,
+    the_lme_request,
+    the_lme_terms,
     the_nearby,
     the_pair,
     the_period,
@@ -63,6 +68,13 @@ Readied = tuple[DiscountCurve | None, tuple[Side, ...], tuple[float, ...]]
 # issue 281: a spread is the first less the second, a butterfly the two wings less twice the
 # body, and a condor the outer two less the inner two.
 WEIGHTS: Final = {2: (1.0, -1.0), 3: (1.0, -2.0, 1.0), 4: (1.0, -1.0, -1.0, 1.0)}
+# Why an LME market is refused, since issue 393 one reason for each way it can be asked: by
+# a contract code, which an LME schedule has none of, and beside a second market.
+BY_CODE_ON_LME: Final = (
+    "a quote by contract code is not supported on an LME market; an LME contract is a prompt "
+    "date, and _QuoteByDates prices an average across its two dates"
+)
+BESIDE_LME: Final = "an LME index is quoted alone, and a pair with one is not built"
 
 
 def quote(
@@ -81,7 +93,8 @@ def quote(
     it refuses, and the terms agree; the template's frequency is monthly, since a label names
     months and _QuoteByDates prices a window, and its basis month or calday, the kernel's rule;
     each market one with contract codes, an LME market refused by name and its place,
-    markets_with_codes, issue 335;
+    markets_with_codes, issue 335, and since issue 393 in words that name the function
+    which does quote one, by its two dates;
     one market or two, the template's second method with two and none with one, and two
     markets a pair by the batch's rules, the_pair, valued on one day;
     the collection is supplied for a bilateral quote, under either pricing, the key bound to
@@ -107,7 +120,7 @@ def quote(
     chosen = pricing_of(pricing)
     terms = the_terms(template, counter)
     by_the_month(terms, "a quote by contract code")
-    coded = markets_with_codes(markets, "a quote is not supported on an LME market")
+    coded = markets_with_codes(markets, BY_CODE_ON_LME)
     if "/" in contract_code:
         return _spread_priced(coded, terms, chosen, curve_set, units, contract_code, counter)
     return _priced(
@@ -150,11 +163,19 @@ def quote_by_dates(
     observations, the payments, from the window's final observation under onetime, and the
     request priced as a quote's is. Under monthly the same dates quote a dated strip, each month
     its own average; under onetime one average over every pricing day of the window, one
-    component, whose price is the same under either pricing."""
+    component, whose price is the same under either pricing.
+
+    On one LME market, since issue 393, the two dates are one average of the exchange's
+    Official Cash prices, _lme_priced, the pricing and the terms read first as for any
+    quote. Beside a second market an LME one is refused by its place, an LME index being
+    quoted alone."""
     chosen = pricing_of(pricing)
     terms = the_terms(template, counter)
+    if len(markets) == 1 and markets[0].market_history.calendar.index.kind is Kind.LME:
+        alone = cast(LmeMarket, markets[0])  # the kind said
+        return _lme_priced(alone, terms, chosen, curve_set, start, end, counter)
     return _priced(
-        markets_with_codes(markets, "a quote is not supported on an LME market"),
+        markets_with_codes(markets, BESIDE_LME),
         terms,
         chosen,
         curve_set,
@@ -164,6 +185,51 @@ def quote_by_dates(
         counter,
         dated=True,
     )
+
+
+def _lme_priced(
+    market: LmeMarket,
+    terms: Terms,
+    pricing: Pricing,
+    curve_set: DiscountCurveSet | None,
+    start: np.datetime64,
+    end: np.datetime64,
+    counter: WorkCounter,
+) -> float:
+    """The price of the days from start to end on an LME market, issue 393: one average of
+    the exchange's Official Cash prices, the average a batch on the index books. The rules
+    in this order, the first failure being the message: one index, so no second method and
+    no spread, the count's rule; the terms an average on an LME index takes, the booking's
+    own in the booking's words, the_lme_terms: the bilateral route, `onetime`, `asian`, a
+    quantity of the whole `period`, a financial settlement and a nearby of 1; the quantity
+    unit no megawatt row; the collection, its curve bound by the template's key and
+    starting on the valuation day; the end on or after the start; then the request, made
+    of dates alone, the_lme_request: every LME trading day of the window an equal share,
+    each on its Cash prompt, a window with no trading day or opening before the
+    schedule's first date refused, and the payment the template's date or its rule
+    counted from the last observation; then the request priced on the market as any is,
+    priced: a fixed day's own print, each distinct live prompt read once off the dated
+    vector, one outside its anchors refused, and under flat the curve covering the
+    payment. One payment, so flat and ftc are the same price.
+
+    Nothing is booked or kept: the request is made and priced on each call, and holds no
+    valuation day, so the same dates on another day's market are the same request."""
+    calendar = market.market_history.calendar
+    index = calendar.index
+    the_pair((index,), terms, "markets")
+    the_lme_terms(terms, "the quote")
+    no_megawatts(terms, (index,))
+    curve = the_curve(terms, curve_set, calendar.valuation_date.as_of, counter)
+    first_day, last_day = _the_dates(start, end)
+    request = the_lme_request(
+        index,
+        terms,
+        np.array([first_day], dtype="datetime64[D]"),
+        np.array([last_day], dtype="datetime64[D]"),
+        "the quote",
+        counter,
+    )
+    return priced(request, (market,), curve, pricing, counter)
 
 
 def _spread_priced(

@@ -1229,7 +1229,7 @@ PREPARE_CALLS = {
     "WorkCounter.hit": 5,
     "_prepared_on_lme": 1,  # the LME preparation, once
     "_the_histories": 1,
-    "_the_lme_rows": 1,  # every slot's row of the calendar, by its date, in one search
+    "lme_calendar_rows": 1,  # every slot's row of the calendar, by its date, in one search
     "_the_prepared_leg": 1,
     "_the_sensitivity": 1,
     "_the_set_amounts": 1,

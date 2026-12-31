@@ -33,6 +33,7 @@ from typing import Final, Generic, TypeVar, assert_never, cast
 import numpy as np
 from numpy.typing import NDArray
 
+from catalyst.calendar.calendar import prompts_of
 from catalyst.globals.discount_curve import DiscountCurve
 from catalyst.globals.discount_curve_set import DiscountCurveSet, curve_named, no_curve_named
 from catalyst.globals.payments import curve_starts_on, factors_on
@@ -42,20 +43,28 @@ from catalyst.index_definitions.date_offsets import Instruction, shift_days
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
 from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
-from catalyst.index_definitions.index import CodedIndex, CodedSchedule, Index, Schedule
+from catalyst.index_definitions.index import (
+    CodedIndex,
+    CodedSchedule,
+    Index,
+    LmeIndex,
+    Schedule,
+)
 from catalyst.index_definitions.index_conventions import CURRENCY, POWER
-from catalyst.index_definitions.kind import CodedKind, Kind, named
+from catalyst.index_definitions.kind import CodedKind, Kind, LmeKind, named
 from catalyst.index_definitions.lme_schedule import LmeSchedule
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.index_definitions.sheet_days import SHEET_FIRST_DAY, SHEET_LAST_DAY
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FLOAT_FLOAT, NONE, TWO_INDEXES
-from catalyst.market.market import CodedMarket
+from catalyst.market.lme_price_vector import prices_at
+from catalyst.market.market import CodedMarket, LmeMarket, Market
+from catalyst.market.market_history import lme_fixed_prices
 from catalyst.quoting.template import QuoteTemplate
 from catalyst.trades.encoding import observation_references
 from catalyst.trades.evaluation import CURVES_SELECTED, LIVE_PRICES_READ, PAYMENT_FACTORS_READ
-from catalyst.trades.observations import Observations, last_days, observed
-from catalyst.trades.preparation import FIXINGS_READ, calendar_rows
+from catalyst.trades.observations import Observations, last_days, lme_observations, observed
+from catalyst.trades.preparation import FIXINGS_READ, calendar_rows, lme_calendar_rows
 from catalyst.trades.resolution import (
     PAYMENT_RULES_READ,
     PAYMENT_SHIFTS,
@@ -86,6 +95,7 @@ from catalyst.trades.terms import (
     TradeSchedule,
     frequency_rules,
     gas_daily_pair,
+    lme_rules,
     month_bounds,
     nearby_rules,
     pair_rules,
@@ -95,6 +105,7 @@ from catalyst.trades.terms import (
     spread_rules,
     spread_unit_rules,
     trade_schedule_of,
+    window_words,
 )
 
 # The work a quote and a request report, beside the pipeline's own names where the fact is the
@@ -216,7 +227,15 @@ class Leg(Generic[S_co, K_co]):
     280 the coefficient, what the leg's price is multiplied by in the request's price: one
     on a fixed_float's legs, whose prices add as they are; on a spread the factor that
     restates the leg's price in the unit the answer is in, and its negative on the second
-    leg, the one taken away, the_coefficients."""
+    leg, the one taken away, the_coefficients.
+
+    On an LME index, since issue 393, the leg holds one thing more, prompts: its own list
+    of Cash prompt dates, in date order, each once, as a booked leg's terms do. A contract
+    there is a date, so contract[k] and each observation's reference are rows of that list
+    and never of a schedule, a component's contract the Cash prompt of its first
+    observation. They are dates and nothing of a valuation day, a curve or a price
+    vector: the prompt's place in a market is found when the request is priced. None on
+    an index whose schedule lists its contracts by code."""
 
     index: Index[S_co, K_co]
     schedule: S_co
@@ -224,6 +243,7 @@ class Leg(Generic[S_co, K_co]):
     observations: Observations
     references: NDArray[np.intp]
     coefficient: float
+    prompts: NDArray[np.datetime64] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -242,11 +262,17 @@ class Request(Generic[S_co, K_co]):
     quantity: NDArray[np.float64]
     payment_date: NDArray[np.datetime64] | None
 
-    def component(self: "CodedRequest", k: int) -> str:
+    def component(self, k: int) -> str:
         """The k-th component as a refusal names it: a month's contract code, the first leg's
-        schedule's spelling, or a window's two dates."""
+        schedule's spelling, or a window's two dates. On an LME index, since issue 393, every
+        component is a window and no schedule holds a code, so its two dates name it, the
+        form a booked window on one takes."""
         first = self.legs[0]
-        return component_words(first.schedule.codes, first.contract, self.period, k)
+        if first.prompts is not None:
+            at = slice(k, k + 1)
+            return str(window_words(self.period.first[at], self.period.last[at])[0])
+        codes = cast(CodedSchedule, first.schedule).codes  # no prompts: a schedule of codes
+        return component_words(codes, first.contract, self.period, k)
 
     @property
     def descriptor(self) -> str:
@@ -261,6 +287,9 @@ class Request(Generic[S_co, K_co]):
 # bare, each is one on an index of any kind.
 type CodedLeg = Leg[CodedSchedule, CodedKind]
 type CodedRequest = Request[CodedSchedule, CodedKind]
+# And on an LME index, whose leg holds its Cash prompt dates.
+type LmeLeg = Leg[LmeSchedule, LmeKind]
+type LmeRequest = Request[LmeSchedule, LmeKind]
 
 
 def component_words(
@@ -385,7 +414,7 @@ def unquoted_megawatts(found: str, expected: str) -> ValueError:
     )
 
 
-def no_megawatts(terms: Terms, indexes: Sequence[CodedIndex]) -> None:
+def no_megawatts(terms: Terms, indexes: Sequence[Index]) -> None:
     """A quote template's quantity unit names no specification in MW on an index it is priced
     on, since issue 353. A quote reads no quantity unit and a request reads it by name, so
     the name is looked for among each index's specifications and nothing is asked of one
@@ -473,7 +502,7 @@ def the_second_method(terms: Terms, indexes: int, what: str) -> None:
         )
 
 
-def the_pair(indexes: tuple[CodedIndex, ...], terms: Terms, what: str) -> bool:
+def the_pair(indexes: tuple[Index, ...], terms: Terms, what: str) -> bool:
     """Whether a quote or a request is on a pair of indexes, the rules in this order, the first
     failure being the message: with two, a Gas Daily index among them stands beside a
     published index under a float_float's template and nowhere else, issues 211 and 330,
@@ -487,21 +516,48 @@ def the_pair(indexes: tuple[CodedIndex, ...], terms: Terms, what: str) -> bool:
     the spread's pair rules, pair_rules again: one quantity type, one settlement currency
     unit, heat against heat or electricity against electricity, each index otherwise
     quoting in its own unit."""
+    # With two, each index was held to a schedule of contract codes before this, an LME
+    # index standing alone: issue 393 brings one here by itself, for the count's rules.
+    coded = cast(tuple[CodedIndex, ...], indexes)
     if len(indexes) == 2:
-        gas_daily_pair(indexes[0], indexes[1], terms.spread)
+        gas_daily_pair(coded[0], coded[1], terms.spread)
     if terms.spread:
         if len(indexes) != 2:
             raise ValueError(
                 f"{what} are {len(indexes)}, expected two with a float_float; a spread is the "
                 "first index's price less the second's"
             )
-        pair_rules(indexes[0], indexes[1], terms.settlement, True)
+        pair_rules(coded[0], coded[1], terms.settlement, True)
         return True
     the_second_method(terms, len(indexes), what)
     if len(indexes) == 1:
         return False
-    pair_rules(indexes[0], indexes[1], terms.settlement, False)
+    pair_rules(coded[0], coded[1], terms.settlement, False)
     return True
+
+
+def the_lme_terms(terms: Terms, who: str) -> None:
+    """The template's terms on an LME index, since issue 393 the booking's own rules over the
+    template's one set of terms, in the booking's order and words, named as the quote in a
+    refusal: what an average on an LME index is, lme_rules, the kernel's, the bilateral
+    route, `onetime`, `asian` and a quantity of the whole `period`; then the frequency's
+    rule, which refuses a physical settlement, a onetime period being cash settled on its
+    average; then the nearby's, 1, a day being priced by its Cash prompt with no contract to
+    roll. One index is the count's rule, the_pair's, held before this."""
+
+    def named(_: int) -> str:
+        return who
+
+    lme_rules(
+        terms.route,
+        np.array([FREQUENCIES.index(terms.frequency)], dtype=np.intp),
+        np.array([METHODS.index(terms.method)], dtype=np.intp),
+        np.array([BASES.index(terms.quantity_per)], dtype=np.intp),
+        False,
+        named,
+    )
+    the_frequency(terms, Kind.LME, who)
+    the_nearby(terms, Kind.LME, who)
 
 
 def _the_conditions(
@@ -887,6 +943,56 @@ def the_request(
     )
 
 
+def the_lme_request(
+    index: LmeIndex,
+    terms: Terms,
+    first: NDArray[np.datetime64],
+    last: NDArray[np.datetime64],
+    who: str,
+    counter: WorkCounter,
+) -> LmeRequest:
+    """A request on an LME index from its windows, issue 393: each component the days from
+    first[k] to last[k] inclusive, one average of the exchange's Official Cash prices. The
+    observations are a booking's own, lme_observations: every LME trading day a window
+    covers, an equal share each, each holding its Cash prompt, and the leg's prompts the
+    distinct ones in date order, each once. So a window that opens on a weekend stands
+    while its first trading day is on or after the schedule's first date, and one with no
+    trading day, or whose first is before that date, is refused in the booking's words,
+    named `who`, the quote. A component's contract is the Cash prompt of its first
+    observation, a row of the leg's prompts as every reference is.
+
+    What is kept is dates: the windows as entered, the observation days, the prompt dates,
+    and a financial request's payment days, the template's date on every window or its rule
+    counted from each window's last observation, the_payments. No valuation day, no listing
+    and no place in a price vector, so the same request is priced on any market of the
+    index, a quote's once and a saved request's on each call. Each component's quantity is
+    one, the whole period's, the terms' basis being period.
+    Work: the observations made, `lme_days_mapped` one per observation, the Cash rule's own
+    count, and the payments' as the_payments reports it."""
+    components = first.size
+    period = Period(first, last, np.ones(components, dtype=np.bool_))
+
+    def named(_: int) -> str:
+        return who
+
+    def component(k: int) -> str:
+        at = slice(k, k + 1)
+        return str(window_words(first[at], last[at])[0])
+
+    observations, prompts = lme_observations(index.schedule, first, last, named, counter)
+    counter.hit(OBSERVATIONS_MADE, observations.component.size)
+    references = cast(NDArray[np.intp], observations.contract)  # an LME leg's hold it
+    heads = np.searchsorted(observations.component, np.arange(components, dtype=np.intp))
+    leg = Leg(index, index.schedule, references[heads], observations, references, 1.0, prompts)
+    return Request(
+        (leg,),
+        terms,
+        period,
+        _the_quantities(terms.quantity_per, first, last),
+        the_payments(terms, (observations,), components, component, counter),
+    )
+
+
 def _the_months(
     schedule: TradeSchedule, held: NDArray[np.int64] | None, counter: WorkCounter
 ) -> NDArray[np.int64]:
@@ -1001,8 +1107,8 @@ def on_one_day(markets: tuple[CodedMarket, ...]) -> None:
 
 
 def priced(
-    request: CodedRequest,
-    markets: tuple[CodedMarket, ...],
+    request: Request,
+    markets: tuple[Market, ...],
     curve: DiscountCurve | None,
     pricing: Pricing,
     counter: WorkCounter,
@@ -1177,7 +1283,7 @@ def weighed_price(
 
 
 def component_prices(
-    request: CodedRequest, markets: tuple[CodedMarket, ...], counter: WorkCounter
+    request: Request, markets: tuple[Market, ...], counter: WorkCounter
 ) -> tuple[NDArray[np.float64], ...]:
     """Each leg's price of each component on the request's markets, one array per leg and one
     market per leg in leg order, the step
@@ -1208,9 +1314,22 @@ def component_prices(
         def named(j: int, seen: Observations = observations) -> str:
             return request.component(int(seen.component[j]))
 
-        rows = calendar_rows(leg.schedule, observations.date, calendar, named)
-        is_fixed = calendar.is_fixed[rows]
-        observed_prices = _the_prices(market, leg.references, rows, is_fixed, counter)
+        match leg.index.kind:
+            case Kind.FUTURES | Kind.GAS_DAILY | Kind.PUBLISHED:
+                schedule = cast(CodedLeg, leg).schedule  # the kind said
+                rows = calendar_rows(schedule, observations.date, calendar, named)
+                is_fixed = calendar.is_fixed[rows]
+                observed_prices = _the_prices(
+                    cast(CodedMarket, market), leg.references, rows, is_fixed, counter
+                )
+            case Kind.LME:
+                rows = lme_calendar_rows(observations.date, calendar, named)
+                is_fixed = calendar.is_fixed[rows]
+                observed_prices = _the_lme_prices(
+                    cast(LmeMarket, market), cast(LmeLeg, leg), rows, is_fixed, counter
+                )
+            case _:
+                assert_never(leg.index.kind)
         own = averaged(observations, observed_prices, components)
         if request.payment_date is None:
             not_expired(observations, is_fixed, calendar.valuation_date.as_of, request.component)
@@ -1293,6 +1412,40 @@ def _the_prices(
     live = ~is_fixed
     distinct, inverse = np.unique(references[live], return_inverse=True)
     prices[live] = market.live_prices(distinct)[inverse]
+    counter.hit(LIVE_PRICES_READ, distinct.size)
+    return prices
+
+
+def _the_lme_prices(
+    market: LmeMarket,
+    leg: LmeLeg,
+    rows: NDArray[np.intp],
+    is_fixed: NDArray[np.bool_],
+    counter: WorkCounter,
+) -> NDArray[np.float64]:
+    """Each observation's price on an LME market, issue 393, as a booked average's is read:
+    a fixed day's own Official Cash price off the history, by the day and never by its
+    prompt, lme_fixed_prices; a live day's Cash prompt's price off the dated vector. The
+    leg holds its prompts as dates, so each distinct live prompt is found by its date among
+    the calendar's prompts, one search, and read once through the vector's own reader,
+    prices_at, which prices a prompt between two anchors on its line and refuses one
+    outside them by its date: a curve that stops short never shortens the average. Every
+    live day's prompt is one of the calendar's, being that day's Cash prompt by the one
+    rule both were made with. A prompt that serves a fixed day and a live one, Monday's
+    and Tuesday's the 12th, is read for the live day alone, and a window with every day
+    fixed asks nothing of the vector.
+    Work: the fixings read, one per fixed observation, and the live prices read, one per
+    distinct live prompt."""
+    prices = np.empty(rows.size)
+    fixed_rows = rows[is_fixed]
+    prices[is_fixed] = lme_fixed_prices(market.market_history, fixed_rows)
+    counter.hit(FIXINGS_READ, fixed_rows.size)
+    live = ~is_fixed
+    distinct, inverse = np.unique(leg.references[live], return_inverse=True)
+    booked = cast(NDArray[np.datetime64], leg.prompts)  # an LME leg holds them
+    calendar = market.market_history.calendar
+    at = np.searchsorted(prompts_of(calendar).dates, booked[distinct])
+    prices[live] = prices_at(market.price_vector, at)[inverse]
     counter.hit(LIVE_PRICES_READ, distinct.size)
     return prices
 

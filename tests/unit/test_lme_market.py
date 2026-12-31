@@ -611,8 +611,13 @@ def test_an_lme_market_is_refused_by_its_place_and_why() -> None:
         )
 
 
-def test_a_quote_and_a_quote_by_dates_refuse_an_lme_market() -> None:
-    why = "a quote is not supported on an LME market"
+def test_a_quote_by_contract_code_refuses_an_lme_market_and_names_the_dated_quote() -> None:
+    # An LME contract is a prompt date and no code names a period: a quote by code stays
+    # refused, and since issue 393 says which function prices the two dates.
+    why = (
+        "a quote by contract code is not supported on an LME market; an LME contract is a "
+        "prompt date, and _QuoteByDates prices an average across its two dates"
+    )
     template = financial()
     with pytest.raises(ValueError) as failure:
         quote((LME,), "F27", template, "flat", None, UNITS, WorkCounter())
@@ -620,6 +625,12 @@ def test_a_quote_and_a_quote_by_dates_refuse_an_lme_market() -> None:
     with pytest.raises(ValueError) as failure:
         quote((LME,), "F27/G27", template, "flat", None, UNITS, WorkCounter())
     assert str(failure.value) == f"market 'LME Aluminium' {EXPECTED}; {why}"
+    # Beside a market with codes it is named by its place.
+    with pytest.raises(ValueError) as failure:
+        quote((STRIP_MARKET, LME), "F27", template, "flat", None, UNITS, WorkCounter())
+    assert str(failure.value) == f"market 2 'LME Aluminium' {EXPECTED}; {why}"
+    # By its two dates an LME market is quoted, test_lme_quotes.py, under the terms a
+    # booking on the index takes: this template is cleared, and is refused as a ticket's is.
     with pytest.raises(ValueError) as failure:
         quote_by_dates(
             (LME,),
@@ -631,11 +642,10 @@ def test_a_quote_and_a_quote_by_dates_refuse_an_lme_market() -> None:
             UNITS,
             WorkCounter(),
         )
-    assert str(failure.value) == f"market 'LME Aluminium' {EXPECTED}; {why}"
-    # Beside a market with codes it is named by its place.
-    with pytest.raises(ValueError) as failure:
-        quote((STRIP_MARKET, LME), "F27", template, "flat", None, UNITS, WorkCounter())
-    assert str(failure.value) == f"market 2 'LME Aluminium' {EXPECTED}; {why}"
+    assert str(failure.value) == (
+        "route is 'cleared', expected 'bilateral' on an LME index; a cleared average on an "
+        "LME index is not built"
+    )
 
 
 def test_a_requests_quote_and_its_fit_to_curve_prices_refuse_an_lme_market() -> None:
