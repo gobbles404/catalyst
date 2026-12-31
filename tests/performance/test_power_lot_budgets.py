@@ -25,10 +25,10 @@ from catalyst.market.market import Market, market
 from catalyst.market.market_history import MarketHistory, market_history
 from catalyst.market_data.price_vector import price_vector
 from catalyst.market_data.published_fixings import published_fixings
-from catalyst.trades.encoding import Encoded
+from catalyst.trades.encoding import CodedEncoding
 from catalyst.trades.evaluation import trade_results
-from catalyst.trades.preparation import PreparedTrades, prepared_trades
-from catalyst.trades.resolution import Trades, trades
+from catalyst.trades.preparation import CodedPrepared, prepared_trades
+from catalyst.trades.resolution import CodedTrades, trades
 
 CallProfile = Callable[[Callable[[], object]], dict[str, int]]
 SIZES = booking.SIZES  # five rows over two months, two thousand over twenty-four
@@ -80,12 +80,12 @@ def a_morning(on: CodedIndex) -> tuple[MarketHistory, Market]:
 
 def created(
     on: CodedIndex, rows: int, contracts: int, unit: str, basis: str
-) -> Callable[[], Trades]:
+) -> Callable[[], CodedTrades]:
     """The making of that many single-month rows on an index, to be run and measured."""
     ticket, _ = booking.a_ticket(rows, contracts)
     template = booking.a_template(unit, basis)
 
-    def make() -> Trades:
+    def make() -> CodedTrades:
         return trades((on,), ticket, template, UNITS, WorkCounter(), booking.CALENDARS)
 
     return make
@@ -190,10 +190,10 @@ def test_preparing_and_valuing_run_nothing_more(
         encoded = created(on, rows, contracts, unit, basis)().encoded
         prepared = prepared_trades(encoded, (history,), WorkCounter())
 
-        def preparing(encoded: Encoded = encoded, history: MarketHistory = history) -> object:
+        def preparing(encoded: CodedEncoding = encoded, history: MarketHistory = history) -> object:
             return prepared_trades(encoded, (history,), WorkCounter())
 
-        def valuing(prepared: PreparedTrades = prepared, quotes: Market = quotes) -> object:
+        def valuing(prepared: CodedPrepared = prepared, quotes: Market = quotes) -> object:
             return trade_results(prepared, (quotes,), WorkCounter(), None)
 
         prepare[lot], value[lot] = preparing, valuing

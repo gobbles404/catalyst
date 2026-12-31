@@ -72,7 +72,7 @@ from catalyst.quoting.margin_value import margin_value
 from catalyst.quoting.rfq import Rfq
 from catalyst.quoting.template import QuoteTemplate
 from catalyst.trades.aggregation import AggregateResults
-from catalyst.trades.encoding import CodedEncodedLeg, CodedEncoding
+from catalyst.trades.encoding import Encoded, EncodedLeg
 from catalyst.trades.observations import last_days
 from catalyst.trades.preparation import PreparedTrades
 from catalyst.trades.resolution import Trades
@@ -993,22 +993,36 @@ def _entered_by_component(entered: DatesOrTexts, rows: NDArray[np.intp]) -> Date
 
 
 def _slot_names(
-    encoding: CodedEncoding, leg: CodedEncodedLeg
+    encoding: Encoded, leg: EncodedLeg
 ) -> tuple[list[str], list[str], list[NDArray[Any] | tuple[str, ...]]]:
     # The columns that name a slot: the contract pricing the day, whose settle fixes the slot and
-    # whose quote projects it; the period the slot's group was booked on, since
+    # whose quote projects it, a code, or on an LME index, issue 384, the day's Cash
+    # prompt, the date the batch was booked with, which goes out as an Excel date under
+    # the same heading and beside the observation day, never in its place; the period the
+    # slot's group was booked on, since
     # onetime-averaging.md the group's label, a month's contract code or a window's two dates,
     # which owns the fixed leg and the payment and under asian may be another than the pricing
     # contract; the observation day; and, for a financial settlement, the day the slot's payment
     # group pays, so that two groups observing one day read apart whatever contract prices it; a
     # physical settlement pays on no day and shows none. The slots are the leg's, the payment
     # days the trade's.
-    codes = np.array(leg.leg.schedule.codes, dtype=object)
+    schedule = leg.leg.schedule
+    pricing: NDArray[Any] | tuple[str, ...]
+    match schedule:
+        case FuturesSchedule() | GasDailySchedule() | PublishedSchedule():
+            pricing = tuple(np.array(schedule.codes, dtype=object)[leg.slot_reference])
+            priced_as = "str"
+        case LmeSchedule():
+            prompts = cast(NDArray[np.datetime64], leg.leg.prompts)  # an LME leg holds them
+            pricing = prompts[leg.slot_reference]
+            priced_as = "datetime64[D]"
+        case _:
+            assert_never(schedule)
     labels = booked_words(encoding.terms, leg.leg, encoding.group_head)  # one per group
     names = ["pricing_contract", "booked_period", "observation_date"]
-    types = ["str", "str", "datetime64[D]"]
+    types = [priced_as, "str", "datetime64[D]"]
     columns: list[NDArray[Any] | tuple[str, ...]] = [
-        tuple(codes[leg.slot_reference]),
+        pricing,
         tuple(labels[leg.slot_group]),
         leg.slot_date,
     ]
@@ -1024,7 +1038,7 @@ Added = tuple[str, str, NDArray[np.uint8], NDArray[np.float64], NDArray[np.objec
 
 
 def _slot_rows(
-    encoding: CodedEncoding,
+    encoding: Encoded,
 ) -> tuple[list[str], list[str], list[NDArray[Any] | tuple[str, ...]]]:
     """The rows of a slot readback, one per slot of every leg in leg order: one leg's slots named
     by _slot_names; a pair's, since two-index-fixed-float.md, each leg's slots after the other's,

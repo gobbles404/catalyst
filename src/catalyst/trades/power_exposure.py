@@ -30,7 +30,7 @@ import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
-from typing import assert_never
+from typing import assert_never, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -56,7 +56,13 @@ from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FIXED_FLOAT
 from catalyst.trades.aggregation import Source
 from catalyst.trades.results import TradeResults
-from catalyst.trades.terms import BASES, BASIS_NAMES, QuantityPer, month_bounds
+from catalyst.trades.terms import (
+    BASES,
+    BASIS_NAMES,
+    CodedLegTerms,
+    QuantityPer,
+    month_bounds,
+)
 
 EXPOSURE_SOURCES_READ = "exposure_sources_read"  # the sources given, a batch of cashflows too
 EXPOSURE_COMPONENTS_READ = "exposure_components_read"  # booked months read, fixed or not
@@ -393,14 +399,17 @@ def _the_positions(
             f"{who} is on two indexes, {terms.descriptor}, expected one power index; the "
             "hourly report shows whole months of one index's block"
         )
-    leg = terms.legs[0]
-    index = leg.index
-    block = index.power_block
+    any_leg = terms.legs[0]
+    block = any_leg.index.power_block
     if block is None:
         raise ValueError(
-            f"{who} is on index {index.name!r}, which carries no power block, expected a power "
-            "index; the hours a position is held in are its index's block's"
+            f"{who} is on index {any_leg.index.name!r}, which carries no power block, expected "
+            "a power index; the hours a position is held in are its index's block's"
         )
+    # An index that carries a power block lists its contracts by code: an LME schedule
+    # is refused a block when its index is made.
+    leg = cast(CodedLegTerms, any_leg)
+    index = leg.index
     side = encoded.legs[0]
     codes = leg.schedule.codes
     components = terms.occurrence.size

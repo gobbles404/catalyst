@@ -33,10 +33,10 @@ from catalyst.market_data.price_vector import price_vector
 from catalyst.quoting.quote import quote, quote_by_dates
 from catalyst.quoting.request import SCHEDULE_CODES_READ
 from catalyst.quoting.template import QuoteTemplate
-from catalyst.trades.encoding import Encoded
+from catalyst.trades.encoding import CodedEncoding
 from catalyst.trades.evaluation import trade_results
-from catalyst.trades.preparation import PreparedTrades, prepared_trades
-from catalyst.trades.resolution import Trades, trades
+from catalyst.trades.preparation import CodedPrepared, prepared_trades
+from catalyst.trades.resolution import CodedTrades, trades
 from catalyst.trades.template import DayOrRule, TradeTemplate, trade_template
 
 CallProfile = Callable[[Callable[[], object]], dict[str, int]]
@@ -108,11 +108,11 @@ def a_ticket(rows: int) -> FieldValues:
     )
 
 
-def making(on: CodedIndex, method: str, rows: int) -> Callable[[], Trades]:
+def making(on: CodedIndex, method: str, rows: int) -> Callable[[], CodedTrades]:
     """The making of that many December rows under a method, to be run and measured."""
     ticket, template = a_ticket(rows), a_template(method)
 
-    def make() -> Trades:
+    def make() -> CodedTrades:
         return trades((on,), ticket, template, UNITS, WorkCounter(), CALENDARS)
 
     return make
@@ -199,10 +199,10 @@ def test_preparing_and_valuing_run_nothing_more(
         encoded = making(BRENT, method, rows)().encoded
         prepared = prepared_trades(encoded, (history,), WorkCounter())
 
-        def preparing(encoded: Encoded = encoded) -> object:
+        def preparing(encoded: CodedEncoding = encoded) -> object:
             return prepared_trades(encoded, (history,), WorkCounter())
 
-        def valuing(prepared: PreparedTrades = prepared) -> object:
+        def valuing(prepared: CodedPrepared = prepared) -> object:
             return trade_results(prepared, (quotes,), WorkCounter())
 
         steps[method] = (preparing, valuing)

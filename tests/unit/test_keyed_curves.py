@@ -41,8 +41,8 @@ from catalyst.market_data.futures_fixings import futures_fixings
 from catalyst.trades.aggregation import aggregate_view
 from catalyst.trades.encoding import CodedEncoding, encoded
 from catalyst.trades.evaluation import trade_results
-from catalyst.trades.preparation import PreparedTrades, prepared_trades
-from catalyst.trades.results import TradeResults, risk_view
+from catalyst.trades.preparation import CodedPrepared, prepared_trades
+from catalyst.trades.results import CodedResults, risk_view
 from catalyst.trades.risk_report import Bucket, Risk
 from catalyst.trades.schedule_methods import ScheduleMethod
 from catalyst.trades.terms import CodedTerms
@@ -90,26 +90,26 @@ def keyed(
     return replace(terms, discount_curve_key=keys)
 
 
-def prepared(terms: CodedTerms, history: MarketHistory = HISTORY) -> PreparedTrades:
+def prepared(terms: CodedTerms, history: MarketHistory = HISTORY) -> CodedPrepared:
     return prepared_trades(
         encoded(terms, (observed_of(terms),), UNITS, WorkCounter()), (history,), WorkCounter()
     )
 
 
 def valued_on(
-    prep: PreparedTrades,
+    prep: CodedPrepared,
     curves: DiscountCurveSet | None,
     market: Market = MARKET,
     counter: WorkCounter | None = None,
-) -> TradeResults:
+) -> CodedResults:
     return trade_results(prep, (market,), counter or WorkCounter(), curves)
 
 
-def dv01s(result: TradeResults) -> tuple[float, ...]:
+def dv01s(result: CodedResults) -> tuple[float, ...]:
     return tuple(c.dv01 for c in result.rate_contributions)
 
 
-def cross_gammas(result: TradeResults) -> tuple[float, ...]:
+def cross_gammas(result: CodedResults) -> tuple[float, ...]:
     return tuple(c.cross_gamma_total for c in result.legs[0].cross_contributions)
 
 

@@ -25,7 +25,7 @@ from catalyst.trades.aggregation import AggregateResults, aggregate_results, agg
 from catalyst.trades.encoding import PaymentAxes, encoded
 from catalyst.trades.evaluation import trade_results
 from catalyst.trades.preparation import prepared_trades
-from catalyst.trades.results import TradeResults
+from catalyst.trades.results import CodedResults
 from catalyst.trades.risk_report import Bucket, Risk
 from catalyst.trades.schedule_methods import ScheduleMethod
 
@@ -35,7 +35,7 @@ COUNT_IDS = ["one source", "two sources", "twenty-four sources"]
 
 def valued_sources(
     method: ScheduleMethod, components: int, contracts: int, as_of: str, count: int
-) -> list[TradeResults]:
+) -> list[CodedResults]:
     """That many results of one bilateral batch, valued twice over one market and curve and the
     two repeated, every one on the same history and price-vector objects."""
     terms = bilateral_terms(components, contracts, method)
@@ -49,7 +49,7 @@ def valued_sources(
     return (pair * (count // 2 + 1))[:count]
 
 
-def payment_axes(source: TradeResults) -> PaymentAxes:
+def payment_axes(source: CodedResults) -> PaymentAxes:
     axes = source.prepared.encoded.payment_axes
     assert axes is not None
     return axes

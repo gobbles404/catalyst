@@ -262,7 +262,7 @@ Every LME trading day of its period, an equal share each: Monday to Friday less 
 - **A period may open before `first_date`** on days the exchange is closed: 01/01/2026 to 01/09/2026 books on a schedule begun 01/02/2026.
 - **A missing date is refused in the LME's own words.** On an index with contract codes the same faults are told that a code may stand in for the dates; here none can, so no refusal offers one.
 - **The usual refusals stand.** An end before its start, a quantity unit the index does not define and a price in a unit of another measure are refused as on any index, [above](#the-library-checks). A code beside both dates is kept as typed and read for nothing.
-- **The batch is not prepared or valued.** [`_PrepareTrades`](prepare-trades.md#the-library-checks) refuses it by its index, and a quote and a request for quote refuse the index, [quote.md](../quoting/quote.md#the-library-checks) and [rfq.md](../quoting/rfq.md).
+- **The batch is prepared and valued as any batch is.** [`_PrepareTrades`](prepare-trades.md#on-an-lme-index) takes it with the index's history and [`_EvaluateTrades`](evaluate-trades.md#on-an-lme-index) with its market. A quote and a request for quote refuse the index, [quote.md](../quoting/quote.md#the-library-checks) and [rfq.md](../quoting/rfq.md).
 
 ## A megawatt level on a power index
 

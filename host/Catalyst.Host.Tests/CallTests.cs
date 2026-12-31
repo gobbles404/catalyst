@@ -5950,12 +5950,85 @@ namespace Catalyst.Host.Tests
             var short_fields = Row("trade_date", "start_date", "schedule_method", "route", "settlement_method", "settlement_frequency", "quantity_per", "nearby", "counterparty", "discount_curve_key", "payment_day", "payment_holiday_key");
             var no_end = (string)Seam.Call("_CreateTradeTemplate", "fixed_float", short_fields, Row(46328.0, 46335.0, "asian", "bilateral", "financial", "onetime", "period", 1.0, "ACME Metals", "SOFR", 46346.0, "NYFED"));
             Assert.Equal("#ERROR _CreateTrades: ValueError: trade 1001 at row 1 has a start_date, 2026-11-09, and no end_date, expected both on an LME index; an LME contract is a prompt date, so a period is booked by its first and last day and never by a contract_code", Book(no_end));
-            // And the one function that takes the batch refuses it by its index, over the
-            // index's own history, valued the 10th with Monday's price fixed.
+            // And the batch is prepared against the index's own history, valued the 10th
+            // with Monday's price fixed: the four tickets are one payment of five days.
             var tenth = (string)Seam.Call("_CreateCalendar", (string)Seam.Call("_CreateValuationDate", 46336.0, 0.0), index);
             var history = (string)Seam.Call("_CreateMarketHistory", tenth, (string)Seam.Call("_CreateFuturesFixings", 46335.0, 2500.0, index));
             Assert.StartsWith(Pid + ":market_history:LME Aluminium:", history);
-            Assert.Equal("#ERROR _PrepareTrades: ValueError: the trades' index 'LME Aluminium' is an LME index, expected a futures, Gas Daily or published index; preparing trades on an LME index is not supported", Seam.Call("_PrepareTrades", batch, history));
+            var prepared = (string)Seam.Call("_PrepareTrades", batch, history);
+            Assert.StartsWith(Pid + ":prepared_trades:LME Aluminium:", prepared);
+            var slots = (object[,])Seam.Call("util_ReadHandle", prepared);
+            Assert.Equal(7, slots.GetLength(0));
+        }
+
+        [Fact]
+        public void an_lme_average_is_prepared_valued_and_reported()
+        {
+            var holidays = LmeHolidays();
+            var conventions = (string)Seam.Call("_CreateIndexConventions", "DOLLAR", "MT", "DOLLAR", "MASS", "MT");
+            var specifications = (string)Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), new object[,] { { "MT", 1.0, "MT", 0.0, 0.0 }, { "LB", 1.0, "LB", 0.0, 0.0 }, { "LOTS", 25.0, "MT", 0.0, 0.0 } });
+            var schedule = (string)Seam.Call("_CreateLMESchedule", "aluminium", "LME", "NYFED", holidays, 46335.0, ExcelMissing.Value, ExcelMissing.Value);
+            var index = (string)Seam.Call("_CreateIndex", "LME Aluminium", "LME aluminium, USD", schedule, conventions, specifications, ExcelMissing.Value, "LOTS", ExcelMissing.Value, ExcelMissing.Value);
+            var fields = Row("trade_date", "start_date", "end_date", "schedule_method", "route", "settlement_method", "settlement_frequency", "quantity_per", "nearby", "counterparty", "discount_curve_key", "payment_day", "payment_holiday_key");
+            var template = (string)Seam.Call("_CreateTradeTemplate", "fixed_float", fields, Row(46328.0, 46335.0, 46339.0, "asian", "bilateral", "financial", "onetime", "period", 1.0, "ACME Metals", "SOFR", 46346.0, "NYFED"));
+            // Issue 384's desk check: 100 tonnes of aluminium bought at 2,500 dollars a tonne over
+            // 9 to 13 November 2026, paid on the 20th at a factor of 0.95, with 125 of marketing.
+            var headers = Row("trade_id", "quantity", "quantity_unit", "fixed_price", "fixed_price_currency_unit", "fixed_price_quantity_unit", "marketing_reserve");
+            var batch = (string)Seam.Call("_CreateTrades", template, index, headers, new object[,] { { 1001.0, 100.0, "MT", 2500.0, "DOLLAR", "MT", 125.0 } }, holidays);
+            string CalendarOn(double day) => (string)Seam.Call("_CreateCalendar", (string)Seam.Call("_CreateValuationDate", day, 0.0), index);
+            string Curves(double day) => (string)Seam.Call("_CollectDiscountCurves", (string)Seam.Call("_CreateDiscountCurve", "SOFR", Row("date", "discount_factor"), new object[,] { { day, 1.0 }, { 46346.0, 0.95 } }));
+            object[] Line(object[,] table, int row) => Enumerable.Range(0, table.GetLength(1)).Select(j => table[row, j]).ToArray();
+            object[] Under(object[,] table, string name) => Enumerable.Range(2, table.GetLength(0) - 2).Select(i => table[i, Enumerable.Range(0, table.GetLength(1)).First(j => (table[0, j] as string) == name)]).ToArray();
+            object[,] Values(string results) => (object[,])Seam.Call("_ReportValues", results);
+            // Valued the 10th: Monday fixed at 2,500, Tuesday live on the 12th's prompt at 2,700
+            // and the other three days on their own prompts at 2,600.
+            var tenth = CalendarOn(46336.0);
+            var history = (string)Seam.Call("_CreateMarketHistory", tenth, (string)Seam.Call("_CreateFuturesFixings", 46335.0, 2500.0, index));
+            var prompts = Column(46338.0, 46339.0, 46342.0, 46343.0);
+            string MarketAt(double twelfth) => (string)Seam.Call("_CreateMarket", history, (string)Seam.Call("_CreateLMEPriceVector", tenth, prompts, Column(twelfth, 2600.0, 2600.0, 2600.0)));
+            var prepared = (string)Seam.Call("_PrepareTrades", batch, history);
+            Assert.StartsWith(Pid + ":prepared_trades:LME Aluminium:", prepared);
+            var slots = (object[,])Seam.Call("util_ReadHandle", prepared);
+            Assert.Equal(new object[] { "pricing_contract", "booked_period", "observation_date", "payment_date", "is_fixed", "is_settled", "live_coefficient", "live_lots" }, Line(slots, 0));
+            Assert.Equal(new object[] { "datetime64[D]", "str", "datetime64[D]", "datetime64[D]", "bool", "bool", "float64", "float64" }, Line(slots, 1));
+            // The Cash prompt is a date beside the observation day: Monday's and Tuesday's the 12th.
+            Assert.Equal(new object[] { 46338.0, 46338.0, 46339.0, 46342.0, 46343.0 }, Under(slots, "pricing_contract"));
+            Assert.Equal(new object[] { 46335.0, 46336.0, 46337.0, 46338.0, 46339.0 }, Under(slots, "observation_date"));
+            Assert.Equal(new object[] { true, false, false, false, false }, Under(slots, "is_fixed"));
+            Assert.Equal(new object[] { 0.0, 20.0, 20.0, 20.0, 20.0 }, Under(slots, "live_coefficient"));
+            Assert.Equal(new object[] { 0.0, 0.8, 0.8, 0.8, 0.8 }, Under(slots, "live_lots"));
+            var results = (string)Seam.Call("_EvaluateTrades", prepared, MarketAt(2700.0), Curves(46336.0));
+            Assert.StartsWith(Pid + ":trade_results:LME Aluminium:", results);
+            Assert.Equal(new object[] { 9500.0, 0.0, "USD", 46336.0, "DOLLAR" }, Line(Values(results), 2));
+            var read = (object[,])Seam.Call("util_ReadHandle", results);
+            Assert.Equal(new object[] { 46338.0, 46338.0, 46339.0, 46342.0, 46343.0 }, Under(read, "pricing_contract"));
+            Assert.Equal(new object[] { 2500.0, 2700.0, 2600.0, 2600.0, 2600.0 }, Under(read, "observation_price"));
+            Assert.Equal(new object[] { 50000.0, 54000.0, 52000.0, 52000.0, 52000.0 }, Under(read, "floating_contribution"));
+            Assert.Equal(new object[] { 10000.0, "-", "-", "-", "-" }, Under(read, "payment_amount"));
+            Assert.Equal(new object[] { 9500.0, "-", "-", "-", "-" }, Under(read, "group_npv"));
+            // An observation's own exposure against its prompt's, repeated: Monday has fixed and
+            // holds nothing, and the 12th's prompt is Tuesday's 20 tonnes on both their rows, 19
+            // dollars a dollar once discounted.
+            Assert.Equal(new object[] { 0.0, 20.0, 20.0, 20.0, 20.0 }, Under(read, "live_coefficient"));
+            Assert.Equal(new object[] { 20.0, 20.0, 20.0, 20.0, 20.0 }, Under(read, "contract_sensitivity"));
+            Assert.Equal(new object[] { 19.0, 19.0, 19.0, 19.0, 19.0 }, Under(read, "contract_discounted_sensitivity"));
+            // The 12th's prompt raised to 2,750: a new market, the prepared batch as it was.
+            Assert.Equal(new object[] { 10450.0, 0.0 }, Line(Values((string)Seam.Call("_EvaluateTrades", prepared, MarketAt(2750.0), Curves(46336.0))), 2).Take(2).ToArray());
+            // A curve that stops at the 16th has no price for the 17th's prompt.
+            var short_curve = (string)Seam.Call("_CreateMarket", history, (string)Seam.Call("_CreateLMEPriceVector", tenth, Column(46338.0, 46342.0), Column(2700.0, 2600.0)));
+            Assert.Equal("#ERROR _EvaluateTrades: ValueError: prompt 2026-11-17 has no price, expected a prompt from 2026-11-12 to 2026-11-16, the price vector's first and last anchors; nothing is extrapolated past either", Seam.Call("_EvaluateTrades", prepared, short_curve, Curves(46336.0)));
+            // Rolled to the 11th, Tuesday fixed at 2,550: the market of the new day is refused
+            // on the old preparation, and the batch is prepared again, not booked again.
+            var eleventh = CalendarOn(46337.0);
+            var rolled = (string)Seam.Call("_CreateMarketHistory", eleventh, (string)Seam.Call("_CreateFuturesFixings", Column(46336.0, 46335.0), Column(2550.0, 2500.0), index));
+            var later = (string)Seam.Call("_CreateMarket", rolled, (string)Seam.Call("_CreateLMEPriceVector", eleventh, Column(46339.0, 46342.0, 46343.0), Column(2600.0, 2600.0, 2600.0)));
+            Assert.Equal("#ERROR _EvaluateTrades: ValueError: market is over another history of index 'LME Aluminium', expected the one the trades were prepared against", Seam.Call("_EvaluateTrades", prepared, later, Curves(46337.0)));
+            var again = (string)Seam.Call("_EvaluateTrades", (string)Seam.Call("_PrepareTrades", batch, rolled), later, Curves(46337.0));
+            Assert.Equal(new object[] { 6650.0, 0.0, "USD", 46337.0, "DOLLAR" }, Line(Values(again), 2));
+            // The booked reserve is reported; the risk reports wait for the risk.
+            Assert.Equal(new object[] { 0.0, 0.0, 125.0, 0.0, "USD", "DOLLAR" }, Line((object[,])Seam.Call("_ReportReserves", results), 2));
+            Assert.Equal("#ERROR _ReportRisk: ValueError: the results' index 'LME Aluminium' is an LME index, expected a futures, Gas Daily or published index; a risk report on an LME index is not supported", Seam.Call("_ReportRisk", results, "delta", "day"));
+            Assert.Equal("#ERROR _AggregateResults: ValueError: results 1 is on index 'LME Aluminium', an LME index, expected a futures, Gas Daily or published index; collecting results on an LME index is not supported", Seam.Call("_AggregateResults", results));
         }
     }
 }

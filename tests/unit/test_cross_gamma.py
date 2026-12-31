@@ -57,8 +57,8 @@ from catalyst.market.market_history import MarketHistory
 from catalyst.trades.aggregation import AggregateResults, aggregate_results, aggregate_view
 from catalyst.trades.encoding import encoded
 from catalyst.trades.evaluation import trade_results
-from catalyst.trades.preparation import PreparedTrades, prepared_trades
-from catalyst.trades.results import TradeResults, risk_view
+from catalyst.trades.preparation import CodedPrepared, prepared_trades
+from catalyst.trades.results import CodedResults, risk_view
 from catalyst.trades.risk_report import Bucket, Risk, RiskView
 from catalyst.trades.schedule_methods import ScheduleMethod
 from catalyst.trades.terms import (
@@ -140,12 +140,12 @@ def trades_on(
 
 def ticket_batch(
     quantities: tuple[float, ...] = (10.0, -5.0), fixed: tuple[float, ...] = (70.0, 74.0)
-) -> PreparedTrades:
+) -> CodedPrepared:
     """A and B, or other quantities and prices on their dates, prepared on the valuation day."""
     return prepared_on(trades_on(HNG, quantities, fixed, PAYS, LAGS))
 
 
-def cross_of(result: TradeResults) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+def cross_of(result: CodedResults) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """The four saved vectors a bilateral result always holds."""
     return (
         cross(result).cross_gamma,
@@ -724,7 +724,7 @@ WTI_MARKET = quoted(WTI_HISTORY, 55.0, 50.0)
 
 def valued_on(
     terms: CodedTerms, history: MarketHistory, market: Market, curve: DiscountCurve | None
-) -> TradeResults:
+) -> CodedResults:
     """The terms prepared against that history and valued on that market, the objects shared by
     every source that is to collect."""
     prep = prepared_trades(
@@ -737,7 +737,7 @@ def valued_on(
 
 def hng_source(
     quantity: float, fixed: float, pay: str, lag: str, curve: DiscountCurve | None = CURVE
-) -> TradeResults:
+) -> CodedResults:
     route = Route.CLEARED if curve is None else Route.BILATERAL
     return valued_on(
         trades_on(HNG, (quantity,), (fixed,), (pay,), (lag,), route=route),
@@ -747,7 +747,7 @@ def hng_source(
     )
 
 
-def collected(*sources: TradeResults) -> AggregateResults:
+def collected(*sources: CodedResults) -> AggregateResults:
     return aggregate_results(list(sources), WorkCounter())
 
 

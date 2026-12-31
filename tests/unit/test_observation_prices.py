@@ -21,8 +21,8 @@ from catalyst.globals.unit_conversions import UNITS
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.trades.evaluation import trade_results
 from catalyst.trades.preparation import prepared_trades
-from catalyst.trades.resolution import Trades, trades
-from catalyst.trades.results import TradeResults
+from catalyst.trades.resolution import CodedTrades, trades
+from catalyst.trades.results import CodedResults
 
 # A copper-style index quoted in DOLLAR per LB: U26 bounding the calendar, V26 the October contract
 # expiring Wednesday 28 October 2026, X26 and Z26 after it, a lot of one pound.
@@ -80,7 +80,7 @@ def settle(day: np.datetime64) -> float:
 
 def booked(
     template: Mapping[str, object] = CLEARED, ticket: Mapping[str, list[object]] = ROW
-) -> Trades:
+) -> CodedTrades:
     return trades(
         (HG,), a_ticket(ticket), a_template(template), UNITS, WorkCounter(), the_calendars()
     )
@@ -89,9 +89,9 @@ def booked(
 def valued(
     as_of: str,
     *quotes: float,
-    batch: Trades | None = None,
+    batch: CodedTrades | None = None,
     curves: DiscountCurveSet | None = None,
-) -> TradeResults:
+) -> CodedResults:
     """The batch prepared against HG's history on that day, every fixed day settled as SETTLES
     says and at 4.00 elsewhere, and valued against the quotes from the prompt contract on."""
     market = priced(HG, as_of, settle, *quotes)
@@ -100,7 +100,7 @@ def valued(
     return trade_results(prepared, (market,), WorkCounter(), curves)
 
 
-def facts(results: TradeResults) -> list[list[object]]:
+def facts(results: CodedResults) -> list[list[object]]:
     """The four columns' body rows, one per slot: coefficient, price, unit and contribution."""
     table = grid(results)
     return [[cell(table, r, name) for name in COLUMNS] for r in range(len(table) - 2)]

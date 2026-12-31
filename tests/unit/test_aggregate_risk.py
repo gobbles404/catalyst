@@ -49,7 +49,7 @@ from catalyst.trades.encoding import encoded
 from catalyst.trades.evaluation import trade_results
 from catalyst.trades.preparation import prepared_trades
 from catalyst.trades.resolution import CodedTerms
-from catalyst.trades.results import TradeResults, risk_view
+from catalyst.trades.results import CodedResults, risk_view
 from catalyst.trades.risk_report import (
     Bucket,
     Risk,
@@ -93,7 +93,7 @@ WTI_CLEARED_CROSS = "WTI cleared cross_gamma [LOT per basis point]"
 
 def valued_on(
     terms: CodedTerms, history: MarketHistory, quoted_on: Market, curve: DiscountCurve | None
-) -> TradeResults:
+) -> CodedResults:
     """The terms prepared against that history and valued against that market, the same objects
     for every source that is to combine."""
     prep = prepared_trades(
@@ -128,7 +128,7 @@ def wti(quantities: tuple[float, ...], route: Route) -> CodedTerms:
 
 
 @pytest.fixture(scope="module")
-def sources() -> dict[str, TradeResults]:
+def sources() -> dict[str, CodedResults]:
     """The ticket's four: A HNG cleared +10, B HNG bilateral +10 paying a year out and -10 two years
     out, C WTI cleared +2, D WTI bilateral +4 paying a year out, every bilateral source on FLAT."""
     return {
@@ -141,7 +141,7 @@ def sources() -> dict[str, TradeResults]:
     }
 
 
-def collected(*results: TradeResults | CashflowResults) -> AggregateResults:
+def collected(*results: CodedResults | CashflowResults) -> AggregateResults:
     return aggregate_results(list(results), WorkCounter())
 
 
@@ -152,7 +152,7 @@ def column(view: RiskView, label: str) -> tuple[float, Any]:
 
 
 def test_the_two_hng_sources_combine_by_index_and_by_curve(
-    sources: dict[str, TradeResults],
+    sources: dict[str, CodedResults],
 ) -> None:
     # A and B on one index object, one history and one price vector: one group, the nominal lots
     # 10 and the discounted 10.5 on F27 and on the one observation day; B alone on the curve: one
@@ -218,7 +218,7 @@ def test_the_two_hng_sources_combine_by_index_and_by_curve(
 
 
 def test_the_four_sources_make_two_index_groups_and_one_rate_group(
-    sources: dict[str, TradeResults],
+    sources: dict[str, CodedResults],
 ) -> None:
     # The ticket's table, all by day: HNG's lots on 4 January, WTI's on the 5th, the one curve's
     # DV01 on the two payment days, the first payment HNG's -0.0095 and WTI's -0.0019 together;
@@ -301,7 +301,7 @@ def test_the_four_sources_make_two_index_groups_and_one_rate_group(
 
 
 def test_one_source_collects_as_itself_through_the_same_path(
-    sources: dict[str, TradeResults],
+    sources: dict[str, CodedResults],
 ) -> None:
     # B alone: every selection and bucket of the collection reads as B's own report, the labels,
     # the dates, the Totals and the vectors, the aggregate record and not the source handed back.
@@ -320,7 +320,7 @@ def test_one_source_collects_as_itself_through_the_same_path(
 
 
 def test_every_occurrence_counts_and_the_groups_follow_first_appearance(
-    sources: dict[str, TradeResults],
+    sources: dict[str, CodedResults],
 ) -> None:
     # A twice: 20 nominal lots and 20.5 discounted, the DV01 B's alone; the four reordered: WTI's
     # group and columns first, every number the same under its label.
@@ -355,7 +355,7 @@ def test_every_occurrence_counts_and_the_groups_follow_first_appearance(
 
 
 def test_a_quote_or_a_curve_moved_and_reevaluated_flows_through(
-    sources: dict[str, TradeResults],
+    sources: dict[str, CodedResults],
 ) -> None:
     # HNG quoted 81, A and B valued again on the new vector: the lots stand and the payment days'
     # DV01s move to -0.01235 and 0.0198, the Total 0.00745. The curve 0.96 and 0.92, B and D
@@ -386,7 +386,7 @@ def test_a_quote_or_a_curve_moved_and_reevaluated_flows_through(
 
 
 def test_the_collection_refuses_what_does_not_belong_in_the_order_given(
-    sources: dict[str, TradeResults],
+    sources: dict[str, CodedResults],
 ) -> None:
     # Nothing given; another valuation day; a distinct index of the same name; the same index
     # over another history object, equal in every value; the same history quoted off another
@@ -456,7 +456,7 @@ def test_the_collection_refuses_what_does_not_belong_in_the_order_given(
 
 
 def test_curves_group_by_object_and_currency_unit_and_are_named_by_first_appearance(
-    sources: dict[str, TradeResults],
+    sources: dict[str, CodedResults],
 ) -> None:
     # B on FLAT and B again on a curve equal in every value but another object, both named SOFR:
     # one index group and two rate groups, SOFR (curve_1) and SOFR (curve_2), both qualified, each
@@ -525,7 +525,7 @@ def test_curves_group_by_object_and_currency_unit_and_are_named_by_first_appeara
 
 
 def test_a_collection_with_no_curve_reports_a_dv01_of_nothing_per_currency(
-    sources: dict[str, TradeResults],
+    sources: dict[str, CodedResults],
 ) -> None:
     # A and C, both cleared: no rate group; the DV01 report one column of nothing for USD over no
     # day, and all three on the two observation days with that column zero on both.
@@ -573,7 +573,7 @@ def test_a_fully_paid_source_keeps_its_payment_axis_and_its_rate_group() -> None
 
 
 def test_the_collection_owns_its_membership_and_writes_nothing(
-    sources: dict[str, TradeResults],
+    sources: dict[str, CodedResults],
 ) -> None:
     # The input list appended to after collecting changes nothing; every source array is as it
     # was; every new array is frozen; a new valuation of the same batch leaves an old collection's
@@ -667,7 +667,7 @@ def test_cancelling_sources_keep_the_lot_in_every_vector_whatever_their_order() 
     # year, in whichever order the three come; the vectors say what the Total says. On the
     # three-barrel lot, a million barrels, a barrel and a million sold are a third of a lot the
     # same way, within the kernel's tolerance.
-    def hng_at_eighty(lots: float) -> TradeResults:
+    def hng_at_eighty(lots: float) -> CodedResults:
         return valued_on(
             hng((lots,), (A_YEAR,), Route.CLEARED, fixed=80.0), HNG_HISTORY, HNG_MARKET, None
         )
@@ -694,7 +694,7 @@ def test_cancelling_sources_keep_the_lot_in_every_vector_whatever_their_order() 
     trio_history = history_on(TRIO, AS_OF, {})
     trio_market = quoted(trio_history, 80.0, 50.0)
 
-    def trio_at_eighty(barrels: float) -> TradeResults:
+    def trio_at_eighty(barrels: float) -> CodedResults:
         terms = terms_of((barrels,), (A_YEAR,), (261,), route=Route.CLEARED, fixed=80.0, ix=TRIO)
         return valued_on(terms, trio_history, trio_market, None)
 
@@ -709,7 +709,7 @@ def test_cancelling_sources_keep_the_lot_in_every_vector_whatever_their_order() 
         assert float(group.daily_lots.sum()) == pytest.approx(group.nominal_delta_total, **CLOSE)
 
 
-def test_every_view_sums_to_the_total_above_it(sources: dict[str, TradeResults]) -> None:
+def test_every_view_sums_to_the_total_above_it(sources: dict[str, CodedResults]) -> None:
     # The saved Totals are the scalars summed and the vectors the saved entries summed; each column
     # of each selection and bucket adds up to its Total within the kernel's tolerance.
     agg = collected(*(sources[k] for k in "abcd"))
@@ -720,7 +720,7 @@ def test_every_view_sums_to_the_total_above_it(sources: dict[str, TradeResults])
                 assert float(values.sum()) == pytest.approx(total, **CLOSE), (risk, bucket)
 
 
-def test_the_headings_are_spelled_once_for_both_paths(sources: dict[str, TradeResults]) -> None:
+def test_the_headings_are_spelled_once_for_both_paths(sources: dict[str, CodedResults]) -> None:
     """risk_report.py's two helpers are the one spelling of every column heading: the single
     result's view and the collection's carry what they return and nothing else."""
     results = tuple(sources.values())
@@ -763,8 +763,8 @@ def test_the_headings_are_spelled_once_for_both_paths(sources: dict[str, TradeRe
 
 
 def on_two_curves(
-    sources: dict[str, TradeResults], second: DiscountCurve
-) -> tuple[TradeResults, TradeResults, TradeResults]:
+    sources: dict[str, CodedResults], second: DiscountCurve
+) -> tuple[CodedResults, CodedResults, CodedResults]:
     """B's two rows as two single-row batches, +10 paying a year out on FLAT and -10 paying two
     years out on the second curve, and B remade as one result valued on both: its discounted
     risk the two rows' summed, its batch scalars the sums and both pairs of contributions kept,
@@ -834,7 +834,7 @@ def same_view(one: RiskView, other: RiskView) -> None:
 
 
 def test_a_result_on_two_curves_collected_alone_reports_what_its_single_curve_results_do_together(
-    sources: dict[str, TradeResults],
+    sources: dict[str, CodedResults],
 ) -> None:
     other = curve_of((AS_OF, 1.0), (A_YEAR, 0.96), (TWO_YEARS, 0.92), name="FFOIS")
     first, second_row, mixed = on_two_curves(sources, other)
@@ -862,7 +862,7 @@ def test_a_result_on_two_curves_collected_alone_reports_what_its_single_curve_re
 
 
 def test_a_result_on_two_snapshots_of_one_name_qualifies_both_in_every_heading(
-    sources: dict[str, TradeResults],
+    sources: dict[str, CodedResults],
 ) -> None:
     again = curve_of((AS_OF, 1.0), (A_YEAR, 0.96), (TWO_YEARS, 0.92))  # named SOFR too
     first, second_row, mixed = on_two_curves(sources, again)
@@ -885,7 +885,7 @@ def test_a_result_on_two_snapshots_of_one_name_qualifies_both_in_every_heading(
 
 
 def test_a_cashflow_source_joins_its_curves_rate_group_and_moves_nothing_else(
-    sources: dict[str, TradeResults],
+    sources: dict[str, CodedResults],
 ) -> None:
     # The cashflow ticket's batch, 0.85 of DV01, -0.95 a year out and +1.80 two years out, valued
     # on b's curve: one rate group of both, b's lots and cross-gamma untouched.
@@ -920,7 +920,7 @@ def test_a_cashflow_source_joins_its_curves_rate_group_and_moves_nothing_else(
 
 
 def test_a_cashflow_on_another_curve_is_a_column_of_its_own(
-    sources: dict[str, TradeResults],
+    sources: dict[str, CodedResults],
 ) -> None:
     b = sources["b"]
     ffois = curve_of((AS_OF, 1.0), (A_YEAR, 0.96), (TWO_YEARS, 0.92), name="FFOIS")

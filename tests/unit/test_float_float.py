@@ -55,8 +55,8 @@ from catalyst.market.market_history import MarketHistory
 from catalyst.trades.aggregation import aggregate_results
 from catalyst.trades.evaluation import trade_results
 from catalyst.trades.preparation import prepared_trades
-from catalyst.trades.resolution import Trades, trades
-from catalyst.trades.results import TradeResults
+from catalyst.trades.resolution import CodedTrades, trades
+from catalyst.trades.results import CodedResults
 from catalyst.trades.risk_report import Bucket, Risk
 
 # --- the spread -----------------------------------------------------------------------------------
@@ -91,7 +91,7 @@ def booked(
     template: Mapping[str, object] = BILATERAL,
     ticket: Mapping[str, list[object]] = TICKET,
     indexes: Sequence[CodedIndex] = (NTO, PAN),
-) -> Trades:
+) -> CodedTrades:
     return trades(
         indexes,
         a_ticket(ticket, FLOAT_FLOAT),
@@ -123,11 +123,11 @@ def the_markets(
 
 
 def valued(
-    batch: Trades,
+    batch: CodedTrades,
     curve: DiscountCurve = SOFR,
     quotes_nto: tuple[float, ...] = QUOTES_NTO,
     quotes_pan: tuple[float, ...] = QUOTES_PAN,
-) -> TradeResults:
+) -> CodedResults:
     """A batch on NTO and PAN, either order, or on one of them, prepared and valued on the
     hand table's day; the histories and the markets find their legs by identity."""
     histories, markets = the_markets(quotes_nto, quotes_pan)
@@ -137,13 +137,13 @@ def valued(
     return trade_results(prepared, [markets[k] for k in mine], WorkCounter(), curve_set(curve))
 
 
-def leg_on(results: TradeResults, ix: CodedIndex) -> Any:
+def leg_on(results: CodedResults, ix: CodedIndex) -> Any:
     """The results' leg on that index, wherever it stands among the legs."""
     (leg,) = [leg for leg in results.legs if leg.prepared.encoded.leg.index is ix]
     return leg
 
 
-def alone(ix: CodedIndex, quantity: float, fixed_price: float) -> Trades:
+def alone(ix: CodedIndex, quantity: float, fixed_price: float) -> CodedTrades:
     """A fixed_float on one of the two indexes, the hand table's row at its own fixed price."""
     rows: dict[str, list[object]] = {
         "trade_id": [1],
@@ -284,7 +284,7 @@ def test_the_analytic_rate_risk_matches_a_bumped_curve() -> None:
 F27: dict[str, list[object]] = {**TICKET, "contract_code": ["F27"], "spread_price": [3.80]}
 
 
-def a_less_b(ticket: Mapping[str, list[object]] = F27) -> Trades:
+def a_less_b(ticket: Mapping[str, list[object]] = F27) -> CodedTrades:
     return booked(LIFECYCLE, ticket, (A, B))
 
 
@@ -531,7 +531,7 @@ def test_a_spreads_report_reads_as_the_collection_of_its_legs() -> None:
     assert everything.totals[:5] == pytest.approx([4.0, 3.8, -4.0, -3.8, -0.0475], **CLOSE)
 
 
-def spread_beside(quantity: float) -> tuple[TradeResults, TradeResults]:
+def spread_beside(quantity: float) -> tuple[CodedResults, CodedResults]:
     """The hand table's spread beside a fixed_float on NTO alone at -0.30, on one history, one
     market and one curve of NTO, as a collection takes them."""
     histories, markets = the_markets()

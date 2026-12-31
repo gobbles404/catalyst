@@ -47,8 +47,8 @@ from catalyst.instruments.fields import DatesOrTexts
 from catalyst.market.market import Market
 from catalyst.trades.encoding import PaymentAxes, encoded
 from catalyst.trades.evaluation import trade_results
-from catalyst.trades.preparation import PreparedTrades, UnpaidPayments, prepared_trades
-from catalyst.trades.results import TradeResults, risk_view
+from catalyst.trades.preparation import CodedPrepared, UnpaidPayments, prepared_trades
+from catalyst.trades.results import CodedResults, risk_view
 from catalyst.trades.risk_report import Bucket, Risk
 from catalyst.trades.schedule_methods import METHODS, ScheduleMethod
 from catalyst.trades.terms import (
@@ -153,7 +153,7 @@ def bilateral_terms(
 
 def a_bilateral_batch(
     components: int, contracts: int, method: ScheduleMethod, as_of: str, keys: int = 1
-) -> PreparedTrades:
+) -> CodedPrepared:
     terms = bilateral_terms(components, contracts, method, keys)
     enc = encoded(terms, (observed_of(terms),), UNITS, WorkCounter())
     return prepared_trades(enc, (a_history(as_of=as_of, ix=terms.legs[0].index),), WorkCounter())
@@ -170,11 +170,11 @@ def set_on(as_of: str, curves: int = 1) -> DiscountCurveSet:
     return curve_set(*[curve_on(as_of, name) for name in KEYS[:curves]])
 
 
-def tick(prep: PreparedTrades, market: Market, curves: DiscountCurveSet) -> TradeResults:
+def tick(prep: CodedPrepared, market: Market, curves: DiscountCurveSet) -> CodedResults:
     return trade_results(prep, (market,), WorkCounter(), curves)
 
 
-def mapped(prep: PreparedTrades) -> UnpaidPayments:
+def mapped(prep: CodedPrepared) -> UnpaidPayments:
     """The mapping a bilateral financial preparation always holds."""
     assert prep.unpaid_payments is not None
     return prep.unpaid_payments
@@ -466,7 +466,7 @@ def test_a_bilateral_tick_allocates_by_group_slot_and_bucket_and_retains_its_vec
 # --- the payment-time axes and the risk views, since #178 -----------------------------------------
 
 
-def axes_of(prep: PreparedTrades) -> PaymentAxes:
+def axes_of(prep: CodedPrepared) -> PaymentAxes:
     axes = prep.encoded.payment_axes
     assert axes is not None
     return axes

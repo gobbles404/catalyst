@@ -23,7 +23,9 @@ docs/library/trades/kernel.md is the page."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import assert_never, cast
+from functools import reduce
+from operator import add
+from typing import assert_never, cast, overload
 
 import numpy as np
 from numpy.typing import NDArray
@@ -31,10 +33,12 @@ from numpy.typing import NDArray
 from catalyst.globals.discount_curve import DiscountCurve
 from catalyst.globals.discount_curve_set import DiscountCurveSet, curve_named, no_curve_named
 from catalyst.globals.payments import compensated, curve_starts_on, discounted, factors_on
-from catalyst.index_definitions.index import CodedIndex
+from catalyst.index_definitions.index import CodedIndex, Schedule
 from catalyst.index_definitions.index_conventions import CURRENCY
+from catalyst.index_definitions.kind import Kind
 from catalyst.instrumentation.work_counts import KERNEL, WorkCounter
-from catalyst.market.market import CodedMarket, Market, markets_with_codes
+from catalyst.market.lme_price_vector import LmePriceVector, prices_at
+from catalyst.market.market import CodedMarket, LmeMarket, Market, markets_with_codes
 from catalyst.market.market_history import MarketHistory
 from catalyst.market_data.price_vector import PriceVector
 from catalyst.trades.contributions import CrossContribution, RateContribution
@@ -46,10 +50,24 @@ from catalyst.trades.display_axes import (
     period_axis,
 )
 from catalyst.trades.encoding import CurveAxes, PaymentAxes, group_label
-from catalyst.trades.preparation import PreparedLeg, PreparedTrades, UnpaidPayments
-from catalyst.trades.results import LegResults, PeriodRisk, TradeResults
+from catalyst.trades.preparation import (
+    CodedPrepared,
+    CodedPreparedLeg,
+    LmePrepared,
+    PreparedLeg,
+    PreparedTrades,
+    UnpaidPayments,
+)
+from catalyst.trades.results import (
+    CodedLegResults,
+    CodedResults,
+    LegResults,
+    LmeResults,
+    PeriodRisk,
+    TradeResults,
+)
 from catalyst.trades.risk_report import NO_DAYS, NOTHING, placed
-from catalyst.trades.terms import Route, Settlement, named_trade
+from catalyst.trades.terms import Route, Settlement, contract_word, named_trade
 
 LIVE_PRICES_READ = "live_prices_read"  # quotes read off the market, one per live reference
 # One per market a leg's market was made from, issue 345; a batch on quotes typed in, none.
@@ -77,6 +95,27 @@ CURVES_SELECTED = "curves_selected"
 SLOTS_WEIGHTED = "slots_weighted"
 
 
+@overload
+def trade_results(
+    prepared: CodedPrepared,
+    markets: Sequence[Market],
+    counter: WorkCounter,
+    curve_set: DiscountCurveSet | None = None,
+) -> CodedResults: ...
+@overload
+def trade_results(
+    prepared: LmePrepared,
+    markets: Sequence[Market],
+    counter: WorkCounter,
+    curve_set: DiscountCurveSet | None = None,
+) -> LmeResults: ...
+@overload
+def trade_results(
+    prepared: PreparedTrades,
+    markets: Sequence[Market],
+    counter: WorkCounter,
+    curve_set: DiscountCurveSet | None = None,
+) -> TradeResults: ...
 def trade_results(
     prepared: PreparedTrades,
     markets: Sequence[Market],
@@ -85,6 +124,11 @@ def trade_results(
 ) -> TradeResults:
     """The one way to make TradeResults: the rules, checked once, in this order, the first failure
     being the message; then the quotes read, one kernel call, and the snapshot.
+
+    A batch on an LME index, whose contracts are prompt dates, is valued by _lme_results,
+    issue 384, once the markets are counted: the same rules and the same snapshot, its
+    prices read off an LME price vector by prompt. What follows is a batch on indexes
+    with contract codes, each market held to one with codes in the words of why.
 
     The markets are one per leg of the trades, since two-index-fixed-float.md, matched to the
     legs by the history each is over whatever their order, else refused: one market more or
@@ -130,14 +174,19 @@ def trade_results(
     preparation is done again, and nothing per slot but the gather and the multiplication
     over the live ones.
     """
+    if len(markets) != len(prepared.legs):
+        raise ValueError(
+            f"markets are {len(markets)}, expected {len(prepared.legs)}, one per leg of the trades"
+        )
+    # The one place a prepared batch's kind chooses how it is valued. An LME index is
+    # booked alone, so the first leg's kind is the batch's.
+    if prepared.legs[0].encoded.leg.index.kind is Kind.LME:
+        return _lme_results(cast(LmePrepared, prepared), markets, counter, curve_set)
+    prepared = cast(CodedPrepared, prepared)  # every other kind has contract codes
     terms = prepared.encoded.terms
     legs = prepared.legs
-    if len(markets) != len(legs):
-        raise ValueError(
-            f"markets are {len(markets)}, expected {len(legs)}, one per leg of the trades"
-        )
     matched = _the_markets(
-        legs, markets_with_codes(markets, "trades are not supported on an LME market")
+        legs, markets_with_codes(markets, "the trades are on an index with contract codes")
     )
     restated = sum([len(market.sources) for market in matched])
     if restated:  # a batch on quotes typed in stands on each leg's own index and no other
@@ -159,7 +208,9 @@ def trade_results(
     live_amounts: list[float] = []
     quotes_read = 0
     for leg, market in zip(legs, matched, strict=True):
-        contribution, quote, live = _the_contributions(leg, market, not curves)
+        contribution, quote, live = _the_contributions(
+            leg, market.live_prices(leg.live_references), not curves
+        )
         contributions.append(contribution)
         quotes.append(quote)
         live_amounts.append(live)
@@ -174,9 +225,7 @@ def trade_results(
     # The cleared mark: the legs' live amounts, then the unsettled fixed legs and set amounts
     # added, each finite or refused for the batch; Python adds two finite floats past the
     # largest number without a word, so the rule looks.
-    live = live_amounts[0]
-    for amount in live_amounts[1:]:
-        live = live + amount
+    live = reduce(add, live_amounts)  # added in leg order, one leg's amount its own
     if not np.isfinite(live):
         raise ValueError(
             f"the batch has {live!r} of live amount in all, expected a finite amount of "
@@ -224,9 +273,47 @@ def trade_results(
     )
 
 
-def _the_markets(
-    legs: tuple[PreparedLeg, ...], markets: Sequence[CodedMarket]
-) -> tuple[CodedMarket, ...]:
+def _lme_results(
+    prepared: LmePrepared,
+    markets: Sequence[Market],
+    counter: WorkCounter,
+    curve_set: DiscountCurveSet | None,
+) -> LmeResults:
+    """An LME batch's results, issue 384: one leg, bilateral and financially settled, the
+    kernel's rules, so the snapshot is _discounted's and nothing here is the LME's own but
+    the read of a price.
+
+    The one market is over the history the batch was prepared against, the one object,
+    _the_markets' rule and words: a market over a history made again, a fixing corrected or
+    a valuation date moved, is refused, and the batch is prepared again, never rebooked. A
+    market over that history is an LME one, quoted off a vector made over the history's
+    calendar, lme_market's rule, so the rows the preparation found by date are rows of the
+    prompts the vector's prices stand on. The curves are every bilateral batch's,
+    _the_curves'.
+
+    Then the prices: one per distinct live Cash prompt, read off the vector by its own
+    reader, prices_at, by the rows the preparation kept, an anchor's as quoted and a prompt
+    between two anchors on the line between them. A prompt before the first anchor or after
+    the last has no price and is refused there by its date and the vector's coverage:
+    nothing is extrapolated, no neighbouring prompt's price stands in for it, and no row is
+    shifted. A new vector over the same calendar makes a new market over the same history,
+    and the preparation is read again as it is.
+
+    Work: one kernel call and one price per distinct live Cash prompt, reported to the
+    counter, and what _discounted reports; nothing of the preparation is done again."""
+    (leg,) = prepared.legs  # an LME index is booked alone
+    (given,) = _the_markets(prepared.legs, markets)
+    market = cast(LmeMarket, given)  # over the leg's own history, an LME one
+    curves = _the_curves(prepared, curve_set)
+    contribution, quote, _ = _the_contributions(
+        leg, prices_at(market.price_vector, leg.live_references), False
+    )
+    counter.hit(KERNEL)
+    counter.hit(LIVE_PRICES_READ, int(leg.live_references.size))
+    return _discounted(prepared, (market,), curves, [contribution], [quote], counter)
+
+
+def _the_markets[M: Market](legs: tuple[PreparedLeg, ...], markets: Sequence[M]) -> tuple[M, ...]:
     """Each leg's market among those given, in leg order: with one leg the one market, over the
     history the leg was prepared against, the one object, else refused; with two, since
     two-index-fixed-float.md, each market matched to the leg whose history it is over whatever
@@ -242,7 +329,7 @@ def _the_markets(
             )
         return (market,)
     names = " and ".join(repr(leg.encoded.leg.index.name) for leg in legs)
-    by_history: dict[int, tuple[int, CodedMarket]] = {}
+    by_history: dict[int, tuple[int, M]] = {}
     for k, market in enumerate(markets):
         history = market.market_history
         name = history.calendar.index.name
@@ -261,7 +348,9 @@ def _the_markets(
     return tuple([by_history[id(leg.history)][1] for leg in legs])
 
 
-def _one_market_per_index(legs: tuple[PreparedLeg, ...], markets: tuple[CodedMarket, ...]) -> None:
+def _one_market_per_index(
+    legs: tuple[CodedPreparedLeg, ...], markets: tuple[CodedMarket, ...]
+) -> None:
     """A batch with a leg valued on a market made from other markets stands on more indexes
     than its legs', since issue 345: each leg's own, on the market given for it, and each
     market a derived leg's price was made from. Every one of them is one index under its
@@ -300,17 +389,17 @@ def _one_market_per_index(legs: tuple[PreparedLeg, ...], markets: tuple[CodedMar
 
 
 def _the_contributions(
-    leg: PreparedLeg, market: CodedMarket, cleared: bool
+    leg: PreparedLeg, quotes: NDArray[np.float64], cleared: bool
 ) -> tuple[NDArray[np.float64], NDArray[np.float64], float]:
-    """A leg's dated live contributions, each live slot's exposure times its reference's quote
-    read off the leg's market, one gather and one multiplication, each finite or the first that
+    """A leg's dated live contributions, each live slot's exposure times its reference's quote,
+    the quotes read off the leg's market by the caller, who knows its kind, one per live
+    reference: one gather and one multiplication, each finite or the first that
     is not refused by its slot and its quote; and for a cleared batch their sum, the leg's live
     amount, the one reduction the cleared route makes per leg, zero for a bilateral batch, whose
     route sums them by payment group. The arithmetic runs with numpy's flags down and the rules
     judge, since #190. The quotes come back beside them, frozen, since
     observation-prices-readback.md: one per live reference, the array the readback gathers each
-    live slot's price from, read here once and never again."""
-    quotes = market.live_prices(leg.live_references)
+    live slot's price from, read once and never again."""
     currency_unit = leg.encoded.leg.index.conventions.currency_unit
     with np.errstate(over="ignore", invalid="ignore"):
         dated_live_contribution = (
@@ -333,11 +422,11 @@ def _the_contributions(
 
 
 def _cleared_leg(
-    leg: PreparedLeg,
+    leg: CodedPreparedLeg,
     market: CodedMarket,
     contribution: NDArray[np.float64],
     quote: NDArray[np.float64],
-) -> LegResults:
+) -> CodedLegResults:
     """A cleared leg's results: nothing discounts, so the valuation-adjusted risk is the nominal
     risk itself, the preparation's arrays by reference, no rate moves the lots, the known zero,
     no contribution and no buffer."""
@@ -369,7 +458,7 @@ def _cleared_leg(
 
 
 def _the_period_risks(
-    legs: tuple[LegResults, ...],
+    legs: tuple[CodedLegResults, ...],
     cross_gammas: Sequence[NDArray[np.float64] | None],
     as_of: np.datetime64,
     curves: tuple[DiscountCurve, ...],
@@ -404,7 +493,7 @@ def _the_period_risks(
     return tuple([each[0] if len(each) == 1 else _netted(each, as_of, curves) for each in stood])
 
 
-def _own(leg: LegResults) -> PeriodRisk:
+def _own(leg: CodedLegResults) -> PeriodRisk:
     """A leg valued on quotes typed in, as a period risk: its own index's months and years,
     every vector, axis and fact the leg's by reference, nothing made."""
     prepared = leg.prepared
@@ -430,7 +519,7 @@ def _own(leg: LegResults) -> PeriodRisk:
 
 
 def _restated(
-    valued: LegResults,
+    valued: CodedLegResults,
     cross_gamma: NDArray[np.float64] | None,
     as_of: np.datetime64,
     curves: tuple[DiscountCurve, ...],
@@ -765,7 +854,7 @@ def _source_finite(
 
 
 def _source_cross_gamma(
-    leg: PreparedLeg,
+    leg: CodedPreparedLeg,
     owner: str,
     words: str,
     cross_gamma: NDArray[np.float64],
@@ -895,14 +984,14 @@ def _the_curves(
     return tuple(curves)
 
 
-def _discounted(
-    prepared: PreparedTrades,
-    markets: tuple[CodedMarket, ...],
+def _discounted[S: Schedule, K: Kind, V: PriceVector | LmePriceVector](
+    prepared: PreparedTrades[S, K],
+    markets: tuple[Market[MarketHistory[S, K], V], ...],
     curves: tuple[DiscountCurve, ...],
     contributions: list[NDArray[np.float64]],
     quotes: list[NDArray[np.float64]],
     counter: WorkCounter,
-) -> TradeResults:
+) -> TradeResults[S, K, V]:
     """The bilateral snapshot, since #176, over the rules _the_curves checked, every leg beside
     the trade's preparation since two-index-fixed-float.md. Each leg's live contributions are
     summed onto the payment groups, one bincount per leg, and each group's amount is the trade's
@@ -1135,8 +1224,15 @@ def _discounted(
             ]
         ),
         # A batch on quotes typed in keeps none: its months and years are each leg's own.
+        # A market made from other markets is one with contract codes, and so is its leg.
         period_risks=(
-            _the_period_risks(results, [cross[0] for cross in crosses], as_of, curves, counter)
+            _the_period_risks(
+                cast(tuple[CodedLegResults, ...], results),
+                [cross[0] for cross in crosses],
+                as_of,
+                curves,
+                counter,
+            )
             if any([market.sources for market in markets])
             else ()
         ),
@@ -1198,14 +1294,13 @@ def _the_lots_checked(leg: PreparedLeg, lots: DiscountedLots, whose: str) -> Non
     leg_terms = encoded.leg
     conventions = leg_terms.index.conventions
     currency_unit = conventions.currency_unit
-    codes = leg_terms.schedule.codes
     words = leg_terms.reporting_lot.words
     _, delta, discounted_price_sensitivity, daily, monthly, yearly, discounted_total = lots
     outrun = ~np.isfinite(delta)
     if outrun.any():
         r = int(outrun.argmax())
         raise ValueError(
-            f"{codes[int(encoded.references[r])]} has {float(delta[r])!r} of "
+            f"{contract_word(leg_terms, int(encoded.references[r]))} has {float(delta[r])!r} of "
             f"delta, expected a finite number of {words}; its discounted lots sum "
             "past the largest number"
         )
@@ -1213,7 +1308,7 @@ def _the_lots_checked(leg: PreparedLeg, lots: DiscountedLots, whose: str) -> Non
     if outrun.any():
         r = int(outrun.argmax())
         raise ValueError(
-            f"{codes[int(encoded.references[r])]} has "
+            f"{contract_word(leg_terms, int(encoded.references[r]))} has "
             f"{float(discounted_price_sensitivity[r])!r} "
             f"of discounted price sensitivity, expected a finite amount of {currency_unit} per "
             f"{conventions.quote_currency_unit}/{conventions.quote_quantity_unit}; its discounted "
@@ -1242,9 +1337,9 @@ def _the_lots_checked(leg: PreparedLeg, lots: DiscountedLots, whose: str) -> Non
         array.setflags(write=False)
 
 
-def _discounted_leg(
-    leg: PreparedLeg,
-    market: CodedMarket,
+def _discounted_leg[S: Schedule, K: Kind, V: PriceVector | LmePriceVector](
+    leg: PreparedLeg[S, K],
+    market: Market[MarketHistory[S, K], V],
     contribution: NDArray[np.float64],
     quote: NDArray[np.float64],
     lots: DiscountedLots,
@@ -1259,7 +1354,7 @@ def _discounted_leg(
     ],
     as_of: np.datetime64,
     curves: tuple[DiscountCurve, ...],
-) -> LegResults:
+) -> LegResults[S, K, V]:
     """A bilateral leg's results over what _discounted made for it: the nominal risk weighted by
     each live slot's payment factor and since #197 each curve's share of its cross-gamma, its
     row of the arrays by reference on the axes they were summed onto; and since #186 the facts
@@ -1396,7 +1491,6 @@ def _cross_gamma(
     """
     encoded = leg.encoded
     leg_terms = encoded.leg
-    codes = leg_terms.schedule.codes
     curve_count = len(curves)
     references = encoded.references.size
     days = encoded.days.size
@@ -1425,7 +1519,8 @@ def _cross_gamma(
     if outrun.any():
         c, r = divmod(int(outrun.argmax()), references)
         raise ValueError(
-            f"{codes[int(encoded.references[r])]} has {float(by_reference[c * references + r])!r} "
+            f"{contract_word(leg_terms, int(encoded.references[r]))} has "
+            f"{float(by_reference[c * references + r])!r} "
             f"of cross-gamma on {curves[c].name}, expected a finite number of {per_bp}; its "
             "discounted lots, each weighted by its payment's time, sum past the largest number"
         )

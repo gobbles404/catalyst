@@ -62,7 +62,7 @@ from catalyst.trades.aggregation import aggregate_results
 from catalyst.trades.evaluation import trade_results
 from catalyst.trades.preparation import prepared_trades
 from catalyst.trades.resolution import CodedTrades, trades
-from catalyst.trades.results import TradeResults
+from catalyst.trades.results import CodedResults
 from catalyst.trades.terms import PriceUnit, spread_unit
 
 # --- the indexes ----------------------------------------------------------------------------------
@@ -162,7 +162,7 @@ def valued(
     curve: DiscountCurve = SOFR,
     as_of: str = AS_OF,
     finals: tuple[Mapping[str, float], Mapping[str, float]] = ({}, {}),
-) -> TradeResults:
+) -> CodedResults:
     """The batch prepared and valued on the day: each leg's history, its finals standing on
     their expiry days, and its market quoted from its first live contract on."""
     histories = [

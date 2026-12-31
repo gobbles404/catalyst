@@ -25,9 +25,11 @@ from lme_reference import LME_CLOSED
 from test_seam_allocation import SLACK, least_peak
 from test_trade_creation_budgets import one_row
 
-from catalyst.calendar.calendar import PERIODS_MADE, LmeCalendar, calendar
+from catalyst.calendar.calendar import PERIODS_MADE, LmeCalendar, calendar, prompts_of
 from catalyst.excel import bridge
 from catalyst.excel.bridge import Cells
+from catalyst.globals.discount_curve import discount_curve
+from catalyst.globals.discount_curve_set import DiscountCurveSet, collect_discount_curves
 from catalyst.globals.unit_conversions import UNITS
 from catalyst.globals.valuation_date import valuation_date
 from catalyst.index_definitions.holiday_calendar import (
@@ -38,12 +40,12 @@ from catalyst.index_definitions.holiday_calendar import (
 from catalyst.index_definitions.holiday_calendars import KEYS_BOUND
 from catalyst.index_definitions.lme_prompts import CANDIDATES_NAMED, DAYS_MAPPED, PROMPTS_LISTED
 from catalyst.index_definitions.lme_schedule import RETAINED_READ, lme_schedule
-from catalyst.instrumentation.work_counts import WorkCounter
+from catalyst.instrumentation.work_counts import KERNEL, WorkCounter
 from catalyst.instruments.definitions import FIXED_FLOAT
 from catalyst.instruments.fields import FieldValues
 from catalyst.market.lme_price_vector import PROMPTS_PRICED, lme_price_vector
-from catalyst.market.market import lme_market
-from catalyst.market.market_history import FIXINGS_BOUND, market_history
+from catalyst.market.market import LmeMarket, lme_market
+from catalyst.market.market_history import FIXINGS_BOUND, LmeHistory, market_history
 from catalyst.market_data.futures_fixings import futures_fixings
 from catalyst.market_data.straight_line import ANCHORS_READ, INTERPOLATIONS
 from catalyst.trades.encoding import (
@@ -53,7 +55,24 @@ from catalyst.trades.encoding import (
     ENCODED_PAYMENT_DAYS,
     ENCODED_SLOTS,
 )
-from catalyst.trades.preparation import prepared_trades
+from catalyst.trades.evaluation import (
+    CURVES_SELECTED,
+    GROUPS_VALUED,
+    LIVE_PRICES_READ,
+    PAYMENT_FACTORS_READ,
+    RISK_REDUCTIONS,
+    SLOTS_DISCOUNTED,
+    SLOTS_WEIGHTED,
+    trade_results,
+)
+from catalyst.trades.preparation import (
+    DISPLAY_PERIODS,
+    FIXINGS_READ,
+    LIVE_PROMPTS_FOUND,
+    PAYMENT_DAYS_MAPPED,
+    PREPARED_SLOTS,
+    prepared_trades,
+)
 from catalyst.trades.reserves import RESERVED_FEE_COMPONENTS
 from catalyst.trades.resolution import (
     PAYMENT_RULES_READ,
@@ -1185,16 +1204,207 @@ def test_a_batch_of_averages_is_made_in_the_same_calls_whatever_its_rows_and_day
     assert least_peak(make) <= 98 * observed + 26 * SLACK
 
 
-def test_a_refused_preparation_reads_nothing() -> None:
-    batch = trades(
-        (ALUMINIUM,),
-        swap_ticket(4),
-        swap_template("2026-11-09", "2026-11-13"),
-        UNITS,
-        WorkCounter(),
-        CALENDARS,
+# --- an average prepared and valued, issue 384 --------------------------------------------------
+# The same two batches, each valued inside its window: the week on Wednesday the 11th, two days
+# fixed and three live on three prompts; the year on 1 October 2026, 126 days fixed and 125
+# live on 120 prompts, five of them shared across a day dollars do not settle. Beside each, the
+# periods of its month and year displays.
+VALUATIONS = [("2026-11-11", 2, 3, 2), ("2026-10-01", 126, 120, 9)]
+VALUED = [(*swap, *valuation) for swap, valuation in zip(SWAPS, VALUATIONS, strict=True)]
+PREPARE_CALLS = {
+    "WorkCounter.__init__": 1,
+    "WorkCounter.hit": 5,
+    "_prepared_on_lme": 1,  # the LME preparation, once
+    "_the_histories": 1,
+    "_the_lme_rows": 1,  # every slot's row of the calendar, by its date, in one search
+    "_the_prepared_leg": 1,
+    "_the_sensitivity": 1,
+    "_the_set_amounts": 1,
+    "_the_totals": 1,
+    "_unpaid_payments": 1,
+    "compensated": 1,
+    "display_periods": 2,
+    "early_fact": 2,
+    "early_risk": 1,
+    "lme_fixed_prices": 1,  # every fixed day's Official Cash price in one read
+    "period_axis": 2,
+    "period_start": 2,
+    "places_from": 4,
+    "prepared_trades": 1,
+    "prompts_of": 1,  # the calendar's prompts, the live ones found among them once
+    "rows_through": 4,
+    "time_fractions": 1,
+}
+PREPARE_NUMPY = {
+    "generic.astype": 2,
+    "ndarray.any": 9,
+    "ndarray.argsort": 2,
+    "ndarray.astype": 11,
+    "ndarray.cumsum": 2,
+    "ndarray.flatten": 2,
+    "ndarray.nonzero": 4,
+    "ndarray.ravel": 4,
+    "ndarray.reshape": 2,
+    "ndarray.searchsorted": 7,
+    "ndarray.setflags": 26,
+    "ndarray.sum": 4,
+    "numpy._make_extobj": 4,
+    "numpy.arange": 2,
+    "numpy.asanyarray": 8,
+    "numpy.empty": 4,
+    "numpy.zeros": 1,
+    "ufunc.reduce": 13,
+}
+TICK_CALLS = {
+    "DiscountCurve.max_date": 1,
+    "DiscountCurve.start_date": 2,
+    "WorkCounter.__init__": 1,
+    "WorkCounter.hit": 8,
+    "_cross_gamma": 1,
+    "_discounted": 1,
+    "_discounted_leg": 1,
+    "_each_period_finite": 2,
+    "_lme_results": 1,  # the LME evaluation, once, and nothing of the preparation again
+    "_the_contributions": 1,
+    "_the_curves": 1,
+    "_the_lots_arrays": 1,
+    "_the_lots_checked": 1,
+    "_the_markets": 1,
+    "compensated": 1,
+    "curve_named": 1,
+    "curve_starts_on": 1,
+    "discounted": 1,
+    "early_fact": 6,
+    "early_risk": 3,
+    "factors_on": 1,
+    "prices_at": 1,  # every live prompt's price in one read off the vector
+    "trade_results": 1,
+}
+TICK_NUMPY = {
+    "ndarray.any": 17,
+    "ndarray.astype": 1,
+    "ndarray.nonzero": 6,
+    "ndarray.ravel": 6,
+    "ndarray.reshape": 1,
+    "ndarray.setflags": 20,
+    "ndarray.sum": 5,
+    "numpy._make_extobj": 3,
+    "numpy.asanyarray": 6,
+    "numpy.empty": 1,
+    "numpy.zeros": 3,
+    "ufunc.reduce": 22,
+}
+
+
+def valued_against(as_of: str) -> tuple[LmeHistory, LmeMarket, DiscountCurveSet]:
+    """Aluminium valued that day: every past trading day fixed at a price of its own, a curve
+    from the day's Cash prompt to the last prompt listed, and SOFR over the next 400 days."""
+    today = day(as_of)
+    made = calendar(valuation_date(today, 0.0), ALUMINIUM, WorkCounter())
+    past = made.dates[made.is_fixed]
+    settles = (2500.0 + np.arange(past.size, dtype=np.float64))[:, None]
+    history = market_history(
+        made, futures_fixings(past[::-1], settles[::-1], ALUMINIUM), WorkCounter()
     )
+    listed = prompts_of(made)
+    cash = listed.dates[made.contract[made.first_unfixed]]
+    anchors = np.array([cash, listed.dates[listed.is_listed][-1]])
+    vector = lme_price_vector(made, anchors, np.array([2600.0, 2900.0]), WorkCounter())
+    curve = discount_curve(
+        "SOFR", np.array([today, today + np.timedelta64(400, "D")]), np.array([1.0, 0.9])
+    )
+    return (
+        history,
+        lme_market(history, vector),
+        collect_discount_curves((curve,), WorkCounter()),
+    )
+
+
+@pytest.mark.parametrize(
+    ("rows", "start", "end", "days", "as_of", "fixed", "prompts", "periods"), VALUED, ids=SWAP_IDS
+)
+def test_a_batch_of_averages_is_prepared_in_the_same_calls_whatever_its_rows_and_days(
+    rows: int,
+    start: str,
+    end: str,
+    days: int,
+    as_of: str,
+    fixed: int,
+    prompts: int,
+    periods: int,
+    call_profile: CallProfile,
+    numpy_calls: CallProfile,
+) -> None:
+    batch = trades(
+        (ALUMINIUM,), swap_ticket(rows), swap_template(start, end), UNITS, WorkCounter(), CALENDARS
+    )
+    history, _, _ = valued_against(as_of)
     counter = WorkCounter()
-    with pytest.raises(ValueError, match="preparing trades on an LME index is not supported"):
-        prepared_trades(batch.encoded, (), counter)
-    assert counter.freeze().as_dict() == {}
+    prepared_trades(batch.encoded, (history,), counter)
+    # The work it reports: a day of the batch is one slot whatever rows observe it, a fixed
+    # day one fixing, and a live Cash prompt found once whatever days are read on it.
+    assert counter.freeze().as_dict() == {
+        PREPARED_SLOTS: days,
+        FIXINGS_READ: fixed,
+        LIVE_PROMPTS_FOUND: prompts,
+        PAYMENT_DAYS_MAPPED: 1,
+        DISPLAY_PERIODS: periods,
+    }
+
+    def preparing() -> object:
+        return prepared_trades(batch.encoded, (history,), WorkCounter())
+
+    assert call_profile(preparing) == PREPARE_CALLS
+    assert numpy_calls(preparing) == PREPARE_NUMPY
+    # A preparation's transient peak, the slots' columns and the temporaries over them: 80
+    # bytes a slot, measured 7,634 at 5 slots and 26,431 at 251, and nothing an observation.
+    assert least_peak(preparing) <= 80 * days + 8 * SLACK
+
+
+@pytest.mark.parametrize(
+    ("rows", "start", "end", "days", "as_of", "fixed", "prompts", "periods"), VALUED, ids=SWAP_IDS
+)
+def test_a_tick_reads_one_price_a_live_prompt_and_nothing_of_the_preparation_again(
+    rows: int,
+    start: str,
+    end: str,
+    days: int,
+    as_of: str,
+    fixed: int,
+    prompts: int,
+    periods: int,
+    call_profile: CallProfile,
+    numpy_calls: CallProfile,
+) -> None:
+    batch = trades(
+        (ALUMINIUM,), swap_ticket(rows), swap_template(start, end), UNITS, WorkCounter(), CALENDARS
+    )
+    history, market, curves = valued_against(as_of)
+    prepared = prepared_trades(batch.encoded, (history,), WorkCounter())
+    first, second = WorkCounter(), WorkCounter()
+    trade_results(prepared, (market,), first, curves)
+    trade_results(prepared, (market,), second, curves)
+    # No slot placed, no fixing read and no prompt found again, on the first tick or the next.
+    assert (
+        first.freeze().as_dict()
+        == second.freeze().as_dict()
+        == {
+            KERNEL: 1,
+            LIVE_PRICES_READ: prompts,
+            CURVES_SELECTED: 1,
+            PAYMENT_FACTORS_READ: 1,
+            GROUPS_VALUED: 1,
+            SLOTS_DISCOUNTED: days,
+            SLOTS_WEIGHTED: days,
+            RISK_REDUCTIONS: 12,
+        }
+    )
+
+    def ticking() -> object:
+        return trade_results(prepared, (market,), WorkCounter(), curves)
+
+    assert call_profile(ticking) == TICK_CALLS
+    assert numpy_calls(ticking) == TICK_NUMPY
+    # A tick's transient peak, the slots' lots and their sums: 68 bytes a slot, measured
+    # 5,566 at 5 slots and 21,577 at 251.
+    assert least_peak(ticking) <= 68 * days + 6 * SLACK

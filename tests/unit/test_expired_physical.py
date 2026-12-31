@@ -34,8 +34,8 @@ from catalyst.market_data.price_vector import price_vector
 from catalyst.trades.encoding import EXACT_COUNTS, CodedEncoding, encoded, position_counts
 from catalyst.trades.evaluation import trade_results
 from catalyst.trades.observations import observed
-from catalyst.trades.preparation import PreparedTrades, prepared_trades
-from catalyst.trades.results import TradeResults
+from catalyst.trades.preparation import CodedPrepared, prepared_trades
+from catalyst.trades.results import CodedResults
 from catalyst.trades.schedule_methods import METHODS, ScheduleMethod
 from catalyst.trades.terms import (
     BASES,
@@ -189,11 +189,11 @@ def history_on(as_of: str, finals: dict[str, float] | None = None) -> MarketHist
 
 def prepared_on(
     enc: CodedEncoding, as_of: str, finals: dict[str, float] | None = None
-) -> PreparedTrades:
+) -> CodedPrepared:
     return prepared_trades(enc, (history_on(as_of, finals),), WorkCounter())
 
 
-def valued(prep: PreparedTrades, *quotes: float) -> TradeResults:
+def valued(prep: CodedPrepared, *quotes: float) -> CodedResults:
     """The prepared batch evaluated at those quotes, the prompt contract's first."""
     history = prep.legs[0].history
     quoted = market(history, price_vector("GAS", numbers(*quotes)))

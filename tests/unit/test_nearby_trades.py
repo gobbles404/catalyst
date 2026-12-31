@@ -29,8 +29,8 @@ from catalyst.quoting.quote import quote_by_dates
 from catalyst.trades.aggregation import aggregate_results
 from catalyst.trades.evaluation import trade_results
 from catalyst.trades.preparation import prepared_trades
-from catalyst.trades.resolution import Trades
-from catalyst.trades.results import TradeResults
+from catalyst.trades.resolution import CodedTrades
+from catalyst.trades.results import CodedResults
 from catalyst.trades.schedule_methods import METHODS, ScheduleMethod
 from catalyst.trades.template import DayOrRule
 from catalyst.trades.terms import Settlement, nearby_rules, one_choice
@@ -73,22 +73,22 @@ def rows_over(
     return ticket
 
 
-def booked(*nearbys: float, **window: Any) -> Trades:
+def booked(*nearbys: float, **window: Any) -> CodedTrades:
     """The rows booked under the window's terms, each row's nearby its own."""
     return created(ROLL, rows_over(nearbys, **window), WINDOW)[0]
 
 
-def codes_of(batch: Trades) -> list[str]:
+def codes_of(batch: CodedTrades) -> list[str]:
     """The contract each slot reads, in slot order: by group, by day and by contract."""
     return [CODES[int(r)] for r in batch.encoded.legs[0].slot_reference]
 
 
-def valued(batch: Trades, market: Market) -> TradeResults:
+def valued(batch: CodedTrades, market: Market) -> CodedResults:
     prepared = prepared_trades(batch.encoded, (market.market_history,), WorkCounter())
     return trade_results(prepared, (market,), WorkCounter())
 
 
-def deltas(results: TradeResults) -> dict[str, float]:
+def deltas(results: CodedResults) -> dict[str, float]:
     """The nominal delta by contract code, in barrels, the reporting lot."""
     leg = results.legs[0]
     return dict(zip(leg.codes(), leg.nominal_delta.tolist(), strict=True))

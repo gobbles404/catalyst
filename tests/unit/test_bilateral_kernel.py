@@ -49,9 +49,9 @@ from catalyst.instruments.fields import DatesOrTexts, FieldValues
 from catalyst.trades.contributions import CrossContribution, RateContribution
 from catalyst.trades.encoding import PaymentAxes, encoded
 from catalyst.trades.evaluation import trade_results
-from catalyst.trades.preparation import PreparedTrades, prepared_trades
+from catalyst.trades.preparation import CodedPrepared, prepared_trades
 from catalyst.trades.resolution import trades
-from catalyst.trades.results import TradeResults, risk_view
+from catalyst.trades.results import CodedResults, risk_view
 from catalyst.trades.risk_report import Bucket, Risk
 from catalyst.trades.schedule_methods import ScheduleMethod
 from catalyst.trades.template import trade_template
@@ -115,14 +115,14 @@ def given(array: NDArray[np.float64] | None) -> NDArray[np.float64]:
     return array
 
 
-def rate(result: TradeResults) -> RateContribution:
+def rate(result: CodedResults) -> RateContribution:
     """A bilateral result's one rate contribution, its curve's share of the DV01, the whole of
     it while a batch is valued on one curve."""
     (contribution,) = result.rate_contributions
     return contribution
 
 
-def cross(result: TradeResults) -> CrossContribution:
+def cross(result: CodedResults) -> CrossContribution:
     """A bilateral result's one cross contribution, its curve's share of the cross-gamma."""
     (contribution,) = result.legs[0].cross_contributions
     return contribution
@@ -181,7 +181,7 @@ def terms_of(
 
 def prepared_on(
     terms: CodedTerms, as_of: str = AS_OF, finals: dict[str, float] | None = None
-) -> PreparedTrades:
+) -> CodedPrepared:
     return prepared_trades(
         encoded(terms, (observed_of(terms),), UNITS, WorkCounter()),
         (history_on(terms.legs[0].index, as_of, finals or {}),),
@@ -190,11 +190,11 @@ def prepared_on(
 
 
 def valued(
-    prep: PreparedTrades,
+    prep: CodedPrepared,
     quotes: tuple[float, ...],
     curve: DiscountCurve | None,
     counter: WorkCounter | None = None,
-) -> TradeResults:
+) -> CodedResults:
     return trade_results(
         prep,
         (quoted(prep.legs[0].history, *quotes),),
@@ -682,7 +682,7 @@ ALL_LABELS = (
 )
 
 
-def axes_of(prep: PreparedTrades) -> PaymentAxes:
+def axes_of(prep: CodedPrepared) -> PaymentAxes:
     """The payment-time axes a bilateral batch always holds."""
     axes = prep.encoded.payment_axes
     assert axes is not None
