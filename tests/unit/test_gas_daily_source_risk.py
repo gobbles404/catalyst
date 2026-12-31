@@ -42,7 +42,7 @@ from test_trade_valuation import an_index as a_futures_index
 
 from catalyst.excel import bridge
 from catalyst.excel.bridge import Handle, register
-from catalyst.trades.results import TradeResults
+from catalyst.trades.results import CodedResults, TradeResults
 
 NONE = bridge.MISSING
 CAUGHT: list[TradeResults] = []
@@ -57,9 +57,9 @@ def CatchSourceRisk(results: Handle[TradeResults]) -> float:
 register(CatchSourceRisk, hidden=True)
 
 
-def behind(results: object) -> TradeResults:
+def behind(results: object) -> CodedResults:
     assert bridge.call("CatchSourceRisk", [results]) == 0.0, results
-    return CAUGHT.pop()
+    return cast(CodedResults, CAUGHT.pop())  # a batch with a derived leg has contract codes
 
 
 # Each source's quotes from its own prompt contract on, by morning: the futures roll to

@@ -31,7 +31,7 @@ ENTRY = {name: bridge.entry(name) for name, *_ in bridge.function_specs()}
 
 N = 10_000
 # The dictionary a keyword call into a class builds for its __init__ and a positional call does
-# not: the 32 names of a TradeResults, measured 2026-10-17 in isolation and through the seam,
+# not: the 32 names of a CodedResults, measured 2026-10-17 in isolation and through the seam,
 # and the same for its 38 since #197, a table of 64 holding either; the price of building the
 # record by field name, paid once per evaluation whatever the batch.
 KEYWORD_CALL = 776

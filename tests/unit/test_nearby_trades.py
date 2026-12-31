@@ -30,7 +30,7 @@ from catalyst.trades.aggregation import aggregate_results
 from catalyst.trades.evaluation import trade_results
 from catalyst.trades.preparation import prepared_trades
 from catalyst.trades.resolution import Trades
-from catalyst.trades.results import TradeResults
+from catalyst.trades.results import CodedResults
 from catalyst.trades.schedule_methods import METHODS, ScheduleMethod
 from catalyst.trades.template import DayOrRule
 from catalyst.trades.terms import Settlement, nearby_rules, one_choice
@@ -83,12 +83,12 @@ def codes_of(batch: Trades) -> list[str]:
     return [CODES[int(r)] for r in batch.encoded.legs[0].slot_reference]
 
 
-def valued(batch: Trades, market: Market) -> TradeResults:
+def valued(batch: Trades, market: Market) -> CodedResults:
     prepared = prepared_trades(batch.encoded, (market.market_history,), WorkCounter())
     return trade_results(prepared, (market,), WorkCounter())
 
 
-def deltas(results: TradeResults) -> dict[str, float]:
+def deltas(results: CodedResults) -> dict[str, float]:
     """The nominal delta by contract code, in barrels, the reporting lot."""
     leg = results.legs[0]
     return dict(zip(leg.codes(), leg.nominal_delta.tolist(), strict=True))

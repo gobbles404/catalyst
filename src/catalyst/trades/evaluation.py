@@ -46,8 +46,14 @@ from catalyst.trades.display_axes import (
     period_axis,
 )
 from catalyst.trades.encoding import CurveAxes, PaymentAxes, group_label
-from catalyst.trades.preparation import PreparedLeg, PreparedTrades, UnpaidPayments
-from catalyst.trades.results import LegResults, PeriodRisk, TradeResults
+from catalyst.trades.preparation import CodedPrepared, CodedPreparedLeg, UnpaidPayments
+from catalyst.trades.results import (
+    CodedLegResults,
+    CodedResults,
+    LegResults,
+    PeriodRisk,
+    TradeResults,
+)
 from catalyst.trades.risk_report import NO_DAYS, NOTHING, placed
 from catalyst.trades.terms import Route, Settlement, named_trade
 
@@ -78,11 +84,11 @@ SLOTS_WEIGHTED = "slots_weighted"
 
 
 def trade_results(
-    prepared: PreparedTrades,
+    prepared: CodedPrepared,
     markets: Sequence[Market],
     counter: WorkCounter,
     curve_set: DiscountCurveSet | None = None,
-) -> TradeResults:
+) -> CodedResults:
     """The one way to make TradeResults: the rules, checked once, in this order, the first failure
     being the message; then the quotes read, one kernel call, and the snapshot.
 
@@ -225,7 +231,7 @@ def trade_results(
 
 
 def _the_markets(
-    legs: tuple[PreparedLeg, ...], markets: Sequence[CodedMarket]
+    legs: tuple[CodedPreparedLeg, ...], markets: Sequence[CodedMarket]
 ) -> tuple[CodedMarket, ...]:
     """Each leg's market among those given, in leg order: with one leg the one market, over the
     history the leg was prepared against, the one object, else refused; with two, since
@@ -261,7 +267,9 @@ def _the_markets(
     return tuple([by_history[id(leg.history)][1] for leg in legs])
 
 
-def _one_market_per_index(legs: tuple[PreparedLeg, ...], markets: tuple[CodedMarket, ...]) -> None:
+def _one_market_per_index(
+    legs: tuple[CodedPreparedLeg, ...], markets: tuple[CodedMarket, ...]
+) -> None:
     """A batch with a leg valued on a market made from other markets stands on more indexes
     than its legs', since issue 345: each leg's own, on the market given for it, and each
     market a derived leg's price was made from. Every one of them is one index under its
@@ -300,7 +308,7 @@ def _one_market_per_index(legs: tuple[PreparedLeg, ...], markets: tuple[CodedMar
 
 
 def _the_contributions(
-    leg: PreparedLeg, market: CodedMarket, cleared: bool
+    leg: CodedPreparedLeg, market: CodedMarket, cleared: bool
 ) -> tuple[NDArray[np.float64], NDArray[np.float64], float]:
     """A leg's dated live contributions, each live slot's exposure times its reference's quote
     read off the leg's market, one gather and one multiplication, each finite or the first that
@@ -333,11 +341,11 @@ def _the_contributions(
 
 
 def _cleared_leg(
-    leg: PreparedLeg,
+    leg: CodedPreparedLeg,
     market: CodedMarket,
     contribution: NDArray[np.float64],
     quote: NDArray[np.float64],
-) -> LegResults:
+) -> CodedLegResults:
     """A cleared leg's results: nothing discounts, so the valuation-adjusted risk is the nominal
     risk itself, the preparation's arrays by reference, no rate moves the lots, the known zero,
     no contribution and no buffer."""
@@ -369,7 +377,7 @@ def _cleared_leg(
 
 
 def _the_period_risks(
-    legs: tuple[LegResults, ...],
+    legs: tuple[CodedLegResults, ...],
     cross_gammas: Sequence[NDArray[np.float64] | None],
     as_of: np.datetime64,
     curves: tuple[DiscountCurve, ...],
@@ -404,7 +412,7 @@ def _the_period_risks(
     return tuple([each[0] if len(each) == 1 else _netted(each, as_of, curves) for each in stood])
 
 
-def _own(leg: LegResults) -> PeriodRisk:
+def _own(leg: CodedLegResults) -> PeriodRisk:
     """A leg valued on quotes typed in, as a period risk: its own index's months and years,
     every vector, axis and fact the leg's by reference, nothing made."""
     prepared = leg.prepared
@@ -430,7 +438,7 @@ def _own(leg: LegResults) -> PeriodRisk:
 
 
 def _restated(
-    valued: LegResults,
+    valued: CodedLegResults,
     cross_gamma: NDArray[np.float64] | None,
     as_of: np.datetime64,
     curves: tuple[DiscountCurve, ...],
@@ -765,7 +773,7 @@ def _source_finite(
 
 
 def _source_cross_gamma(
-    leg: PreparedLeg,
+    leg: CodedPreparedLeg,
     owner: str,
     words: str,
     cross_gamma: NDArray[np.float64],
@@ -842,7 +850,7 @@ def _source_cross_gamma(
 
 
 def _the_curves(
-    prepared: PreparedTrades, curve_set: DiscountCurveSet | None
+    prepared: CodedPrepared, curve_set: DiscountCurveSet | None
 ) -> tuple[DiscountCurve, ...]:
     """A bilateral batch's rules, since #176 and named-curves-slice-3.md, in this order, the first
     failure being the message: financial, since a physical delivery has no payment to discount; a
@@ -896,13 +904,13 @@ def _the_curves(
 
 
 def _discounted(
-    prepared: PreparedTrades,
+    prepared: CodedPrepared,
     markets: tuple[CodedMarket, ...],
     curves: tuple[DiscountCurve, ...],
     contributions: list[NDArray[np.float64]],
     quotes: list[NDArray[np.float64]],
     counter: WorkCounter,
-) -> TradeResults:
+) -> CodedResults:
     """The bilateral snapshot, since #176, over the rules _the_curves checked, every leg beside
     the trade's preparation since two-index-fixed-float.md. Each leg's live contributions are
     summed onto the payment groups, one bincount per leg, and each group's amount is the trade's
@@ -1154,7 +1162,7 @@ DiscountedLots = tuple[
 ]
 
 
-def _the_lots_arrays(leg: PreparedLeg, payment_factor: NDArray[np.float64]) -> DiscountedLots:
+def _the_lots_arrays(leg: CodedPreparedLeg, payment_factor: NDArray[np.float64]) -> DiscountedLots:
     """A leg's discounted lots and the vectors summed from them, under the caller's flags: each
     slot's lots times its group's factor, the delta by reference, the discounted sensitivity,
     the lots by day and by contract month and year, and the delta's total; _the_lots_checked
@@ -1191,7 +1199,7 @@ def _the_lots_arrays(leg: PreparedLeg, payment_factor: NDArray[np.float64]) -> D
     )
 
 
-def _the_lots_checked(leg: PreparedLeg, lots: DiscountedLots, whose: str) -> None:
+def _the_lots_checked(leg: CodedPreparedLeg, lots: DiscountedLots, whose: str) -> None:
     """A leg's discounted vectors each finite, else the first that is not refused by its contract,
     its bucket or the leg, worded as whose it is; the five vectors frozen."""
     encoded = leg.encoded
@@ -1243,7 +1251,7 @@ def _the_lots_checked(leg: PreparedLeg, lots: DiscountedLots, whose: str) -> Non
 
 
 def _discounted_leg(
-    leg: PreparedLeg,
+    leg: CodedPreparedLeg,
     market: CodedMarket,
     contribution: NDArray[np.float64],
     quote: NDArray[np.float64],
@@ -1259,7 +1267,7 @@ def _discounted_leg(
     ],
     as_of: np.datetime64,
     curves: tuple[DiscountCurve, ...],
-) -> LegResults:
+) -> CodedLegResults:
     """A bilateral leg's results over what _discounted made for it: the nominal risk weighted by
     each live slot's payment factor and since #197 each curve's share of its cross-gamma, its
     row of the arrays by reference on the axes they were summed onto; and since #186 the facts
@@ -1354,7 +1362,7 @@ def _each_period_finite(
 
 
 def _cross_gamma(
-    leg: PreparedLeg,
+    leg: CodedPreparedLeg,
     pays: UnpaidPayments,
     discounted_lots: NDArray[np.float64],
     words: str,

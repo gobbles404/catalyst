@@ -45,7 +45,7 @@ carry each curve's name, qualified where two objects share one.
 import itertools
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any, assert_never
+from typing import Any, assert_never, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -53,6 +53,7 @@ from numpy.typing import NDArray
 from catalyst.cashflows.valuation import CashflowResults
 from catalyst.globals.discount_curve import DiscountCurve
 from catalyst.index_definitions.index import CodedIndex, ReportingLot
+from catalyst.index_definitions.kind import CODED, Kind, described
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market_history import MarketHistory
 from catalyst.market_data.price_vector import PriceVector
@@ -72,7 +73,7 @@ from catalyst.trades.display_axes import (
     places_from,
     rows_through,
 )
-from catalyst.trades.results import LegResults, PeriodRisk, TradeResults
+from catalyst.trades.results import CodedLegResults, LegResults, PeriodRisk, TradeResults
 from catalyst.trades.risk_report import (
     NO_DAYS,
     NOTHING,
@@ -225,8 +226,8 @@ class _Gathered:
     history: MarketHistory
     price_vector: PriceVector
     positions: list[int]
-    dated: list[LegResults]
-    periods: list[LegResults | PeriodRisk]
+    dated: list[CodedLegResults]
+    periods: list[CodedLegResults | PeriodRisk]
 
 
 @dataclass(slots=True)
@@ -496,14 +497,29 @@ def _early_lots(
     )
 
 
-def _legs_of(source: Source) -> tuple[tuple[LegResults, ...], tuple[PeriodRisk, ...]]:
+def _legs_of(source: Source, k: int) -> tuple[tuple[CodedLegResults, ...], tuple[PeriodRisk, ...]]:
     """A source's legs and its period risks: a batch of trades', the risks none unless a leg
     was valued on a market made from other markets; and neither for a batch of cashflows,
     which has no index, history or price vector and joins no index group and no cross
-    group."""
+    group. A batch of trades is on indexes whose schedules list their contracts by code,
+    which a group's columns are read by: one on an LME index, whose contracts are prompt
+    dates, is refused by its place, counted from one as k + 1, and its index's name, an
+    LME index being booked alone."""
     match source:
         case TradeResults():
-            return source.legs, source.period_risks
+            index = source.legs[0].prepared.encoded.leg.index
+            match index.kind:
+                case Kind.FUTURES | Kind.GAS_DAILY | Kind.PUBLISHED:
+                    legs = cast(tuple[CodedLegResults, ...], source.legs)  # the kind said
+                    return legs, source.period_risks
+                case Kind.LME:
+                    raise ValueError(
+                        f"results {k + 1} is on index {index.name!r}, "
+                        f"{described(index.kind, 'index')}, expected {CODED} index; "
+                        "collecting results on an LME index is not supported"
+                    )
+                case _:
+                    assert_never(index.kind)
         case CashflowResults():
             return (), ()
         case _:
@@ -580,7 +596,7 @@ def _grouped_by_index(
                 f"results {k + 1} is valued on {source.as_of}, expected {as_of}, the valuation "
                 "day of results 1"
             )
-        legs, risks = _legs_of(source)
+        legs, risks = _legs_of(source, k)
         for leg in legs:  # each leg its index's, a pair in two groups
             terms = leg.prepared.encoded.leg
             own = _joined(
@@ -690,7 +706,7 @@ def _grouped_by_curve(
 
 
 def _period_share(
-    member: LegResults | PeriodRisk,
+    member: CodedLegResults | PeriodRisk,
 ) -> tuple[
     NDArray[np.datetime64],
     NDArray[np.float64],
@@ -947,7 +963,7 @@ def _grouped_by_index_and_curve(
     where: dict[tuple[int, int | None], int] = {}
     shown: tuple[list[int], list[int]] = ([], [])
     for k, source in enumerate(results):
-        legs, risks = _legs_of(source)
+        legs, risks = _legs_of(source, k)
         for leg in legs:  # each leg its index's pairs, two-index-fixed-float.md
             terms = leg.prepared.encoded.leg
             for c in leg.cross_contributions or (None,):

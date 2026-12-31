@@ -1068,7 +1068,7 @@ def prepared_trades_table(obj: PreparedTrades) -> MixedArray:
     # index's reporting lot; nothing is made again, every column the record's own or a gather of
     # one. A pair's rows are each leg's slots after the other's, each naming its leg and its
     # index, since two-index-fixed-float.md.
-    encoding = obj.encoded
+    encoding = cast(CodedEncoding, obj.encoded)  # every batch prepared has contract codes
     legs = obj.legs
     names, types, columns = _slot_rows(encoding)
     return MixedArray.table(
@@ -1227,7 +1227,8 @@ def trade_results_table(obj: TradeResults) -> MixedArray:
     # or live, _observation_facts, appended last so that no column before them moves. Then,
     # since currency-and-currency-unit.md, the unit of the currency the batch's amounts are
     # in, once on the first row as the reserves' currency is and a dash below, the last column.
-    encoding = obj.prepared.encoded
+    # Every batch prepared has contract codes.
+    encoding = cast(CodedEncoding, obj.prepared.encoded)
     legs = obj.legs
     names, types, columns = _slot_rows(encoding)
     sizes = [leg.prepared.encoded.slot_group.size for leg in legs]

@@ -38,7 +38,7 @@ from catalyst.market_data.published_fixings import published_fixings
 from catalyst.trades.encoding import CodedEncoding, encoded
 from catalyst.trades.evaluation import trade_results
 from catalyst.trades.observations import Observations, observations, observed
-from catalyst.trades.preparation import PreparedTrades, prepared_trades
+from catalyst.trades.preparation import CodedPrepared, prepared_trades
 from catalyst.trades.schedule_methods import METHODS, ScheduleMethod
 from catalyst.trades.terms import (
     BASES,
@@ -280,7 +280,7 @@ def test_a_tick_reports_one_kernel_call_and_one_quote_per_live_reference(
 # encoding's to refuse, so no look here.
 
 
-def display_periods(prep: PreparedTrades) -> int:
+def display_periods(prep: CodedPrepared) -> int:
     """The periods of the two display axes the preparation made, since #186: the valuation day's
     month and year through the last contract's, two for the five-trade fixtures and twenty-two
     for two thousand trades over two years."""

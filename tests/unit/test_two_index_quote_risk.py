@@ -61,7 +61,7 @@ from catalyst.market.market import Market
 from catalyst.quoting.rfq import Rfq, quote_rfq
 from catalyst.quoting.risk import LegRisk, quote_risk
 from catalyst.trades.preparation import calendar_rows
-from catalyst.trades.results import TradeResults
+from catalyst.trades.results import CodedResults
 
 ENTRY = {name: bridge.entry(name) for name in ("_QuoteRisk", "_CreateRFQ", "_CreateQuoteTemplate")}
 ENTRY["_CreateQuoteTemplate"] = with_calendars(ENTRY["_CreateQuoteTemplate"])
@@ -130,7 +130,7 @@ def fixed_price_gas(as_of: str, factor: float) -> Rfq:
     )
 
 
-def the_pair_booked(as_of: str, factor: float) -> TradeResults:
+def the_pair_booked(as_of: str, factor: float) -> CodedResults:
     """The same row booked at the outright 3.00 and valued on the day, the day's fixings behind
     it and quotes from each index's first live contract on."""
     batch = booked(LIFECYCLE, F27)

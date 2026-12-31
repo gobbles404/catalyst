@@ -41,8 +41,8 @@ from catalyst.market_data.price_vector import price_vector
 from catalyst.trades.encoding import CodedEncoding, encoded
 from catalyst.trades.evaluation import trade_results
 from catalyst.trades.observations import Observations, observations, observed
-from catalyst.trades.preparation import PreparedTrades, prepared_trades
-from catalyst.trades.results import TradeResults
+from catalyst.trades.preparation import CodedPrepared, prepared_trades
+from catalyst.trades.results import CodedResults
 from catalyst.trades.schedule_methods import METHODS, ScheduleMethod
 from catalyst.trades.terms import (
     BASES,
@@ -272,7 +272,7 @@ def evaluated(
     settlement: Settlement = Settlement.PHYSICAL,
     pays: NDArray[np.datetime64] | None = None,
     keep: slice = slice(None),
-) -> tuple[TradeResults, WorkCounter]:
+) -> tuple[CodedResults, WorkCounter]:
     """The page's rows, or the rows kept, taken through the four steps on one counter."""
     counter = WorkCounter()
     enc = encoded(
@@ -639,7 +639,7 @@ CENTS = an_index(
 
 def one_lot_in_cents(
     as_of: str, finals: dict[str, float], *quotes: float
-) -> tuple[TradeResults, WorkCounter]:
+) -> tuple[CodedResults, WorkCounter]:
     counter = WorkCounter()
     terms = resolved_trades(
         FIXED_FLOAT, CENTS, spec(1), Route.CLEARED, Settlement.FINANCIAL,
@@ -1219,7 +1219,7 @@ def history_by_day(ix: CodedIndex, as_of: str, settles: dict[str, float]) -> Mar
 
 def pen_evaluated(
     as_of: str, settles: dict[str, float], quotes: tuple[float, ...], lots: float = 2.0
-) -> tuple[TradeResults, WorkCounter]:
+) -> tuple[CodedResults, WorkCounter]:
     counter = WorkCounter()
     terms = pen_terms(lots)
     enc = encoded(terms, (observed_of(terms),), UNITS, counter)
@@ -1444,7 +1444,7 @@ def strip_valued(
     as_of: str,
     settles: dict[str, float],
     quotes: tuple[float, ...],
-) -> tuple[TradeResults, WorkCounter]:
+) -> tuple[CodedResults, WorkCounter]:
     counter = WorkCounter()
     terms = strip_terms(order)
     enc = encoded(terms, (observed_of(terms),), UNITS, counter)
@@ -1584,7 +1584,7 @@ def daily_evaluated(
     as_of: str,
     lots: tuple[float, ...] = (60.0, -30.0),
     prices: tuple[float, ...] = (70.0, 72.0),
-) -> tuple[TradeResults, WorkCounter]:
+) -> tuple[CodedResults, WorkCounter]:
     terms = daily_terms(lots, prices)
     counter = WorkCounter()
     enc = encoded(
@@ -1947,7 +1947,7 @@ def zero_toy_terms() -> CodedTerms:
 
 def valued_entry(
     quantities: tuple[float, float], *quotes: float
-) -> tuple[TradeResults, WorkCounter]:
+) -> tuple[CodedResults, WorkCounter]:
     counter = WorkCounter()
     terms = entry_terms(quantities)
     enc = encoded(terms, (observed_of(terms),), UNITS, counter)
@@ -2194,7 +2194,7 @@ prices_strategy = st.floats(min_value=1.0, max_value=9.0, allow_nan=False, allow
 def test_any_batch_equals_its_singletons_summed_with_its_delta_on_its_own_contracts(
     trades: list[tuple[int, int, float]], quotes: tuple[float, float]
 ) -> None:
-    def valued(selected: list[tuple[int, int, float]]) -> TradeResults:
+    def valued(selected: list[tuple[int, int, float]]) -> CodedResults:
         n = len(selected)
         terms = resolved_trades(
             FIXED_FLOAT, NG, spec(n), Route.CLEARED, Settlement.PHYSICAL,
@@ -2319,7 +2319,7 @@ def l3d_evaluated(
     quotes: tuple[float, ...],
     terms: CodedTerms | None = None,
     settles: dict[str, float] = SYN_SETTLES,
-) -> tuple[TradeResults, WorkCounter]:
+) -> tuple[CodedResults, WorkCounter]:
     counter = WorkCounter()
     terms = l3d_terms() if terms is None else terms
     enc = encoded(terms, (observed_of(terms),), UNITS, counter)
@@ -2641,7 +2641,7 @@ def asian_evaluated(
     quotes: tuple[float, ...],
     terms: CodedTerms | None = None,
     settles: dict[str, float] = ETHANE_SETTLES,
-) -> tuple[TradeResults, WorkCounter]:
+) -> tuple[CodedResults, WorkCounter]:
     counter = WorkCounter()
     terms = asian_terms() if terms is None else terms
     enc = encoded(terms, (observed_of(terms),), UNITS, counter)
@@ -2971,7 +2971,7 @@ def test_the_encoding_converts_the_component_quantity_and_nothing_later_scales_a
     # 2,000 and a delta of 310,000 against 10,000, each number 31 times the month's, since the
     # quantity was formed once and the encoding, the preparation and the evaluation take it as
     # it is.
-    def valued(basis: QuantityPer) -> tuple[NDArray[np.float64], TradeResults]:
+    def valued(basis: QuantityPer) -> tuple[NDArray[np.float64], CodedResults]:
         terms = basis_terms(NG, (1,), (1,), basis)
         enc = encoded(terms, (observed_of(terms),), UNITS, WorkCounter())
         history = history_on(NG, "2026-11-24", {})
@@ -3113,7 +3113,7 @@ def period_valued(
     as_of: str,
     quotes: tuple[float, ...],
     settles: dict[str, float] = PERIOD_SETTLES,
-) -> TradeResults:
+) -> CodedResults:
     enc = encoded(terms, (observed_of(terms),), UNITS, WorkCounter())
     history = history_by_day(ETHANE, as_of, settles)
     prep = prepared_trades(enc, (history,), WorkCounter())
@@ -3337,7 +3337,7 @@ def group_evaluated(
     quotes: tuple[float, ...],
     terms: CodedTerms | None = None,
     settles: dict[str, float] = PAYS_SETTLES,
-) -> tuple[TradeResults, WorkCounter]:
+) -> tuple[CodedResults, WorkCounter]:
     counter = WorkCounter()
     terms = group_terms() if terms is None else terms
     enc = encoded(terms, (observed_of(terms),), UNITS, counter)
@@ -3785,7 +3785,7 @@ def mixed_evaluated(
     quotes: tuple[float, ...],
     terms: CodedTerms | None = None,
     settles: dict[str, float] = MIXED_SETTLES,
-) -> tuple[TradeResults, WorkCounter]:
+) -> tuple[CodedResults, WorkCounter]:
     counter = WorkCounter()
     terms = mixed_terms() if terms is None else terms
     enc = encoded(terms, (observed_of(terms),), UNITS, counter)
@@ -4700,7 +4700,7 @@ def wti_valued(
     terms: CodedTerms | None = None,
     settles: dict[str, float] = WTI_SETTLES,
     default: float = 60.0,
-) -> tuple[TradeResults, WorkCounter]:
+) -> tuple[CodedResults, WorkCounter]:
     counter = WorkCounter()
     terms = wti_terms() if terms is None else terms
     enc = encoded(terms, (observed_of(terms),), UNITS, counter)
@@ -5159,7 +5159,7 @@ def asian_and_pen(pen_pays: str = "2026-12-31", reverse: bool = False) -> CodedT
 
 
 def views(
-    prepared: PreparedTrades,
+    prepared: CodedPrepared,
 ) -> tuple[list[str], list[float], list[str], list[float], list[str], list[float]]:
     """The three retained views as lists: the days and their lots, the months and theirs, the
     years and theirs, each bucket start spelled as a day, read off the preparation as the
@@ -5555,7 +5555,7 @@ def waha_valued(
     indices: dict[str, float],
     quotes: tuple[float, ...],
     terms: CodedTerms | None = None,
-) -> tuple[TradeResults, WorkCounter]:
+) -> tuple[CodedResults, WorkCounter]:
     counter = WorkCounter()
     terms = waha_terms() if terms is None else terms
     enc = encoded(terms, (observed_of(terms),), UNITS, counter)

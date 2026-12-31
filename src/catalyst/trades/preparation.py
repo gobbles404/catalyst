@@ -9,7 +9,7 @@ page."""
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import assert_never, cast
+from typing import Generic, TypeVar, assert_never, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -18,8 +18,10 @@ from catalyst.calendar.calendar import Calendar, begins_on, within_a_sheet
 from catalyst.globals.payments import compensated, time_fractions
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
 from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
+from catalyst.index_definitions.index import CodedSchedule, Schedule
 from catalyst.index_definitions.index_conventions import IndexConventions
-from catalyst.index_definitions.kind import CODED, Kind, described
+from catalyst.index_definitions.kind import CODED, CodedKind, Kind, LmeKind, described
+from catalyst.index_definitions.lme_schedule import LmeSchedule
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market_history import CodedHistory, MarketHistory
@@ -28,6 +30,7 @@ from catalyst.trades.encoding import (
     CodedEncodedLeg,
     CodedEncoding,
     Encoded,
+    EncodedLeg,
     PaymentAxes,
     group_words,
     position_counts,
@@ -38,6 +41,16 @@ PREPARED_SLOTS = "prepared_slots"  # slots placed on the calendar and told live 
 FIXINGS_READ = "fixings_read"  # settles read off the history, one per fixed slot
 PAYMENT_DAYS_MAPPED = "payment_days_mapped"  # distinct unpaid payment days, bilateral, since #176
 DISPLAY_PERIODS = "display_periods"  # periods of the month and year display axes made, since #186
+
+# The schedule and the kind of the index a leg prices on, the index's own two type parameters
+# declared again here, since a batch's records are typed by their legs' indexes.
+S_co = TypeVar(
+    "S_co",
+    bound=FuturesSchedule | GasDailySchedule | PublishedSchedule | LmeSchedule,
+    covariant=True,
+    default=Schedule,
+)
+K_co = TypeVar("K_co", bound=Kind, covariant=True, default=Kind)
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,7 +82,7 @@ class UnpaidPayments:
 
 
 @dataclass(frozen=True, slots=True)
-class PreparedLeg:
+class PreparedLeg(Generic[S_co, K_co]):
     """One leg's side of the preparation, since two-index-fixed-float.md: the leg's encoding and
     the history it was prepared against, by reference, and what the two make together, read-only.
 
@@ -109,10 +122,14 @@ class PreparedLeg:
     period's place, made here since the valuation day is the history's; and early_nominal, the
     facts refusing a month or a year report whose nominal lots stand in a period before the
     start, or none, which a reader words with the measure asked for and raises, scanning
-    nothing; a cleared result's delta, the same lots, is refused from the same facts."""
+    nothing; a cleared result's delta, the same lots, is refused from the same facts.
 
-    encoded: CodedEncodedLeg
-    history: CodedHistory
+    Written `PreparedLeg` it is a leg on an index of any kind, typed by the schedule and
+    the kind of its index as its encoding and its history are; `CodedPreparedLeg` is one
+    on an index whose schedule lists its contracts by code."""
+
+    encoded: EncodedLeg[S_co, K_co]
+    history: MarketHistory[S_co, K_co]
     is_fixed: NDArray[np.bool_]
     dated_live_exposure: NDArray[np.float64]
     dated_live_lots: NDArray[np.float64]
@@ -134,7 +151,7 @@ class PreparedLeg:
 
 
 @dataclass(frozen=True, slots=True)
-class PreparedTrades:
+class PreparedTrades(Generic[S_co, K_co]):
     """The encoding by reference, the legs, one PreparedLeg per leg of the encoding in leg order,
     one today, each prepared against its own history, and what the trade makes of them together,
     read-only, since two-index-fixed-float.md.
@@ -154,15 +171,28 @@ class PreparedTrades:
     unpaid_payments, the distinct payment days of the groups not yet settled with each such
     group's place among them and its time fraction, made once here, since the groups settled and
     the valuation date change only when a batch is prepared again, so that a tick gathers the
-    curve's factors and sorts nothing; None for a cleared batch and for a physical one."""
+    curve's factors and sorts nothing; None for a cleared batch and for a physical one.
 
-    encoded: CodedEncoding
-    legs: tuple[PreparedLeg, ...]
+    Written `PreparedTrades` it is a batch on indexes of any kind, what a handle resolves
+    to; `CodedPrepared` is one on indexes whose schedules list their contracts by code,
+    what every stage after the preparation reads a code off."""
+
+    encoded: Encoded[S_co, K_co]
+    legs: tuple[PreparedLeg[S_co, K_co], ...]
     is_settled: NDArray[np.bool_]
     offset_unsettled: float
     set_unsettled: tuple[float, ...]
     cash: float
     unpaid_payments: UnpaidPayments | None
+
+
+# One leg's preparation and a batch's on indexes whose schedules list their contracts by
+# code. Written bare, each is one on an index of any kind.
+type CodedPreparedLeg = PreparedLeg[CodedSchedule, CodedKind]
+type CodedPrepared = PreparedTrades[CodedSchedule, CodedKind]
+# And on an LME index, whose contracts are its legs' own prompt dates.
+type LmePreparedLeg = PreparedLeg[LmeSchedule, LmeKind]
+type LmePrepared = PreparedTrades[LmeSchedule, LmeKind]
 
 
 def _the_slot_rows(leg: CodedEncodedLeg, calendar: Calendar) -> NDArray[np.intp]:
@@ -370,7 +400,7 @@ def _the_sensitivity(
 
 def _the_totals(
     encoded: CodedEncoding,
-    legs: tuple[PreparedLeg, ...],
+    legs: tuple[CodedPreparedLeg, ...],
     is_settled: NDArray[np.bool_],
     unsettled: NDArray[np.bool_],
     currency_unit: str,
@@ -453,7 +483,7 @@ def _open_past_expiry(
 
 def prepared_trades(
     encoded: Encoded, histories: Sequence[MarketHistory], counter: WorkCounter
-) -> PreparedTrades:
+) -> CodedPrepared:
     """The one way to make a PreparedTrades: five rules, checked once, in this order, the first
     failure being the message; then the arrays, one pass over the slots and one read per fixed slot.
 
@@ -650,7 +680,7 @@ def _the_prepared_leg(
     as_of: np.datetime64,
     paid: PaymentAxes | None,
     counter: WorkCounter,
-) -> PreparedLeg:
+) -> CodedPreparedLeg:
     """One leg prepared against its history over its placed slots: the fixed slots' settles read,
     the set amounts, the live side and the risk the leg owns, every number finite or refused as
     the builder's rules say, and the leg's display axes and early facts; the leg's slots and

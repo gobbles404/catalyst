@@ -59,7 +59,7 @@ from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.trades.evaluation import trade_results
 from catalyst.trades.preparation import prepared_trades
 from catalyst.trades.resolution import Trades
-from catalyst.trades.results import TradeResults
+from catalyst.trades.results import CodedResults
 
 # --- the worked example --------------------------------------------------------------------------
 # OIL: a futures index quoted in dollars a barrel, its one specification a LOT of 1,000 BBL, the
@@ -110,7 +110,7 @@ def swap(quantity: float, template: Mapping[str, object] = SWAP) -> Trades:
     return batch
 
 
-def valued(batch: Trades, curve: DiscountCurve | None = SOFR) -> TradeResults:
+def valued(batch: Trades, curve: DiscountCurve | None = SOFR) -> CodedResults:
     """A batch on OIL prepared and valued on the example's day, G27 quoted 70.00 and H27 70.50,
     against SOFR, or against no curve where the batch is cleared."""
     history = history_on(OIL, AS_OF, {})
@@ -123,7 +123,7 @@ def valued(batch: Trades, curve: DiscountCurve | None = SOFR) -> TradeResults:
     )
 
 
-def the_measures(results: TradeResults) -> tuple[float, float, float, float, float, float]:
+def the_measures(results: CodedResults) -> tuple[float, float, float, float, float, float]:
     """The ticket's table: the net undiscounted amount, the NPV, the nominal and the discounted
     delta in lots, the curve's DV01 and the index's cross gamma against the curve."""
     assert results.payment_amount is not None

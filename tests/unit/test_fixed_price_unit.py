@@ -70,7 +70,7 @@ from catalyst.trades.evaluation import trade_results
 from catalyst.trades.observations import observed
 from catalyst.trades.preparation import prepared_trades
 from catalyst.trades.resolution import CodedTrades, trades
-from catalyst.trades.results import TradeResults
+from catalyst.trades.results import CodedResults
 from catalyst.trades.terms import CodedTerms, PriceUnit, resolved_trades
 
 # --- the indexes ----------------------------------------------------------------------------------
@@ -202,7 +202,7 @@ def valued(
     as_of: str = AS_OF,
     curve: DiscountCurve | None = SOFR,
     finals: Mapping[str, float] | None = None,
-) -> TradeResults:
+) -> CodedResults:
     """The batch prepared and valued on the day: its index's history, a settle of 3.00 on every
     fixed day but the finals given, and its market quoted from its first live contract on."""
     history = history_on(batch.resolved.legs[0].index, as_of, dict(finals or {}))

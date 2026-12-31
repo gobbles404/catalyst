@@ -53,9 +53,9 @@ from catalyst.market.market import Market
 from catalyst.market.market_history import MarketHistory
 from catalyst.trades.aggregation import aggregate_results
 from catalyst.trades.evaluation import trade_results
-from catalyst.trades.preparation import PreparedTrades, prepared_trades
+from catalyst.trades.preparation import CodedPrepared, prepared_trades
 from catalyst.trades.resolution import Trades, trades
-from catalyst.trades.results import TradeResults
+from catalyst.trades.results import CodedResults, TradeResults
 from catalyst.trades.risk_report import Bucket, Risk
 
 CLOSE: dict[str, Any] = {"rel": 1e-12, "abs": 1e-12}
@@ -224,7 +224,7 @@ def valued(
     quotes_b: tuple[float, ...] = (-0.38, -0.40, -0.42),
     curve: DiscountCurve | None = SOFR,
     counter: WorkCounter | None = None,
-) -> TradeResults:
+) -> CodedResults:
     """The batch prepared against both histories and valued against both markets, A's quotes
     from its first live contract on, G27 on the hand table's day, and B's from F27, so that G27
     quotes -0.40 there."""
@@ -238,7 +238,7 @@ def valued(
     )
 
 
-def legs_of(results: TradeResults) -> tuple[Any, Any]:
+def legs_of(results: CodedResults) -> tuple[Any, Any]:
     a, b = results.legs
     return a, b
 
@@ -882,7 +882,7 @@ def test_the_pairs_counts_are_each_legs_observations_and_slots_and_the_trades_gr
 
 def test_a_prepared_pair_settles_a_group_only_when_both_legs_have_fixed() -> None:
     batch = booked(LIFECYCLE, F27)
-    prep: PreparedTrades = prepared_trades(
+    prep: CodedPrepared = prepared_trades(
         batch.encoded,
         histories("2027-01-04", {"F27": 3.55}, {"Z26": -0.30}),
         WorkCounter(),
@@ -919,7 +919,7 @@ def test_rows_of_a_pair_paying_one_day_are_cash_by_the_later_of_their_legs_final
         "second_schedule_method": ["lastday", "penultimate", "penultimate", "lastday"],
     }
 
-    def on(as_of: str, ticket: Mapping[str, list[object]]) -> tuple[PreparedTrades, TradeResults]:
+    def on(as_of: str, ticket: Mapping[str, list[object]]) -> tuple[CodedPrepared, CodedResults]:
         batch = booked(template, ticket, (A, c))
         hist_a, hist_c = history_on(A, as_of, {"F27": 3.55}), history_on(c, as_of, {"F27": 3.45})
         prep = prepared_trades(batch.encoded, (hist_a, hist_c), WorkCounter())
@@ -963,7 +963,7 @@ def one_index(
 
 def valued_one(
     batch: Trades, quotes: tuple[float, ...], curve: DiscountCurve | None = SOFR
-) -> TradeResults:
+) -> CodedResults:
     """A single-index batch valued against its own history and market on the hand table's day."""
     ix = batch.resolved.legs[0].index
     history = (
@@ -1009,7 +1009,7 @@ def test_a_pairs_report_reads_as_the_collection_of_its_legs(cleared: bool) -> No
     assert len(everything.labels) == 7  # the two pairs, one DV01 column and a cross-gamma a leg
 
 
-def pair_beside_alone() -> tuple[TradeResults, TradeResults]:
+def pair_beside_alone() -> tuple[CodedResults, CodedResults]:
     """The ticket's pair beside an A-alone batch of 5,000 MMBTU at 3.40, the two valued on one
     history, one market and one curve set of A, as a collection takes them."""
     hist_a, hist_b = histories()

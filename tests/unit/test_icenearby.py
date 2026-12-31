@@ -45,7 +45,7 @@ from catalyst.quoting.template import QuoteTemplate
 from catalyst.trades.evaluation import trade_results
 from catalyst.trades.preparation import prepared_trades
 from catalyst.trades.resolution import CodedTrades, trades
-from catalyst.trades.results import TradeResults
+from catalyst.trades.results import CodedResults
 from catalyst.trades.template import DayOrRule
 
 # --- the indexes ----------------------------------------------------------------------------------
@@ -199,12 +199,12 @@ def days_of(batch: CodedTrades, leg: int = 0) -> list[str]:
 
 def valued(
     batch: CodedTrades, market: CodedMarket, counter: WorkCounter | None = None
-) -> TradeResults:
+) -> CodedResults:
     prepared = prepared_trades(batch.encoded, (market.market_history,), counter or WorkCounter())
     return trade_results(prepared, (market,), WorkCounter())
 
 
-def deltas(results: TradeResults, leg: int = 0) -> dict[str, float]:
+def deltas(results: CodedResults, leg: int = 0) -> dict[str, float]:
     """The nominal delta by contract code, in the reporting lot: barrels or tonnes."""
     held = results.legs[leg]
     return dict(zip(held.codes(), held.nominal_delta.tolist(), strict=True))

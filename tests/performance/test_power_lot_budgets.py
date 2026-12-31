@@ -27,7 +27,7 @@ from catalyst.market_data.price_vector import price_vector
 from catalyst.market_data.published_fixings import published_fixings
 from catalyst.trades.encoding import Encoded
 from catalyst.trades.evaluation import trade_results
-from catalyst.trades.preparation import PreparedTrades, prepared_trades
+from catalyst.trades.preparation import CodedPrepared, prepared_trades
 from catalyst.trades.resolution import Trades, trades
 
 CallProfile = Callable[[Callable[[], object]], dict[str, int]]
@@ -193,7 +193,7 @@ def test_preparing_and_valuing_run_nothing_more(
         def preparing(encoded: Encoded = encoded, history: MarketHistory = history) -> object:
             return prepared_trades(encoded, (history,), WorkCounter())
 
-        def valuing(prepared: PreparedTrades = prepared, quotes: Market = quotes) -> object:
+        def valuing(prepared: CodedPrepared = prepared, quotes: Market = quotes) -> object:
             return trade_results(prepared, (quotes,), WorkCounter(), None)
 
         prepare[lot], value[lot] = preparing, valuing

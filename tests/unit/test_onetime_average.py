@@ -31,7 +31,7 @@ from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.trades.evaluation import trade_results
 from catalyst.trades.preparation import prepared_trades
 from catalyst.trades.resolution import CodedTrades, trades
-from catalyst.trades.results import TradeResults
+from catalyst.trades.results import CodedResults
 from catalyst.trades.terms import FREQUENCIES, SettlementFrequency, booked_words
 
 # --- the WTI trade month -------------------------------------------------------------------------
@@ -89,7 +89,7 @@ WINDOW_DAYS = [
 PROJECTED = (19 * 70.0 + 3 * 72.0) / 22  # 70.2727, N26 at 70 and Q26 at 72 before any day fixes
 
 
-def valued_on(batch: CodedTrades, as_of: str, settle: Settle, *quotes: float) -> TradeResults:
+def valued_on(batch: CodedTrades, as_of: str, settle: Settle, *quotes: float) -> CodedResults:
     """The batch valued that day: the index's history at one settle on every fixed day, or the
     settle a function gives each day, and the quotes from the prompt contract on, prepared and
     evaluated on fresh counters."""
@@ -98,7 +98,7 @@ def valued_on(batch: CodedTrades, as_of: str, settle: Settle, *quotes: float) ->
     return trade_results(prepared, (market,), WorkCounter())
 
 
-def deltas(results: TradeResults) -> dict[str, float]:
+def deltas(results: CodedResults) -> dict[str, float]:
     """The nominal delta by contract code, in the reporting lot, a barrel here."""
     leg = results.legs[0]
     return dict(zip(leg.codes(), leg.nominal_delta.tolist(), strict=True))

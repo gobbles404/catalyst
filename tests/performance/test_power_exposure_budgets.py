@@ -50,7 +50,7 @@ from catalyst.trades.power_exposure import (
     power_exposure,
 )
 from catalyst.trades.preparation import prepared_trades
-from catalyst.trades.results import TradeResults
+from catalyst.trades.results import CodedResults
 
 CallProfile = Callable[[Callable[[], object]], dict[str, int]]
 SIZES = booking.SIZES  # five rows over two months, two thousand over twenty-four
@@ -103,7 +103,7 @@ BASIS_IDS = ["a megawatt level", "a month's energy"]
 
 def a_result(
     rows: int, contracts: int, unit: str, basis: str, on: CodedIndex = booking.ERN
-) -> TradeResults:
+) -> CodedResults:
     """That many single-month rows on an index, the peak index unless another is given,
     booked, prepared and valued on 10 February 2027."""
     history = market_history(
@@ -120,18 +120,18 @@ def a_result(
     return trade_results(prepared, (quotes,), WorkCounter(), None)
 
 
-def reported(result: TradeResults, counter: WorkCounter) -> PowerExposure:
+def reported(result: CodedResults, counter: WorkCounter) -> PowerExposure:
     return power_exposure((result,), lambda place: "results", UNITS, counter)
 
 
 def several(
     indexes: tuple[CodedIndex, ...], rows: int, contracts: int, unit: str, basis: str
-) -> tuple[TradeResults, ...]:
+) -> tuple[CodedResults, ...]:
     """The same rows on each of those indexes, a result each."""
     return tuple([a_result(rows, contracts, unit, basis, on) for on in indexes])
 
 
-def collected(results: tuple[TradeResults, ...], counter: WorkCounter) -> PowerExposure:
+def collected(results: tuple[CodedResults, ...], counter: WorkCounter) -> PowerExposure:
     return power_exposure(results, lambda place: f"results {place + 1}", UNITS, counter)
 
 
@@ -329,7 +329,7 @@ def test_several_indexes_run_the_same_calls_at_any_size(
     for rows, contracts in SIZES:
         results = several(indexes, rows, contracts, "MW", "hour")
 
-        def run(results: tuple[TradeResults, ...] = results) -> object:
+        def run(results: tuple[CodedResults, ...] = results) -> object:
             return collected(results, WorkCounter())
 
         assert call_profile(run) == calls
