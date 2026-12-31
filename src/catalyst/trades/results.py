@@ -230,7 +230,7 @@ class TradeResults(Generic[S_co, K_co, V_co]):
 
     Written `TradeResults` it is a result on indexes of any kind, what a handle resolves
     to; `CodedResults` is one on indexes whose schedules list their contracts by code,
-    what a risk report, a collection and the hourly report read."""
+    what a pair's and a derived market's views and the hourly report read."""
 
     prepared: PreparedTrades[S_co, K_co]
     legs: tuple[LegResults[S_co, K_co, V_co], ...]
