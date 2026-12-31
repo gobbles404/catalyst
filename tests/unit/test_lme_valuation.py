@@ -324,6 +324,16 @@ def test_a_history_of_another_index_is_refused_by_the_two_names() -> None:
     assert str(refusal.value) == "histories are 0, expected 1, one per leg of the trades"
 
 
+def test_a_history_missing_a_fixed_days_print_is_never_made_so_none_is_prepared_on() -> None:
+    # Valued the 11th with Monday's print alone: Tuesday has fixed and has no price. The
+    # history refuses to be made, so a preparation never meets a missing fixing.
+    with pytest.raises(ValueError) as refusal:
+        history_of("2026-11-11", MONDAY)
+    assert str(refusal.value) == (
+        "fixings has no fixing for 2026-11-10, expected a fixing for every fixed day in calendar"
+    )
+
+
 def test_a_batch_with_contract_codes_refuses_an_lme_history_and_an_lme_market() -> None:
     brent = brent_booked("asian")
     history = history_of("2026-11-10", MONDAY)
