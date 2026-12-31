@@ -4093,13 +4093,36 @@ $formulas = [ordered]@{
     # A booked reserve is reported as on any batch.
     '=TEXTJOIN(",",TRUE,DROP(_ReportReserves(_EvaluateTrades(_PrepareTrades(_CreateTrades(AOK10,AOK3,HSTACK(APA1:APF1,"marketing_reserve"),HSTACK(APA2:APF2,125),ANC3),AQA2),AQA3,AQA4)),2))' = "0,0,125,0,USD,DOLLAR"
     # What is refused: the market of the 11th on the preparation of the 10th, a curve that
-    # stops before a live prompt, a history of another index object of the same name, and
-    # the two risk reports, which wait for the risk.
+    # stops before a live prompt, and a history of another index object of the same name.
     '=_EvaluateTrades(AQA6,AQA12,AQA13)' = "#ERROR _EvaluateTrades: ValueError: market is over another history of index 'LME Aluminium', expected the one the trades were prepared against"
     '=_EvaluateTrades(AQA6,_CreateMarket(AQA2,_CreateLMEPriceVector(AQA1,AQF1:AQF3,AQG1:AQG3)),AQA4)' = "#ERROR _EvaluateTrades: ValueError: prompt 2026-11-17 has no price, expected a prompt from 2026-11-12 to 2026-11-16, the price vector's first and last anchors; nothing is extrapolated past either"
     '=_PrepareTrades(AOK11,ANS9)' = "#ERROR _PrepareTrades: ValueError: history is over another index, 'LME Aluminium', expected the trades', 'LME Aluminium'"
-    '=_ReportRisk(AQA7,"delta","day")' = "#ERROR _ReportRisk: ValueError: the results' index 'LME Aluminium' is an LME index, expected a futures, Gas Daily or published index; a risk report on an LME index is not supported"
-    '=_AggregateResults(AQA7)' = "#ERROR _AggregateResults: ValueError: results 1 is on index 'LME Aluminium', an LME index, expected a futures, Gas Daily or published index; collecting results on an LME index is not supported"
+    # Issue 385: the desk's result in the risk report. Four observations still live on the
+    # 10th, 0.8 lots of 25 tonnes each on its own observation day, 3.2 in all and 3.04 at
+    # 0.95; the DV01 on the payment day; one row by month and by year; and 2.4 on the 11th.
+    '=TEXTJOIN(",",TRUE,INDEX(_ReportRisk(AQA7,"all","day"),2,0))' = "period,LME Aluminium nominal_delta [LOTS],LME Aluminium delta [LOTS],SOFR USD dv01 [DOLLAR per basis point],LME Aluminium SOFR cross_gamma [LOTS per basis point]"
+    '=TEXTJOIN(",",TRUE,TEXT(DROP(CHOOSECOLS(_ReportRisk(AQA7,"all","day"),1),4),"mm/dd/yyyy"))' = "11/09/2026,11/10/2026,11/11/2026,11/12/2026,11/13/2026,11/20/2026"
+    '=TEXTJOIN(",",TRUE,DROP(CHOOSECOLS(_ReportRisk(AQA7,"nominal_delta","day"),2),3))' = "3.2,0,0.8,0.8,0.8,0.8"
+    '=TEXTJOIN(",",TRUE,ROUND(DROP(CHOOSECOLS(_ReportRisk(AQA7,"delta","day"),2),3),10))' = "3.04,0,0.76,0.76,0.76,0.76"
+    '=TEXTJOIN(",",TRUE,ROUND(DROP(CHOOSECOLS(_ReportRisk(AQA7,"dv01","day"),2),3),10))' = "-0.0260273973,-0.0260273973"
+    '=TEXT(INDEX(_ReportRisk(AQA7,"nominal_delta","month"),5,1),"mm/dd/yyyy")&" "&INDEX(_ReportRisk(AQA7,"nominal_delta","month"),5,2)' = "11/01/2026 3.2"
+    '=TEXT(INDEX(_ReportRisk(AQA7,"delta","year"),5,1),"mm/dd/yyyy")&" "&ROUND(INDEX(_ReportRisk(AQA7,"delta","year"),5,2),10)' = "01/01/2026 3.04"
+    '=TEXTJOIN(",",TRUE,ROUND(DROP(CHOOSECOLS(_ReportRisk(AQA15,"nominal_delta","day"),2),3),10))' = "2.4,0,0,0.8,0.8,0.8"
+    # The five metals collected, AQA16: each in its own column and its own lot, nickel's 6
+    # tonnes. Beside the gas valued the same day, AQA17: the futures index keeps its own
+    # column and its own days, the last three of X26. The desk's result twice is twice a day.
+    '=MID(AQA16,FIND(":",AQA16)+1,18)' = "aggregate_results:"
+    '=TEXTJOIN(",",TRUE,DROP(CHOOSECOLS(util_ReadHandle(AQA16),2),2))' = "LME Aluminium,LME Copper,LME Lead,LME Zinc,LME Nickel"
+    '=TEXTJOIN(",",TRUE,ROUND(DROP(INDEX(_ReportRisk(AQA16,"nominal_delta","month"),4,0),0,1),10))' = "3.2,3.2,3.2,3.2,13.3333333333"
+    '=MID(AQR11,FIND(":",AQR11)+1,18)' = "trade_results:SYX:"
+    '=TEXTJOIN(",",TRUE,DROP(INDEX(_ReportRisk(AQA17,"nominal_delta","day"),2,0),0,1))' = "LME Aluminium nominal_delta [LOTS],LME Copper nominal_delta [LOTS],LME Lead nominal_delta [LOTS],LME Zinc nominal_delta [LOTS],LME Nickel nominal_delta [LOTS],SYX nominal_delta [UNIT]"
+    '=TEXTJOIN(",",TRUE,ROUND(DROP(INDEX(_ReportRisk(AQA17,"nominal_delta","month"),4,0),0,1),10))' = "3.2,3.2,3.2,3.2,13.3333333333,60"
+    '=TEXTJOIN(",",TRUE,TEXT(DROP(CHOOSECOLS(_ReportRisk(AQA17,"nominal_delta","day"),1),4),"mm/dd/yyyy"))' = "11/09/2026,11/10/2026,11/11/2026,11/12/2026,11/13/2026,11/26/2026,11/27/2026,11/30/2026"
+    '=TEXTJOIN(",",TRUE,ROUND(DROP(CHOOSECOLS(_ReportRisk(AQA17,"nominal_delta","day"),7),3),10))' = "60,0,0,0,0,0,20,20,20"
+    '=TEXTJOIN(",",TRUE,DROP(CHOOSECOLS(_ReportRisk(_AggregateResults(VSTACK(AQA7,AQA7)),"nominal_delta","day"),2),3))' = "6.4,0,1.6,1.6,1.6,1.6"
+    # A collection still holds an index to one price vector and every source to one day.
+    '=_AggregateResults(VSTACK(AQA7,AQA9))' = "#ERROR _AggregateResults: ValueError: results 2 is on index 'LME Aluminium' quoted off another price vector than results 1, expected one price vector for one index"
+    '=_AggregateResults(VSTACK(AQA7,AQA15))' = "#ERROR _AggregateResults: ValueError: results 2 is valued on 2026-11-11, expected 2026-11-10, the valuation day of results 1"
     # The payment calendar is the dollar's, whole and alone, ANC2: a business day on it from
     # Thursday 24 December 2026 steps over Christmas Day, a holiday of both calendars, and
     # lands on Monday the 28th, a holiday in London alone; from the 31st over New Year's Day.
@@ -6606,6 +6629,35 @@ $cells = [ordered]@{
     "AQN7" = "=_CreateMarketHistory(AQM7,_CreateFuturesFixings(AQC2,AQD2,AOK7))"
     "AQO7" = "=_CreateMarket(AQN7,_CreateLMEPriceVector(AQM7,AQF1:AQF4,AQG1:AQG4))"
     "AQP7" = "=_EvaluateTrades(_PrepareTrades(_CreateTrades(AOK10,AOK7,APA1:APF1,APA2:APF2,ANC3),AQN7),AQO7,AQA4)"
+    # Issue 385: two collections of results valued the 10th. AQA16 is the five metals. AQA17
+    # is the metals and a small futures result valued the same day: a synthetic gas index of
+    # V26, X26 and Z26 expiring 30-Oct-2026, 30-Nov-2026 and 31-Dec-2026 in AQR1:AQS3, its
+    # schedule in AQR4 and its index in AQR5 on the conventions, the one-unit lot and the
+    # holiday calendar of the last3day example; 60 lots of X26 at 70 in AQU2:AQY2 under that
+    # example's template and headers, the batch in AQU4; the six settles from the 9th back
+    # to the 2nd down AQU6:AQV11; the quotes 74 and 80 in AQS7:AQS8; and the calendar, the
+    # history, the market, the batch prepared and its results in AQR7:AQR11.
+    "AQR1" = "V26"; "AQS1" = "30-Oct-2026"
+    "AQR2" = "X26"; "AQS2" = "30-Nov-2026"
+    "AQR3" = "Z26"; "AQS3" = "31-Dec-2026"
+    "AQR4" = "=_CreateFuturesSchedule(AQR1:AQR3,AQS1:AQS3)"
+    "AQR5" = '=_CreateIndex("SYX","Synthetic gas index valued beside the metals",AQR4,HD1,HE1,"HC1","UNIT",ZU1)'
+    "AQU2" = "1"; "AQV2" = "2-Nov-2026"; "AQW2" = "X26"; "AQX2" = "60"; "AQY2" = "70"
+    "AQU4" = "=_CreateTrades(HJ3,AQR5,HS1:HW1,AQU2:AQY2,ZU1)"
+    "AQU6" = "9-Nov-2026"; "AQV6" = "71"
+    "AQU7" = "6-Nov-2026"; "AQV7" = "70"
+    "AQU8" = "5-Nov-2026"; "AQV8" = "70"
+    "AQU9" = "4-Nov-2026"; "AQV9" = "70"
+    "AQU10" = "3-Nov-2026"; "AQV10" = "70"
+    "AQU11" = "2-Nov-2026"; "AQV11" = "70"
+    "AQS7" = "74"; "AQS8" = "80"
+    "AQR7" = "=_CreateCalendar(_CreateValuationDate(DATE(2026,11,10),0),AQR5)"
+    "AQR8" = "=_CreateMarketHistory(AQR7,_CreateFuturesFixings(AQU6:AQU11,AQV6:AQV11,AQR5))"
+    "AQR9" = '=_CreateMarket(AQR8,_CreatePriceVector("SYX",AQS7:AQS8))'
+    "AQR10" = "=_PrepareTrades(AQU4,AQR8)"
+    "AQR11" = "=_EvaluateTrades(AQR10,AQR9)"
+    "AQA16" = "=_AggregateResults(VSTACK(AQA7,AQP4:AQP7))"
+    "AQA17" = "=_AggregateResults(VSTACK(AQA7,AQP4:AQP7,AQR11))"
 }
 # The one receivable's paid state, bilateral-excel-integration.md: synthetic fixings generated on the
 # UNIT index's own calendar, a settle of 3 on every business day from 1 January 2027 to 3 January
