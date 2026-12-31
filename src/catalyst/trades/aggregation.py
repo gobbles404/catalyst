@@ -52,9 +52,10 @@ from numpy.typing import NDArray
 
 from catalyst.cashflows.valuation import CashflowResults
 from catalyst.globals.discount_curve import DiscountCurve
-from catalyst.index_definitions.index import CodedIndex, ReportingLot
+from catalyst.index_definitions.index import CodedSchedule, Index, ReportingLot
 from catalyst.index_definitions.kind import CODED, Kind, described
 from catalyst.instrumentation.work_counts import WorkCounter
+from catalyst.market.lme_price_vector import LmePriceVector
 from catalyst.market.market_history import MarketHistory
 from catalyst.market_data.price_vector import PriceVector
 from catalyst.trades.contributions import (
@@ -73,7 +74,7 @@ from catalyst.trades.display_axes import (
     places_from,
     rows_through,
 )
-from catalyst.trades.results import CodedLegResults, LegResults, PeriodRisk, TradeResults
+from catalyst.trades.results import LegResults, PeriodRisk, TradeResults
 from catalyst.trades.risk_report import (
     NO_DAYS,
     NOTHING,
@@ -128,10 +129,10 @@ class IndexGroup:
     with no such leg the two lists are one and the totals equal. Which groups a view shows,
     and in what order, is the collection's to say, shown."""
 
-    index: CodedIndex
+    index: Index
     reporting_lot: ReportingLot
     history: MarketHistory
-    price_vector: PriceVector
+    price_vector: PriceVector | LmePriceVector
     occurrences: NDArray[np.intp]
     references: NDArray[np.intp]
     nominal_delta: NDArray[np.float64]
@@ -196,7 +197,7 @@ class CrossGroup:
     with period_cross_gamma_total their totals summed; which groups a view shows is the
     collection's to say, crosses_shown."""
 
-    index: CodedIndex
+    index: Index
     reporting_lot: ReportingLot
     curve: DiscountCurve | None
     word: str | None
@@ -221,13 +222,13 @@ class _Gathered:
     result valued on quotes typed in or a period risk of a result with a derived leg."""
 
     place: int
-    index: CodedIndex
+    index: Index
     reporting_lot: ReportingLot
     history: MarketHistory
-    price_vector: PriceVector
+    price_vector: PriceVector | LmePriceVector
     positions: list[int]
-    dated: list[CodedLegResults]
-    periods: list[CodedLegResults | PeriodRisk]
+    dated: list[LegResults]
+    periods: list[LegResults | PeriodRisk]
 
 
 @dataclass(slots=True)
@@ -237,7 +238,7 @@ class _GatheredCross:
     contributions by reference and by day and those by month and by year, and whether any
     occurrence stands on each, a cleared one having no contribution to show for it."""
 
-    index: CodedIndex
+    index: Index
     reporting_lot: ReportingLot
     curve: DiscountCurve | None
     positions: list[int]
@@ -497,7 +498,7 @@ def _early_lots(
     )
 
 
-def _legs_of(source: Source, k: int) -> tuple[tuple[CodedLegResults, ...], tuple[PeriodRisk, ...]]:
+def _legs_of(source: Source, k: int) -> tuple[tuple[LegResults, ...], tuple[PeriodRisk, ...]]:
     """A source's legs and its period risks: a batch of trades', the risks none unless a leg
     was valued on a market made from other markets; and neither for a batch of cashflows,
     which has no index, history or price vector and joins no index group and no cross
@@ -510,8 +511,7 @@ def _legs_of(source: Source, k: int) -> tuple[tuple[CodedLegResults, ...], tuple
             index = source.legs[0].prepared.encoded.leg.index
             match index.kind:
                 case Kind.FUTURES | Kind.GAS_DAILY | Kind.PUBLISHED:
-                    legs = cast(tuple[CodedLegResults, ...], source.legs)  # the kind said
-                    return legs, source.period_risks
+                    return source.legs, source.period_risks
                 case Kind.LME:
                     raise ValueError(
                         f"results {k + 1} is on index {index.name!r}, "
@@ -531,10 +531,10 @@ def _joined(
     by_identity: dict[int, int],
     by_name: dict[str, int],
     k: int,
-    ix: CodedIndex,
+    ix: Index,
     lot: ReportingLot,
     history: MarketHistory,
-    vector: PriceVector,
+    vector: PriceVector | LmePriceVector,
 ) -> _Gathered:
     """The group of an index object, made when the object is first met and joined after: a
     distinct index object whose name a group already has is refused, and an occurrence over
@@ -706,7 +706,7 @@ def _grouped_by_curve(
 
 
 def _period_share(
-    member: CodedLegResults | PeriodRisk,
+    member: LegResults | PeriodRisk,
 ) -> tuple[
     NDArray[np.datetime64],
     NDArray[np.float64],
@@ -794,7 +794,7 @@ def _index_group(gathered: _Gathered, counter: WorkCounter) -> IndexGroup:
     discounted_total = sum([m.delta_total for m in members])
     period_total = sum([share[6] for share in shares])
     period_discounted_total = sum([share[7] for share in shares])
-    codes = ix.schedule.codes
+    codes = cast(CodedSchedule, ix.schedule).codes  # _legs_of let no other kind in
     for measure, by_reference, by_day, by_month, by_year, in_all, in_all_periods in (
         ("nominal delta", lots, daily, monthly, yearly, total, period_total),
         (
@@ -910,7 +910,7 @@ def _joined_cross(
     where: dict[tuple[int, int | None], int],
     shown: tuple[list[int], list[int]],
     k: int,
-    ix: CodedIndex,
+    ix: Index,
     lot: ReportingLot,
     c: CrossContribution | None,
     *,
@@ -1050,7 +1050,7 @@ def _cross_group(
     total = sum([m.cross_gamma_total for m in dated])  # compensated, inf kept
     period_total = sum([m.cross_gamma_total for m in periods])
     word = words[id(curve)]
-    codes = ix.schedule.codes
+    codes = cast(CodedSchedule, ix.schedule).codes  # _legs_of let no other kind in
     where, value = _outrun(
         (
             ("for contract", lambda b: codes[int(references[b])], by_reference),
