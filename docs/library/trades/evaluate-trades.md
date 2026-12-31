@@ -125,7 +125,7 @@ The desk's three checks, in dollars a tonne and dollars:
 | 11/10/2026, the 11/12 prompt raised to 2,750 | Monday 2,500 | Tuesday 2,750, the rest 2,600 | 2,610 | 11,000 | 10,450 |
 | 11/11/2026 | Monday 2,500, Tuesday 2,550 | the three left at 2,600 | 2,570 | 7,000 | 6,650 |
 
-The amount is 100 tonnes times the average less 2,500; the NPV is the amount times 0.95. The average is no column: it is `=AVERAGE()` over the five `observation_price` cells below.
+The amount is 100 tonnes times the average less 2,500; the NPV is the amount times 0.95. The average is no column: it is `=AVERAGE()` over the `observation_price` cells of one calculation window, here the five below.
 
 - **A quote moves: the prepared batch is reused.** A new price makes a new vector and a new market over the same history, and `AH_results` recalculates from `AH_prepared` as it is. No day is placed, no fixing read and no prompt looked up again.
 - **A fixing is corrected, or the valuation date moves: the batch is prepared again, never booked again.** Either makes a new history. Results asked of the old prepared batch against the new market are refused: `market is over another history of index 'LME Aluminium', expected the one the trades were prepared against`. On a sheet the formulas name each other's cells, so this happens by itself.
@@ -137,13 +137,16 @@ The amount is 100 tonnes times the average less 2,500; the NPV is the amount tim
 
 ### Reading an LME result back
 
-`util_ReadHandle(AH_results)` spills one row per observation day. Its columns are of three kinds, and only the first adds down a column.
+`util_ReadHandle(AH_results)` spills one row for each observation day of each payment group. A **payment group** is the tickets that share a calculation window, a payment date and a discount curve key, the row's `booked_period`, `payment_date` and `discount_curve_key`. The desk's one ticket is one group, so five rows; tickets that share all three share their rows, and tickets that differ in one of them show each day once for each group.
 
-| Kind | Columns | How to read it |
+The number columns are of four kinds, and each is counted its own way down a column:
+
+| Kind | Columns | Down a column |
 |---|---|---|
-| the observation's own | `observation_date`, `is_fixed`, `observation_coefficient`, `observation_price`, `floating_contribution`, `live_coefficient`, `live_lots`, `live_contribution` | this day's and no other's |
-| the Cash prompt's, repeated | `pricing_contract`, `contract_sensitivity`, `contract_discounted_sensitivity`, `contract_nominal_delta`, `contract_delta`, `contract_cross_gamma` | the prompt's whole number, shown again on every row read on that prompt; take it once a prompt and never sum it down the column |
-| the payment's, once | `payment_amount`, `group_npv`, `group_dv01` | on the payment's first row, a dash below |
+| the observation's own exposure and amount | `observation_coefficient`, `floating_contribution`, `live_coefficient`, `live_lots`, `live_contribution` | **adds**: a row is one day of one group and no other's, so `SUM` is the batch's |
+| the observation's own price | `observation_price` | **averages, inside one calculation window**: `AVERAGE` over one `booked_period`'s rows is that window's average; a sum of prices, or an average across two windows, is nothing's price |
+| the Cash prompt's, repeated | `contract_sensitivity`, `contract_discounted_sensitivity`, `contract_nominal_delta`, `contract_delta`, `contract_cross_gamma` | **never adds**: it is the batch's whole number for the prompt in `pricing_contract`, shown again on every row read on that prompt, in every group; count it once a prompt |
+| the payment group's, once | `payment_amount`, `group_npv`, `group_dv01` | **adds**: each stands on its group's first row with a dash on the group's other rows, so `SUM` counts every group once, and the `group_npv` cells summed are the mark; a group paid already keeps its `payment_amount`, which is cash by then, and shows 0 of `group_npv` |
 
 Valued 11/10/2026:
 
@@ -156,6 +159,26 @@ Valued 11/10/2026:
 | 11/17/2026 | 11/13/2026 | FALSE | 20 | 2,600 | 52,000 | 20 | 19 | - | - |
 
 Monday and Tuesday are both read on the 11/12/2026 prompt, and only Tuesday is still live. So `live_coefficient` is 0 on Monday's row and 20 on Tuesday's: that is each day's own exposure. `contract_sensitivity` is the prompt's exposure, Tuesday's 20 tonnes alone, and it shows on both rows because both are read on that prompt; discounted at 0.95 it is 19. A move of one dollar a tonne in the 11/12/2026 prompt therefore moves the NPV by 19 dollars, not 38, and moves nothing of Monday's 50,000. On 11/09/2026, with both days live, the same two rows would each show 40.
+
+**Two payment groups.** Book the desk's ticket twice in one batch, 1001 paid 11/19/2026 at a factor of 0.955 and 1002 paid 11/20/2026 at 0.95. They share the window and not the payment date, so they are two groups and ten rows, valued 11/10/2026:
+
+| pricing_contract | observation_date | payment_date | live_coefficient | floating_contribution | contract_sensitivity | contract_discounted_sensitivity | payment_amount | group_npv |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| 11/12/2026 | 11/09/2026 | 11/19/2026 | 0 | 50,000 | 40 | 38.1 | 10,000 | 9,550 |
+| 11/12/2026 | 11/10/2026 | 11/19/2026 | 20 | 54,000 | 40 | 38.1 | - | - |
+| 11/13/2026 | 11/11/2026 | 11/19/2026 | 20 | 52,000 | 40 | 38.1 | - | - |
+| 11/16/2026 | 11/12/2026 | 11/19/2026 | 20 | 52,000 | 40 | 38.1 | - | - |
+| 11/17/2026 | 11/13/2026 | 11/19/2026 | 20 | 52,000 | 40 | 38.1 | - | - |
+| 11/12/2026 | 11/09/2026 | 11/20/2026 | 0 | 50,000 | 40 | 38.1 | 10,000 | 9,500 |
+| 11/12/2026 | 11/10/2026 | 11/20/2026 | 20 | 54,000 | 40 | 38.1 | - | - |
+| 11/13/2026 | 11/11/2026 | 11/20/2026 | 20 | 52,000 | 40 | 38.1 | - | - |
+| 11/16/2026 | 11/12/2026 | 11/20/2026 | 20 | 52,000 | 40 | 38.1 | - | - |
+| 11/17/2026 | 11/13/2026 | 11/20/2026 | 20 | 52,000 | 40 | 38.1 | - | - |
+
+- **The observations add.** `live_coefficient` sums to 160, the batch's live tonnes, and `floating_contribution` to 520,000.
+- **A prompt is counted once.** Each prompt has 20 live tonnes in each group, so its `contract_sensitivity` is 40, and discounted 20 at 0.955 with 20 at 0.95, 38.1. The 11/12/2026 prompt's 40 stands on four rows, Monday's and Tuesday's of each group. Taken once a prompt the four prompts make 160, the live tonnes again; summed down the column they make 400, which is nothing's exposure.
+- **The payment groups add.** `payment_amount` sums to 20,000 and `group_npv` to 19,050, the mark [`_ReportValues`](report-values.md) shows. `group_dv01` sums the same way.
+- **The average is a window's.** Both groups are the one window, so `AVERAGE` over either group's five `observation_price` cells is 2,600. Two tickets over different periods are two windows, and each is averaged over its own rows.
 
 `contract_nominal_delta` and `contract_delta` are the same two numbers in lots of the index's reporting lot, 0.8 and 0.76 of a 25 tonne lot, and repeat the same way. `pricing_contract` is an Excel date, as in the prepared batch's readback, beside `observation_date` and never in its place.
 
