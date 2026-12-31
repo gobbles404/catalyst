@@ -28,7 +28,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
 from functools import partial
-from typing import Final, assert_never, cast
+from typing import Final, Generic, TypeVar, assert_never, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -42,9 +42,10 @@ from catalyst.index_definitions.date_offsets import Instruction, shift_days
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
 from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
-from catalyst.index_definitions.index import CodedIndex
+from catalyst.index_definitions.index import CodedIndex, CodedSchedule, Index, Schedule
 from catalyst.index_definitions.index_conventions import CURRENCY, POWER
-from catalyst.index_definitions.kind import Kind, named
+from catalyst.index_definitions.kind import CodedKind, Kind, named
+from catalyst.index_definitions.lme_schedule import LmeSchedule
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.index_definitions.sheet_days import SHEET_FIRST_DAY, SHEET_LAST_DAY
 from catalyst.instrumentation.work_counts import WorkCounter
@@ -124,6 +125,17 @@ PRICE_REDUCTIONS: Final = "price_reductions"  # the reductions formed: each leg'
 # weight's exponent, the weights and the price, six on one index; and on a pair each leg's
 # largest price, eleven
 
+# The schedule and the kind of the index a leg prices on, the index's own two type
+# parameters declared again here: a quote's leg and request are typed by them, as a
+# batch of trades' are.
+S_co = TypeVar(
+    "S_co",
+    bound=FuturesSchedule | GasDailySchedule | PublishedSchedule | LmeSchedule,
+    covariant=True,
+    default=Schedule,
+)
+K_co = TypeVar("K_co", bound=Kind, covariant=True, default=Kind)
+
 
 class Pricing(Enum):
     """Which one price a quote or a request asks for, since fit-to-curve-price.md, the caller's
@@ -194,7 +206,7 @@ class Period:
 
 
 @dataclass(frozen=True, slots=True)
-class Leg:
+class Leg(Generic[S_co, K_co]):
     """One index's side of a request, since issue 294: the index and its schedule; contract[k]
     the k-th component's row of that schedule, a month's own contract or the contract pricing a
     window's first day, read for nothing that prices; the observations the leg's method gives
@@ -206,8 +218,8 @@ class Leg:
     restates the leg's price in the unit the answer is in, and its negative on the second
     leg, the one taken away, the_coefficients."""
 
-    index: CodedIndex
-    schedule: TradeSchedule
+    index: Index[S_co, K_co]
+    schedule: S_co
     contract: NDArray[np.intp]
     observations: Observations
     references: NDArray[np.intp]
@@ -215,7 +227,7 @@ class Leg:
 
 
 @dataclass(frozen=True, slots=True)
-class Request:
+class Request(Generic[S_co, K_co]):
     """What a quote prices, resolved once and read for nothing else: the legs, one per index,
     each its index and schedule with the components' rows, observations and pricing references;
     the terms; the period, the days each component covers; each component's quantity, one or
@@ -224,13 +236,13 @@ class Request:
     payment day, None for a physical one, which pays on no day. No history, price, factor or
     valuation day: those are the markets', read when the request is priced."""
 
-    legs: tuple[Leg, ...]
+    legs: tuple[Leg[S_co, K_co], ...]
     terms: Terms
     period: Period
     quantity: NDArray[np.float64]
     payment_date: NDArray[np.datetime64] | None
 
-    def component(self, k: int) -> str:
+    def component(self: "CodedRequest", k: int) -> str:
         """The k-th component as a refusal names it: a month's contract code, the first leg's
         schedule's spelling, or a window's two dates."""
         first = self.legs[0]
@@ -243,6 +255,12 @@ class Request:
         sum it prices, and a spread's by `-`, the difference, as a batch of trades names its
         own; read by nothing that decides."""
         return ("-" if self.terms.spread else "+").join([leg.index.name for leg in self.legs])
+
+
+# A leg and a request on indexes whose schedules list their contracts by code. Written
+# bare, each is one on an index of any kind.
+type CodedLeg = Leg[CodedSchedule, CodedKind]
+type CodedRequest = Request[CodedSchedule, CodedKind]
 
 
 def component_words(
@@ -806,7 +824,7 @@ def the_request(
     counter: WorkCounter,
     dated: bool,
     months: tuple[NDArray[np.int64] | None, ...],
-) -> Request:
+) -> CodedRequest:
     """A quote's request from its resolved period, the steps a label and two dates share, each
     leg made the same way on its own index: the observations by the leg's method over each
     component's days, a window's over the whole of it, `dated` saying whether the period is a
@@ -825,7 +843,7 @@ def the_request(
     def component(k: int) -> str:
         return component_words(naming, first_contract, period, k)
 
-    legs: list[Leg] = []
+    legs: list[CodedLeg] = []
     for (index, schedule, _, chosen, field), contract, coefficient, held in zip(
         sides, contracts, coefficients, months, strict=True
     ):
@@ -983,7 +1001,7 @@ def on_one_day(markets: tuple[CodedMarket, ...]) -> None:
 
 
 def priced(
-    request: Request,
+    request: CodedRequest,
     markets: tuple[CodedMarket, ...],
     curve: DiscountCurve | None,
     pricing: Pricing,
@@ -1159,7 +1177,7 @@ def weighed_price(
 
 
 def component_prices(
-    request: Request, markets: tuple[CodedMarket, ...], counter: WorkCounter
+    request: CodedRequest, markets: tuple[CodedMarket, ...], counter: WorkCounter
 ) -> tuple[NDArray[np.float64], ...]:
     """Each leg's price of each component on the request's markets, one array per leg and one
     market per leg in leg order, the step

@@ -56,7 +56,7 @@ from catalyst.index_definitions.index import ReportingLot
 from catalyst.index_definitions.kind import Kind, with_holiday_calendar
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.instrumentation.work_counts import WorkCounter
-from catalyst.quoting.request import Leg, not_expired, the_factors
+from catalyst.quoting.request import CodedLeg, not_expired, the_factors
 from catalyst.quoting.rfq import Rfq
 from catalyst.trades.preparation import on_the_calendar
 from catalyst.trades.terms import reporting_lot_of
@@ -245,7 +245,7 @@ def _the_magnitude(
     return _Magnitude(place, contracts, live, lots, whole)
 
 
-def _the_fixed(leg: Leg, valuation_date: ValuationDate) -> NDArray[np.bool_]:
+def _the_fixed(leg: CodedLeg, valuation_date: ValuationDate) -> NDArray[np.bool_]:
     """Which of a leg's observations have fixed on the valuation date, by the calendar's own
     rule for the leg's kind of index, read on the leg's own days with no calendar made. A
     futures day or a published print dated before the valuation day has fixed, fixed_days.
@@ -284,7 +284,7 @@ def _by_contract(
 
 
 def _signed(
-    leg: Leg,
+    leg: CodedLeg,
     lot: ReportingLot,
     codes: tuple[str, ...],
     nominal: NDArray[np.float64],
