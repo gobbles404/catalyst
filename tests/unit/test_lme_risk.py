@@ -39,6 +39,8 @@ from test_lme_valuation import (
     DESK,
     ELEVENTH,
     ENTRY,
+    JUNE_8,
+    LEAD,
     MONDAY,
     PAYS,
     TENTH,
@@ -250,6 +252,36 @@ def test_a_december_observation_with_a_january_prompt_is_decembers_day_and_janua
     assert view.columns[0].tolist() == pytest.approx([third, 2 * third], rel=1e-15)
     assert view.columns[2].tolist() == pytest.approx([0.0, dv01], rel=1e-12)
     assert view.totals[0] == pytest.approx(4.0, rel=1e-15)
+
+
+def test_an_unlisted_prompts_exposure_stands_on_its_own_date_in_the_report_and_collected() -> None:
+    # Issue 384's lead example, valued 24 December 2026: Tuesday 8 June 2027's Cash prompt
+    # is Thursday the 10th, which the exchange does not list that day and the curve prices
+    # on the line between 2 June and the 16th. The exposure is the 10th's all the same.
+    batch = booked(index=LEAD, fields=JUNE_8)
+    history = history_of("2026-12-24", {}, LEAD)
+    market = market_of(history, {"2026-12-30": 2500.0, "2027-06-02": 2600.0, "2027-06-16": 2740.0})
+    results = trade_results(
+        prepared_on(batch, history),
+        (market,),
+        WorkCounter(),
+        curves("2026-12-24", pays="2027-06-15"),
+    )
+    listed = history.calendar.prompts
+    assert listed is not None
+    at = int(np.searchsorted(listed.dates, day("2027-06-10")))
+    assert str(listed.dates[at]) == "2027-06-10" and not listed.is_listed[at]
+    # One observation holds the whole 100 tonnes: 4 lots of lead's 25, on 8 June by day
+    # and in June by month, the seventh month from December.
+    by_day = results.report(Risk.NOMINAL_DELTA, Bucket.DAY)
+    assert (days(by_day), by_day.columns[0].tolist()) == (["2027-06-08"], [4.0])
+    by_month = results.report(Risk.NOMINAL_DELTA, Bucket.MONTH)
+    assert days(by_month)[0] == "2026-12-01" and days(by_month)[-1] == "2027-06-01"
+    assert by_month.columns[0].tolist() == [0.0] * 6 + [4.0]
+    (group,) = collected(results, results).index_groups
+    assert group.prompts is not None
+    assert [str(d) for d in group.prompts] == ["2027-06-10"]
+    assert group.nominal_delta.tolist() == [8.0]
 
 
 # --- each metal in its own lot, and an index that reports in tonnes -------------------------------
