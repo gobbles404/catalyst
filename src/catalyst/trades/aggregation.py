@@ -20,6 +20,15 @@ whatever their order, the totals the saved scalars summed the same compensated w
 groups it sums nothing, the lots of one index never added to another's, nor the DV01 of one
 curve and currency unit to another's, nor the cross-gamma of one index and curve to another
 pair's.
+Since issue 385 a result on an LME index is a source like any other. Its contracts are Cash
+prompt dates, and each batch numbers its own, the dates its observations were booked with:
+two batches' reference rows are not one axis, and their dates are. So an LME index group and
+its cross groups unite the occurrences' references by date, each occurrence's rows read once
+as the dates they stand for, and keep the united dates beside the sums, as prompts. By day,
+by month and by year an LME occurrence's saved axes are dates already and are united as any
+index's. The rest is every group's: one history and one price vector for one index, an LME
+index's the vector its market was made with, and as many discount curves as the sources
+were valued on.
 Every occurrence counts, a repeated result twice. The report
 axes, the union of the groups' observation axes, the union of their payment axes and the union of
 both, are made here with every group's places on them, so that a report copies through saved
@@ -53,7 +62,7 @@ from numpy.typing import NDArray
 from catalyst.cashflows.valuation import CashflowResults
 from catalyst.globals.discount_curve import DiscountCurve
 from catalyst.index_definitions.index import CodedSchedule, Index, ReportingLot
-from catalyst.index_definitions.kind import CODED, Kind, described
+from catalyst.index_definitions.kind import Kind
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.lme_price_vector import LmePriceVector
 from catalyst.market.market_history import MarketHistory
@@ -102,6 +111,9 @@ AGGREGATE_REDUCTIONS = "aggregate_reductions"  # compensated sums of saved vecto
 REPORT_COORDINATES = (
     "report_coordinates"  # entries of the report axes saved, over the three buckets
 )
+# Since issue 385, on an LME index: references read as the Cash prompt dates they stand for,
+# one per reference of an occurrence, for the lots and again for each curve's cross-gamma.
+PROMPTS_DATED = "prompts_dated"
 
 # A source of a collection: an evaluated batch of trades, or since named-curves-slice-2.md a
 # valued batch of cashflows, which contributes its DV01 and nothing else.
@@ -127,7 +139,14 @@ class IndexGroup:
     their saved totals summed. A leg valued on a derived market is in its own index's days
     and in its sources' months and years, never in both for one index; for a collection
     with no such leg the two lists are one and the totals equal. Which groups a view shows,
-    and in what order, is the collection's to say, shown."""
+    and in what order, is the collection's to say, shown.
+
+    Since issue 385 prompts, on an LME index: the union of the occurrences' Cash prompt
+    dates, increasing, each once, the dates the lots by reference stand on, and references
+    the rows of it, as a leg's are the rows of its own booked prompts. The occurrences are
+    united by these dates and never by their own rows, each batch numbering its own. None
+    on an index whose schedule lists its contracts by code, where references are rows of
+    that schedule."""
 
     index: Index
     reporting_lot: ReportingLot
@@ -150,6 +169,7 @@ class IndexGroup:
     discounted_yearly_lots: NDArray[np.float64]
     period_nominal_delta_total: float
     period_delta_total: float
+    prompts: NDArray[np.datetime64] | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -195,7 +215,9 @@ class CrossGroup:
     the legs' on the index, and those by month and by year the legs' of results valued on
     quotes typed in and the period risks' of results with a leg valued on a derived market,
     with period_cross_gamma_total their totals summed; which groups a view shows is the
-    collection's to say, crosses_shown."""
+    collection's to say, crosses_shown. Since issue 385 prompts, as an index group's: on an
+    LME index the united Cash prompt dates the cross-gamma by reference stands on,
+    references the rows of it, and None on an index with contract codes or on no curve."""
 
     index: Index
     reporting_lot: ReportingLot
@@ -212,6 +234,7 @@ class CrossGroup:
     years: NDArray[np.datetime64]
     cross_gamma_by_year: NDArray[np.float64]
     period_cross_gamma_total: float
+    prompts: NDArray[np.datetime64] | None
 
 
 @dataclass(slots=True)
@@ -236,7 +259,9 @@ class _GatheredCross:
     """A cross group while its contributions are gathered: the index, its reporting lot and
     the curve, none for a cleared pair, the positions of the sources contributing, the
     contributions by reference and by day and those by month and by year, and whether any
-    occurrence stands on each, a cleared one having no contribution to show for it."""
+    occurrence stands on each, a cleared one having no contribution to show for it; and
+    booked, beside each dated contribution, the Cash prompt dates its leg was booked with,
+    what its references are rows of on an LME index, None on an index with codes."""
 
     index: Index
     reporting_lot: ReportingLot
@@ -246,6 +271,7 @@ class _GatheredCross:
     periods: list[CrossContribution]
     by_day: bool
     by_period: bool
+    booked: list[NDArray[np.datetime64] | None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -498,28 +524,15 @@ def _early_lots(
     )
 
 
-def _legs_of(source: Source, k: int) -> tuple[tuple[LegResults, ...], tuple[PeriodRisk, ...]]:
+def _legs_of(source: Source) -> tuple[tuple[LegResults, ...], tuple[PeriodRisk, ...]]:
     """A source's legs and its period risks: a batch of trades', the risks none unless a leg
     was valued on a market made from other markets; and neither for a batch of cashflows,
     which has no index, history or price vector and joins no index group and no cross
-    group. A batch of trades is on indexes whose schedules list their contracts by code,
-    which a group's columns are read by: one on an LME index, whose contracts are prompt
-    dates, is refused by its place, counted from one as k + 1, and its index's name, an
-    LME index being booked alone."""
+    group. A batch of trades is on indexes of any kind, since issue 385 an LME index
+    among them."""
     match source:
         case TradeResults():
-            index = source.legs[0].prepared.encoded.leg.index
-            match index.kind:
-                case Kind.FUTURES | Kind.GAS_DAILY | Kind.PUBLISHED:
-                    return source.legs, source.period_risks
-                case Kind.LME:
-                    raise ValueError(
-                        f"results {k + 1} is on index {index.name!r}, "
-                        f"{described(index.kind, 'index')}, expected {CODED} index; "
-                        "collecting results on an LME index is not supported"
-                    )
-                case _:
-                    assert_never(index.kind)
+            return source.legs, source.period_risks
         case CashflowResults():
             return (), ()
         case _:
@@ -596,7 +609,7 @@ def _grouped_by_index(
                 f"results {k + 1} is valued on {source.as_of}, expected {as_of}, the valuation "
                 "day of results 1"
             )
-        legs, risks = _legs_of(source, k)
+        legs, risks = _legs_of(source)
         for leg in legs:  # each leg its index's, a pair in two groups
             terms = leg.prepared.encoded.leg
             own = _joined(
@@ -757,12 +770,20 @@ def _index_group(gathered: _Gathered, counter: WorkCounter) -> IndexGroup:
     no year, empty axes and nothing summed."""
     ix = gathered.index
     members = gathered.dated
+    prompts: NDArray[np.datetime64] | None = None
     if members:
-        references, (lots, discounted) = _summed(
-            [m.prepared.encoded.references for m in members],
-            ([m.nominal_delta for m in members], [m.delta for m in members]),
-            counter,
-        )
+        rows = [m.prepared.encoded.references for m in members]
+        vectors = ([m.nominal_delta for m in members], [m.delta for m in members])
+        match ix.kind:
+            case Kind.FUTURES | Kind.GAS_DAILY | Kind.PUBLISHED:
+                references, (lots, discounted) = _summed(rows, vectors, counter)
+            case Kind.LME:
+                booked = [m.prepared.encoded.leg.prompts for m in members]
+                prompts, references, (lots, discounted) = _summed_by_prompt(
+                    booked, rows, vectors, counter
+                )
+            case _:
+                assert_never(ix.kind)
         days, (daily, discounted_daily) = _summed(
             [m.prepared.encoded.days for m in members],
             (
@@ -794,7 +815,9 @@ def _index_group(gathered: _Gathered, counter: WorkCounter) -> IndexGroup:
     discounted_total = sum([m.delta_total for m in members])
     period_total = sum([share[6] for share in shares])
     period_discounted_total = sum([share[7] for share in shares])
-    codes = cast(CodedSchedule, ix.schedule).codes  # _legs_of let no other kind in
+    # How a refusal names a reference: a contract by its code, or an LME prompt by its date.
+    by = "for contract" if prompts is None else "for prompt"
+    codes = cast(CodedSchedule, ix.schedule).codes if prompts is None else ()
     for measure, by_reference, by_day, by_month, by_year, in_all, in_all_periods in (
         ("nominal delta", lots, daily, monthly, yearly, total, period_total),
         (
@@ -809,7 +832,11 @@ def _index_group(gathered: _Gathered, counter: WorkCounter) -> IndexGroup:
     ):
         where, value = _outrun(
             (
-                ("for contract", lambda b: codes[int(references[b])], by_reference),
+                (
+                    by,
+                    lambda b: codes[int(references[b])] if prompts is None else prompts[b],
+                    by_reference,
+                ),
                 ("on", lambda b: days[b], by_day),
                 ("in the contract month from", lambda b: months[b], by_month),
                 ("in the contract year from", lambda b: years[b], by_year),
@@ -848,6 +875,7 @@ def _index_group(gathered: _Gathered, counter: WorkCounter) -> IndexGroup:
         discounted_yearly,
         period_total,
         period_discounted_total,
+        prompts,
     )
 
 
@@ -913,6 +941,7 @@ def _joined_cross(
     ix: Index,
     lot: ReportingLot,
     c: CrossContribution | None,
+    booked: NDArray[np.datetime64] | None,
     *,
     by_day: bool,
     by_period: bool,
@@ -921,13 +950,16 @@ def _joined_cross(
     occurrence's on no curve and nothing gathered for it: the group made when the pair is
     first met, the source's position joined once, and the contribution standing by reference
     and by day, by month and by year, or both, as its caller says; the group's place joins
-    the places each view shows when that view first meets it."""
+    the places each view shows when that view first meets it. booked is the Cash prompt
+    dates the contribution's leg was booked with, kept beside a contribution that stands
+    by reference: a leg's on an LME index, since issue 385, and None for any other leg
+    and for a period risk."""
     key = (id(ix), None if c is None else id(c.curve))
     g = where.get(key)
     if g is None:
         where[key] = g = len(groups)
         groups.append(
-            _GatheredCross(ix, lot, None if c is None else c.curve, [k], [], [], False, False)
+            _GatheredCross(ix, lot, None if c is None else c.curve, [k], [], [], False, False, [])
         )
     group = groups[g]
     if group.positions[-1] != k:
@@ -938,6 +970,7 @@ def _joined_cross(
         group.by_day = True
         if c is not None:
             group.dated.append(c)
+            group.booked.append(booked)
     if by_period:
         if not group.by_period:
             shown[1].append(g)
@@ -963,7 +996,7 @@ def _grouped_by_index_and_curve(
     where: dict[tuple[int, int | None], int] = {}
     shown: tuple[list[int], list[int]] = ([], [])
     for k, source in enumerate(results):
-        legs, risks = _legs_of(source, k)
+        legs, risks = _legs_of(source)
         for leg in legs:  # each leg its index's pairs, two-index-fixed-float.md
             terms = leg.prepared.encoded.leg
             for c in leg.cross_contributions or (None,):
@@ -975,6 +1008,7 @@ def _grouped_by_index_and_curve(
                     terms.index,
                     terms.reporting_lot,
                     c,
+                    terms.prompts,
                     by_day=True,
                     by_period=not risks,  # on quotes typed in: its months and years its own
                 )
@@ -989,6 +1023,7 @@ def _grouped_by_index_and_curve(
                     ix,
                     risk.reporting_lot,
                     c,
+                    None,
                     by_day=False,
                     by_period=True,
                 )
@@ -1026,13 +1061,23 @@ def _cross_group(
             NO_DAYS,
             NOTHING,
             0.0,
+            None,
         )
     # Contributions on this curve: the four vectors were made with the axes beside them.
     dated, periods = gathered.dated, gathered.periods
+    prompts: NDArray[np.datetime64] | None = None
     if dated:
-        references, (by_reference,) = _summed(
-            [m.references for m in dated], ([m.cross_gamma for m in dated],), counter
-        )
+        rows = [m.references for m in dated]
+        vectors = ([m.cross_gamma for m in dated],)
+        match ix.kind:
+            case Kind.FUTURES | Kind.GAS_DAILY | Kind.PUBLISHED:
+                references, (by_reference,) = _summed(rows, vectors, counter)
+            case Kind.LME:
+                prompts, references, (by_reference,) = _summed_by_prompt(
+                    gathered.booked, rows, vectors, counter
+                )
+            case _:
+                assert_never(ix.kind)
         days, (by_day,) = _summed(
             [m.days for m in dated], ([m.cross_gamma_by_day for m in dated],), counter
         )
@@ -1050,10 +1095,16 @@ def _cross_group(
     total = sum([m.cross_gamma_total for m in dated])  # compensated, inf kept
     period_total = sum([m.cross_gamma_total for m in periods])
     word = words[id(curve)]
-    codes = cast(CodedSchedule, ix.schedule).codes  # _legs_of let no other kind in
+    # How a refusal names a reference: a contract by its code, or an LME prompt by its date.
+    by = "for contract" if prompts is None else "for prompt"
+    codes = cast(CodedSchedule, ix.schedule).codes if prompts is None else ()
     where, value = _outrun(
         (
-            ("for contract", lambda b: codes[int(references[b])], by_reference),
+            (
+                by,
+                lambda b: codes[int(references[b])] if prompts is None else prompts[b],
+                by_reference,
+            ),
             ("on", lambda b: days[b], by_day),
             ("in the contract month from", lambda b: months[b], by_month),
             ("in the contract year from", lambda b: years[b], by_year),
@@ -1086,7 +1137,29 @@ def _cross_group(
         years,
         by_year,
         period_total,
+        prompts,
     )
+
+
+def _summed_by_prompt(
+    booked: Sequence[NDArray[np.datetime64] | None],
+    rows: list[NDArray[np.intp]],
+    vectors: tuple[list[NDArray[np.float64]], ...],
+    counter: WorkCounter,
+) -> tuple[NDArray[np.datetime64], NDArray[np.intp], tuple[NDArray[np.float64], ...]]:
+    """An LME group's vectors by reference summed onto the union of its occurrences' Cash
+    prompt dates, issue 385. A batch numbers its own prompts, the dates its observations
+    were booked with, so two batches' rows are not one axis and their dates are: each
+    occurrence's rows are read once as the dates they stand for, one gather an occurrence
+    off the prompts its leg was booked with, the dates read reported, and _summed unites
+    them and sums as it does any saved axis, so a prompt two batches share is one entry
+    and one only one of them holds is its own. The united dates, frozen, the rows of them,
+    and the sums."""
+    dates = [cast(NDArray[np.datetime64], own)[at] for own, at in zip(booked, rows, strict=True)]
+    counter.hit(PROMPTS_DATED, sum([each.size for each in dates]))
+    prompts, sums = _summed(dates, vectors, counter)
+    prompts.setflags(write=False)
+    return prompts, np.arange(prompts.size), sums
 
 
 def _summed(

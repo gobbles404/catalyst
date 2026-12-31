@@ -18,7 +18,7 @@ from catalyst.globals.discount_curve import DiscountCurve
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
 from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.index import CodedIndex, CodedSchedule, ReportingLot, Schedule
-from catalyst.index_definitions.kind import CODED, CodedKind, Kind, LmeKind, described
+from catalyst.index_definitions.kind import CodedKind, Kind, LmeKind
 from catalyst.index_definitions.lme_schedule import LmeSchedule
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.market.lme_price_vector import LmePriceVector
@@ -254,19 +254,10 @@ class TradeResults(Generic[S_co, K_co, V_co]):
         """The content of the risk report asked for, since #180: risk_view's selection of this
         result's saved vectors and totals by reference, what _ReportRisk formats for a result as for
         a collection, whose record answers the same question over its own saved views. Selects, and
-        nothing else. A result on an LME index, whose contracts are prompt dates, is
-        refused by its index's name: the report's columns are read by contract code."""
-        index = self.legs[0].prepared.encoded.leg.index  # an LME index is booked alone
-        match index.kind:
-            case Kind.FUTURES | Kind.GAS_DAILY | Kind.PUBLISHED:
-                return risk_view(self, risk, bucket)
-            case Kind.LME:
-                raise ValueError(
-                    f"the results' index {index.name!r} is {described(index.kind, 'index')}, "
-                    f"expected {CODED} index; a risk report on an LME index is not supported"
-                )
-            case _:
-                assert_never(index.kind)
+        nothing else, on an index of any kind: a result on an LME index, since issue 385,
+        reads as any one-index result does, its saved vectors standing on dates and no
+        column being read by a contract's code."""
+        return risk_view(self, risk, bucket)
 
 
 # One leg's results and a batch's on indexes whose schedules list their contracts by code,
@@ -309,6 +300,13 @@ def risk_view(results: TradeResults, risk: Risk, bucket: Bucket) -> RiskView:
     A pair, since two-index-fixed-float.md's third pull request, reads as the collection of its
     two legs would, _pair_view's, each leg's deltas and cross-gamma under its own index and
     the DV01 the trade's.
+
+    A result on an LME index, since issue 385, takes the one-leg path as it is. By day its
+    lots stand on the observation days, a fixed day's nothing. By month and by year they
+    stand on the months and years of the Cash prompts its observations were booked with,
+    the encoding's contract months: a December observation whose prompt is in January is
+    in January's row. Its DV01 stands on the payment days. No code is read on that path,
+    so nothing here asks the index's kind.
 
     A result with a leg valued on a derived market, since issue 345, reads by month and by
     year off its period_risks, _source_period_view's: a block of columns per index the
