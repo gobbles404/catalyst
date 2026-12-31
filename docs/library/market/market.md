@@ -248,11 +248,12 @@ A vector of quotes by contract code on an LME history is refused by the first of
 
 ### What takes an LME market
 
-`util_ReadHandle`, and [`_EvaluateTrades`](../trades/evaluate-trades.md#on-an-lme-index) for a batch prepared on the same LME index. Every other function that takes a market reads a quote by its contract's code, and refuses an LME market by name before it reads one:
+`util_ReadHandle`, [`_EvaluateTrades`](../trades/evaluate-trades.md#on-an-lme-index) for a batch prepared on the same LME index, and [`_QuoteByDates`](../quoting/quote-by-dates.md#on-an-lme-index), which quotes the average between two dates on one LME market alone. Every other function that takes a market reads a quote by its contract's code, and refuses an LME market by name before it reads one:
 
 | Function | Message |
 |---|---|
-| [`_Quote`](../quoting/quote.md), [`_QuoteByDates`](../quoting/quote-by-dates.md) | `market 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; a quote is not supported on an LME market` |
+| [`_Quote`](../quoting/quote.md) | `market 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; a quote by contract code is not supported on an LME market; an LME contract is a prompt date, and _QuoteByDates prices an average across its two dates` |
+| [`_QuoteByDates`](../quoting/quote-by-dates.md), with a second market beside it | the same by its place, `market 2 'LME Aluminium' …`, ending `an LME index is quoted alone, and a pair with one is not built` |
 | [`_QuoteRFQ`](../quoting/rfq.md), [`_QuoteFTCPrices`](../quoting/quote-ftc-prices.md) | the same, ending `a request for quote is not supported on an LME market` |
 | [`_EvaluateTrades`](../trades/evaluate-trades.md), for a batch on an index with contract codes | the same, ending `the trades are on an index with contract codes` |
 | [`_CreateGasDailyPriceVector`](gas-daily-price-vector.md) | `ng_market's index 'LME Aluminium' is an LME index, expected a futures index or a published index with one print per contract month` |

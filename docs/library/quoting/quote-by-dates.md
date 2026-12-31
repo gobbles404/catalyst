@@ -77,9 +77,78 @@ Since [fit-to-curve-price.md](../../engineering-tickets/trade-valuation-pipeline
 
 As days fix the window keeps its weights: on 10 June, eleven days fixed at 69 and eight N26 days and three Q26 days ahead, it quotes `(11 * 69 + 8 * 70 + 3 * 72) / 22`, 69.772727; fully fixed it quotes the realized average and reads no live price; a corrected fixing moves it. The dates stand as entered as the valuation day moves, never turned into a balance of the days left, which a label asks for by name, `BALK26`, and two dates cannot. Booking the equivalent row at the quote, the same dates, index, method, basis, frequency, payment and curve, marks zero on either route while every payment is ahead, fees and reserves apart; that is the test's check and the desk's.
 
+## On an LME index
+
+From [issue 393](https://github.com/gobbles404/catalyst/issues/393). On the market of an [LME index](../index-definitions/index.md#an-lme-index) the two dates are one average of the exchange's Official Cash prices: the average a batch on the index [books](../trades/create-trades.md#on-an-lme-index) and [values](../trades/evaluate-trades.md#on-an-lme-index). The function and its six arguments are the ones above. All five metals quote the same way.
+
+By name: `calendars` is the cell showing the [collection](../index-definitions/collect-holiday-calendars.md) of holiday calendars, `NYFED` among them; `AH_market` the aluminium [market](../market/market.md#an-lme-market) valued 11/10/2026; and `curves` the collection of discount curves holding SOFR, as on [evaluate-trades.md](../trades/evaluate-trades.md#on-an-lme-index). The template is ten fields in A1:J2, the payment rule typed as text:
+
+| schedule_method | route | settlement_method | settlement_frequency | quantity_per | nearby | discount_curve_key | payment_holiday_key | quantity_unit | payment_day |
+|---|---|---|---|---|---|---|---|---|---|
+| asian | bilateral | financial | onetime | period | 1 | SOFR | NYFED | MT | +5bd |
+
+| Name the result | Formula | Shows |
+|---|---|---|
+| `AH_qt` | `=_CreateQuoteTemplate("fixed_float", A1:J1, A2:J2, calendars)` | `30512:quote_template:18` |
+| | `=_QuoteByDates(AH_qt, AH_market, DATE(2026,11,9), DATE(2026,11,13), "flat", curves)` | 2600 |
+| | `=_QuoteByDates(AH_qt, AH_long, util_StartDate("1Q27"), util_EndDate("1Q27"), "flat", long_curves)` | 2806.80 |
+
+The quote is in the index's own unit, dollars a tonne, whatever `quantity_unit` the template holds: a quote reads no quantity.
+
+**The window is every LME trading day from the first date to the last, an equal share each.** Each day is read on its Cash prompt, the date a booking of the same day holds. The week of 11/09/2026:
+
+| Observation | Share | Cash prompt | Valued 11/10/2026 | Price |
+|---|---:|---|---|---:|
+| 11/09/2026 | 1/5 | 11/12/2026 | fixed: its own Official Cash print | 2,500 |
+| 11/10/2026 | 1/5 | 11/12/2026 | live: the 11/12 prompt's quote | 2,700 |
+| 11/11/2026 | 1/5 | 11/13/2026 | live | 2,600 |
+| 11/12/2026 | 1/5 | 11/16/2026 | live | 2,600 |
+| 11/13/2026 | 1/5 | 11/17/2026 | live | 2,600 |
+
+- **A fixed day is its own print**, from the market's history, found by the day.
+- **A live day is its Cash prompt's price**, from the market's [dated vector](../market/lme-price-vector.md). Each distinct live prompt is read once: Monday and Tuesday share the 11/12 prompt, and on 11/10 it is read for Tuesday alone.
+- **A prompt between two quotes is priced on their line**, and one before the first quote or after the last is refused. A curve that stops short never shortens the average.
+- **Every day keeps its share** whatever has fixed, and the valuation day itself is live.
+- **The payment** is the template's date, or its rule counted from the last observation on the template's payment calendar: `+5bd` on NYFED from 11/13/2026 is 11/20/2026.
+- **One payment, so `flat` and `ftc` are the same price.** `flat` still asks the curve to reach the payment day, as on any bilateral quote; `ftc` reads no factor.
+
+**Booked at the quote the swap is worth nothing.** The same dates, index, market and curve, 100 tonnes, paid 11/20/2026 at a factor of 0.95:
+
+| Valued | The five prices | Quote | NPV bought at 2,500 | NPV bought at the quote |
+|---|---|---:|---:|---:|
+| 11/10/2026 | 2,500 / 2,700 / 2,600 / 2,600 / 2,600 | 2,600 | 9,500 | 0 |
+| 11/10/2026, the 11/12 prompt raised 50 | 2,500 / 2,750 / 2,600 / 2,600 / 2,600 | 2,610 | 10,450 | 0 |
+| 11/11/2026, Tuesday fixed at 2,550 | 2,500 / 2,550 / 2,600 / 2,600 / 2,600 | 2,570 | 6,650 | 0 |
+
+The dates stand as typed when the valuation day moves: the roll's quote is the same template and the same two dates on the new day's market and curve.
+
+**A quarter is one average over its days.** `AH_long` is the same history under a curve from 2,600 at the 11/12/2026 prompt to 2,900 at 04/02/2027, the Cash prompt of the quarter's last day, and `long_curves` holds SOFR out to the payment, 04/07/2027. The first quarter of 2027 has 61 trading days, 20 in January, 20 in February and 21 in March, and quotes 2,806.80: each month's own average weighed by its days. Three months quoted apart and paid apart are three windows, a request's rows.
+
+**The window's rules** are a booking's, in a booking's words:
+
+| The window | Result |
+|---|---|
+| opens on a weekend, its first trading day on or after the schedule's first date | quoted over its trading days |
+| holds no LME trading day | `the window of the quote has no LME trading day from 2026-11-14 to 2026-11-15, expected a Monday to Friday the exchange is open on among the days it covers; an average observes the Official Cash price of each trading day` |
+| holds a trading day before the schedule's first date | `the quote observes 2026-11-06, before the schedule's first date, 2026-11-09; a calendar over the schedule begins there, and nothing fixes an earlier day` |
+| reaches a prompt the curve does not | `prompt 2026-11-18 has no price, expected a prompt from 2026-11-12 to 2026-11-17, the price vector's first and last anchors; nothing is extrapolated past either` |
+| reaches a day after the calendar's last | `2033-01-10 to 2033-01-14 observes 2033-01-10, after the calendar ends on 2032-02-16; …` |
+
+**The terms** are the ones a batch on an LME index takes, and another is refused as a ticket's is, the quote named in the trade's place:
+
+| The template holds | Refused as |
+|---|---|
+| a route other than `bilateral` | `route is 'cleared', expected 'bilateral' on an LME index; a cleared average on an LME index is not built` |
+| `monthly` | `settlement_frequency of the quote is 'monthly', expected 'onetime' on an LME index; an average of Official Cash prices is one period across its two dates, and a month is booked by its first and last day` |
+| a method other than `asian` | `schedule_method of the quote is 'lastday', expected 'asian' on an LME index; …` |
+| a quantity per `calday` or `month` | `quantity_per of the quote is 'calday', expected 'period' on an LME index; the quantity is the metal of the whole period` |
+| a nearby other than 1 | `nearby of the quote is 2, expected 1 on an LME index; a day is priced by its Cash prompt, and there is no contract to roll` |
+
+An LME market is quoted alone: beside a second market it is refused by its place, `market 2 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; an LME index is quoted alone, and a pair with one is not built`. [_Quote](quote.md) by contract code stays refused on one, an LME contract being a prompt date, and says so. A request for quote on an LME index is [issue 394](https://github.com/gobbles404/catalyst/issues/394)'s.
+
 ## The library checks
 
-The rules in this order, the first failure being the cell's text after `#ERROR _QuoteByDates: ValueError:`. The pricing, the template's completeness, the refusal of an LME market, the count of markets and a pair's rules, the collection, the index's terms, the observations' calendar rows, the prices and the curve's coverage are [_Quote](quote.md)'s own checks in its own words; the rows below are this function's.
+The rules in this order, the first failure being the cell's text after `#ERROR _QuoteByDates: ValueError:`. The pricing, the template's completeness, the refusal of an LME market beside a second market, the count of markets and a pair's rules, the collection, the index's terms, the observations' calendar rows, the prices and the curve's coverage are [_Quote](quote.md)'s own checks in its own words; the rows below are this function's.
 
 | Check | Refused as |
 |---|---|
