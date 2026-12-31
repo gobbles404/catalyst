@@ -6025,10 +6025,24 @@ namespace Catalyst.Host.Tests
             Assert.Equal("#ERROR _EvaluateTrades: ValueError: market is over another history of index 'LME Aluminium', expected the one the trades were prepared against", Seam.Call("_EvaluateTrades", prepared, later, Curves(46337.0)));
             var again = (string)Seam.Call("_EvaluateTrades", (string)Seam.Call("_PrepareTrades", batch, rolled), later, Curves(46337.0));
             Assert.Equal(new object[] { 6650.0, 0.0, "USD", 46337.0, "DOLLAR" }, Line(Values(again), 2));
-            // The booked reserve is reported; the risk reports wait for the risk.
+            // The booked reserve is reported, and since issue 385 the risk: four observations
+            // still live on the 10th, 0.8 lots of 25 tonnes on each one's own day, 3.2 in all,
+            // and one row for November by month.
             Assert.Equal(new object[] { 0.0, 0.0, 125.0, 0.0, "USD", "DOLLAR" }, Line((object[,])Seam.Call("_ReportReserves", results), 2));
-            Assert.Equal("#ERROR _ReportRisk: ValueError: the results' index 'LME Aluminium' is an LME index, expected a futures, Gas Daily or published index; a risk report on an LME index is not supported", Seam.Call("_ReportRisk", results, "delta", "day"));
-            Assert.Equal("#ERROR _AggregateResults: ValueError: results 1 is on index 'LME Aluminium', an LME index, expected a futures, Gas Daily or published index; collecting results on an LME index is not supported", Seam.Call("_AggregateResults", results));
+            var risk = (object[,])Seam.Call("_ReportRisk", results, "nominal_delta", "day");
+            Assert.Equal(new object[] { "period", "LME Aluminium nominal_delta [LOTS]" }, Line(risk, 1));
+            Assert.Equal(new object[] { "Total", 3.2 }, Line(risk, 3));
+            Assert.Equal(new object[] { 46335.0, 0.0 }, Line(risk, 4));
+            Assert.Equal(new object[] { 46336.0, 0.8 }, Line(risk, 5));
+            Assert.Equal(new object[] { 46339.0, 0.8 }, Line(risk, 8));
+            Assert.Equal(new object[] { 46327.0, 3.2 }, Line((object[,])Seam.Call("_ReportRisk", results, "nominal_delta", "month"), 4));
+            // Collected twice over it is twice a day; beside the 11th's results it is refused,
+            // every source of a collection being valued on one day.
+            var book = (string)Seam.Call("_AggregateResults", Column(results, results));
+            Assert.StartsWith(Pid + ":aggregate_results:", book);
+            Assert.Equal(new object[] { "Total", 6.4 }, Line((object[,])Seam.Call("_ReportRisk", book, "nominal_delta", "day"), 3));
+            Assert.Equal(new object[] { 46336.0, 1.6 }, Line((object[,])Seam.Call("_ReportRisk", book, "nominal_delta", "day"), 5));
+            Assert.Equal("#ERROR _AggregateResults: ValueError: results 2 is valued on 2026-11-11, expected 2026-11-10, the valuation day of results 1", Seam.Call("_AggregateResults", Column(results, again)));
         }
     }
 }

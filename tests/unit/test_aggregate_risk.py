@@ -599,6 +599,9 @@ def test_the_collection_owns_its_membership_and_writes_nothing(
         "cross_gamma_total", "period_nominal_delta_total", "period_delta_total",
         "period_cross_gamma_total",
     }  # fmt: skip
+    # An index with contract codes holds no prompts, issue 385: the field is an LME group's.
+    assert all(group.prompts is None for group in (*agg.index_groups, *agg.cross_groups))
+    scalars.add("prompts")
     frozen: list[Any] = []
     for group in (*agg.index_groups, *agg.rate_groups, *agg.cross_groups):
         frozen.extend(getattr(group, f.name) for f in fields(group) if f.name not in scalars)

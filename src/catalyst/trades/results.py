@@ -18,7 +18,7 @@ from catalyst.globals.discount_curve import DiscountCurve
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
 from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
 from catalyst.index_definitions.index import CodedIndex, CodedSchedule, ReportingLot, Schedule
-from catalyst.index_definitions.kind import CODED, CodedKind, Kind, LmeKind, described
+from catalyst.index_definitions.kind import CodedKind, Kind, LmeKind
 from catalyst.index_definitions.lme_schedule import LmeSchedule
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.market.lme_price_vector import LmePriceVector
@@ -230,7 +230,7 @@ class TradeResults(Generic[S_co, K_co, V_co]):
 
     Written `TradeResults` it is a result on indexes of any kind, what a handle resolves
     to; `CodedResults` is one on indexes whose schedules list their contracts by code,
-    what a risk report, a collection and the hourly report read."""
+    what a pair's and a derived market's views and the hourly report read."""
 
     prepared: PreparedTrades[S_co, K_co]
     legs: tuple[LegResults[S_co, K_co, V_co], ...]
@@ -254,19 +254,10 @@ class TradeResults(Generic[S_co, K_co, V_co]):
         """The content of the risk report asked for, since #180: risk_view's selection of this
         result's saved vectors and totals by reference, what _ReportRisk formats for a result as for
         a collection, whose record answers the same question over its own saved views. Selects, and
-        nothing else. A result on an LME index, whose contracts are prompt dates, is
-        refused by its index's name: the report's columns are read by contract code."""
-        index = self.legs[0].prepared.encoded.leg.index  # an LME index is booked alone
-        match index.kind:
-            case Kind.FUTURES | Kind.GAS_DAILY | Kind.PUBLISHED:
-                return risk_view(cast(CodedResults, self), risk, bucket)  # the kind said
-            case Kind.LME:
-                raise ValueError(
-                    f"the results' index {index.name!r} is {described(index.kind, 'index')}, "
-                    f"expected {CODED} index; a risk report on an LME index is not supported"
-                )
-            case _:
-                assert_never(index.kind)
+        nothing else, on an index of any kind: a result on an LME index, since issue 385,
+        reads as any one-index result does, its saved vectors standing on dates and no
+        column being read by a contract's code."""
+        return risk_view(self, risk, bucket)
 
 
 # One leg's results and a batch's on indexes whose schedules list their contracts by code,
@@ -282,7 +273,7 @@ type LmeResults = TradeResults[LmeSchedule, LmeKind, LmePriceVector]
 Labels = tuple[str, str, tuple[str, ...], tuple[str, ...]]
 
 
-def risk_view(results: CodedResults, risk: Risk, bucket: Bucket) -> RiskView:
+def risk_view(results: TradeResults, risk: Risk, bucket: Bucket) -> RiskView:
     """The one way to read a risk report's content, since #178, _ReportRisk's selection. By day:
     the nominal delta and the delta are on the observation days, the preparation's vector and the
     result's, totalled by the saved scalars; the DV01 is on the payment days, one column per rate
@@ -310,6 +301,13 @@ def risk_view(results: CodedResults, risk: Risk, bucket: Bucket) -> RiskView:
     two legs would, _pair_view's, each leg's deltas and cross-gamma under its own index and
     the DV01 the trade's.
 
+    A result on an LME index, since issue 385, takes the one-leg path as it is. By day its
+    lots stand on the observation days, a fixed day's nothing. By month and by year they
+    stand on the months and years of the Cash prompts its observations were booked with,
+    the encoding's contract months: a December observation whose prompt is in January is
+    in January's row. Its DV01 stands on the payment days. No code is read on that path,
+    so nothing here asks the index's kind.
+
     A result with a leg valued on a derived market, since issue 345, reads by month and by
     year off its period_risks, _source_period_view's: a block of columns per index the
     valuation stands on, a derived leg's on the markets its price was made from and none
@@ -322,11 +320,13 @@ def risk_view(results: CodedResults, risk: Risk, bucket: Bucket) -> RiskView:
     """
     match bucket:
         case Bucket.MONTH | Bucket.YEAR if results.period_risks:
-            return _source_period_view(results, risk, bucket)
+            # A market made from other markets is quoted by contract code, and so its legs.
+            return _source_period_view(cast(CodedResults, results), risk, bucket)
         case _:
             pass
     if results.prepared.encoded.pair is not None:
-        return _pair_view(results, risk, bucket)
+        # A pair is two indexes with contract codes, kernel.py.
+        return _pair_view(cast(CodedResults, results), risk, bucket)
     leg = results.legs[0]  # one leg: its index names the deltas and the cross-gamma
     leg_terms = leg.prepared.encoded.leg
     nominal_label, delta_label = delta_labels(leg_terms.index, leg_terms.reporting_lot)
@@ -357,7 +357,7 @@ def risk_view(results: CodedResults, risk: Risk, bucket: Bucket) -> RiskView:
             assert_never(bucket)
 
 
-def _day_view(results: CodedResults, risk: Risk, labels: Labels) -> RiskView:
+def _day_view(results: TradeResults, risk: Risk, labels: Labels) -> RiskView:
     """The day report's content, by reference where the axis is the risk's own: the deltas
     and the cross-gamma the one leg's today, the DV01 the trade's."""
     leg = results.legs[0]
@@ -445,7 +445,7 @@ def _day_view(results: CodedResults, risk: Risk, labels: Labels) -> RiskView:
             assert_never(risk)
 
 
-def _period_view(results: CodedResults, risk: Risk, bucket: Period, labels: Labels) -> RiskView:
+def _period_view(results: TradeResults, risk: Risk, bucket: Period, labels: Labels) -> RiskView:
     """The month or the year report's content, since #186: the preparation's display axis cut to
     the selected risks' rows, the saved vectors copied through the saved places from the first
     period on or after the start, a saved value before it refused from the saved facts, worded
@@ -524,7 +524,7 @@ def _period_view(results: CodedResults, risk: Risk, bucket: Period, labels: Labe
 
 
 def _period_all(
-    results: CodedResults,
+    results: TradeResults,
     bucket: Period,
     unit: Unit,
     axis: PeriodAxis,
@@ -579,7 +579,7 @@ def _period_all(
 
 
 def _saved(
-    results: CodedLegResults, bucket: Period
+    results: LegResults, bucket: Period
 ) -> tuple[Unit, PeriodAxis, NDArray[np.float64], NDArray[np.float64]]:
     """A month or a year bucket's unit, the leg's display axis and the saved lot vectors it
     places, the nominal lots and the discounted lots; the DV01 and the cross-gamma are each

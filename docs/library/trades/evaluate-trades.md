@@ -182,7 +182,7 @@ Monday and Tuesday are both read on the 11/12/2026 prompt, and only Tuesday is s
 
 `contract_nominal_delta` and `contract_delta` are the same two numbers in lots of the index's reporting lot, 0.8 and 0.76 of a 25 tonne lot, and repeat the same way. `pricing_contract` is an Excel date, as in the prepared batch's readback, beside `observation_date` and never in its place.
 
-[`_ReportReserves`](report-reserves.md) shows what the tickets booked, as for any batch. [`_ReportRisk`](report-risk.md) and [`_AggregateResults`](aggregate-results.md) refuse an LME result by its index's name for now; the deltas and the DV01 are worked out and kept here, and reporting them is [issue 385](https://github.com/gobbles404/catalyst/issues/385)'s.
+[`_ReportReserves`](report-reserves.md) shows what the tickets booked, as for any batch. [`_ReportRisk`](report-risk.md#on-an-lme-index) reports the deltas, the DV01 and the cross-gamma worked out and kept here, by day, month and year, and [`_AggregateResults`](aggregate-results.md#on-an-lme-index) collects the result beside others. Neither prices anything again.
 
 ## Reading it back
 

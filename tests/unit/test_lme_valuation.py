@@ -5,7 +5,8 @@ November 2026 and paid on the 20th, the payment's discount factor 0.95: valued o
 its one curve tick, and rolled to the 11th; then the four states a batch passes through, a
 corrected fixing, two days that share a Cash prompt, a prompt the exchange does not list, the
 four ways the ticket is written and a tonne ticket against a pound ticket, the five metals,
-what a stale or a short market is refused in, what stays refused until the risk is reported,
+what a stale or a short market is refused in, the hourly report an index with no power
+block is refused,
 and the same calls on the sheet with their readbacks. Every expected number is counted by
 hand here from the fixings and the quotes a test types; the production code is never asked
 for one."""
@@ -60,19 +61,16 @@ from catalyst.market.lme_price_vector import lme_price_vector
 from catalyst.market.market import LmeMarket, lme_market
 from catalyst.market.market_history import LmeHistory, market_history
 from catalyst.market_data.futures_fixings import futures_fixings
-from catalyst.trades.aggregation import aggregate_results
 from catalyst.trades.evaluation import trade_results
 from catalyst.trades.power_exposure import power_exposure
 from catalyst.trades.preparation import LmePrepared, prepared_trades
 from catalyst.trades.resolution import LmeTrades
 from catalyst.trades.results import LmeResults
-from catalyst.trades.risk_report import Bucket, Risk
 
 # The desk's index: aluminium on a calendar begun on the window's first day, so a history
 # valued inside the week holds the week's own fixings and no other.
 DESK = a_swap_index("aluminium", first="2026-11-09")
 PAYS = "2026-11-20"
-EXPECTED = "expected a futures, Gas Daily or published index"
 Prices = Mapping[str, float]
 # Valued on the 10th: Monday fixed at 2,500, Tuesday live on the 12th's prompt at 2,700, and
 # the other three days on their own prompts at 2,600.
@@ -678,7 +676,7 @@ def test_any_valuation_day_reads_each_day_once_off_its_fixing_or_its_prompt(
     assert leg.prepared.encoded.slot_exposure.tolist() == [20.0] * 5
 
 
-# --- the reserves, and what waits for the risk reports --------------------------------------------
+# --- the reserves, and the hourly report ----------------------------------------------------------
 
 
 def test_the_booked_reserves_are_carried_onto_the_results() -> None:
@@ -689,22 +687,9 @@ def test_the_booked_reserves_are_carried_onto_the_results() -> None:
     assert (results.reserves.currency, results.reserves.currency_unit) == ("USD", "DOLLAR")
 
 
-def test_a_risk_report_a_collection_and_the_hourly_report_refuse_an_lme_result() -> None:
+def test_the_hourly_report_refuses_an_lme_result_which_has_no_power_block() -> None:
+    # The risk report and the collection take an LME result since issue 385, test_lme_risk.py.
     results = valued(desk(), "2026-11-10", MONDAY, TENTH)
-    for risk in Risk:
-        for bucket in Bucket:
-            with pytest.raises(ValueError) as refusal:
-                results.report(risk, bucket)
-            assert str(refusal.value) == (
-                f"the results' index 'LME Aluminium' is an LME index, {EXPECTED}; a risk "
-                "report on an LME index is not supported"
-            )
-    with pytest.raises(ValueError) as refusal:
-        aggregate_results((results,), WorkCounter())
-    assert str(refusal.value) == (
-        f"results 1 is on index 'LME Aluminium', an LME index, {EXPECTED}; collecting results "
-        "on an LME index is not supported"
-    )
     with pytest.raises(ValueError) as refusal:
         power_exposure((results,), lambda place: "results", UNITS, WorkCounter())
     assert str(refusal.value) == (
@@ -1051,15 +1036,4 @@ def test_the_sheet_shows_each_refusal_in_the_cell() -> None:
         "#ERROR _EvaluateTrades: ValueError: prompt 2026-11-17 has no price, expected a prompt "
         "from 2026-11-12 to 2026-11-16, the price vector's first and last anchors; nothing is "
         "extrapolated past either"
-    )
-    results = ENTRY["_EvaluateTrades"](
-        prepared, sheet.market(history, TENTH), sheet.curves("2026-11-10")
-    )
-    assert ENTRY["_ReportRisk"](results, "delta", "day") == (
-        "#ERROR _ReportRisk: ValueError: the results' index 'LME aluminium' is an LME index, "
-        f"{EXPECTED}; a risk report on an LME index is not supported"
-    )
-    assert ENTRY["_AggregateResults"](results) == (
-        "#ERROR _AggregateResults: ValueError: results 1 is on index 'LME aluminium', an LME "
-        f"index, {EXPECTED}; collecting results on an LME index is not supported"
     )

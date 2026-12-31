@@ -48,6 +48,18 @@ from catalyst.market.market import LmeMarket, lme_market
 from catalyst.market.market_history import FIXINGS_BOUND, LmeHistory, market_history
 from catalyst.market_data.futures_fixings import futures_fixings
 from catalyst.market_data.straight_line import ANCHORS_READ, INTERPOLATIONS
+from catalyst.trades.aggregation import (
+    AGGREGATE_REDUCTIONS,
+    CONTRIBUTIONS_COLLECTED,
+    CROSS_GROUPS,
+    ENTRIES_ALIGNED,
+    INDEX_GROUPS,
+    PROMPTS_DATED,
+    RATE_GROUPS,
+    REPORT_COORDINATES,
+    SOURCES_COLLECTED,
+    aggregate_results,
+)
 from catalyst.trades.encoding import (
     ENCODED_COMPONENTS,
     ENCODED_GROUPS,
@@ -81,6 +93,7 @@ from catalyst.trades.resolution import (
     RESOLVED_OCCURRENCES,
     trades,
 )
+from catalyst.trades.risk_report import Bucket, Risk
 from catalyst.trades.template import TradeTemplate, trade_template
 
 CallProfile = Callable[[Callable[[], object]], dict[str, int]]
@@ -1408,3 +1421,181 @@ def test_a_tick_reads_one_price_a_live_prompt_and_nothing_of_the_preparation_aga
     # A tick's transient peak, the slots' lots and their sums: 68 bytes a slot, measured
     # 5,566 at 5 slots and 21,577 at 251.
     assert least_peak(ticking) <= 68 * days + 6 * SLACK
+
+
+# --- issue 385: a report and a collection of results on an LME index ------------------------------
+
+# One result's report: a label per column and the saved vectors, selected.
+SELECTED = {
+    "TradeResults.report": 1,
+    "risk_view": 1,
+    "delta_labels": 1,
+    "curve_words": 1,
+    "dv01_label": 1,
+    "cross_gamma_label": 1,
+}
+BY_DAY = {**SELECTED, "_day_view": 1}
+BY_PERIOD = {
+    **SELECTED,
+    "_period_view": 1,
+    "_saved": 1,
+    "_period_all": 1,
+    "EarlyRisk.refuse": 4,
+    "_dv01_of": 1,
+    "_cross_of": 1,
+    "placed": 4,
+}
+
+
+@pytest.mark.parametrize(
+    ("rows", "start", "end", "days", "as_of", "fixed", "prompts", "periods"), VALUED, ids=SWAP_IDS
+)
+def test_a_report_of_an_lme_result_selects_what_was_saved_whatever_its_rows_and_days(
+    rows: int,
+    start: str,
+    end: str,
+    days: int,
+    as_of: str,
+    fixed: int,
+    prompts: int,
+    periods: int,
+    call_profile: CallProfile,
+    numpy_calls: CallProfile,
+) -> None:
+    batch = trades(
+        (ALUMINIUM,), swap_ticket(rows), swap_template(start, end), UNITS, WorkCounter(), CALENDARS
+    )
+    history, market, curves = valued_against(as_of)
+    prepared = prepared_trades(batch.encoded, (history,), WorkCounter())
+    results = trade_results(prepared, (market,), WorkCounter(), curves)
+
+    def one_risk() -> object:
+        return results.report(Risk.NOMINAL_DELTA, Bucket.DAY)
+
+    def all_by_day() -> object:
+        return results.report(Risk.ALL, Bucket.DAY)
+
+    def all_by_month() -> object:
+        return results.report(Risk.ALL, Bucket.MONTH)
+
+    # One risk by day is the saved vector itself: no array is made and no number read.
+    assert call_profile(one_risk) == BY_DAY
+    assert numpy_calls(one_risk) == {}
+    assert least_peak(one_risk) <= 2 * SLACK  # measured 630 at 5 slots and at 251
+    # All four share one axis of dates, so each column is copied onto it once: four columns
+    # of a number a day. Measured 1,227 bytes at 5 slots and 9,099 at 251.
+    assert call_profile(all_by_day) == {**BY_DAY, "placed": 4}
+    assert numpy_calls(all_by_day) == {"numpy.zeros": 4}
+    assert least_peak(all_by_day) <= 32 * (days + 1) + 3 * SLACK
+    # By month the columns are a number a period: measured 1,243 and 1,435.
+    assert call_profile(all_by_month) == BY_PERIOD
+    assert numpy_calls(all_by_month) == {"numpy.zeros": 4}
+    assert least_peak(all_by_month) <= 32 * periods + 3 * SLACK
+
+
+# A collection's calls, the same at any size; a source brings four of them more.
+COLLECT_CALLS = {
+    "aggregate_results": 1,
+    "WorkCounter.__init__": 1,
+    "WorkCounter.hit": 32,
+    "_grouped_by_index": 1,
+    "_grouped_by_curve": 1,
+    "_grouped_by_index_and_curve": 1,
+    "_contributions_of": 1,
+    "_curve_words": 1,
+    "curve_words": 1,
+    "_index_group": 1,
+    "_rate_group": 1,
+    "_cross_group": 1,
+    "_summed": 11,
+    "_summed_by_prompt": 2,  # the lots by reference, and the one curve's cross-gamma
+    "_compensated": 15,
+    "_outrun": 4,
+    "_early_lots": 2,
+    "early_risk": 4,
+    "early_fact": 8,
+    "_report_axes": 1,
+    "_period_report_axes": 2,
+    "display_periods": 2,
+    "period_start": 2,
+    "places_from": 6,
+    "rows_through": 4,
+}
+COLLECT_NUMPY = {
+    "generic.astype": 2,
+    "ndarray.any": 15,
+    "ndarray.astype": 14,
+    "ndarray.flatten": 14,
+    "ndarray.nonzero": 8,
+    "ndarray.ravel": 8,
+    "ndarray.searchsorted": 23,
+    "ndarray.setflags": 48,
+    "ndarray.sort": 14,
+    "numpy._make_extobj": 15,
+    "numpy._unique_hash": 14,
+    "numpy.arange": 4,
+    "numpy.array": 3,
+    "numpy.asanyarray": 36,
+    "numpy.zeros": 30,
+    "ufunc.reduce": 15,
+}
+# Each size's distinct Cash prompts with risk kept, the saved entries one source brings to
+# the unions, and the coordinates of the three report axes.
+COLLECTED = [(4, 25, 18), (244, 1023, 531)]
+SOURCES = [1, 6]
+
+
+@pytest.mark.parametrize("sources", SOURCES, ids=["one source", "six sources"])
+@pytest.mark.parametrize(
+    ("valuation", "sizes"), list(zip(VALUED, COLLECTED, strict=True)), ids=SWAP_IDS
+)
+def test_a_collection_of_lme_results_dates_each_reference_once_and_prices_nothing(
+    valuation: tuple[int, str, str, int, str, int, int, int],
+    sizes: tuple[int, int, int],
+    sources: int,
+    call_profile: CallProfile,
+    numpy_calls: CallProfile,
+) -> None:
+    rows, start, end, days, as_of, _, _, _ = valuation
+    references, aligned, coordinates = sizes
+    batch = trades(
+        (ALUMINIUM,), swap_ticket(rows), swap_template(start, end), UNITS, WorkCounter(), CALENDARS
+    )
+    history, market, curves = valued_against(as_of)
+    prepared = prepared_trades(batch.encoded, (history,), WorkCounter())
+    results = trade_results(prepared, (market,), WorkCounter(), curves)
+    assert results.legs[0].prepared.encoded.references.size == references
+    occurrences = (results,) * sources
+    counter = WorkCounter()
+    aggregate_results(occurrences, counter)
+    # The work it reports is the collector's alone: no slot placed, no fixing or price read,
+    # nothing discounted. A reference is dated twice, for its lots and for the one curve's
+    # cross-gamma, whatever rows and days stand behind it.
+    assert counter.freeze().as_dict() == {
+        SOURCES_COLLECTED: sources,
+        INDEX_GROUPS: 1,
+        RATE_GROUPS: 1,
+        CROSS_GROUPS: 1,
+        CONTRIBUTIONS_COLLECTED: 2 * sources,
+        PROMPTS_DATED: 2 * references * sources,
+        ENTRIES_ALIGNED: aligned * sources,
+        AGGREGATE_REDUCTIONS: 15,
+        REPORT_COORDINATES: coordinates,
+    }
+
+    def collecting() -> object:
+        return aggregate_results(occurrences, WorkCounter())
+
+    assert call_profile(collecting) == {
+        **COLLECT_CALLS,
+        "_legs_of": 2 * sources,
+        "_cross_contributions": 2 * sources,
+        "_joined": sources,
+        "_joined_cross": sources,
+        "_period_share": sources,
+    }
+    assert numpy_calls(collecting) == COLLECT_NUMPY
+    # The unions and the sums onto them, by slot and by source and never by observation:
+    # measured 11,364 bytes for one source of 5 slots and 51,283 of 251, 13,707 and 78,980
+    # for six.
+    assert least_peak(collecting) <= 170 * days + 24 * days * (sources - 1) + 13 * SLACK

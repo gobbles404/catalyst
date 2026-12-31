@@ -42,10 +42,9 @@ In the order given, each occurrence's day first, then its index's compatibility;
 | Rule | Refused as |
 |---|---|
 | Every occurrence is valued on the first's day | `results 2 is valued on 2027-01-05, expected 2027-01-04, the valuation day of results 1` |
-| A batch of trades is on indexes with contract codes, which a group's columns are read by. A result on an [LME index](evaluate-trades.md#on-an-lme-index) is refused by its place and its index's name until [issue 385](https://github.com/gobbles404/catalyst/issues/385) | `results 1 is on index 'LME Aluminium', an LME index, expected a futures, Gas Daily or published index; collecting results on an LME index is not supported` |
 | One index object per name: a distinct index object whose name a group already has is a mistake to show, not two columns `HNG 1` and `HNG 2` and not a silent merge | `results 2 is on another index named 'HNG' than results 1, expected one index for one name` |
 | One history object per index | `results 2 is on index 'HNG' over another history than results 1, expected one history for one index` |
-| One price-vector object per index; another `Market` wrapper over the same two objects combines | `results 2 is on index 'HNG' quoted off another price vector than results 1, expected one price vector for one index` |
+| One price-vector object per index; another `Market` wrapper over the same two objects combines. On an [LME index](#on-an-lme-index) the vector is the one its market was made with | `results 2 is on index 'HNG' quoted off another price vector than results 1, expected one price vector for one index` |
 | Every new vector and total is finite, by contract, day, month, year or in all, the vectors before the total | `the nominal delta of index 'HNG' for contract F27 is inf, expected a finite number of lots; the results' lots sum past the largest number`; `the cross-gamma of index 'UNIT' on SOFR for contract F27 is -inf, expected a finite number of lots of UNIT (1 BBL) per basis point; the results' cross-gammas sum past the largest number` |
 
 Identity is the exact object, never a name: results sharing one index object combine, a cleared occurrence is in its index group and in no rate group, a rate group is the exact curve object and, since [currency-and-currency-unit.md](../../engineering-tickets/trade-valuation-pipeline/currency-and-currency-unit.md), the currency and the unit of it over every contribution on them, the grouping it had under its true name, since [named-curves-slice-2.md](../../engineering-tickets/trade-valuation-pipeline/named-curves-slice-2.md) a batch of cashflows' rate contributions among the trades', one per curve it is valued on, one curve valuing amounts in two units of a currency two groups under one word and one currency, `SOFR USD dv01 [DOLLAR per basis point]` beside `SOFR USD dv01 [CENT per basis point]`, told apart by the unit and never added, and the groups and the curves' words follow first appearance: a curve's name as created, or the name qualified by the object's place among that name's objects, `SOFR (curve_1)` and `SOFR (curve_2)`, both of them, where two distinct objects of the collection share a name, display and never identity, and never a word the report already uses, a qualifier counting on past a name among the curves, past `cleared` and past an earlier qualifier, a curve named `cleared` qualified, [report-risk.md](report-risk.md). Each result has already applied its valuation treatment, so the collector sums the saved nominal deltas and the saved discounted deltas separately and discounts nothing again: HNG cleared +10 and HNG bilateral +10 at 0.95 are 20 nominal and 19.5 discounted. Trade IDs are no key; two results of equal trades count separately. A cross group is the exact index object and the exact curve object, in first appearance of the pair; a cleared occurrence's pair is on no curve, the known zero, nothing summed and no buffer made, shown as its own column of zeros beside a bilateral pair's; the curve's word is the rate groups', so one word names one curve in every heading, and an index on two curves is two columns, summed across nothing.
@@ -60,9 +59,9 @@ Since [named-curves-slice-2.md](../../engineering-tickets/trade-valuation-pipeli
 |---|---|
 | `as_of` | the valuation day every source shares |
 | `sources` | the occurrences in the order given, every one, by reference, trade results and cashflow results alike |
-| `index_groups` | one `IndexGroup` per distinct index object, in first-appearance order, a pair's legs each in its own index's group since [two-index-fixed-float.md](../../engineering-tickets/trade-valuation-pipeline/two-index-fixed-float.md): the index, its reporting lot, the history and the price vector its occurrences share, the occurrences' positions, the summed vectors by contract, by observation day and since #186 by contract month and year with their axes and the two saved totals |
+| `index_groups` | one `IndexGroup` per distinct index object, in first-appearance order, a pair's legs each in its own index's group since [two-index-fixed-float.md](../../engineering-tickets/trade-valuation-pipeline/two-index-fixed-float.md): the index, its reporting lot, the history and the price vector its occurrences share, the occurrences' positions, the summed vectors by contract, by observation day and since #186 by contract month and year with their axes and the two saved totals; on an [LME index](#on-an-lme-index) `prompts`, the united Cash prompt dates the vectors by contract stand on, and none on an index with contract codes |
 | `rate_groups` | one `RateGroup` per distinct curve object and currency unit among the bilateral occurrences, in first-appearance order: the curve, its word, the currency and the unit of it, the positions of the sources contributing, the DV01 by payment day, month and year summed over the contributions on the unions of their saved payment axes, and the saved total |
-| `cross_groups` | one `CrossGroup` per distinct index object and curve object pair, in first-appearance order, a pair's legs each in its own since [two-index-fixed-float.md](../../engineering-tickets/trade-valuation-pipeline/two-index-fixed-float.md): the index, its reporting lot, the curve and its word, the rate groups' wording, the positions, the summed cross-gamma by contract, by observation day and by contract month and year with their axes and the saved total; a cleared pair's curve and word None, its axes and vectors empty and its total nothing |
+| `cross_groups` | one `CrossGroup` per distinct index object and curve object pair, in first-appearance order, a pair's legs each in its own since [two-index-fixed-float.md](../../engineering-tickets/trade-valuation-pipeline/two-index-fixed-float.md): the index, its reporting lot, the curve and its word, the rate groups' wording, the positions, the summed cross-gamma by contract, by observation day and by contract month and year with their axes and the saved total, and on an LME index `prompts` as the index group's; a cleared pair's curve and word None, its axes and vectors empty and its total nothing |
 | `currency_units` | the sources' pairs of currency and currency unit in first-appearance order, each once, the DV01 columns of nothing a collection valued on no curve reports |
 | `by_day`, `by_month`, `by_year` | `ReportAxes`. By day: the union of the index groups' observation days with each group's places, the union of the rate groups' payment days with each group's places, and the union of both with every group's places on it. By month and by year, since #186: one display axis of consecutive periods from the valuation day's, the delta rows through the last contract period of any index group, the DV01 rows through the last payment period of any rate group and the union through the later, each group's places counted from the start and its first saved period on or after it, the periods before left out; `cross_in`, `cross_in_union` and `cross_from`, each cross group's places on the observed axis and on the union and its first shown period, a cleared pair's none |
 | `early_nominal`, `early_delta`, `early_dv01` | since #186 one `EarlyRisk` per index group for the nominal lots and one for the discounted lots, and one per rate group for the DV01: the facts of a summed value standing in a period before the valuation day's, by month and by year, or none; a month or a year report words them with the measure asked for and refuses, naming the index or the curve, the period, the value and the valuation day; `early_cross_gamma`, one per cross group, the same for the cross-gamma, `index 'HNG' on SOFR` |
@@ -126,6 +125,41 @@ Long January's swing, 10,000 MMBtu a day, against short 31 lots of 10,000 of the
 On each morning the collection of the four has no lot on any source by month. The gas still to set falls while each source's 310,000 stands until that source fixes: the weight makes up for the days already printed. A bilateral swing against a cleared hedge nets in nominal lots and leaves a discounted difference, the factor's.
 
 The membership readback is as it was, each leg on its own index with its own saved lots; a leg's lots on its sources are the month and year reports' to show.
+
+## On an LME index
+
+From [issue 385](https://github.com/gobbles404/catalyst/issues/385). A result on an [LME index](evaluate-trades.md#on-an-lme-index) is a source like any other, alone, beside other LME results and beside results on indexes with contract codes. Nothing is priced again: the collection adds what each result saved.
+
+**An index's exposure is added by Cash prompt date.** An LME contract is a prompt date, and each batch holds its own list of the prompts its observations were booked with. Two batches' lists are not the same list, so the collection finds each prompt by its date. Two batches valued 11/10/2026 on one aluminium market, A buying 40 tonnes over 11/10/2026 to 11/11/2026 and B selling 40 over 11/11/2026 to 11/12/2026:
+
+| Cash prompt | A | B | The collection | In lots of 25 MT |
+|---|---:|---:|---:|---:|
+| 11/12/2026 | +20 MT | | +20 MT | 0.8 |
+| 11/13/2026 | +20 MT | -20 MT | 0 | 0 |
+| 11/16/2026 | | -20 MT | -20 MT | -0.8 |
+
+The month is flat and each prompt keeps its own exposure: the index group holds the three dates, `prompts`, with the nominal lots and the discounted lots summed onto them, and each of its cross groups the same dates with that curve's cross-gamma. Paid on one day at one factor the 13th nets in discounted lots too; paid on two days at 0.955 and 0.95 it is 0 tonnes and 0.004 discounted lots.
+
+`=_ReportRisk(book, "nominal_delta", "day")` shows the same two batches by observation day: 0.8 on 11/10/2026, 0 on 11/11/2026, where they meet, and -0.8 on 11/12/2026. No report spills the exposure by prompt date yet; that is [issue 386](https://github.com/gobbles404/catalyst/issues/386)'s.
+
+**One price vector for one index, and as many discount curves as were used.** The two are different rules.
+
+| Of the sources on one index | The collection |
+|---|---|
+| the history and the price vector | must be the one object each, as on every index: an LME index's vector is the one its market was made with, and another made from the same quotes is refused |
+| the discount curves | need not be one: each source joins the column of each curve it was valued on, a DV01 column a curve and a cross-gamma column an index and a curve |
+
+**Beside other indexes.** Each index keeps its own columns in its own reporting lot, and nothing is added across them. Aluminium and copper that observe the same days on the same prompt dates are two groups. 100 tonnes of aluminium bought and 50 of copper sold over 12/29/2026 to 12/31/2026 beside 3,000 barrels of Brent, all valued 12/28/2026, `=_ReportRisk(book, "nominal_delta", "month")`:
+
+| period | LME Aluminium nominal_delta [LOTS] | LME Copper nominal_delta [LOTS] | Brent nominal_delta [BBL] |
+|---|---:|---:|---:|
+| Total | 4.0 | -2.0 | 3,000 |
+| 12/01/2026 | 1.33 | -0.67 | 0 |
+| 01/01/2027 | 2.67 | -1.33 | 0 |
+| 02/01/2027 | 0 | 0 | 2,000 |
+| 03/01/2027 | 0 | 0 | 1,000 |
+
+**A tonne ticket against a pound ticket** of the same metal, one bought and one sold, adds to nothing: in one batch, and across two batches collected, on every prompt and every day.
 
 ## Tests
 

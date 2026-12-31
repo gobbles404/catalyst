@@ -43,7 +43,6 @@ The ticket's NG example, since #186, on a one-lot index whose X26 observes 28 Oc
 |---|---|
 | The risk is one of the five words, exactly, case and all; a blank, empty text, a number and a left-out argument are the seam's refusals, and no word is a default | `risk is 'gamma', expected nominal_delta, delta, dv01, cross_gamma or all`; `risk is 'Delta', expected nominal_delta, delta, dv01, cross_gamma or all` |
 | The bucket is one of the three words, exactly, the same way | `bucket is 'quarter', expected day, month or year`; `bucket is 'Day', expected day, month or year` |
-| The results are on indexes with contract codes, which the report's columns are read by. A result on an [LME index](evaluate-trades.md#on-an-lme-index) keeps its risk and is refused by its index's name until [issue 385](https://github.com/gobbles404/catalyst/issues/385) | `the results' index 'LME Aluminium' is an LME index, expected a futures, Gas Daily or published index; a risk report on an LME index is not supported` |
 | A month or a year report whose selected risk stands in a period before the valuation day's, since #186: refused from facts the preparation, the evaluation or the collection saved, the reader scanning nothing, each selected column on its own and never a net | `the nominal delta of index 'NG4' in the contract year from 2026-01-01 is 2.0 lots of LOT (1 MMBTU), before the report's first year, 2027-01-01, the year of as_of 2027-01-05; the day view shows where it stands`; `the DV01 of SOFR USD in the payment month from ...` for a collection's rate group; `the cross-gamma of index 'NG3' in the contract month from 2026-09-01 is ... lots of LOT (1 BBL) per basis point, before the report's first month, ...` and `of index 'NG3' on SOFR` for a collection's cross group |
 
 Nothing else: the nominal vectors are complete when the preparation publishes and the discounted vectors, the DV01s and their three views and the cross-gamma's four, when the evaluation does, each checked finite there, [kernel.md](kernel.md), a view's sum past the largest number refused by its period, `the payment day 2100-01-04 has -inf of DV01 in all, expected a finite amount of DOLLAR per basis point; its groups' DV01s sum past the largest number`.
@@ -138,6 +137,67 @@ Valuation, cash, fees, DV01 and the megawatts of `_ReportPowerExposure` do not c
 | a contract's month the block covers no hour of, a peak block with every weekday of the month a listed holiday, when the batch is made: one lot there is no megawatt hours, and the lots would be a division by nothing | `G27 of trade 1 at row 1, whose delta is reported in lots of LOTS (1 MW), is a delivery month ERCOT peak covers no hour of, expected a month with an hour of the block; one lot there is no megawatt hours, and nothing can be counted in lots of nothing` |
 | a request's lots, [_QuoteRisk](../quoting/quote-risk.md#the-library-checks) | `index 'EDI' reports its delta in lots of LOTS (1 MW), a megawatt lot, expected a reporting lot that is one amount in every contract; a megawatt lot is another amount each month, and a request's lots in one are not built` |
 | a megawatt lot as a source of a [derived market](evaluate-trades.md) | `index 'WAH', which the market of index 'PWR_GDD' is made from, reports its delta in lots of LOTS (1 MW), a megawatt lot, expected a lot that is one amount in every contract; restating lots onto a megawatt lot is not built` |
+
+## On an LME index
+
+From [issue 385](https://github.com/gobbles404/catalyst/issues/385). A result on an [LME index](evaluate-trades.md#on-an-lme-index) is reported as any result is: the same three arguments, the same spill, and nothing priced again. Three dates decide where a number stands.
+
+| The number | Stands on |
+|---|---|
+| the deltas and the cross-gamma, by `day` | the observation date |
+| the deltas and the cross-gamma, by `month` and `year` | the month and the year of the observation's Cash prompt, the contract that prices it |
+| the DV01, in every bucket | the payment date, as for any bilateral batch |
+
+`AH_results` is the desk's ticket of [evaluate-trades.md](evaluate-trades.md#on-an-lme-index): 100 tonnes of aluminium over 11/09/2026 to 11/13/2026, paid 11/20/2026 at a factor of 0.95, valued 11/10/2026 with Monday fixed. `=_ReportRisk(AH_results, "all", "day")`:
+
+| as_of | 11/10/2026 | - | - | - |
+|---|---:|---:|---:|---:|
+| period | LME Aluminium nominal_delta [LOTS] | LME Aluminium delta [LOTS] | SOFR USD dv01 [DOLLAR per basis point] | LME Aluminium SOFR cross_gamma [LOTS per basis point] |
+| str \| datetime64[D] | float64 | float64 | float64 | float64 |
+| Total | 3.2 | 3.04 | -0.0260 | -0.0000083 |
+| 11/09/2026 | 0 | 0 | 0 | 0 |
+| 11/10/2026 | 0.8 | 0.76 | 0 | -0.0000021 |
+| 11/11/2026 | 0.8 | 0.76 | 0 | -0.0000021 |
+| 11/12/2026 | 0.8 | 0.76 | 0 | -0.0000021 |
+| 11/13/2026 | 0.8 | 0.76 | 0 | -0.0000021 |
+| 11/20/2026 | 0 | 0 | -0.0260 | 0 |
+
+- **Four observations are live, 0.8 lots each.** Each is 20 of the 100 tonnes over the index's 25 tonne lot. Monday has fixed, so its row is 0: a fixed day carries no metal.
+- **A day keeps its own fifth.** Nothing is spread over the days left as fixings arrive.
+- **The delta is the nominal delta at the payment's factor**, 0.8 at 0.95.
+- **The last row is the payment day**, which carries the DV01 and no metal.
+- **By `month` the report is one row**, 11/01/2026, with the Totals; by `year`, 01/01/2026.
+
+**The unit is the index's reporting lot**, as on every index. The 80 tonnes still to price are the results readback's `live_coefficient` column summed. An aluminium index made with `MT` as its reporting lot shows 80 and 76 in this report, under `LME Aluminium nominal_delta [MT]`. Nickel's lot is 6 tonnes, so the same ticket on nickel is 13.33 lots.
+
+**The exposure rolls off as fixings arrive.** The same ticket on each valuation day, prices and the factor held:
+
+| Valued | Live tonnes on the 11/12 prompt | Total nominal_delta | Total delta |
+|---|---:|---:|---:|
+| 11/09/2026, Monday and Tuesday both live | 40 | 4.0 | 3.80 |
+| 11/10/2026, Monday fixed | 20 | 3.2 | 3.04 |
+| 11/11/2026, both fixed | 0 | 2.4 | 2.28 |
+| 11/16/2026, all five fixed, the payment outstanding | 0 | 0 | 0 |
+
+On 11/16/2026 the deltas are nothing and the DV01 is still there, on 11/20/2026: the amount is known and not yet paid.
+
+**A December observation with a January prompt.** 100 tonnes over 12/29/2026 to 12/31/2026, paid 02/02/2027, valued 12/28/2026:
+
+| Observation | Its Cash prompt | nominal_delta |
+|---|---|---:|
+| 12/29/2026 | 12/31/2026 | 1.33 |
+| 12/30/2026 | 01/04/2027 | 1.33 |
+| 12/31/2026 | 01/05/2027 | 1.33 |
+
+| Bucket | Rows |
+|---|---|
+| `day` | 12/29/2026, 12/30/2026 and 12/31/2026 at 1.33 each, and the DV01 on 02/02/2027 |
+| `month` | 12/01/2026 at 1.33, 01/01/2027 at 2.67, and the DV01 on 02/01/2027 |
+| `year` | 01/01/2026 at 1.33, and 01/01/2027 at 2.67 with the DV01 |
+
+So the day rows of a month do not add to that month's row: the three December days are 4.0 lots, and December's month row is 1.33. Each view answers its own question, when the price is observed or which contract prices it, and the Total is the same on every view.
+
+**By prompt date.** The report has no row per Cash prompt. A prompt's exposure is on the results readback, the [`contract_` columns](evaluate-trades.md#reading-an-lme-result-back), and a spill of it is [issue 386](https://github.com/gobbles404/catalyst/issues/386)'s. A [collection](aggregate-results.md#on-an-lme-index) reads the same way.
 
 ## Tests
 
