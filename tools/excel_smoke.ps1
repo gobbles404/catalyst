@@ -4013,11 +4013,13 @@ $formulas = [ordered]@{
     '=_CreateMarket(ANS9,ANQ3)' = "#ERROR _CreateMarket: ValueError: price_vector is over another index, 'LME Aluminium', expected market_history's, 'LME Aluminium'"
     '=_CreateMarket(ANS9,ANQ2)' = "#ERROR _CreateMarket: ValueError: price_vector is over another index, 'LME Copper', expected market_history's, 'LME Aluminium'"
     '=_CreateMarket(FM9,AOC1)' = "#ERROR _CreateMarket: ValueError: price_vector is over another index, 'LME Aluminium', expected market_history's, 'TOY_GAS'"
-    # The six functions that take a market refuse an LME one by name, and by its place beside
-    # a market with contract codes.
-    '=_Quote(AAP39,AOC2,"U26","flat")' = "#ERROR _Quote: ValueError: market 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; a quote is not supported on an LME market"
-    '=_Quote(AAP39,HSTACK(AAP11,AOC2),"U26","flat")' = "#ERROR _Quote: ValueError: market 2 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; a quote is not supported on an LME market"
-    '=_QuoteByDates(AAP39,AOC2,DATE(2026,9,16),DATE(2026,9,30),"ftc")' = "#ERROR _QuoteByDates: ValueError: market 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; a quote is not supported on an LME market"
+    # The functions that read a quote by its contract's code refuse an LME market by name,
+    # and by its place beside a market with contract codes. A quote by contract code says
+    # which function prices the dates, issue 393, and that one, under a cleared template,
+    # refuses the terms as a ticket's are refused.
+    '=_Quote(AAP39,AOC2,"U26","flat")' = "#ERROR _Quote: ValueError: market 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; a quote by contract code is not supported on an LME market; an LME contract is a prompt date, and _QuoteByDates prices an average across its two dates"
+    '=_Quote(AAP39,HSTACK(AAP11,AOC2),"U26","flat")' = "#ERROR _Quote: ValueError: market 2 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; a quote by contract code is not supported on an LME market; an LME contract is a prompt date, and _QuoteByDates prices an average across its two dates"
+    '=_QuoteByDates(AAP39,AOC2,DATE(2026,9,16),DATE(2026,9,30),"ftc")' = "#ERROR _QuoteByDates: ValueError: route is 'cleared', expected 'bilateral' on an LME index; a cleared average on an LME index is not built"
     '=_QuoteRFQ(XD1,AOC2,"flat")' = "#ERROR _QuoteRFQ: ValueError: market 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; a request for quote is not supported on an LME market"
     '=_QuoteFTCPrices(XD1,AOC2,15,2)' = "#ERROR _QuoteFTCPrices: ValueError: market 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; a request for quote is not supported on an LME market"
     '=_EvaluateTrades(FG6,AOC2)' = "#ERROR _EvaluateTrades: ValueError: market 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; the trades are on an index with contract codes"
@@ -4120,6 +4122,29 @@ $formulas = [ordered]@{
     '=TEXTJOIN(",",TRUE,TEXT(DROP(CHOOSECOLS(_ReportRisk(AQA17,"nominal_delta","day"),1),4),"mm/dd/yyyy"))' = "11/09/2026,11/10/2026,11/11/2026,11/12/2026,11/13/2026,11/26/2026,11/27/2026,11/30/2026"
     '=TEXTJOIN(",",TRUE,ROUND(DROP(CHOOSECOLS(_ReportRisk(AQA17,"nominal_delta","day"),7),3),10))' = "60,0,0,0,0,0,20,20,20"
     '=TEXTJOIN(",",TRUE,DROP(CHOOSECOLS(_ReportRisk(_AggregateResults(VSTACK(AQA7,AQA7)),"nominal_delta","day"),2),3))' = "6.4,0,1.6,1.6,1.6,1.6"
+    # Issue 393: the week quoted by its two dates under the template AQA22, one average of
+    # the Official Cash prices: 2,600 on the 10th, flat or fit to curve, 2,610 on the ticked
+    # curve and 2,570 rolled to the 11th; the same on the other four metals; and bought at
+    # the quote the 100 tonnes are worth nothing.
+    '=MID(AQA22,FIND(":",AQA22)+1,15)' = "quote_template:"
+    '=_QuoteByDates(AQA22,AQA3,DATE(2026,11,9),DATE(2026,11,13),"flat",AQA4)' = "2600"
+    '=_QuoteByDates(AQA22,AQA3,DATE(2026,11,9),DATE(2026,11,13),"ftc",AQA4)' = "2600"
+    '=_QuoteByDates(AQA22,AQA8,DATE(2026,11,9),DATE(2026,11,13),"flat",AQA4)' = "2610"
+    '=_QuoteByDates(AQA22,AQA12,DATE(2026,11,9),DATE(2026,11,13),"flat",AQA13)' = "2570"
+    '=TEXTJOIN(",",TRUE,_QuoteByDates(AQA22,AQO4,DATE(2026,11,9),DATE(2026,11,13),"flat",AQA4),_QuoteByDates(AQA22,AQO5,DATE(2026,11,9),DATE(2026,11,13),"flat",AQA4),_QuoteByDates(AQA22,AQO6,DATE(2026,11,9),DATE(2026,11,13),"flat",AQA4),_QuoteByDates(AQA22,AQO7,DATE(2026,11,9),DATE(2026,11,13),"flat",AQA4))' = "2600,2600,2600,2600"
+    '=ROUND(INDEX(_ReportValues(_EvaluateTrades(_PrepareTrades(_CreateTrades(AOK10,AOK3,APA1:APF1,HSTACK(APA2:APC2,_QuoteByDates(AQA22,AQA3,DATE(2026,11,9),DATE(2026,11,13),"flat",AQA4),APE2:APF2),ANC3),AQA2),AQA3,AQA4)),3,1),6)' = "0"
+    '=ROUND(INDEX(_ReportValues(_EvaluateTrades(_PrepareTrades(_CreateTrades(AOK10,AOK3,APA1:APF1,HSTACK(APA2:APC2,_QuoteByDates(AQA22,AQA12,DATE(2026,11,9),DATE(2026,11,13),"flat",AQA13),APE2:APF2),ANC3),AQA11),AQA12,AQA13)),3,1),6)' = "0"
+    # One trading day is its own print or its prompt's quote, and a window may open on a
+    # weekend. A weekend alone, a trading day before the schedule's first date, a prompt
+    # past the curve and a second market are refused.
+    '=_QuoteByDates(AQA22,AQA3,DATE(2026,11,9),DATE(2026,11,9),"flat",AQA4)' = "2500"
+    '=_QuoteByDates(AQA22,AQA3,DATE(2026,11,10),DATE(2026,11,10),"flat",AQA4)' = "2700"
+    '=_QuoteByDates(AQA22,AQA3,DATE(2026,11,7),DATE(2026,11,13),"flat",AQA4)' = "2600"
+    '=_QuoteByDates(AQA22,AQA3,DATE(2026,11,14),DATE(2026,11,15),"flat",AQA4)' = "#ERROR _QuoteByDates: ValueError: the window of the quote has no LME trading day from 2026-11-14 to 2026-11-15, expected a Monday to Friday the exchange is open on among the days it covers; an average observes the Official Cash price of each trading day"
+    '=_QuoteByDates(AQA22,AQA3,DATE(2026,11,6),DATE(2026,11,13),"flat",AQA4)' = "#ERROR _QuoteByDates: ValueError: the quote observes 2026-11-06, before the schedule's first date, 2026-11-09; a calendar over the schedule begins there, and nothing fixes an earlier day"
+    '=_QuoteByDates(AQA22,AQA3,DATE(2026,11,9),DATE(2026,11,16),"flat",AQA4)' = "#ERROR _QuoteByDates: ValueError: prompt 2026-11-18 has no price, expected a prompt from 2026-11-12 to 2026-11-17, the price vector's first and last anchors; nothing is extrapolated past either"
+    '=_QuoteByDates(AQA22,HSTACK(AQA3,AQO4),DATE(2026,11,9),DATE(2026,11,13),"flat",AQA4)' = "#ERROR _QuoteByDates: ValueError: market 1 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; an LME index is quoted alone, and a pair with one is not built"
+    '=_Quote(AQA22,AQA3,"X26","flat",AQA4)' = "#ERROR _Quote: ValueError: settlement_frequency is 'onetime', expected 'monthly'; a quote by contract code prices by the month, and _QuoteByDates prices a onetime period across two dates"
     # A collection still holds an index to one price vector and every source to one day.
     '=_AggregateResults(VSTACK(AQA7,AQA9))' = "#ERROR _AggregateResults: ValueError: results 2 is on index 'LME Aluminium' quoted off another price vector than results 1, expected one price vector for one index"
     '=_AggregateResults(VSTACK(AQA7,AQA15))' = "#ERROR _AggregateResults: ValueError: results 2 is valued on 2026-11-11, expected 2026-11-10, the valuation day of results 1"
@@ -6656,6 +6681,11 @@ $cells = [ordered]@{
     "AQR9" = '=_CreateMarket(AQR8,_CreatePriceVector("SYX",AQS7:AQS8))'
     "AQR10" = "=_PrepareTrades(AQU4,AQR8)"
     "AQR11" = "=_EvaluateTrades(AQR10,AQR9)"
+    # Issue 393: the quote template of an average on an LME index, its ten fields in
+    # AQA20:AQJ21 and its handle in AQA22, on the collection of the two LME calendars.
+    "AQA20" = "schedule_method"; "AQB20" = "route"; "AQC20" = "settlement_method"; "AQD20" = "settlement_frequency"; "AQE20" = "quantity_per"; "AQF20" = "nearby"; "AQG20" = "discount_curve_key"; "AQH20" = "payment_holiday_key"; "AQI20" = "quantity_unit"; "AQJ20" = "payment_day"
+    "AQA21" = "asian"; "AQB21" = "bilateral"; "AQC21" = "financial"; "AQD21" = "onetime"; "AQE21" = "period"; "AQF21" = "1"; "AQG21" = "SOFR"; "AQH21" = "NYFED"; "AQI21" = "MT"; "AQJ21" = "+5bd"
+    "AQA22" = '=_CreateQuoteTemplate("fixed_float",AQA20:AQJ20,AQA21:AQJ21,ANC3)'
     "AQA16" = "=_AggregateResults(VSTACK(AQA7,AQP4:AQP7))"
     "AQA17" = "=_AggregateResults(VSTACK(AQA7,AQP4:AQP7,AQR11))"
 }
