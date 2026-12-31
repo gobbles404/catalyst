@@ -532,21 +532,49 @@ def test_once_that_day_has_fixed_only_its_own_print_counts() -> None:
     assert amount(results) == 15500.0
 
 
+LEAD_IN_NOVEMBER = a_swap_index("lead", first="2026-11-09")
+
+
+def lead_over(start: str, end: str) -> LmeTrades:
+    fields = template(start_date=day(start), end_date=day(end), payment_day="+1bd")
+    return booked(index=LEAD_IN_NOVEMBER, fields=fields)
+
+
 def test_a_day_after_the_calendars_last_is_refused_by_its_trade() -> None:
-    # Lead lists its months 63 out: a week in January 2033 is past every prompt listed in
-    # November 2026, and so past the calendar valued then.
-    lead = a_swap_index("lead", first="2026-11-09")
-    far = template(start_date=day("2033-01-10"), end_date=day("2033-01-14"), payment_day="+1bd")
-    batch = booked(index=lead, fields=far)
-    history = history_of("2026-11-10", MONDAY, lead)
-    last = history.calendar.dates[-1]
-    assert last < day("2033-01-10")
+    # Lead lists its months 63 out. On 10 November 2026 the last is February 2032's third
+    # Wednesday, the 18th, which is the Cash prompt of Monday the 16th: the calendar's last
+    # day. A week in January 2033 is past it.
+    history = history_of("2026-11-10", MONDAY, LEAD_IN_NOVEMBER)
+    assert str(history.calendar.dates[-1]) == "2032-02-16"
     with pytest.raises(ValueError) as refusal:
-        prepared_on(batch, history)
+        prepared_on(lead_over("2033-01-10", "2033-01-14"), history)
     assert str(refusal.value) == (
-        f"trade 1001 at row 1 observes 2033-01-10, after the calendar ends on {last}; a "
-        "calendar valued on 2026-11-10 holds the days whose Cash prompt the exchange lists "
-        "then, and nothing prices a later day"
+        "trade 1001 at row 1 observes 2033-01-10, after the calendar ends on 2032-02-16; a "
+        "calendar valued on 2026-11-10 holds every trading day whose Cash prompt, listed or "
+        "not, is on or before 2032-02-18, the last prompt the exchange lists for that date, "
+        "and nothing prices a later day"
+    )
+
+
+def test_the_calendar_ends_at_the_last_listed_prompt_whatever_a_days_own_prompt_is() -> None:
+    # The calendar's last two days are Friday 13 and Monday 16 February 2032. Friday's Cash
+    # prompt is Tuesday the 17th, which the exchange does not list in November 2026, and
+    # Monday's is the 18th, the last it does. Both are days of the calendar, so a prompt of
+    # its own being unlisted puts no day outside it; Tuesday the 17th is the first day past.
+    history = history_of("2026-11-10", MONDAY, LEAD_IN_NOVEMBER)
+    listed = history.calendar.prompts
+    assert listed is not None
+    (leg,) = prepared_on(lead_over("2032-02-13", "2032-02-16"), history).legs
+    assert [str(d) for d in listed.dates[leg.live_references]] == ["2032-02-17", "2032-02-18"]
+    assert listed.is_listed[leg.live_references].tolist() == [False, True]
+    assert str(listed.dates[-1]) == "2032-02-18"
+    # Most of the calendar's days are like Friday: 1,194 of its 1,342.
+    unlisted = ~listed.is_listed[history.calendar.contract]
+    assert (int(unlisted.sum()), unlisted.size) == (1194, 1342)
+    with pytest.raises(ValueError) as refusal:
+        prepared_on(lead_over("2032-02-16", "2032-02-17"), history)
+    assert str(refusal.value).startswith(
+        "trade 1001 at row 1 observes 2032-02-17, after the calendar ends on 2032-02-16; "
     )
 
 

@@ -851,8 +851,12 @@ def _the_lme_rows(leg: LmeEncodedLeg, calendar: Calendar) -> NDArray[np.intp]:
     days alone, so a row is never a count of calendar days. Every slot's day is a trading
     day on or after the schedule's first date, the booking's rule against the one schedule
     the calendar was made over, so each is a day of the calendar unless it is after the
-    calendar's last: a calendar holds the days whose Cash prompt the exchange lists on its
-    valuation day, and the first slot past them is refused by its first trade and its day."""
+    calendar's last. A calendar holds every trading day whose Cash prompt is on or before the
+    last prompt the exchange lists for its valuation date, calendar.py: most of those days'
+    own Cash prompts are not listed that day and are priced between two that are, so the
+    horizon is the last listed prompt and never whether a day's own prompt is listed. The
+    first slot past it is refused by its first trade and its day, with that last prompt, the
+    last of the calendar's prompts, read on the refusal alone."""
     rows = np.searchsorted(calendar.dates, leg.slot_date)
     past = rows >= calendar.dates.size
     if past.any():
@@ -860,7 +864,9 @@ def _the_lme_rows(leg: LmeEncodedLeg, calendar: Calendar) -> NDArray[np.intp]:
         raise ValueError(
             f"{leg.slot_trade(s)} observes {leg.slot_date[s]}, after the calendar ends on "
             f"{calendar.dates[-1]}; a calendar valued on {calendar.valuation_date.as_of} holds "
-            "the days whose Cash prompt the exchange lists then, and nothing prices a later day"
+            "every trading day whose Cash prompt, listed or not, is on or before "
+            f"{prompts_of(calendar).dates[-1]}, the last prompt the exchange lists for that "
+            "date, and nothing prices a later day"
         )
     return rows
 
