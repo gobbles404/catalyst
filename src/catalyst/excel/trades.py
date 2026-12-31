@@ -15,7 +15,7 @@ docs/library/conventions.md under Excel help; the pages quote the lines.
 
 from collections.abc import Callable
 from functools import singledispatch
-from typing import Annotated, Any, cast
+from typing import Annotated, Any
 
 import numpy as np
 from numpy.typing import NDArray
@@ -42,7 +42,7 @@ from catalyst.market.market_history import MarketHistory
 from catalyst.trades.aggregation import AggregateResults, Source, aggregate_results
 from catalyst.trades.evaluation import trade_results
 from catalyst.trades.power_exposure import power_exposure
-from catalyst.trades.preparation import CodedPrepared, PreparedTrades, prepared_trades
+from catalyst.trades.preparation import PreparedTrades, prepared_trades
 from catalyst.trades.resolution import Trades, trades
 from catalyst.trades.results import TradeResults
 from catalyst.trades.risk_report import Bucket, Risk, RiskView
@@ -153,8 +153,7 @@ def _EvaluateTrades(
     """Evaluates prepared trades against their markets, one per index, live observations at quotes
     and fixed at settles, each bilateral payment discounted on its curve, into mark, cash, delta
     and DV01, and shows the results' handle, which the reports take."""
-    # Every batch prepared has contract codes: the preparation refuses any other.
-    return trade_results(cast(CodedPrepared, prepared), markets, WorkCounter(), discount_curve_set)
+    return trade_results(prepared, markets, WorkCounter(), discount_curve_set)
 
 
 @excel_function

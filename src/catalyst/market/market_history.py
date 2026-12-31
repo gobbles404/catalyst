@@ -141,6 +141,20 @@ type CodedHistory = MarketHistory[CodedSchedule, CodedKind]
 type LmeHistory = MarketHistory[LmeSchedule, LmeKind]
 
 
+def lme_fixed_prices(history: LmeHistory, rows: NDArray[np.intp]) -> NDArray[np.float64]:
+    """The Official Cash price fixed on each calendar row asked for, in the order asked,
+    issue 384: the one place a batch of trades reads an LME fixing, as fixed_prices is
+    for a history with contract codes. The rows are fixed days, the caller having told
+    the fixed from the live by the calendar's own flag, and an LME history holds a
+    fixing for every fixed day of its calendar, the rule it was made under, so each row
+    asked for is found. A day's price is its own print: nothing is read by a prompt, so
+    two days that share a Cash prompt are two rows and two prices.
+
+    Work: one search of the fixed rows and one gather of the one column; nothing else
+    is made."""
+    return history.fixing_prices[np.searchsorted(history.fixed_rows, rows), 0]
+
+
 def history_with_codes(history: MarketHistory, why: str) -> CodedHistory:
     """The history as one over a calendar whose schedule lists its contracts by code, or
     refused: the one step from a history of any kind, what a handle resolves to, to one a

@@ -4,10 +4,9 @@ on an LME index whose contracts are prompt dates. The issue's four tickets, 100 
 aluminium at 2,500 dollars a tonne written in tonnes and pounds, over 9 to 13 November 2026;
 the days each observes and the Cash prompt that prices each, against the exchange's own
 checker; windows of a day, a month and across a month and a year end; the five metals; the
-units a quantity and a price are typed in; what an LME index refuses, by its trade; and the
-one stage after it that takes the batch, which refuses it by name. Every expected date is the
-exchange's or counted by hand here on its two holiday lists; the production code is never asked
-for one."""
+units a quantity and a price are typed in; and what an LME index refuses, by its trade. What
+the batch is worth is test_lme_valuation.py's. Every expected date is the exchange's or
+counted by hand here on its two holiday lists; the production code is never asked for one."""
 
 import os
 import re
@@ -46,7 +45,6 @@ from catalyst.index_definitions.lme_prompts import DAYS_MAPPED
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FIXED_FLOAT, FLOAT_FLOAT
 from catalyst.trades.observations import lme_observations
-from catalyst.trades.preparation import prepared_trades
 from catalyst.trades.resolution import LmeTrades, Trades, trades
 from catalyst.trades.schedule_methods import METHODS, ScheduleMethod
 from catalyst.trades.terms import (
@@ -70,12 +68,12 @@ AH_LIKE = an_index(
     (("MT", 1.0, "MT"), ("LB", 1.0, "LB"), ("LOTS", 25.0, "MT")),
     reports="LOTS",
 )
+EXPECTED = "expected a futures, Gas Daily or published index"
 # What every refusal of a row's dates on an LME index ends in.
 LME_DATES = (
     "expected both on an LME index; an LME contract is a prompt date, so a period is booked by "
     "its first and last day and never by a contract_code"
 )
-EXPECTED = "expected a futures, Gas Daily or published index"
 # The issue's ticket: the fields the four rows share, 9 to 13 November 2026, paid on the 20th.
 TEMPLATE: dict[str, object] = {
     "trade_date": day("2026-11-02"),
@@ -892,19 +890,6 @@ def test_the_batchs_arrays_are_read_only() -> None:
         assert not column.flags.writeable
 
 
-# --- what takes the batch -------------------------------------------------------------------------
-
-
-def test_the_preparation_refuses_a_batch_on_an_lme_index_by_name() -> None:
-    batch = booked(*FOUR)
-    with pytest.raises(ValueError) as refusal:
-        prepared_trades(batch.encoded, (), WorkCounter())
-    assert str(refusal.value) == (
-        f"the trades' index 'LME Aluminium' is an LME index, {EXPECTED}; preparing trades on an "
-        "LME index is not supported"
-    )
-
-
 # --- through the seam -----------------------------------------------------------------------------
 
 ENTRY = {name: bridge.entry(name) for name, *_ in bridge.function_specs()}
@@ -982,23 +967,4 @@ def test_the_sheet_shows_each_refusal_in_the_cell() -> None:
     assert str(batch).startswith(
         "#ERROR _CreateTrades: ValueError: the window of trade 1001 at row 1 has no LME trading "
         "day from 2026-11-14 to 2026-11-15"
-    )
-
-
-@pytest.mark.parametrize("metal", list(LOT_TONNES))
-def test_preparing_the_batch_is_refused_on_the_sheet_by_its_index(metal: str) -> None:
-    # Valued on the 10th over a calendar begun on the 9th, Monday's Official Cash price fixed:
-    # a history the batch's own index made, which the preparation refuses before it reads it.
-    batch, index, _ = on_the_sheet(metal, first="2026-11-09")
-    assert not str(batch).startswith("#ERROR")
-    as_of = ENTRY["_CreateValuationDate"](serial("2026-11-10"), 0.0)
-    calendar = ENTRY["_CreateCalendar"](as_of, index)
-    fixings = ENTRY["_CreateFuturesFixings"](
-        Cells.from_rows([[serial("2026-11-09")]]), Cells.from_rows([[2500.0]]), index
-    )
-    history = ENTRY["_CreateMarketHistory"](calendar, fixings)
-    assert not str(history).startswith("#ERROR")
-    assert ENTRY["_PrepareTrades"](batch, history) == (
-        f"#ERROR _PrepareTrades: ValueError: the trades' index 'LME {metal}' is an LME index, "
-        f"{EXPECTED}; preparing trades on an LME index is not supported"
     )

@@ -54,7 +54,7 @@ from catalyst.market.market_history import MarketHistory
 from catalyst.trades.aggregation import aggregate_results
 from catalyst.trades.evaluation import trade_results
 from catalyst.trades.preparation import CodedPrepared, prepared_trades
-from catalyst.trades.resolution import Trades, trades
+from catalyst.trades.resolution import CodedTrades, trades
 from catalyst.trades.results import CodedResults, TradeResults
 from catalyst.trades.risk_report import Bucket, Risk
 
@@ -186,7 +186,7 @@ def booked(
     template: Mapping[str, object] = BILATERAL,
     ticket: Mapping[str, list[object]] = TICKET,
     indexes: Sequence[CodedIndex] = (A, B),
-) -> Trades:
+) -> CodedTrades:
     return trades(
         indexes, a_ticket(ticket), a_template(template), UNITS, WorkCounter(), the_calendars()
     )
@@ -216,7 +216,7 @@ def histories(
 
 
 def valued(
-    batch: Trades,
+    batch: CodedTrades,
     as_of: str = AS_OF,
     finals_a: Mapping[str, float] | None = None,
     indices_b: Mapping[str, float] | None = None,
@@ -952,7 +952,7 @@ def one_index(
     fixed_price: float,
     template: Mapping[str, object] = BILATERAL,
     quantity: float = 10_000,
-) -> Trades:
+) -> CodedTrades:
     """A single-index batch of the hand table's row on one index at its own fixed price."""
     shared = {k: v for k, v in template.items() if k != "second_schedule_method"}
     rows: dict[str, list[object]] = dict(TICKET)
@@ -962,7 +962,7 @@ def one_index(
 
 
 def valued_one(
-    batch: Trades, quotes: tuple[float, ...], curve: DiscountCurve | None = SOFR
+    batch: CodedTrades, quotes: tuple[float, ...], curve: DiscountCurve | None = SOFR
 ) -> CodedResults:
     """A single-index batch valued against its own history and market on the hand table's day."""
     ix = batch.resolved.legs[0].index

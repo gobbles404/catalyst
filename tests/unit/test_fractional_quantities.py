@@ -58,7 +58,7 @@ from catalyst.globals.discount_curve import DiscountCurve
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.trades.evaluation import trade_results
 from catalyst.trades.preparation import prepared_trades
-from catalyst.trades.resolution import Trades
+from catalyst.trades.resolution import CodedTrades
 from catalyst.trades.results import CodedResults
 
 # --- the worked example --------------------------------------------------------------------------
@@ -104,13 +104,13 @@ ROW: dict[str, list[object]] = {
 NO_QUANTITY: dict[str, list[object]] = {k: v for k, v in ROW.items() if k != "quantity"}
 
 
-def swap(quantity: float, template: Mapping[str, object] = SWAP) -> Trades:
+def swap(quantity: float, template: Mapping[str, object] = SWAP) -> CodedTrades:
     """The example's row at that quantity, the quantity in the ticket."""
     batch, _ = created(OIL, {**ROW, "quantity": [quantity]}, template)
     return batch
 
 
-def valued(batch: Trades, curve: DiscountCurve | None = SOFR) -> CodedResults:
+def valued(batch: CodedTrades, curve: DiscountCurve | None = SOFR) -> CodedResults:
     """A batch on OIL prepared and valued on the example's day, G27 quoted 70.00 and H27 70.50,
     against SOFR, or against no curve where the batch is cleared."""
     history = history_on(OIL, AS_OF, {})

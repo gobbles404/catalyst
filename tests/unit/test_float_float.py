@@ -55,7 +55,7 @@ from catalyst.market.market_history import MarketHistory
 from catalyst.trades.aggregation import aggregate_results
 from catalyst.trades.evaluation import trade_results
 from catalyst.trades.preparation import prepared_trades
-from catalyst.trades.resolution import Trades, trades
+from catalyst.trades.resolution import CodedTrades, trades
 from catalyst.trades.results import CodedResults
 from catalyst.trades.risk_report import Bucket, Risk
 
@@ -91,7 +91,7 @@ def booked(
     template: Mapping[str, object] = BILATERAL,
     ticket: Mapping[str, list[object]] = TICKET,
     indexes: Sequence[CodedIndex] = (NTO, PAN),
-) -> Trades:
+) -> CodedTrades:
     return trades(
         indexes,
         a_ticket(ticket, FLOAT_FLOAT),
@@ -123,7 +123,7 @@ def the_markets(
 
 
 def valued(
-    batch: Trades,
+    batch: CodedTrades,
     curve: DiscountCurve = SOFR,
     quotes_nto: tuple[float, ...] = QUOTES_NTO,
     quotes_pan: tuple[float, ...] = QUOTES_PAN,
@@ -143,7 +143,7 @@ def leg_on(results: CodedResults, ix: CodedIndex) -> Any:
     return leg
 
 
-def alone(ix: CodedIndex, quantity: float, fixed_price: float) -> Trades:
+def alone(ix: CodedIndex, quantity: float, fixed_price: float) -> CodedTrades:
     """A fixed_float on one of the two indexes, the hand table's row at its own fixed price."""
     rows: dict[str, list[object]] = {
         "trade_id": [1],
@@ -284,7 +284,7 @@ def test_the_analytic_rate_risk_matches_a_bumped_curve() -> None:
 F27: dict[str, list[object]] = {**TICKET, "contract_code": ["F27"], "spread_price": [3.80]}
 
 
-def a_less_b(ticket: Mapping[str, list[object]] = F27) -> Trades:
+def a_less_b(ticket: Mapping[str, list[object]] = F27) -> CodedTrades:
     return booked(LIFECYCLE, ticket, (A, B))
 
 

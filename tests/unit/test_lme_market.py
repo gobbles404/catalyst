@@ -652,13 +652,13 @@ def test_a_requests_quote_and_its_fit_to_curve_prices_refuse_an_lme_market() -> 
     assert str(failure.value) == "markets are 2, expected 1, one per index of the request"
 
 
-def test_an_evaluation_refuses_an_lme_market() -> None:
+def test_an_evaluation_of_trades_with_contract_codes_refuses_an_lme_market() -> None:
     batch = booked("asian")
     prepared = prepared_trades(batch.encoded, (brent_history(BRENT, DEC_28),), WorkCounter())
     with pytest.raises(ValueError) as failure:
         trade_results(prepared, (LME,), WorkCounter())
     assert str(failure.value) == (
-        f"market 'LME Aluminium' {EXPECTED}; trades are not supported on an LME market"
+        f"market 'LME Aluminium' {EXPECTED}; the trades are on an index with contract codes"
     )
 
 
