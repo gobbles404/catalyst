@@ -3880,6 +3880,34 @@ $formulas = [ordered]@{
     '=INDEX(util_ReadHandle(ANC36),MATCH(DATE(2026,11,10),INDEX(util_ReadHandle(ANC36),0,1),0),4)' = "FALSE"
     '=SUMPRODUCT(--(INDEX(DROP(util_ReadLMEPrompts(ANC36),2),0,1)=DATE(2026,11,12)))' = "1"
     '=TEXT(INDEX(util_ReadLMEPrompts(ANC36),3,1),"mm/dd/yyyy")' = "11/12/2026"
+    # The labels of a day's prompts, issue 397, over the same calendars: Cash Today and then the
+    # prompts listed, twelve columns. Valued 10 November 2026 the next business day is Veterans
+    # Day: TOM's row stays and says there is none, Cash is the 12th with both its pricing days
+    # in one text, the next prompt's one pricing day is a date, and D1 is Cash.
+    '=TEXTJOIN(",",TRUE,TAKE(util_ReadLMELabels(ANC36),2))' = "label,pricing_date,prompt_date,monthly,quarterly,semiannual,annual,december,tenor,daily,weekly,second_bd,str,date or text,date or text,str,str,str,str,str,str,str,str,str"
+    '=ROWS(util_ReadLMELabels(ANC36))-2' = "213"
+    '=TEXTJOIN(",",TRUE,CHOOSEROWS(util_ReadLMELabels(ANC36),3))' = "TOM,-,No TOM,-,-,-,-,-,-,-,-,-"
+    '=LET(r,CHOOSEROWS(util_ReadLMELabels(ANC36),4),TEXTJOIN(",",TRUE,INDEX(r,1),INDEX(r,2),TEXT(INDEX(r,3),"mm/dd/yyyy"),DROP(r,,3)))' = "CASH,2026-11-09 / 2026-11-10,11/12/2026,-,-,-,-,-,-,D1,W1,-"
+    '=ISNUMBER(INDEX(util_ReadLMELabels(ANC36),4,2))' = "FALSE"
+    '=TEXT(INDEX(util_ReadLMELabels(ANC36),5,2),"mm/dd/yyyy")' = "11/11/2026"
+    '=ISNUMBER(INDEX(util_ReadLMELabels(ANC36),5,2))' = "TRUE"
+    # The desk's lookup, a word in its own column: 3M and June 2027's code in the first, the
+    # fifteenth monthly prompt in the fourth and the fifteen-month tenor in the ninth.
+    '=TEXT(LET(p,DROP(util_ReadLMELabels(ANC36),2),XLOOKUP("3M",CHOOSECOLS(p,1),CHOOSECOLS(p,3))),"mm/dd/yyyy")' = "02/10/2027"
+    '=TEXT(LET(p,DROP(util_ReadLMELabels(ANC36),2),XLOOKUP("M27",CHOOSECOLS(p,1),CHOOSECOLS(p,3))),"mm/dd/yyyy")' = "06/16/2027"
+    '=LET(p,DROP(util_ReadLMELabels(ANC36),2),XLOOKUP("M27",CHOOSECOLS(p,1),CHOOSECOLS(p,4)))' = "M8"
+    '=TEXT(LET(p,DROP(util_ReadLMELabels(ANC36),2),XLOOKUP("M15",CHOOSECOLS(p,4),CHOOSECOLS(p,3))),"mm/dd/yyyy")' = "01/19/2028"
+    '=TEXT(LET(p,DROP(util_ReadLMELabels(ANC36),2),XLOOKUP("15M",CHOOSECOLS(p,9),CHOOSECOLS(p,3))),"mm/dd/yyyy")' = "02/16/2028"
+    # Valued 24 December 2026: TOM is the 29th, past Christmas Day and London's Monday, and the
+    # 23rd prices it. Each metal to its own horizon: lead's second business days stop at month
+    # 15. The retained prompt keeps June 2030's code and has no pricing day.
+    '=ROWS(util_ReadLMELabels(ANC30))-2' = "209"
+    '=ROWS(util_ReadLMELabels(ANC32))-2' = "140"
+    '=ROWS(util_ReadLMELabels(ANC33))-2' = "149"
+    '=LET(r,CHOOSEROWS(util_ReadLMELabels(ANC32),3),TEXTJOIN(",",TRUE,INDEX(r,1),TEXT(INDEX(r,2),"mm/dd/yyyy"),TEXT(INDEX(r,3),"mm/dd/yyyy"),DROP(r,,3)))' = "TOM,12/23/2026,12/29/2026,-,-,-,-,-,-,D1,-,-"
+    '=LET(c,CHOOSECOLS(DROP(util_ReadLMELabels(ANC32),2),12),TEXTJOIN(",",TRUE,TAKE(FILTER(c,c<>"-"),-1)))' = "15M2BD"
+    '=LET(c,CHOOSECOLS(DROP(util_ReadLMELabels(ANC33),2),12),TEXTJOIN(",",TRUE,TAKE(FILTER(c,c<>"-"),-1)))' = "24M2BD"
+    '=LET(p,DROP(util_ReadLMELabels(ANC32),2),TEXTJOIN(",",TRUE,XLOOKUP(DATE(2030,6,19),CHOOSECOLS(p,3),CHOOSECOLS(p,1)),XLOOKUP(DATE(2030,6,19),CHOOSECOLS(p,3),CHOOSECOLS(p,2))))' = "M30,-"
     # What is refused: another metal, a blank, an empty text and another word for a settlement,
     # a valuation day before the first date, and every reader of a contract code.
     '=_CreateLMESchedule("tin","LME","NYFED",ANC3,DATE(2026,11,2))' = "#ERROR _CreateLMESchedule: ValueError: metal is 'tin', expected aluminium, copper, lead, zinc or nickel"
@@ -3898,6 +3926,7 @@ $formulas = [ordered]@{
     '=_CreateIndex("LME Lead","LME lead",ANC12,ANC4,ANC5,"LME",,ANC3)' = "#ERROR _CreateIndex: ValueError: holiday_key is 'LME', expected none with an LME schedule"
     '=util_ReadPrompt(ANC32)' = "#ERROR util_ReadPrompt: ValueError: calendar is an LME calendar, expected a futures, Gas Daily or published calendar; an LME contract is a prompt date and has no code, and util_ReadLMEPrompts lists them"
     '=util_ReadLMEPrompts(_CreateCalendar(ALC37,AMC30))' = "#ERROR util_ReadLMEPrompts: ValueError: calendar is a published calendar, expected an LME calendar, whose contracts are prompt dates"
+    '=util_ReadLMELabels(_CreateCalendar(ALC37,AMC30))' = "#ERROR util_ReadLMELabels: ValueError: calendar is a published calendar, expected an LME calendar, whose contracts are prompt dates"
     '=util_InterpolateContracts(ANC22,VSTACK("J27","M27"),VSTACK(70,76))' = "#ERROR util_InterpolateContracts: ValueError: index is an LME index, expected a futures index, whose schedule has a futures expiry per contract, or a published index with one print per contract month"
     # The LME price vector, issue 333: the quotes down ANN and ANO, and the vectors in ANQ1 to
     # ANQ6. ANQ1 is the page's own, lead valued 24 December 2026 over the calendar in ANC32, two

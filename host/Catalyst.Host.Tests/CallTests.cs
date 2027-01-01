@@ -5739,6 +5739,46 @@ namespace Catalyst.Host.Tests
             Assert.Equal("#ERROR util_InterpolateContracts: ValueError: index is an LME index, expected a futures index, whose schedule has a futures expiry per contract, or a published index with one print per contract month", Seam.Call("util_InterpolateContracts", leadIndex, Column("J27", "M27"), Column(70.0, 76.0)));
         }
 
+        // Issue 397: an LME calendar's prompts by label. Aluminium on the same two calendars,
+        // valued 9, 10 and 11 November 2026, Veterans Day on the 11th: TOM is the 10th, then
+        // there is none, then it is the 12th. On the 10th TOM's row stays and says so, Cash is
+        // the 12th with both its pricing days in one text, a single pricing day stays a date,
+        // and the daily count starts at Cash. A word is looked up in its own column: 3M and M27
+        // in the first, M15 in the fourth and 15M in the ninth. On the 16th Cash is November's
+        // third Wednesday, and the date has two rows, the word's first.
+        [Fact]
+        public void an_lme_calendars_prompts_are_read_by_label_with_the_day_that_prices_each()
+        {
+            var holidays = LmeHolidays();
+            var conventions = (string)Seam.Call("_CreateIndexConventions", "DOLLAR", "MT", "DOLLAR", "MASS", "MT");
+            var specifications = (string)Seam.Call("_CreateContractSpecifications", Row("name", "lot_size", "lot_unit", "brokerage_rate_per_lot", "clearing_rate_per_lot"), Row("LOT", 25.0, "MT", 0.0, 0.0));
+            var schedule = (string)Seam.Call("_CreateLMESchedule", "aluminium", "LME", "NYFED", holidays, 46328.0, 47653.0, "unresolved");
+            var index = (string)Seam.Call("_CreateIndex", "LME Aluminium", "LME aluminium, USD", schedule, conventions, specifications, ExcelMissing.Value, "LOT", ExcelMissing.Value, ExcelMissing.Value);
+            object[,] Read(double asOf) => (object[,])Seam.Call("util_ReadLMELabels", (string)Seam.Call("_CreateCalendar", (string)Seam.Call("_CreateValuationDate", asOf, 0.0), index));
+            object[] Line(object[,] table, int r) => Enumerable.Range(0, 12).Select(j => table[r, j]).ToArray();
+            int At(object[,] table, int column, string word) => Enumerable.Range(2, table.GetLength(0) - 2).Single(r => word.Equals(table[r, column]));
+            var labels = Read(46336.0);
+            Assert.Equal(215, labels.GetLength(0));
+            Assert.Equal(12, labels.GetLength(1));
+            Assert.Equal(new object[] { "label", "pricing_date", "prompt_date", "monthly", "quarterly", "semiannual", "annual", "december", "tenor", "daily", "weekly", "second_bd" }, Line(labels, 0));
+            Assert.Equal(new object[] { "str", "date or text", "date or text", "str", "str", "str", "str", "str", "str", "str", "str", "str" }, Line(labels, 1));
+            Assert.Equal(new object[] { "TOM", "-", "No TOM", "-", "-", "-", "-", "-", "-", "-", "-", "-" }, Line(labels, 2));
+            Assert.Equal(new object[] { "CASH", "2026-11-09 / 2026-11-10", 46338.0, "-", "-", "-", "-", "-", "-", "D1", "W1", "-" }, Line(labels, 3));
+            Assert.Equal(new object[] { "-", 46337.0, 46339.0, "-", "-", "-", "-", "-", "-", "D2", "-", "-" }, Line(labels, 4));
+            Assert.Equal(new object[] { "3M", 46426.0, 46428.0, "-", "-", "-", "-", "-", "-", "D60", "W14", "-" }, Line(labels, At(labels, 0, "3M")));
+            Assert.Equal(new object[] { "M27", 46552.0, 46554.0, "M8", "Q3", "S2", "-", "-", "-", "-", "-", "-" }, Line(labels, At(labels, 0, "M27")));
+            Assert.Equal(46771.0, labels[At(labels, 3, "M15"), 2]);
+            Assert.Equal(46799.0, labels[At(labels, 8, "15M"), 2]);
+            // The day before, TOM is the 10th, priced on Friday the 6th; the day after it is the
+            // 12th, the prompt Monday and Tuesday were both priced for.
+            Assert.Equal(new object[] { "TOM", 46332.0, 46336.0, "-", "-", "-", "-", "-", "-", "D1", "-", "-" }, Line(Read(46335.0), 2));
+            Assert.Equal(new object[] { "TOM", "2026-11-09 / 2026-11-10", 46338.0, "-", "-", "-", "-", "-", "-", "D1", "-", "-" }, Line(Read(46337.0), 2));
+            var sixteenth = Read(46342.0);
+            Assert.Equal(new object[] { "CASH", 46342.0, 46344.0, "-", "-", "-", "-", "-", "-", "-", "-", "-" }, Line(sixteenth, 3));
+            Assert.Equal(new object[] { "X26", 46342.0, 46344.0, "-", "-", "-", "-", "-", "-", "D2", "W1", "-" }, Line(sixteenth, 4));
+            Assert.Equal("#ERROR util_ReadLMELabels: calendar is index handle '" + index + "', expected calendar handle", Seam.Call("util_ReadLMELabels", index));
+        }
+
         [Fact]
         public void an_lme_price_vector_prices_the_prompts_between_its_quotes()
         {
