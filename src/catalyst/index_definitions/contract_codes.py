@@ -1,8 +1,9 @@
 """Contract codes as the desk types them, a month letter and a two-digit year, F26 for January
 2026: the code of the month after, the month as CME's data feeds spell it, 202601, the code of
 the month a day falls in and the first day of a code's month. Text or one date in, text or one
-date out, no object and no handle; and the months of a schedule's codes, one read per code, for
-the trades' resolution and the contract-price interpolation. docs/library/utilities/next-fut.md,
+date out, no object and no handle; the months of a schedule's codes, one read per code, for
+the trades' resolution and the contract-price interpolation; and the codes of a column of
+months, for the labels of an LME calendar's prompts. docs/library/utilities/next-fut.md,
 fut-to-cme.md, date-to-fut.md and fut-to-date.md are the pages."""
 
 from typing import Any, cast
@@ -74,6 +75,25 @@ def code_of_month(day: np.datetime64) -> str:
             f"date is {day}, expected a day from 2000 to 2099, the years a two-digit code can name"
         )
     return f"{MONTH_LETTERS[month]}{year % 100:02d}"
+
+
+def codes_of_months(days: NDArray[np.datetime64]) -> NDArray[np.str_]:
+    """The code of the month each day falls in, code_of_month over a column: the letter in
+    capitals and the year's last two digits, every day of the column at once. A day before
+    2000 or after 2099 is refused as code_of_month refuses one, the first such day named.
+    One conversion, three gathers and two joins over the column, nothing per day, and an
+    empty column gives an empty one."""
+    months = days.astype("datetime64[M]").astype(np.int64)  # since January 1970
+    years = 1970 + months // 12
+    outside = (years < 2000) | (years > 2099)
+    if outside.any():
+        raise ValueError(
+            f"date is {days[int(outside.argmax())]}, expected a day from 2000 to 2099, the "
+            "years a two-digit code can name"
+        )
+    letters, digits = np.array(tuple(MONTH_LETTERS)), np.array(tuple(DIGITS))
+    tens = np.strings.add(letters[months % 12], digits[years % 100 // 10])
+    return np.strings.add(tens, digits[years % 10])
 
 
 def first_day_of(contract: str) -> np.datetime64:
