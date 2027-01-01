@@ -40,7 +40,15 @@ from catalyst.index_definitions.holiday_calendar import (
     HOLIDAYS_READ,
 )
 from catalyst.index_definitions.holiday_calendars import KEYS_BOUND
-from catalyst.index_definitions.lme_prompts import CANDIDATES_NAMED, DAYS_MAPPED, PROMPTS_LISTED
+from catalyst.index_definitions.lme_prompts import (
+    CANDIDATES_NAMED,
+    DAYS_MAPPED,
+    LABEL_ROWS,
+    PROMPTS_LISTED,
+    PROMPTS_TRACED,
+    lme_labels,
+    trade_day_of,
+)
 from catalyst.index_definitions.lme_schedule import RETAINED_READ, lme_schedule
 from catalyst.instrumentation.work_counts import KERNEL, WorkCounter
 from catalyst.instruments.definitions import FIXED_FLOAT
@@ -340,6 +348,122 @@ def test_reading_an_lme_calendar_back_dates_nothing_again(
     # over every prompt the calendar holds, eight bytes a prompt, beside the table.
     assert least_peak(read_days) <= 72 * rows + 4 * SLACK
     assert least_peak(read_prompts) <= 12 * rows + 80 * listed + 4 * SLACK
+
+
+# --- the labels of a day's prompts, issue 397 ---------------------------------------------------
+
+# Valued 30 December 2026: aluminium's 209 rows, Cash Today and 208 prompts, with 171 dates
+# named, 124 third Wednesdays, 26 Wednesdays and 21 second business days; and lead's 140
+# rows, with 102, 64 and 26 and 12.
+LABELLED = [("aluminium", 209, 171), ("lead", 140, 102)]
+
+
+@pytest.mark.parametrize(("metal", "rows", "named"), LABELLED, ids=IDS)
+def test_the_labels_of_a_days_prompts_cost_the_same_calls_whatever_the_metal(
+    call_profile: CallProfile,
+    numpy_calls: CallProfile,
+    metal: str,
+    rows: int,
+    named: int,
+) -> None:
+    _, made = on_the_sheet(
+        seam_collection(), "2026-12-30", metal, "2026-11-02", serial("2030-06-19"), "unresolved"
+    )
+    path = bridge.entry("util_ReadLMELabels")
+
+    def read_labels() -> object:
+        return path(made)
+
+    assert isinstance(read_labels(), tuple)
+    live = bridge.live_handles()
+    # The seam's one argument, the calendar held to an LME one, and the labels: the trade
+    # day, the three-months date, each of the three rules once, and a search of the rows for
+    # each family placed. Nothing is listed again, and nothing runs per row or per label.
+    assert call_profile(read_labels) == {
+        "Registered.run": 1,
+        "_arguments": 1,
+        "_validate": 1,
+        "_text": 1,
+        "_resolve": 1,
+        "util_ReadLMELabels": 1,
+        "prompts_of": 1,
+        "trade_day_of": 1,
+        "WorkCounter.__init__": 1,
+        "lme_labels": 1,
+        "three_months_prompts": 1,
+        "_first_days": 2,  # the third Wednesdays' months and the second business days'
+        "_third_wednesdays": 1,
+        "_wednesdays": 1,
+        "_second_days": 1,
+        "_named": 4,  # the three-months date and the three rules' dates
+        "_good_fridays": 4,
+        "weekdays": 6,
+        "codes_of_months": 1,
+        # Cash or the three-months date, the months, the daily run, the Wednesdays and the
+        # second business days, each placed by one search of the rows.
+        "lme_labels.<locals>.placed": 5,
+        "_numbered": 6,  # M, Q, S and A, then D and W
+        "cash_days": 1,
+        "WorkCounter.hit": 3,
+        "lme_labels_table": 1,
+        "days_in_words": 1,
+        "MixedArray.table": 1,
+        "_mixed_column": 2,  # the pricing day and the prompt, each a date or a text
+        "_gathered_texts": 1,
+        "_serials": 2,
+        "_mixed_out": 1,
+        "_bad_mixed": 1,
+    }
+    shown = numpy_calls(read_labels)
+    assert shown == {
+        "numpy.array": 8,
+        "numpy.asarray": 19,
+        "numpy.asanyarray": 9,
+        "numpy.ascontiguousarray": 2,
+        "numpy.arange": 11,
+        "numpy.zeros": 7,
+        "numpy.empty": 9,
+        "numpy.count_nonzero": 1,
+        "numpy._unique_hash": 1,  # which of Cash and the three-months date is a month's too
+        "generic.astype": 1,
+        "ndarray.any": 8,
+        "ndarray.argsort": 2,
+        "ndarray.astype": 67,
+        "ndarray.cumsum": 1,
+        "ndarray.flatten": 2,
+        "ndarray.max": 1,  # the most pricing days a row has
+        "ndarray.nonzero": 5,
+        "ndarray.ravel": 17,
+        "ndarray.reshape": 7,
+        "ndarray.searchsorted": 5,  # the five placements
+        "ndarray.setflags": 3,
+        "ndarray.sort": 1,
+        "ndarray.tolist": 12,
+        "ufunc.reduce": 11,
+    }
+    assert bridge.live_handles() == live
+    # What the library reports: the dates the three rules named, the rows, and the Cash rule
+    # turned round once over the rows. No day is given to the Cash rule itself: Cash is the
+    # calendar's own first listed prompt, and the listing is not made again.
+    index = an_lme_index(metal, RETAINED, first="2026-11-02")
+    held = calendar(valuation_date(day("2026-12-30"), 0.0), index, WorkCounter())
+    prompts = prompts_of(held)
+    counter = WorkCounter()
+    schedule = index.schedule
+    lme_labels(
+        schedule,
+        trade_day_of(schedule, held.valuation_date.as_of),
+        prompts.dates[prompts.is_listed],
+        counter,
+    )
+    assert counter.freeze().as_dict() == {
+        CANDIDATES_NAMED: named,
+        LABEL_ROWS: rows,
+        PROMPTS_TRACED: rows,
+    }
+    # Measured 2027-01-01: 130,237 bytes for aluminium's 209 rows and 86,314 for lead's 140,
+    # some 620 a row of twelve cells: ten columns of labels, a word a cell, going out as text.
+    assert least_peak(read_labels) <= 660 * rows + 4 * SLACK
 
 
 def test_the_schedules_creator_checks_each_argument_once_and_publishes_once(
