@@ -11,6 +11,7 @@ from catalyst.index_definitions.contract_codes import (
     MONTH_LETTERS,
     cme_code,
     code_of_month,
+    codes_of_months,
     first_day_of,
     month_and_year,
     next_contract,
@@ -255,6 +256,36 @@ def test_a_day_outside_the_years_two_digits_name_is_refused(date: str) -> None:
     assert str(failure.value) == (
         f"date is {date}, expected a day from 2000 to 2099, the years a two-digit code can name"
     )
+
+
+def test_the_codes_of_a_column_of_days_are_each_days_own() -> None:
+    days = np.array(
+        ["2026-01-15", "2026-12-31", "2027-06-16", "2000-01-01", "2099-12-31", "2037-03-18"],
+        dtype="datetime64[D]",
+    )
+    codes = codes_of_months(days)
+    assert codes.tolist() == ["F26", "Z26", "M27", "F00", "Z99", "H37"]
+    assert codes.tolist() == [code_of_month(d) for d in days]
+    assert codes_of_months(days[:0]).tolist() == []
+
+
+@pytest.mark.parametrize(("dates", "first"), [(("2026-01-01", "2100-01-01", "1999-12-31"), 1)])
+def test_a_column_with_a_day_outside_the_century_is_refused_by_its_first(
+    dates: tuple[str, ...], first: int
+) -> None:
+    with pytest.raises(ValueError) as failure:
+        codes_of_months(np.array(dates, dtype="datetime64[D]"))
+    assert str(failure.value) == (
+        f"date is {dates[first]}, expected a day from 2000 to 2099, the years a two-digit code "
+        "can name"
+    )
+
+
+# Any days of this century: the column's codes are each day's own code, one by one.
+@given(offsets=st.lists(st.integers(0, 36_524), max_size=40))
+def test_the_column_form_agrees_with_the_code_of_each_day(offsets: list[int]) -> None:
+    days = day("2000-01-01") + np.array(offsets, dtype="timedelta64[D]")
+    assert codes_of_months(days).tolist() == [code_of_month(d) for d in days]
 
 
 @pytest.mark.parametrize(
