@@ -274,6 +274,16 @@ class Request(Generic[S_co, K_co]):
         codes = cast(CodedSchedule, first.schedule).codes  # no prompts: a schedule of codes
         return component_words(codes, first.contract, self.period, k)
 
+    def components(self) -> NDArray[np.object_]:
+        """Every component in words, in the request's order, as component names one: what a
+        reader that shows the request's rows shows for each, a saved request's readback and
+        its fit-to-curve prices. On an LME index every one is its window's two dates."""
+        first, period = self.legs[0], self.period
+        if first.prompts is not None:
+            return window_words(period.first, period.last).astype(object)
+        codes = cast(CodedSchedule, first.schedule).codes  # no prompts: a schedule of codes
+        return period_words(codes, first.contract, period.window, period.first, period.last)
+
     @property
     def descriptor(self) -> str:
         """The words a handle of a saved request carries where a single index's name stands: the
@@ -303,6 +313,10 @@ def component_words(
         period_words(codes, contract[at], period.window[at], period.first[at], period.last[at])[0]
     )
 
+
+# Why an LME index beside another is refused, a quote's market since issue 393 and a request's
+# index since issue 394: one reason, read by both.
+BESIDE_LME: Final = "an LME index is quoted alone, and a pair with one is not built"
 
 # --- the terms ------------------------------------------------------------------------------------
 
@@ -967,8 +981,7 @@ def the_lme_request(
     and no place in a price vector, so the same request is priced on any market of the
     index, a quote's once and a saved request's on each call. Each component's quantity is
     one, the whole period's, the terms' basis being period.
-    Work: the observations made, `lme_days_mapped` one per observation, the Cash rule's own
-    count, and the payments' as the_payments reports it."""
+    Work: the leg's, lme_leg's, and the payments' as the_payments reports it."""
     components = first.size
     period = Period(first, last, np.ones(components, dtype=np.bool_))
 
@@ -979,18 +992,37 @@ def the_lme_request(
         at = slice(k, k + 1)
         return str(window_words(first[at], last[at])[0])
 
-    observations, prompts = lme_observations(index.schedule, first, last, named, counter)
-    counter.hit(OBSERVATIONS_MADE, observations.component.size)
-    references = cast(NDArray[np.intp], observations.contract)  # an LME leg's hold it
-    heads = np.searchsorted(observations.component, np.arange(components, dtype=np.intp))
-    leg = Leg(index, index.schedule, references[heads], observations, references, 1.0, prompts)
+    leg = lme_leg(index, first, last, named, counter)
     return Request(
         (leg,),
         terms,
         period,
         _the_quantities(terms.quantity_per, first, last),
-        the_payments(terms, (observations,), components, component, counter),
+        the_payments(terms, (leg.observations,), components, component, counter),
     )
+
+
+def lme_leg(
+    index: LmeIndex,
+    first: NDArray[np.datetime64],
+    last: NDArray[np.datetime64],
+    named: Callable[[int], str],
+    counter: WorkCounter,
+) -> LmeLeg:
+    """An LME index's side of a request from its windows, a quote's one window since issue
+    393 and since issue 394 the rows of a request for quote: a booking's own observations,
+    lme_observations, over the days from first[k] to last[k] inclusive, each window
+    averaged alone, so a day two windows cover is an observation of each; the leg's prompts
+    the distinct Cash prompts of them all in date order, each once, shared by the windows;
+    each observation's reference and each component's contract, the Cash prompt of its
+    first observation, rows of those prompts. A window is named in a refusal by `named`,
+    the quote or a request's row. Dates alone are kept. Work: the observations made, and
+    `lme_days_mapped` one per observation, the Cash rule's own count."""
+    observations, prompts = lme_observations(index.schedule, first, last, named, counter)
+    counter.hit(OBSERVATIONS_MADE, observations.component.size)
+    references = cast(NDArray[np.intp], observations.contract)  # an LME leg's hold it
+    heads = np.searchsorted(observations.component, np.arange(first.size, dtype=np.intp))
+    return Leg(index, index.schedule, references[heads], observations, references, 1.0, prompts)
 
 
 def _the_months(

@@ -64,6 +64,7 @@ LEDGER = {
     "weighed_price": 1,  # the request's fit-to-curve quote, formed as its quote forms it
     "rounded": 1,
     "as_shown": 2,  # the prices in steps, and the average beside the agreed price
+    "Request.components": 1,  # every component in words, a code or a window's two dates
     "period_words": 1,
     "WorkCounter.__init__": 1,
     "WorkCounter.hit": 4,

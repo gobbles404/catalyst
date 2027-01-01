@@ -86,7 +86,6 @@ from catalyst.trades.terms import (
     booked_words,
     component_units,
     fee_lots,
-    period_words,
     price_words,
 )
 
@@ -709,7 +708,6 @@ def rfq_table(obj: Rfq) -> MixedArray:
     factor is shown."""
     request = obj.request
     terms = request.terms
-    period = request.period
     leg = request.legs[0]
     occurrence = obj.occurrence
     n = occurrence.size
@@ -739,16 +737,7 @@ def rfq_table(obj: Rfq) -> MixedArray:
     return _assembled(
         [
             _numbers_on("row", (occurrence + 1).astype(np.float64), every, "int64"),
-            _words_on(
-                "period",
-                period_words(
-                    leg.schedule.codes,
-                    leg.contract,
-                    period.window,
-                    period.first,
-                    period.last,
-                ),
-            ),
+            _words_on("period", request.components()),
             _numbers_on("quantity", obj.quantity[occurrence], every),
             _words_on("quantity_per", on_every(terms.quantity_per.value)),
             _numbers_on("component_quantity", obj.component_quantity, every),
