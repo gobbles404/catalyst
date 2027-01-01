@@ -58,6 +58,8 @@ The first at a rate of 0.005 shows 1950.
 
 Every component counts at its whole quantity, whatever has already fixed: a request holds no fixing and the function reads no market, and a margin is charged on the deal's volume. A request on a pair of indexes, [rfq.md](../quoting/rfq.md#a-pair-of-indexes), or on a spread, [rfq.md](../quoting/rfq.md#a-spread), is charged the same way: each component's quantity once, on its one payment day, and not once a leg. A component whose payment day is on or before the curve's first day has paid and counts at a factor of one, the quote's rule: on a curve starting 6 February the example is 100,000 and 291,000, 7820. A row of no quantity adds nothing. A physical request clears, pays on no day and is discounted by nothing.
 
+A request on an [LME index](../quoting/rfq.md#on-an-lme-index) is charged the same way, a window's quantity at its payment's factor, and the rate is per unit typed: 100 and 300 tonnes paid at factors of 0.95 and 0.90 are 365 at a rate of 1 a tonne, and the same metal typed as 4 and 12 lots of 25 tonnes is 365 at a rate of 25 a lot. No unit is converted.
+
 The rate multiplies the quantity as the request's rows typed it, in the request's `quantity_unit`, and nothing is converted: the rate is per that unit. On an index whose lot is 10,000 MMBTU, two cents on 100,000 typed in `MMBTU` is 2,000, and two cents on the same volume typed as 10 of `LOT` is 0.20, [rfq.md](../quoting/rfq.md#the-unit-and-the-curve). The number is in the money the rate is in.
 
 ## The library checks

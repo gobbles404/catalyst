@@ -79,9 +79,11 @@ The rules in this order, the first failure being the cell's text after `#ERROR _
 | Check | Refused as |
 |---|---|
 | the decimals from 0 to 15, the digits a cell shows of a number | `decimals is 16, expected a whole number from 0 to 15, the decimals a fixed price may hold` |
-| one market per index of the request; each over a history with contract codes, an [LME market](../market/market.md#what-takes-an-lme-market) refused by name; each over its index, the one object, a pair's two in either order, before any data is gathered, [rfq.md](rfq.md)'s check | `markets are 1, expected 2, one per index of the request`; `market 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; a request for quote is not supported on an LME market`; `market is over another index, 'TOY_GAS', expected the request's, 'STRIP'` |
+| one market per index of the request; for a request on an index with contract codes each over a history with contract codes, an [LME market](../market/market.md#what-takes-an-lme-market) refused by name; each over its index, the one object, a pair's two in either order, before any data is gathered, [rfq.md](rfq.md)'s check | `markets are 1, expected 2, one per index of the request`; `market 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; the request is not on an LME index, and an LME market prices a request on its own index alone`; `market is over another index, 'TOY_GAS', expected the request's, 'STRIP'` |
 | the market's own rules, as the request's quote meets them: a day before the calendar, a contract beyond the market's coverage, a physical request's contract expired, [quote.md](quote.md) | `F27 expired 2027-01-29, before valuation date 2027-02-01; a physical fixed_float after its expiry is not supported` |
 | every component's price, moved, is a finite number | `price is 1e+308, expected a price the request's own can be moved to; F27 at 1e+308, moved by the price less the fit-to-curve quote of 0.0, outruns the largest number` |
+
+A request on an [LME index](rfq.md#on-an-lme-index) is read the same way on the market over that index: one row per window, `period` its two dates, its own price the window's average of Official Cash prices, and the same shift and rounding.
 
 The curve's checks are not among them: no factor is read and no day of the request's curve asked, so a request whose payments run past its curve, or whose curve starts on another day than the market's, which a flat quote refuses, is priced as any.
 
