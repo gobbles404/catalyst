@@ -192,7 +192,7 @@ def test_one_pricing_day_is_a_date_and_several_are_one_text_in_order() -> None:
     assert after[1] == serial("2026-11-11") and isinstance(after[1], float)
     body = spill("2026-12-30")[2:]
     assert all(isinstance(line[2], float) for line in body)
-    texts = {line[1] for line in body if not isinstance(line[1], float)}
+    texts = {cast(str, line[1]) for line in body if not isinstance(line[1], float)}
     assert "-" in texts and all(" / " in text for text in texts - {"-"})
 
 
@@ -451,9 +451,9 @@ def test_a_wednesday_moved_back_onto_tom_is_labelled_there() -> None:
 @pytest.mark.parametrize("as_of", ["2026-11-10", "2026-11-16", "2026-12-30"])
 def test_the_dated_rows_are_the_prompts_reader_s_with_tom_before_them(as_of: str) -> None:
     _, made = sheet_chain(COLLECTION, as_of, "aluminium", "2026-01-02")
-    listed = [line[0] for line in spilled(ENTRY["util_ReadLMEPrompts"](made))[2:]]
+    listed = [cast(float, line[0]) for line in spilled(ENTRY["util_ReadLMEPrompts"](made))[2:]]
     table = spilled(ENTRY["util_ReadLMELabels"](made))[2:]
-    prompts = [line[2] for line in table[1:]]
+    prompts = [cast(float, line[2]) for line in table[1:]]
     assert sorted(set(prompts)) == listed and prompts == sorted(prompts)
     assert len(prompts) - len(listed) in (0, 1)  # one more where a word and a code share a date
 
