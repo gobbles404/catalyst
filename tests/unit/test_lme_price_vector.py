@@ -34,7 +34,7 @@ from catalyst.market_data.straight_line import ANCHORS_READ, INTERPOLATIONS
 
 JUNETEENTH = "2030-06-19"
 # The page's own calendar: lead valued 24 December 2026, begun 2 November, Juneteenth 2030
-# retained with its settlement unresolved. 139 prompts listed, 1,367 trading days.
+# retained with its settlement unresolved. 139 prompts listed, 1,358 trading days.
 LEAD = an_lme_calendar("2026-12-24", "lead", RETAINED, first="2026-11-02")
 # The eleven prompts from Wednesday 2 June 2027 to Wednesday 16 June: three listed, the two
 # anchors and the Wednesday between, and the eight Cash prompts of the days around them.

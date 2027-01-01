@@ -1,12 +1,18 @@
 """The exchange's own dates for the LME tests, issue 332: reference inputs, not outputs of this
-library. The two holiday lists and the 251 rows of the LME Cash and 3M prompt date checker for
-1 April 2026 to 31 March 2027 are as archived in the copper validation workbook of commit
-12e209a, sheet Definitions, columns G, K, O, P and Q, which issue 230 names as the evidence;
-the second list is that workbook's non-settlement days less the first, the days dollars do not
-settle though the LME trades. Both lists end in 2030: a date after that is by rule with no
-holiday known. A third list is the dollar's calendar whole, NYFED_CLOSED, the second with
-the Federal Reserve Banks' holidays the LME is closed on too, as the Board's K.8 release
-lists them: the calendar a desk names NYFED, which a payment counted on it alone needs
+library. The two holiday lists to 2030 and the 251 rows of the LME Cash and 3M prompt date
+checker for 1 April 2026 to 31 March 2027 are as archived in the copper validation workbook of
+commit 12e209a, sheet Definitions, columns G, K, O, P and Q, which issue 230 names as the
+evidence; the second list is that workbook's non-settlement days less the first, the days
+dollars do not settle though the LME trades. From 2031 to 2037 both lists are the annex of LME
+Notice 26/131 of 12 May 2026, Banking Holidays, Non-Valid Prompt Dates and LME Business Days:
+2026 up to and including 2037, a day it marks no LME business day in the first and a day it
+marks closed for the US dollar alone in the second; its rows from May 2026 to 2030 are the
+archived lists' own but for Wednesday 19 June 2030, which the notice leaves a valid prompt and
+a test retains by its schedule. Both lists end in 2037, the last year the exchange has
+declared: a date after that is by rule with no holiday known. A third list is the dollar's
+calendar whole, NYFED_CLOSED, the second with the Federal Reserve Banks' holidays the LME is
+closed on too, as the Board's K.8 release lists them to 2030 and the notice's US dollar column
+from 2031: the calendar a desk names NYFED, which a payment counted on it alone needs
 complete."""
 
 import numpy as np
@@ -19,7 +25,7 @@ def days_of(text: str) -> NDArray[np.datetime64]:
     return days
 
 
-# The days the LME does not trade, 65 of them, 2023 to 2030.
+# The days the LME does not trade, 121 of them, 2023 to 2037.
 LME_CLOSED = days_of(
     """
 2023-01-02 2023-04-07 2023-04-10 2023-05-01 2023-05-08 2023-05-29 2023-08-28
@@ -31,11 +37,19 @@ LME_CLOSED = days_of(
 2028-04-14 2028-04-17 2028-05-01 2028-05-29 2028-08-28 2028-12-25 2028-12-26
 2029-01-01 2029-03-30 2029-04-02 2029-05-07 2029-05-28 2029-08-27 2029-12-25
 2029-12-26 2030-01-01 2030-04-19 2030-04-22 2030-05-06 2030-05-27 2030-08-26
-2030-12-25 2030-12-26
+2030-12-25 2030-12-26 2031-01-01 2031-04-11 2031-04-14 2031-05-05 2031-05-26
+2031-08-25 2031-12-25 2031-12-26 2032-01-01 2032-03-26 2032-03-29 2032-05-03
+2032-05-31 2032-08-30 2032-12-27 2032-12-28 2033-01-03 2033-04-15 2033-04-18
+2033-05-02 2033-05-30 2033-08-29 2033-12-26 2033-12-27 2034-01-02 2034-04-07
+2034-04-10 2034-05-01 2034-05-29 2034-08-28 2034-12-25 2034-12-26 2035-01-01
+2035-03-23 2035-03-26 2035-05-07 2035-05-28 2035-08-27 2035-12-25 2035-12-26
+2036-01-01 2036-04-11 2036-04-14 2036-05-05 2036-05-26 2036-08-25 2036-12-25
+2036-12-26 2037-01-01 2037-04-03 2037-04-06 2037-05-04 2037-05-25 2037-08-31
+2037-12-25 2037-12-28
 """
 )
 
-# The days dollars do not settle though the LME trades, 60 of them, 2023 to 2030.
+# The days dollars do not settle though the LME trades, 113 of them, 2023 to 2037.
 DOLLARS_CLOSED = days_of(
     """
 2023-01-16 2023-02-20 2023-06-19 2023-07-04 2023-09-04 2023-10-09 2023-11-23
@@ -46,12 +60,20 @@ DOLLARS_CLOSED = days_of(
 2027-11-11 2027-11-25 2028-01-17 2028-02-21 2028-06-19 2028-07-04 2028-09-04
 2028-10-09 2028-11-23 2029-01-15 2029-02-19 2029-06-19 2029-07-04 2029-09-03
 2029-10-08 2029-11-12 2029-11-22 2030-01-21 2030-02-18 2030-06-19 2030-07-04
-2030-09-02 2030-10-14 2030-11-11 2030-11-28
+2030-09-02 2030-10-14 2030-11-11 2030-11-28 2031-01-20 2031-02-17 2031-06-19
+2031-07-04 2031-09-01 2031-10-13 2031-11-11 2031-11-27 2032-01-19 2032-02-16
+2032-07-05 2032-09-06 2032-10-11 2032-11-11 2032-11-25 2033-01-17 2033-02-21
+2033-06-20 2033-07-04 2033-09-05 2033-10-10 2033-11-11 2033-11-24 2034-01-16
+2034-02-20 2034-06-19 2034-07-04 2034-09-04 2034-10-09 2034-11-23 2035-01-15
+2035-02-19 2035-06-19 2035-07-04 2035-09-03 2035-10-08 2035-11-12 2035-11-22
+2036-01-21 2036-02-18 2036-06-19 2036-07-04 2036-09-01 2036-10-13 2036-11-11
+2036-11-27 2037-01-19 2037-02-16 2037-06-19 2037-09-07 2037-10-12 2037-11-11
+2037-11-26
 """
 )
 
-# The Federal Reserve Banks' holidays in full, 82 of them, 2023 to 2030: the 60 above and the
-# 22 the LME is closed on too, New Year's Day, Memorial Day and Christmas Day where each
+# The Federal Reserve Banks' holidays in full, 154 of them, 2023 to 2037: the 113 above and the
+# 41 the LME is closed on too, New Year's Day, Memorial Day and Christmas Day where each
 # falls on a weekday. A holiday on a Sunday is kept the Monday after, and one on a Saturday
 # closes no Bank, as the Board's K.8 release, Holidays Observed by the Federal Reserve
 # System, has them. Christmas Day 2026 is on it; Monday 28 December 2026, a holiday in
@@ -69,7 +91,17 @@ NYFED_CLOSED = days_of(
 2028-09-04 2028-10-09 2028-11-23 2028-12-25 2029-01-01 2029-01-15 2029-02-19
 2029-05-28 2029-06-19 2029-07-04 2029-09-03 2029-10-08 2029-11-12 2029-11-22
 2029-12-25 2030-01-01 2030-01-21 2030-02-18 2030-05-27 2030-06-19 2030-07-04
-2030-09-02 2030-10-14 2030-11-11 2030-11-28 2030-12-25
+2030-09-02 2030-10-14 2030-11-11 2030-11-28 2030-12-25 2031-01-01 2031-01-20
+2031-02-17 2031-05-26 2031-06-19 2031-07-04 2031-09-01 2031-10-13 2031-11-11
+2031-11-27 2031-12-25 2032-01-01 2032-01-19 2032-02-16 2032-05-31 2032-07-05
+2032-09-06 2032-10-11 2032-11-11 2032-11-25 2033-01-17 2033-02-21 2033-05-30
+2033-06-20 2033-07-04 2033-09-05 2033-10-10 2033-11-11 2033-11-24 2033-12-26
+2034-01-02 2034-01-16 2034-02-20 2034-05-29 2034-06-19 2034-07-04 2034-09-04
+2034-10-09 2034-11-23 2034-12-25 2035-01-01 2035-01-15 2035-02-19 2035-05-28
+2035-06-19 2035-07-04 2035-09-03 2035-10-08 2035-11-12 2035-11-22 2035-12-25
+2036-01-01 2036-01-21 2036-02-18 2036-05-26 2036-06-19 2036-07-04 2036-09-01
+2036-10-13 2036-11-11 2036-11-27 2036-12-25 2037-01-01 2037-01-19 2037-02-16
+2037-05-25 2037-06-19 2037-09-07 2037-10-12 2037-11-11 2037-11-26 2037-12-25
 """
 )
 
