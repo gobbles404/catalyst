@@ -9,7 +9,7 @@ and a roll; a quarter against its three months; the market a saved request is pr
 what a row must hold; and the same calls on the sheet. Every expected price is counted by
 hand here from the fixings and the quotes a test types."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any, cast
 
 import numpy as np
@@ -35,6 +35,7 @@ from test_lme_valuation import (
     market_of,
     prepared_on,
 )
+from test_rfq import writable
 from test_two_index import spilled
 
 from catalyst.excel.bridge import Cells
@@ -54,6 +55,7 @@ from catalyst.quoting.rfq import PaymentSource, Rfq, quote_rfq, rfq
 from catalyst.quoting.risk import quote_risk
 from catalyst.quoting.template import QuoteTemplate
 from catalyst.trades.evaluation import trade_results
+from catalyst.trades.template import DayOrRule
 
 Row = tuple[str, str, float]
 # The desk's two rows, their payment days, and the factors the issue types for those days.
@@ -665,6 +667,50 @@ def test_the_payment_days_have_one_source_and_stand_on_or_after_the_last_observa
         "2026-11-18",
         "2026-11-20",
     ]
+
+
+# Both rows paid on the 20th by the template's date: one factor, so flat is fit to curve.
+ON_THE_20TH = a_template(payment_day=DayOrRule(day(PAID[0]), None))
+# Where a request's payment days come from, and the days the two rows then pay.
+PAID_FROM: dict[str, tuple[Callable[[], Rfq], PaymentSource, list[str]]] = {
+    "the template's rule": (
+        lambda: made(TWO, None),
+        PaymentSource.TEMPLATE,
+        ["2026-11-18", "2026-11-20"],
+    ),
+    "the template's date": (
+        lambda: made(TWO, None, template=ON_THE_20TH),
+        PaymentSource.TEMPLATE,
+        [PAID[0], PAID[0]],
+    ),
+    "the rows' dates": (lambda: made(), PaymentSource.REQUEST, PAID),
+    "the rows' rules": (
+        lambda: made(TWO, ["+5bd", "+5bd"]),
+        PaymentSource.REQUEST,
+        ["2026-11-18", "2026-11-20"],
+    ),
+}
+
+
+@pytest.mark.parametrize("source", list(PAID_FROM))
+def test_a_saved_requests_payment_days_are_read_only_from_either_source(source: str) -> None:
+    # Review of pull request 399. Every quote of the request reads its payment days, so a
+    # write to them would move the one handle's price: with both rows paid on the 20th, the
+    # second day written to the 30th took flat from 2,618.75 to 2,618.493150685.
+    make, place, days = PAID_FROM[source]
+    saved = make()
+    assert saved.payment_source is place
+    pays = cast(np.ndarray, saved.request.payment_date)
+    assert [str(each) for each in pays] == days
+    before = price(MARKET, saved)
+    if days == [PAID[0], PAID[0]]:
+        assert before == 2618.75
+    with pytest.raises(ValueError, match="read-only"):
+        pays[1] = day(PAID[1])
+    assert [str(each) for each in pays] == days and price(MARKET, saved) == before
+    # And nothing else of the request can be written: its windows, quantities, observations,
+    # Cash prompts and each window's first prompt.
+    assert writable(saved) == []
 
 
 def test_a_quantity_is_zero_or_more_and_a_row_of_nothing_weighs_nothing() -> None:

@@ -11,9 +11,11 @@ the seam's words and the library's. docs/library/quoting/rfq.md is the page."""
 
 import os
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import fields as fields_of
+from dataclasses import is_dataclass
 from types import MappingProxyType
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pytest
@@ -545,6 +547,75 @@ def test_a_requests_payment_day_has_one_source() -> None:
     assert price(MARKET, request(CODES, (1.0, 1.0), physical())) == pytest.approx(
         quote_on(MARKET, "F27-G27", physical()), **CLOSE
     )
+
+
+def writable(saved: Rfq) -> list[str]:
+    """The arrays of a saved request that can still be written, each by where it sits: the
+    request's own and no other cell's, so its template, its curve, its terms and each leg's
+    index and schedule, which other handles hold, are not walked."""
+    apart = [saved.template, saved.curve, saved.request.terms]
+    for leg in saved.request.legs:
+        apart += [leg.index, leg.schedule]
+    others = {id(each) for each in apart}
+    found: list[str] = []
+
+    def walk(thing: object, path: str) -> None:
+        if id(thing) in others:
+            return
+        if isinstance(thing, np.ndarray):
+            if thing.flags.writeable:
+                found.append(path)
+        elif isinstance(thing, tuple):
+            for k, each in enumerate(cast(tuple[object, ...], thing)):
+                walk(each, f"{path}[{k}]")
+        elif is_dataclass(thing):
+            for field in fields_of(thing):
+                walk(getattr(thing, field.name), f"{path}.{field.name}")
+
+    walk(saved, "rfq")
+    return found
+
+
+# Where a request's payment days come from, and the day each of the two months then pays.
+PAID_FROM: dict[str, tuple[Callable[[], Rfq], PaymentSource, list[str]]] = {
+    "the template's rule": (
+        lambda: request(template=otc()),
+        PaymentSource.TEMPLATE,
+        ["2027-02-05", "2027-03-05"],
+    ),
+    "the template's date": (
+        lambda: request(template=otc(day="2027-03-08")),
+        PaymentSource.TEMPLATE,
+        ["2027-03-08", "2027-03-08"],
+    ),
+    "the rows' dates": (
+        lambda: request(template=otc(), pays=EXPLICIT),
+        PaymentSource.REQUEST,
+        list(EXPLICIT),
+    ),
+    "the rows' rules": (
+        lambda: request(template=otc(), pays=("+5bd", "+6bd")),
+        PaymentSource.REQUEST,
+        ["2027-02-05", "2027-03-08"],
+    ),
+}
+
+
+@pytest.mark.parametrize("source", list(PAID_FROM))
+def test_a_saved_requests_payment_days_are_read_only_from_either_source(source: str) -> None:
+    # Review of pull request 399: every quote of a request reads its payment days, so a
+    # write to them would move the one handle's price. The template's days were writable.
+    make, place, days = PAID_FROM[source]
+    saved = make()
+    assert saved.payment_source is place
+    pays = cast(np.ndarray, saved.request.payment_date)
+    assert [str(each) for each in pays] == days
+    before = price(MARKET, saved)
+    with pytest.raises(ValueError, match="read-only"):
+        pays[1] = day("2027-03-05")
+    assert [str(each) for each in pays] == days and price(MARKET, saved) == before
+    # And nothing else of the request can be written: its period, quantities, observations.
+    assert writable(saved) == []
 
 
 def test_a_row_pays_on_its_own_date_or_its_own_rule() -> None:

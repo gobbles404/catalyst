@@ -39,7 +39,7 @@ from test_float_float_units import CRACK, HO, RB, WTI, an_index
 from test_float_float_units import booked as booked_crack
 from test_float_float_units import valued as the_batch_valued
 from test_quote import united
-from test_rfq import HEADINGS, grid, under
+from test_rfq import HEADINGS, grid, under, writable
 from test_trades import day, quoted, waha_history
 from test_two_index import AS_OF, PAY, SEAM, A, B, across, down, serial, spilled
 from test_two_index_quotes import DEC_15, RATES, markets
@@ -208,6 +208,7 @@ def test_a_crack_keeps_what_each_legs_price_is_multiplied_by() -> None:
     assert saved.request.descriptor == "RB-WTI"
     # RB a gallon restated a barrel, and WTI, already a barrel, taken away.
     assert [leg.coefficient for leg in saved.request.legs] == [42.0, -1.0]
+    assert writable(saved) == []  # a spread's request is read-only as any other is
     assert price(pair, saved) == pytest.approx(CRACK_FLAT, **CLOSE)
     assert price(pair, saved, "ftc") == pytest.approx(18.71, **CLOSE)
     assert price((wti, rb), saved) == pytest.approx(CRACK_FLAT, **CLOSE)

@@ -18,7 +18,7 @@ from holiday_fixtures import index_on
 from test_bilateral_kernel import CLOSE, curve_of, curve_set
 from test_create_trades import a_ticket, seam_key, with_calendars
 from test_quote import a_template, united
-from test_rfq import HEADINGS, grid, rowed, under
+from test_rfq import HEADINGS, grid, rowed, under, writable
 from test_trades import dates, day, history_on, numbers, quoted, waha_history
 from test_two_index import (
     BILATERAL,
@@ -398,6 +398,7 @@ def test_the_request_holds_a_leg_per_index_and_the_rows_facts_once() -> None:
     np.testing.assert_array_equal(saved.request.payment_date, dates("2027-01-05", "2027-02-02"))
     assert saved.request.quantity.tolist() == [1.0, 3.0]
     assert saved.payment_source is PaymentSource.TEMPLATE
+    assert writable(saved) == []  # both legs' arrays and the one payment column, read-only
     # The legs observe by their own methods: A averaged holds January's twenty pricing days
     # and February's twenty, B its two prints, and the payments follow A's month ends.
     averaged = request(template=terms(method="asian"))

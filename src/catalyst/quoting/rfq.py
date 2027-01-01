@@ -320,8 +320,9 @@ def rfq(
         calendar = cast(HolidayCalendar, terms.payment_calendar)
         pays = _the_payment_days(ticket, occurrence, anchors, calendar, counter)
         payments_after_observations(pays, anchors, component, terms.route)
-        pays.setflags(write=False)
         source = PaymentSource.REQUEST
+    if pays is not None:
+        pays.setflags(write=False)  # from either source: every quote of the request reads them
     request = Request(tuple(legs), terms, period, component_quantity, pays)
     return Rfq(
         template,
@@ -402,6 +403,7 @@ def _lme_rfq(
 
     _the_quote_quantities(component_quantity, indexes, quantity_unit, quote_size, component)
     leg = lme_leg(index, start, end, _row, counter)
+    leg.contract.setflags(write=False)  # the one array lme_leg makes; the rest come read-only
     seen = (leg.observations,)
     if not rowed:
         pays = the_payments(terms, seen, components, component, counter)
@@ -412,8 +414,9 @@ def _lme_rfq(
         calendar = cast(HolidayCalendar, terms.payment_calendar)
         pays = _the_payment_days(ticket, occurrence, anchors, calendar, counter)
         payments_after_observations(pays, anchors, component, terms.route)
-        pays.setflags(write=False)
         source = PaymentSource.REQUEST
+    if pays is not None:
+        pays.setflags(write=False)  # from either source: every quote of the request reads them
     request = Request((leg,), terms, Period(start, end, window), component_quantity, pays)
     return Rfq(
         template,

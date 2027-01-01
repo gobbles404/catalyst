@@ -1875,7 +1875,7 @@ REQUEST_NUMPY = {
     "ndarray.repeat": 5,
     "ndarray.reshape": 3,
     "ndarray.searchsorted": 2,
-    "ndarray.setflags": 11,
+    "ndarray.setflags": 13,
     "ndarray.sum": 1,
     "numpy._make_extobj": 2,
     "numpy.arange": 6,
