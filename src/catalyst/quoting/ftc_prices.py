@@ -36,7 +36,6 @@ from catalyst.quoting.request import (
     weighed_price,
 )
 from catalyst.quoting.rfq import Rfq, its_markets
-from catalyst.trades.terms import period_words
 
 PRICES_ROUNDED: Final = "prices_rounded"  # the fixed prices rounded, one per component
 MOST_DECIMALS: Final = 15  # the digits a cell shows of a number, so the most a price can be held to
@@ -48,7 +47,8 @@ class FtcPrices:
     the average of the fixed prices, each at its component's share, and its difference from the
     agreed price, the average less the agreed, both as a cell shows them, to fifteen
     significant digits; and per component in the request's order its
-    period in words, a contract code or a window's two dates, the quantity the average weighs
+    period in words, a contract code or a window's two dates, on an LME index the two dates
+    of every one, the quantity the average weighs
     it by, its own price on the curve and its fixed price at the allowed decimals. And, since
     issue 280, whether the request is a spread's, whose prices are spread prices and are
     shown under that word."""
@@ -121,10 +121,7 @@ def ftc_prices(
     counter.hit(PRICES_ROUNDED, fixed.size)
     average, agreed = as_shown(np.array([float((share * fixed).sum()), price])).tolist()
     counter.hit(PRICE_REDUCTIONS, 4 + 3 * len(prices))
-    period, naming = saved.period, saved.legs[0]
-    words = period_words(
-        naming.schedule.codes, naming.contract, period.window, period.first, period.last
-    )
+    words = saved.components()
     for column in (curve, fixed):
         column.setflags(write=False)
     return FtcPrices(

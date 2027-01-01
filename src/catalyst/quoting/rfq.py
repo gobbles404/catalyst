@@ -21,7 +21,11 @@ each of its indexes in either order, by the quote's own
 calculation, each component at its quantity, the market supplying the day, the history and the
 quotes on each call, and since fit-to-curve-price.md the caller the pricing, flat or ftc, one
 saved request serving both. Read back with its entered and resolved facts and the source of its
-payment days, and nothing priced. docs/library/quoting/rfq.md is the page."""
+payment days, and nothing priced. Since issue 394 a request on an LME index, alone, each row
+its two dates and one average of the exchange's Official Cash prices, its observations and
+their Cash prompt dates made once and priced on a market over that index valued the day its
+curve starts, _lme_rfq.
+docs/library/quoting/rfq.md is the page."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -38,22 +42,24 @@ from catalyst.globals.payments import curve_starts_on
 from catalyst.globals.unit_conversions import UnitConversions
 from catalyst.index_definitions.contract_codes import schedule_months
 from catalyst.index_definitions.holiday_calendar import HolidayCalendar
-from catalyst.index_definitions.index import CodedIndex, Index, all_with_codes
+from catalyst.index_definitions.index import Index, LmeIndex, all_with_codes
+from catalyst.index_definitions.kind import Kind
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.fields import FieldValues
 from catalyst.market.market import CodedMarket, Market, markets_with_codes
 from catalyst.quoting.request import (
+    BESIDE_LME,
     MONTHS_RESOLVED,
     OBSERVATIONS_MADE,
     PAYMENT_DAYS_MADE,
     WINDOWS_RESOLVED,
     CodedLeg,
-    CodedRequest,
     Leg,
     Period,
     Request,
     Terms,
     component_words,
+    lme_leg,
     no_megawatts,
     on_one_day,
     priced,
@@ -61,6 +67,7 @@ from catalyst.quoting.request import (
     the_anchors,
     the_coefficients,
     the_frequency,
+    the_lme_terms,
     the_nearby,
     the_pair,
     the_payments,
@@ -78,6 +85,7 @@ from catalyst.trades.resolution import (
     SCHEDULE_CODES_READ,
     TICKET_CODES_READ,
     LegSchedule,
+    lme_windows,
     resolve_periods,
     specification_words,
     the_ruled_days,
@@ -91,6 +99,7 @@ from catalyst.trades.terms import (
     Settlement,
     SettlementFrequency,
     payments_after_observations,
+    window_words,
 )
 
 # The fields a request's rows hold, of the fixed_float's definition and bound by its headers as a
@@ -99,6 +108,11 @@ from catalyst.trades.terms import (
 REQUEST_FIELDS: Final = ("contract_code", "start_date", "end_date", "quantity", "payment_day")
 # The quantity unit named on each index and its size formed, one per index, issue 321.
 UNITS_RESOLVED: Final = "units_resolved"
+# Why an LME market is refused for a request on an index with contract codes, since issue 394,
+# when a request on an LME index began to be priced on one.
+NOT_ON_LME: Final = (
+    "the request is not on an LME index, and an LME market prices a request on its own index alone"
+)
 
 
 class PaymentSource(Enum):
@@ -129,7 +143,12 @@ class Rfq:
     own quote quantity unit, 10,000 for a lot of 10,000 MMBTU and 42 for a barrel on an
     index quoted by the gallon, the two legs' one amount by a booking's rule; and curve, a
     bilateral request's discount curve, the one the collection held under the template's
-    key when the request was made, by reference, None on the cleared route."""
+    key when the request was made, by reference, None on the cleared route.
+
+    On an LME index, since issue 394, the pricing form's one leg holds Cash prompt dates
+    where another's holds rows of a schedule, request.py's Leg, and a row is one window:
+    occurrence[k] is k. A reader that needs contract codes takes the request through its
+    own door first, as the risk of one does."""
 
     template: QuoteTemplate
     rows: int
@@ -137,7 +156,7 @@ class Rfq:
     quantity: NDArray[np.float64]
     component_quantity: NDArray[np.float64]
     payment_source: PaymentSource | None
-    request: CodedRequest
+    request: Request
     quantity_unit: str
     quote_size: tuple[float, ...]
     curve: DiscountCurve | None
@@ -156,7 +175,8 @@ def rfq(
     one row at least; the template holds every term a completed quote requires, and a financial
     request's payment_day is in one place, since issue 317, the template or the request's
     column: in both it is refused naming both, whether or not they agree, and in neither,
-    naming both sources;
+    naming both sources; an LME index alone is made from its rows' windows, _lme_rfq, since
+    issue 394, and one beside another is refused by its place, before any code is read;
     one index or two, the template's second method with two and none with one, and two indexes a
     pair by the batch's rules, the_pair, since issue 294, the first index the first leg's,
     and under a float_float's template, since issue 280, exactly two, a spread, the first
@@ -190,9 +210,12 @@ def rfq(
     _the_fields(ticket)
     rowed = ticket.has("payment_day")  # the request's rows hold the payment days, issue 317
     terms = the_terms(template, counter, rowed)
-    # The one place a request's indexes are held to schedules with contract codes: an LME index,
-    # whose contracts are prompt dates, is refused here, before any code is read.
-    indexes = all_with_codes(indexes, "a request for quote is not supported on an LME index")
+    if len(indexes) == 1 and indexes[0].kind is Kind.LME:
+        alone = cast(LmeIndex, indexes[0])  # the kind said
+        return _lme_rfq(alone, ticket, template, terms, rowed, curve_set, units, counter)
+    # The one place a request's indexes are held to schedules with contract codes: an LME index
+    # beside another, its contracts prompt dates, is refused here, before any code is read.
+    indexes = all_with_codes(indexes, BESIDE_LME)
     paired = the_pair(indexes, terms, "indexes")
     index = indexes[0]
     the_frequency(terms, index.kind, "the request", indexes[1].kind if paired else None)
@@ -298,8 +321,9 @@ def rfq(
         calendar = cast(HolidayCalendar, terms.payment_calendar)
         pays = _the_payment_days(ticket, occurrence, anchors, calendar, counter)
         payments_after_observations(pays, anchors, component, terms.route)
-        pays.setflags(write=False)
         source = PaymentSource.REQUEST
+    if pays is not None:
+        pays.setflags(write=False)  # from either source: every quote of the request reads them
     request = Request(tuple(legs), terms, period, component_quantity, pays)
     return Rfq(
         template,
@@ -315,8 +339,105 @@ def rfq(
     )
 
 
+def _lme_rfq(
+    index: LmeIndex,
+    ticket: FieldValues,
+    template: QuoteTemplate,
+    terms: Terms,
+    rowed: bool,
+    curve_set: DiscountCurveSet | None,
+    units: UnitConversions,
+    counter: WorkCounter,
+) -> Rfq:
+    """A request on an LME index, issue 394, each row one average of the exchange's Official
+    Cash prices over its two dates, the average a dated quote prices and a swap books; the
+    headers and the terms read by rfq, then the rules in this order, the first failure being
+    the message: one index, with no second method and no float_float, the_pair; the terms an
+    LME window takes, a dated quote's own, the_lme_terms: the bilateral route, a financial
+    settlement, `asian`, a quantity per `period`, `onetime` and a nearby of 1; the quantity
+    unit a specification of the index, a tonne, a pound or a lot, _the_unit, and the curve,
+    the collection required and the template's key bound to the curve of that name, which
+    the request keeps, _the_curve; each row its two dates, lme_windows, a booking's rule in
+    a booking's words: a row without both is refused by its row, and a contract code beside
+    both is read for nothing, the dates being the period; each quantity finite and zero or
+    more, one at least positive, a row's quantity its window's total; the observations, a
+    booking's own, every LME trading day a window covers at an equal share, each holding
+    its Cash prompt, each window averaged alone so that a day two rows cover is an
+    observation of each, lme_leg, a window with no trading day or one opening before the
+    schedule's first date refused by its row; and the payment days from the one place that
+    holds them, the template's date or rule on every window or the request's own column, a
+    date exactly or a rule counted from the window's last observation, each on or after
+    that observation.
+
+    What is kept is dates and quantities: the windows as entered, the observation days,
+    the Cash prompt dates, the payment days, each row's quantity in the template's unit and
+    the curve, every array of them read-only. No valuation day, no listing and no place in a
+    price vector, so a price tick on the day reuses the saved request, its handle the same
+    and nothing of it made again. A valuation roll does not: the curve the request kept
+    starts on the day it was made and is never rebased, so quote_rfq refuses it on a later
+    day's market under either pricing, and the request is made again from that day's
+    curves, its windows as entered. Work: the template's values read, by rfq; the unit
+    resolved and the curve selected, one each; the observations made and `lme_days_mapped`,
+    one per observation; the payment rules read, their instructions applied and the payment
+    days made. No code is read, a schedule's or the ticket's, and no window is resolved to a
+    contract."""
+    indexes = (index,)
+    the_pair(indexes, terms, "indexes")
+    the_lme_terms(terms, "the request")
+    no_megawatts(terms, indexes)
+    quantity_unit, quote_size = _the_unit(indexes, terms, units, counter)
+    curve = _the_curve(terms, curve_set, counter)
+    code_on, code_texts = _texts_of(ticket, "contract_code")
+    start_on, starts = _dates_of(ticket, "start_date")
+    end_on, ends = _dates_of(ticket, "end_date")
+    periods = lme_windows(code_on, code_texts, start_on, starts, end_on, ends, _where, _row)
+    occurrence = periods.occurrence  # a row one window: each its own place
+    start, end, window = periods.start, periods.end, periods.window
+    components = occurrence.size
+    for column in (occurrence, start, end, window):
+        column.setflags(write=False)
+    quantity = _the_quantities(ticket.numbers("quantity"))
+    component_quantity = _the_component_quantities(
+        terms.quantity_per, quantity, occurrence, start, end
+    )
+
+    def component(k: int) -> str:
+        at = slice(k, k + 1)
+        return f"{window_words(start[at], end[at])[0]} of {_row(k)}"
+
+    _the_quote_quantities(component_quantity, indexes, quantity_unit, quote_size, component)
+    leg = lme_leg(index, start, end, _row, counter)
+    leg.contract.setflags(write=False)  # the one array lme_leg makes; the rest come read-only
+    seen = (leg.observations,)
+    if not rowed:
+        pays = the_payments(terms, seen, components, component, counter)
+        source = None if pays is None else PaymentSource.TEMPLATE
+    else:
+        anchors = the_anchors(seen, components)
+        # Financial, so the template bound its payment calendar: the terms' rule.
+        calendar = cast(HolidayCalendar, terms.payment_calendar)
+        pays = _the_payment_days(ticket, occurrence, anchors, calendar, counter)
+        payments_after_observations(pays, anchors, component, terms.route)
+        source = PaymentSource.REQUEST
+    if pays is not None:
+        pays.setflags(write=False)  # from either source: every quote of the request reads them
+    request = Request((leg,), terms, Period(start, end, window), component_quantity, pays)
+    return Rfq(
+        template,
+        ticket.rows,
+        occurrence,
+        quantity,
+        component_quantity,
+        source,
+        request,
+        quantity_unit,
+        quote_size,
+        curve,
+    )
+
+
 def _the_unit(
-    indexes: tuple[CodedIndex, ...], terms: Terms, units: UnitConversions, counter: WorkCounter
+    indexes: tuple[Index, ...], terms: Terms, units: UnitConversions, counter: WorkCounter
 ) -> tuple[str, tuple[float, ...]]:
     """The unit a request's quantities are in and what one of it is on each index, issue 321,
     resolved once by a booking's rules, the first failure being the message: the template's
@@ -367,7 +488,7 @@ def _the_unit(
 
 def _the_quote_quantities(
     component_quantity: NDArray[np.float64],
-    indexes: tuple[CodedIndex, ...],
+    indexes: tuple[Index, ...],
     unit: str,
     sizes: tuple[float, ...],
     component: Callable[[int], str],
@@ -448,12 +569,13 @@ def quote_rfq(
     return priced(request.request, ordered, curve, chosen, counter)
 
 
-def its_markets(markets: tuple[Market, ...], request: Rfq) -> tuple[CodedMarket, ...]:
+def its_markets(markets: tuple[Market, ...], request: Rfq) -> tuple[Market, ...]:
     """Each leg's market among those given, in leg order, the check every reading of a saved
     request on its markets makes before any data is gathered, its quote and since
-    ftc-monthly-prices.md its fit-to-curve prices: one market per index of the request; each
-    one with contract codes, an LME market refused by name and its place, markets_with_codes,
-    issue 335; on one
+    ftc-monthly-prices.md its fit-to-curve prices: one market per index of the request; for
+    a request on an index with contract codes each one with codes, an LME market refused by
+    name and its place, markets_with_codes, issue 335, and for a request on an LME index,
+    since issue 394, the market as given, which the next rule holds to that index; on one
     index the market over it, the one object and no other of the same name; on a pair, since
     issue 294, each market matched to the leg whose index it is over whatever the order given,
     as a batch's markets are matched to its legs, a market over neither index or a second over
@@ -463,16 +585,20 @@ def its_markets(markets: tuple[Market, ...], request: Rfq) -> tuple[CodedMarket,
         raise ValueError(
             f"markets are {len(markets)}, expected {len(legs)}, one per index of the request"
         )
-    coded = markets_with_codes(markets, "a request for quote is not supported on an LME market")
+    # A request on an LME index stands alone, its own rule: its one market as given, held to
+    # that index below. Any other request's markets are held to ones with codes.
+    lme = legs[0].index.kind is Kind.LME
+    given = markets if lme else markets_with_codes(markets, NOT_ON_LME)
     if len(legs) == 1:
-        index = coded[0].market_history.calendar.index
+        index = given[0].market_history.calendar.index
         mine = legs[0].index
         if index is not mine:
             raise ValueError(
                 f"market is over another index, {index.name!r}, expected the request's, "
                 f"{mine.name!r}"
             )
-        return coded
+        return given
+    coded = cast(tuple[CodedMarket, ...], given)  # a pair: markets_with_codes just said
     names = " and ".join([repr(leg.index.name) for leg in legs])
     place: dict[int, int] = {}
     for k in range(len(coded)):
@@ -522,6 +648,12 @@ def _the_fields(ticket: FieldValues) -> None:
 def _where(name: str, row: int) -> str:
     """A field of a row named in a message, every value a request holds being a row's own."""
     return f"{name} row {row + 1}"
+
+
+def _row(row: int) -> str:
+    """A row named in a message, as the sheet counts rows; on an LME index a window too, a
+    row being one."""
+    return f"row {row + 1}"
 
 
 def _texts_of(ticket: FieldValues, name: str) -> tuple[NDArray[np.bool_], tuple[str, ...]]:

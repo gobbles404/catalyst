@@ -649,7 +649,12 @@ def test_a_quote_by_contract_code_refuses_an_lme_market_and_names_the_dated_quot
 
 
 def test_a_requests_quote_and_its_fit_to_curve_prices_refuse_an_lme_market() -> None:
-    why = "a request for quote is not supported on an LME market"
+    # A request on an index with contract codes: an LME market prices a request made on
+    # its own index, test_lme_rfqs.py, and no other.
+    why = (
+        "the request is not on an LME index, and an LME market prices a request on its own "
+        "index alone"
+    )
     with pytest.raises(ValueError) as failure:
         quote_rfq((LME,), request(), "flat", WorkCounter())
     assert str(failure.value) == f"market 'LME Aluminium' {EXPECTED}; {why}"

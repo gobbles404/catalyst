@@ -38,6 +38,7 @@ from catalyst.index_definitions.periods import balance_of, end_date, start_date
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market import CodedMarket, LmeMarket, Market, markets_with_codes
 from catalyst.quoting.request import (
+    BESIDE_LME,
     Pricing,
     Side,
     Terms,
@@ -68,13 +69,12 @@ Readied = tuple[DiscountCurve | None, tuple[Side, ...], tuple[float, ...]]
 # issue 281: a spread is the first less the second, a butterfly the two wings less twice the
 # body, and a condor the outer two less the inner two.
 WEIGHTS: Final = {2: (1.0, -1.0), 3: (1.0, -2.0, 1.0), 4: (1.0, -1.0, -1.0, 1.0)}
-# Why an LME market is refused, since issue 393 one reason for each way it can be asked: by
-# a contract code, which an LME schedule has none of, and beside a second market.
+# Why an LME market is refused by a contract code, which an LME schedule has none of, since
+# issue 393; beside a second market it is refused in request.py's words, BESIDE_LME.
 BY_CODE_ON_LME: Final = (
     "a quote by contract code is not supported on an LME market; an LME contract is a prompt "
     "date, and _QuoteByDates prices an average across its two dates"
 )
-BESIDE_LME: Final = "an LME index is quoted alone, and a pair with one is not built"
 
 
 def quote(

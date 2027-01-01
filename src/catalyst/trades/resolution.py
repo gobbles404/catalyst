@@ -1167,7 +1167,7 @@ def _resolved_on_lme(
     unit both fields or neither, and each conditional field present exactly when its
     condition holds.
 
-    Each row is a window, its start_date to its end_date inclusive, _the_lme_windows: an LME
+    Each row is a window, its start_date to its end_date inclusive, lme_windows: an LME
     contract is a prompt date, and no contract code names a period, so a batch or a row
     without both dates is refused in words that ask for the dates alone. Its observations are
     the window's LME trading days, an equal share each, each holding its Cash prompt, and
@@ -1207,7 +1207,19 @@ def _resolved_on_lme(
     _the_conditions(fields, route, settlement)
     _the_leg_fields(fields, False)
     trade_ids = fields.ids("trade_id")
-    periods = _the_lme_windows(fields, trade_ids)
+    code_on, codes = fields.period_texts("contract_code")
+    start_on, starts = fields.period_dates("start_date")
+    end_on, ends = fields.period_dates("end_date")
+    periods = lme_windows(
+        code_on,
+        codes,
+        start_on,
+        starts,
+        end_on,
+        ends,
+        fields.where,
+        partial(named_trade, trade_ids),
+    )
     occurrence = periods.occurrence
     observations, prompts = lme_observations(
         index.schedule,
@@ -1258,22 +1270,30 @@ def _resolved_on_lme(
     return terms, (observations,), periods.entered
 
 
-def _the_lme_windows(fields: _Fields, trade_ids: NDArray[np.int64] | None) -> RowPeriods:
-    """Each row's period on an LME index, issue 383: the days from its start_date to its
-    end_date inclusive, one component a row whatever months it crosses. A row holds both
-    dates: an LME contract is a prompt date, so no contract code names a period, and the
-    first row that does not hold both is refused by its trade, before any code is read and
-    in words that ask for the dates alone, LME_DATES: a row with neither, a contract code
-    beside it or not, and a row with one of the two, named with the date it holds. The
-    periods' own refusal of half a pair offers a contract code in the dates' place, which no
-    row here can book by, so it is never reached. A code beside both dates is kept as
-    entered text and read for nothing, as on any index. Then the periods' own rule,
-    resolve_periods, in its words: an end before its start, by its row. No schedule is
-    read, a window being bound to no contract: its days' Cash prompts are the observations'
-    to make."""
-    code_on, codes = fields.period_texts("contract_code")
-    start_on, starts = fields.period_dates("start_date")
-    end_on, ends = fields.period_dates("end_date")
+def lme_windows(
+    code_on: NDArray[np.bool_],
+    codes: tuple[str, ...],
+    start_on: NDArray[np.bool_],
+    starts: NDArray[np.datetime64],
+    end_on: NDArray[np.bool_],
+    ends: NDArray[np.datetime64],
+    where: Callable[[str, int], str],
+    named: Callable[[int], str],
+) -> RowPeriods:
+    """Each row's period on an LME index, a booking's since issue 383 and since issue 394 a
+    request for quote's: the days from its start_date to its end_date inclusive, one
+    component a row whatever months it crosses. The three period fields come as
+    resolve_periods takes them, which rows supplied each and those rows' values. A row
+    holds both dates: an LME contract is a prompt date, so no contract code names a period,
+    and the first row that does not hold both is refused by its name, `named`, a trade or a
+    request's row, before any code is read and in words that ask for the dates alone,
+    LME_DATES: a row with neither, a contract code beside it or not, and a row with one of
+    the two, named with the date it holds. The periods' own refusal of half a pair offers a
+    contract code in the dates' place, which no row here can take, so it is never reached.
+    A code beside both dates is kept as entered text and read for nothing, as on any index:
+    the dates are the period. Then the periods' own rule, resolve_periods, in its words: an
+    end before its start, by its row. No schedule is read, a window being bound to no
+    contract: its days' Cash prompts are the observations' to make."""
     undated = ~(start_on & end_on)
     if undated.any():
         i = int(undated.argmax())
@@ -1283,9 +1303,9 @@ def _the_lme_windows(fields: _Fields, trade_ids: NDArray[np.int64] | None) -> Ro
             held = f"an end_date, {ends[int(np.count_nonzero(end_on[:i]))]}, and no start_date"
         else:
             held = "no start_date and end_date"
-        raise ValueError(f"{named_trade(trade_ids, i)} has {held}, {LME_DATES}")
-    every = np.ones(fields.rows, dtype=np.bool_)  # each row one window
-    return resolve_periods(code_on, codes, start_on, starts, end_on, ends, fields.where, every, ())
+        raise ValueError(f"{named(i)} has {held}, {LME_DATES}")
+    every = np.ones(code_on.size, dtype=np.bool_)  # each row one window
+    return resolve_periods(code_on, codes, start_on, starts, end_on, ends, where, every, ())
 
 
 def contract_days(schedule: TradeSchedule) -> NDArray[np.datetime64]:

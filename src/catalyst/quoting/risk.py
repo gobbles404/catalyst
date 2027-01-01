@@ -42,7 +42,7 @@ docs/library/quoting/quote-risk.md is the page."""
 
 import math
 from dataclasses import dataclass
-from typing import Final, assert_never
+from typing import Final, assert_never, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -52,17 +52,22 @@ from catalyst.globals.payments import curve_starts_on
 from catalyst.globals.valuation_date import ValuationDate
 from catalyst.index_definitions.futures_schedule import FuturesSchedule
 from catalyst.index_definitions.gas_daily_schedule import GasDailySchedule
-from catalyst.index_definitions.index import ReportingLot
+from catalyst.index_definitions.index import ReportingLot, with_codes
 from catalyst.index_definitions.kind import Kind, with_holiday_calendar
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.instrumentation.work_counts import WorkCounter
-from catalyst.quoting.request import CodedLeg, not_expired, the_factors
+from catalyst.quoting.request import CodedLeg, CodedRequest, not_expired, the_factors
 from catalyst.quoting.rfq import Rfq
 from catalyst.trades.preparation import on_the_calendar
 from catalyst.trades.terms import reporting_lot_of
 
 # The observations' lots summed by the contract pricing each, one per observation of each leg.
 LOTS_SUMMED: Final = "lots_summed"
+# Why a request on an LME index has no risk here, issue 394; issue 395 is the place.
+ON_LME: Final = (
+    "the risk of a request on an LME index is not supported; a booked swap's is reported "
+    "by _ReportRisk"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,7 +113,10 @@ def quote_risk(
 ) -> tuple[LegRisk, ...]:
     """The lots by contract of a saved request on a valuation date, one LegRisk per index in
     the request's leg order, the one date read for every index, the rules in this order, the
-    first failure being the message: each index's reporting lot, which its lots are counted
+    first failure being the message: an index with contract codes, a request on an LME
+    index refused by its name since issue 394, its lots by prompt date not built and a
+    booked swap's the place to read them, ON_LME; each index's reporting lot, which its
+    lots are counted
     in, a megawatt lot refused since issue 366, being no one amount to count in; a bilateral
     request's own curve, bound when the request was made, starting on the
     valuation day, the quote's rule; then leg by leg, a futures schedule a calendar can be
@@ -134,7 +142,10 @@ def quote_risk(
     shared by its legs, as a flat quote's; and the lots summed, one per observation of each
     leg. No calendar is made or read, no curve selected, no unit resolved and no fixing or
     live price read; nothing is the length of a schedule."""
-    saved = request.request
+    # The one door of a request's risk: its lots are counted by contract code, which an LME
+    # index has none of. An LME request stands alone, so its first index says it all.
+    with_codes(request.request.legs[0].index, "index", ON_LME)
+    saved = cast(CodedRequest, request.request)  # the door just said
     lots_of = [reporting_lot_of(leg.index) for leg in saved.legs]
     for leg, lot in zip(saved.legs, lots_of, strict=True):
         if lot.per_hour:
@@ -207,7 +218,7 @@ def _the_magnitude(
     calendar's first among them: a calendar over each index begins where its own schedule
     does, and a component and its day are the same on either leg. A physical request is on
     one index."""
-    saved = request.request
+    saved = cast(CodedRequest, request.request)  # quote_risk's door: every leg has codes
     leg = saved.legs[k]
     observations = leg.observations
     where = f" on index {leg.index.name!r}" if len(saved.legs) == 2 else ""
