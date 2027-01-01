@@ -208,6 +208,7 @@ def test_an_lme_calendar_is_one_listing_and_one_mapping_whatever_the_metal(
         "trade_day_of": 1,
         "listed_prompts": 1,
         "cash_prompts": 2,
+        "_following": 2,  # the Cash rule's first step, once a call
         "three_months_prompts": 1,
         "_named": 2,  # the three-months date, and the dates the monthly rules name
         "_good_fridays": 2,
@@ -391,6 +392,7 @@ def test_the_labels_of_a_days_prompts_cost_the_same_calls_whatever_the_metal(
         "WorkCounter.__init__": 1,
         "lme_labels": 1,
         "three_months_prompts": 1,
+        "_following": 1,  # the next business day, Cash Today's
         "_first_days": 2,  # the third Wednesdays' months and the second business days'
         "_third_wednesdays": 1,
         "_wednesdays": 1,
@@ -1240,6 +1242,7 @@ SWAP_CALLS = {
     "calendar_key": 1,
     "calendar_named": 1,
     "cash_prompts": 1,  # and the Cash rule over every day at once, never again in the encoding
+    "_following": 1,
     "choice": 5,
     "encoded": 1,
     "fee_lots": 1,
@@ -1777,6 +1780,7 @@ QUOTE_CALLS = {
     "averages_an_lme_window": 1,
     "averages_pricing_days": 1,
     "cash_prompts": 1,
+    "_following": 1,
     "choice": 6,
     "component_prices": 1,
     "curve_named": 1,
@@ -1957,6 +1961,7 @@ REQUEST_CALLS = {
     "averages_an_lme_window": 1,
     "averages_pricing_days": 1,
     "cash_prompts": 1,  # each observation's Cash prompt, one pass
+    "_following": 1,
     "choice": 5,
     "curve_named": 1,
     "frequency_rules": 1,
@@ -2094,6 +2099,7 @@ MADE_ONCE = {
     "lme_leg",
     "lme_observations",
     "cash_prompts",
+    "_following",
     "the_payments",
     "shift_days",
     "_the_unit",

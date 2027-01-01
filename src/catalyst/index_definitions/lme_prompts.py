@@ -83,8 +83,14 @@ def cash_prompts(
     observes is the caller's to say. Two looks at each day. Work: `lme_days_mapped`, one a
     day."""
     counter.hit(DAYS_MAPPED, int(days.size))
-    following = np.busday_offset(days, 1, roll="backward", busdaycal=schedule.trading)
+    following = _following(schedule, days)
     return np.busday_offset(following, 1, roll="backward", busdaycal=schedule.settlement)
+
+
+def _following(schedule: LmeSchedule, days: NDArray[np.datetime64]) -> NDArray[np.datetime64]:
+    """The next LME business day after each day, counted on the trading calendar alone: the
+    Cash rule's first step, and the day Cash Today is for."""
+    return np.busday_offset(days, 1, roll="backward", busdaycal=schedule.trading)
 
 
 def cash_days(
@@ -342,7 +348,7 @@ def lme_labels(
     day = np.array([trade_day], dtype="datetime64[D]")
     cash = listed[0]
     three_months = three_months_prompts(schedule, day)[0]
-    following = np.busday_offset(day, 1, busdaycal=schedule.trading)  # the Cash rule's first step
+    following = _following(schedule, day)
     has_tom = bool(np.is_busday(following, busdaycal=schedule.settlement)[0])
     month = day.astype("datetime64[M]")[0]
 
