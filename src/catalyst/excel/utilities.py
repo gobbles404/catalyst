@@ -704,8 +704,10 @@ def rfq_table(obj: Rfq) -> MixedArray:
     request on one index has not: `second_index` and `second_schedule_method`, the second
     leg's, and `last_observation` and `second_last_observation`, each leg's last observation
     day of the component, the later of the two being the day its one payment counts from or
-    stands after. Saved facts alone: nothing is priced and no
-    factor is shown."""
+    stands after. A request on an LME index, since issue 394, reads in the same eighteen
+    columns, a row per window: `period` its two dates, `2026-11-10 to 2026-11-13`, an
+    LME contract being a prompt date and no code naming a window. Saved facts alone:
+    nothing is priced and no factor is shown."""
     request = obj.request
     terms = request.terms
     leg = request.legs[0]

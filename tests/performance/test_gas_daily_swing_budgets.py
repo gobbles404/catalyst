@@ -249,6 +249,7 @@ def test_a_label_its_balance_and_a_spread_read_what_their_days_need() -> None:
 # calendar is made.
 LEDGER = {
     "quote_risk": 1,
+    "with_codes": 1,  # issue 394: the request held to an index with codes, one call
     "reporting_lot_of": 1,
     "_the_magnitude": 1,
     "on_the_calendar": 1,

@@ -255,6 +255,7 @@ def test_a_label_is_resolved_on_each_schedule_and_priced_the_same_way() -> None:
 # read once for the payments ahead. No calendar is made and no market or history is read.
 LEDGER = {
     "quote_risk": 1,
+    "with_codes": 1,  # issue 394: the request held to an index with codes, one call
     "reporting_lot_of": 2,
     "curve_starts_on": 1,
     "DiscountCurve.start_date": 2,

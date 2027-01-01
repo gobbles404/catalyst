@@ -179,15 +179,25 @@ def test_a_batch_of_trades_refuses_an_lme_index_beside_another() -> None:
         assert str(failure.value) == refusal
 
 
-def test_a_request_for_quote_refuses_an_lme_index() -> None:
+def test_a_request_for_quote_takes_an_lme_index_alone_and_under_its_own_terms() -> None:
+    # Since issue 394 a request is made on an LME index, test_lme_rfqs.py, under the terms
+    # a booking on the index takes: this template is cleared, and is refused as a
+    # ticket's is. Beside another index it is refused by its place.
     ticket = a_ticket({"contract_code": list(CODES), "quantity": list(QUANTITIES)})
     template = united(cleared(), "LOT")
     with pytest.raises(ValueError) as failure:
         rfq((LME,), ticket, template, RATES, UNITS, WorkCounter())
     assert str(failure.value) == (
-        f"index 'LME Lead' is an LME index, {EXPECTED}; a request for quote is not supported "
-        "on an LME index"
+        "route is 'cleared', expected 'bilateral' on an LME index; a cleared average on an "
+        "LME index is not built"
     )
+    for place, pair in enumerate(((LME, NG), (NG, LME)), start=1):
+        with pytest.raises(ValueError) as failure:
+            rfq(pair, ticket, template, RATES, UNITS, WorkCounter())
+        assert str(failure.value) == (
+            f"index {place} 'LME Lead' is an LME index, {EXPECTED}; an LME index is quoted "
+            "alone, and a pair with one is not built"
+        )
 
 
 def test_contract_interpolation_refuses_an_lme_index() -> None:

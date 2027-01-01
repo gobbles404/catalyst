@@ -13,6 +13,7 @@ docs/library/quoting/quote-risk.md is the page."""
 import re
 import sys
 from collections.abc import Sequence
+from typing import cast
 
 import numpy as np
 import pytest
@@ -50,6 +51,7 @@ from catalyst.index_definitions.index_conventions import index_conventions
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.instruments.definitions import FIXED_FLOAT
 from catalyst.instruments.fields import DatesOrTexts
+from catalyst.quoting.request import CodedRequest
 from catalyst.quoting.rfq import Rfq, quote_rfq
 from catalyst.quoting.risk import LegRisk, quote_risk
 from catalyst.quoting.template import QuoteTemplate
@@ -738,7 +740,7 @@ def test_any_days_lots_are_what_a_calendar_made_for_that_day_flags(
     valued = valuation_date(day("2026-11-01") + np.timedelta64(days_on, "D"), elapsed)
     saved = strip()
     (risk,) = quote_risk(saved, valued, WorkCounter())
-    leg = saved.request.legs[0]
+    leg = cast(CodedRequest, saved.request).legs[0]
     observations = leg.observations
     made = calendar(valued, OIL, WorkCounter())
     is_fixed = made.is_fixed[calendar_rows(leg.schedule, observations.date, made, lambda _: "")]

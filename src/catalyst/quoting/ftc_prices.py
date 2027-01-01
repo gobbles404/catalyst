@@ -47,7 +47,8 @@ class FtcPrices:
     the average of the fixed prices, each at its component's share, and its difference from the
     agreed price, the average less the agreed, both as a cell shows them, to fifteen
     significant digits; and per component in the request's order its
-    period in words, a contract code or a window's two dates, the quantity the average weighs
+    period in words, a contract code or a window's two dates, on an LME index the two dates
+    of every one, the quantity the average weighs
     it by, its own price on the curve and its fixed price at the allowed decimals. And, since
     issue 280, whether the request is a spread's, whose prices are spread prices and are
     shown under that word."""

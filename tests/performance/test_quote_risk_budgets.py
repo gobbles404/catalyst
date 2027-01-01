@@ -149,6 +149,7 @@ def test_three_years_read_the_factors_as_a_flat_quote_does_and_no_price() -> Non
 # history, a price, a unit's size, a collection or the request's making.
 LEDGER = {
     "quote_risk": 1,
+    "with_codes": 1,  # issue 394: the request held to an index with codes, one call
     "reporting_lot_of": 1,
     "curve_starts_on": 1,
     "DiscountCurve.start_date": 2,  # the day the curve starts on, and the factors' own read
@@ -190,6 +191,7 @@ def test_a_month_and_three_years_run_the_same_functions_once(call_profile: CallP
     # A cleared request holds no curve and reads no factor.
     assert call_profile(lambda: quote_risk(PLAIN, IN_JUNE, WorkCounter())) == {
         "quote_risk": 1,
+        "with_codes": 1,
         "reporting_lot_of": 1,
         "_the_magnitude": 1,
         "on_the_calendar": 1,

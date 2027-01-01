@@ -13,7 +13,7 @@ docs/library/quoting/quote-risk.md is the page."""
 
 import re
 import sys
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pytest
@@ -58,6 +58,7 @@ from catalyst.globals.valuation_date import valuation_date
 from catalyst.index_definitions.index import CodedIndex
 from catalyst.instrumentation.work_counts import WorkCounter
 from catalyst.market.market import Market
+from catalyst.quoting.request import CodedRequest
 from catalyst.quoting.rfq import Rfq, quote_rfq
 from catalyst.quoting.risk import LegRisk, quote_risk
 from catalyst.trades.preparation import calendar_rows
@@ -457,7 +458,10 @@ def test_one_valuation_date_is_read_on_both_indexes_as_their_calendars_flag_it(
     # given. Under lastday a contract has one pricing day, so its row is whole or nothing.
     valued = valuation_date(day("2026-12-01") + np.timedelta64(days_on, "D"), elapsed)
     for leg, risk, whole in zip(
-        ANY_DAY.request.legs, quote_risk(ANY_DAY, valued, WorkCounter()), ALL_LIVE, strict=True
+        cast(CodedRequest, ANY_DAY.request).legs,
+        quote_risk(ANY_DAY, valued, WorkCounter()),
+        ALL_LIVE,
+        strict=True,
     ):
         made = calendar(valued, leg.index, WorkCounter())
         days = leg.observations.date
