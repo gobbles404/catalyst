@@ -132,7 +132,7 @@ From [issue 332](https://github.com/gobbles404/catalyst/issues/332). On an index
 - **`is_fixed`** is true of a day before the valuation day, as on a futures calendar. The valuation day itself has not fixed, whatever fraction of it has elapsed.
 - The rows run through the last day whose Cash prompt is the last prompt listed. A later day has no listed contract to be priced by.
 
-**The prompts.** Every prompt the calendar knows of, in date order, each once: each day's Cash prompt, and every prompt the exchange lists on the valuation day, from Cash on. A date is usually both. [util_ReadLMEPrompts](../utilities/read-lme-prompts.md) spills the listed ones with the date each settles; the two readbacks read the one calendar and date nothing again.
+**The prompts.** Every prompt the calendar knows of, in date order, each once: each day's Cash prompt, and every prompt the exchange lists on the valuation day, from Cash on. A date is usually both. [util_ReadLMEPrompts](../utilities/read-lme-prompts.md) spills the listed ones with the date each settles; the two readbacks read the one calendar and date nothing again. [util_ReadLMELabels](../utilities/read-lme-labels.md) spills the same listed prompts by the labels the exchange gives them, with Cash Today before them and the day that prices each; it takes the rows from the calendar and counts the labels from the schedule's rules.
 
 | A prompt that is | In the days' readback | In the listed prompts |
 |---|---|---|

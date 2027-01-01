@@ -60,6 +60,7 @@ How the pieces fit together, from an index to a risk report, is [architecture.md
 | [utilities/read-handle.md](utilities/read-handle.md) | `util_ReadHandle`, the object behind any handle spilled as a table, the one its creator took or, for a curve, the daily one it built |
 | [utilities/read-prompt.md](utilities/read-prompt.md) | `util_ReadPrompt`, the code of the contract on a calendar's first unfixed period, the contract the first price of its market is for, as text |
 | [utilities/read-lme-prompts.md](utilities/read-lme-prompts.md) | `util_ReadLMEPrompts(calendar)`, the prompts the exchange lists on an LME calendar's valuation day, from Cash on, each with the date it settles or the word `unresolved` |
+| [utilities/read-lme-labels.md](utilities/read-lme-labels.md) | `util_ReadLMELabels(calendar)`, the same prompts with Cash Today before them, each with the day that prices it and the labels the exchange gives it, `3M` or `M27`, so a word looks up a date |
 | [utilities/next-fut.md](utilities/next-fut.md) | `util_NextFut`, the contract after the one given, the next month in the exchanges' sequence, G26 after F26 and F27 after Z26, text in and text out |
 | [utilities/fut-to-cme.md](utilities/fut-to-cme.md) | `util_FutToCme`, the contract month as CME's data feeds spell it, 202601 for F26, text in and text out |
 | [utilities/date-to-fut.md](utilities/date-to-fut.md) | `util_DateToFut`, the contract code of the month a day falls in, F26 for any day of January 2026, one date in and text out |
