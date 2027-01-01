@@ -40,7 +40,15 @@ from catalyst.index_definitions.holiday_calendar import (
     HOLIDAYS_READ,
 )
 from catalyst.index_definitions.holiday_calendars import KEYS_BOUND
-from catalyst.index_definitions.lme_prompts import CANDIDATES_NAMED, DAYS_MAPPED, PROMPTS_LISTED
+from catalyst.index_definitions.lme_prompts import (
+    CANDIDATES_NAMED,
+    DAYS_MAPPED,
+    LABEL_ROWS,
+    PROMPTS_LISTED,
+    PROMPTS_TRACED,
+    lme_labels,
+    trade_day_of,
+)
 from catalyst.index_definitions.lme_schedule import RETAINED_READ, lme_schedule
 from catalyst.instrumentation.work_counts import KERNEL, WorkCounter
 from catalyst.instruments.definitions import FIXED_FLOAT
@@ -112,7 +120,7 @@ from catalyst.trades.template import DayOrRule, TradeTemplate, trade_template
 CallProfile = Callable[[Callable[[], object]], dict[str, int]]
 # Valued 24 December 2026 over a calendar begun 2 November: aluminium to month 123 and lead to
 # month 63, the rows each makes, the dates its monthly rules name and the prompts it lists.
-METALS = [("aluminium", 2672, 152, 208), ("lead", 1367, 83, 139)]
+METALS = [("aluminium", 2623, 152, 208), ("lead", 1358, 83, 139)]
 IDS = ["aluminium, ten years", "lead, five years"]
 
 
@@ -164,11 +172,11 @@ def test_a_schedule_is_two_keys_one_union_and_one_look_at_its_retained_rows(
     assert once.freeze().as_dict() == {
         KEYS_BOUND: 2,
         CALENDARS_COMBINED: 2,
-        HOLIDAYS_READ: 147,  # the dollar's calendar whole, 22 of its days the LME's too,
-        HOLIDAYS_KEPT: 125,  # and each day kept once
+        HOLIDAYS_READ: 275,  # the dollar's calendar whole, 41 of its days the LME's too,
+        HOLIDAYS_KEPT: 234,  # and each day kept once
         RETAINED_READ: 2,
     }
-    # Measured 2026-12-28: 9,850 bytes, the two calendars' days sorted once for the union.
+    # Measured 2027-01-01: 12,042 bytes, the two calendars' days sorted once for the union.
     assert least_peak(make) <= 12 * SLACK
 
 
@@ -192,17 +200,23 @@ def test_an_lme_calendar_is_one_listing_and_one_mapping_whatever_the_metal(
         return calendar(as_of, index, counter)
 
     assert calendar(as_of, index, WorkCounter()).dates.size == rows
-    # The same calls and the same numpy for 2,672 rows and for 1,367: the listing once, the
+    # The same calls and the same numpy for 2,623 rows and for 1,358: the listing once, the
     # Cash rule twice, the trade day's own and every day's, and nothing per day or per prompt.
     assert call_profile(make) == {
         "calendar": 1,
         "_lme_calendar": 1,
+        "trade_day_of": 1,
         "listed_prompts": 1,
         "cash_prompts": 2,
+        "_following": 2,  # the Cash rule's first step, once a call
         "three_months_prompts": 1,
         "_named": 2,  # the three-months date, and the dates the monthly rules name
         "_good_fridays": 2,
         "_first_days": 2,  # the third Wednesdays' months and the second business days'
+        # The three rule lines the labels share with the listing, issue 397, each once.
+        "_wednesdays": 1,
+        "_third_wednesdays": 1,
+        "_second_days": 1,
         "weekdays": 4,
         "fixed_days": 1,
         "_frozen": 1,
@@ -235,8 +249,8 @@ def test_an_lme_calendar_is_one_listing_and_one_mapping_whatever_the_metal(
         DAYS_MAPPED: rows + 2,  # the trade day's own Cash, the rows, and one day past the last
         PROMPTS_LISTED: listed,
     }
-    # Measured 2026-12-28: 173,883 bytes for aluminium's 2,672 rows and 90,495 for lead's
-    # 1,367, some 65 a row: the span of days, its mask, the Cash prompts and the four columns.
+    # Measured 2027-01-01: 169,727 bytes for aluminium's 2,623 rows and 89,767 for lead's
+    # 1,358, some 65 a row: the span of days, its mask, the Cash prompts and the four columns.
     assert least_peak(make) <= 80 * rows + 8 * SLACK
 
 
@@ -330,11 +344,130 @@ def test_reading_an_lme_calendar_back_dates_nothing_again(
     # Neither makes a run of days, searches one or sorts one: the dates are the calendar's.
     assert not any(call in days or call in prompts for call in NO_DATING)
     assert bridge.live_handles() == live
-    # Measured 2026-12-28: the days 164,420 bytes for aluminium and 84,815 for lead, some 62
-    # a row of four cells; the listed prompts 43,355 and 22,406, most of it the one count
+    # Measured 2027-01-01: the days 161,751 bytes for aluminium and 84,586 for lead, some 62
+    # a row of four cells; the listed prompts 41,803 and 22,195, most of it the one count
     # over every prompt the calendar holds, eight bytes a prompt, beside the table.
     assert least_peak(read_days) <= 72 * rows + 4 * SLACK
     assert least_peak(read_prompts) <= 12 * rows + 80 * listed + 4 * SLACK
+
+
+# --- the labels of a day's prompts, issue 397 ---------------------------------------------------
+
+# Valued 30 December 2026: aluminium's 209 rows, Cash Today and 208 prompts, with 171 dates
+# named, 124 third Wednesdays, 26 Wednesdays and 21 second business days; and lead's 140
+# rows, with 102, 64 and 26 and 12.
+LABELLED = [("aluminium", 209, 171), ("lead", 140, 102)]
+
+
+@pytest.mark.parametrize(("metal", "rows", "named"), LABELLED, ids=IDS)
+def test_the_labels_of_a_days_prompts_cost_the_same_calls_whatever_the_metal(
+    call_profile: CallProfile,
+    numpy_calls: CallProfile,
+    metal: str,
+    rows: int,
+    named: int,
+) -> None:
+    _, made = on_the_sheet(
+        seam_collection(), "2026-12-30", metal, "2026-11-02", serial("2030-06-19"), "unresolved"
+    )
+    path = bridge.entry("util_ReadLMELabels")
+
+    def read_labels() -> object:
+        return path(made)
+
+    assert isinstance(read_labels(), tuple)
+    live = bridge.live_handles()
+    # The seam's one argument, the calendar held to an LME one, and the labels: the trade
+    # day, the three-months date, each of the three rules once, and a search of the rows for
+    # each family placed. Nothing is listed again, and nothing runs per row or per label.
+    assert call_profile(read_labels) == {
+        "Registered.run": 1,
+        "_arguments": 1,
+        "_validate": 1,
+        "_text": 1,
+        "_resolve": 1,
+        "util_ReadLMELabels": 1,
+        "prompts_of": 1,
+        "trade_day_of": 1,
+        "WorkCounter.__init__": 1,
+        "lme_labels": 1,
+        "three_months_prompts": 1,
+        "_following": 1,  # the next business day, Cash Today's
+        "_first_days": 2,  # the third Wednesdays' months and the second business days'
+        "_third_wednesdays": 1,
+        "_wednesdays": 1,
+        "_second_days": 1,
+        "_named": 4,  # the three-months date and the three rules' dates
+        "_good_fridays": 4,
+        "weekdays": 6,
+        "codes_of_months": 1,
+        # Cash or the three-months date, the months, the daily run, the Wednesdays and the
+        # second business days, each placed by one search of the rows.
+        "lme_labels.<locals>.placed": 5,
+        # The codes, the Wednesdays and the second business days, each held to a row a label.
+        "_a_prompt_each": 3,
+        "_numbered": 6,  # M, Q, S and A, then D and W
+        "cash_days": 1,
+        "WorkCounter.hit": 3,
+        "lme_labels_table": 1,
+        "days_in_words": 1,
+        "MixedArray.table": 1,
+        "_mixed_column": 2,  # the pricing day and the prompt, each a date or a text
+        "_gathered_texts": 1,
+        "_serials": 2,
+        "_mixed_out": 1,
+        "_bad_mixed": 1,
+    }
+    shown = numpy_calls(read_labels)
+    assert shown == {
+        "numpy.array": 8,
+        "numpy.asarray": 19,
+        "numpy.asanyarray": 12,
+        "numpy.ascontiguousarray": 2,
+        "numpy.arange": 11,
+        "numpy.zeros": 7,
+        "numpy.empty": 9,
+        "numpy.count_nonzero": 1,
+        "numpy._unique_hash": 1,  # which of Cash and the three-months date is a month's too
+        "generic.astype": 1,
+        "ndarray.any": 8,
+        "ndarray.argsort": 5,  # the rows' order, and one for each family held to a row a label
+        "ndarray.astype": 67,
+        "ndarray.cumsum": 1,
+        "ndarray.flatten": 2,
+        "ndarray.max": 1,  # the most pricing days a row has
+        "ndarray.nonzero": 8,
+        "ndarray.ravel": 20,
+        "ndarray.reshape": 7,
+        "ndarray.searchsorted": 5,  # the five placements
+        "ndarray.setflags": 3,
+        "ndarray.sort": 1,
+        "ndarray.tolist": 12,
+        "ufunc.reduce": 11,
+    }
+    assert bridge.live_handles() == live
+    # What the library reports: the dates the three rules named, the rows, and the Cash rule
+    # turned round once over the rows. No day is given to the Cash rule itself: Cash is the
+    # calendar's own first listed prompt, and the listing is not made again.
+    index = an_lme_index(metal, RETAINED, first="2026-11-02")
+    held = calendar(valuation_date(day("2026-12-30"), 0.0), index, WorkCounter())
+    prompts = prompts_of(held)
+    counter = WorkCounter()
+    schedule = index.schedule
+    lme_labels(
+        schedule,
+        trade_day_of(schedule, held.valuation_date.as_of),
+        prompts.dates[prompts.is_listed],
+        counter,
+    )
+    assert counter.freeze().as_dict() == {
+        CANDIDATES_NAMED: named,
+        LABEL_ROWS: rows,
+        PROMPTS_TRACED: rows,
+    }
+    # Measured 2027-01-01: 129,757 bytes for aluminium's 209 rows and 86,314 for lead's 140,
+    # some 620 a row of twelve cells: ten columns of labels, a word a cell, going out as text.
+    assert least_peak(read_labels) <= 660 * rows + 4 * SLACK
 
 
 def test_the_schedules_creator_checks_each_argument_once_and_publishes_once(
@@ -386,10 +519,10 @@ def test_the_schedules_creator_checks_each_argument_once_and_publishes_once(
 
 # Lead valued 24 December 2026: two June quotes a fortnight apart, eleven prompts; and Cash,
 # the three-months date and the last prompt listed, every prompt the calendar holds from Cash
-# on, 1,300 of them, 139 listed.
+# on, 1,281 of them, 139 listed.
 VECTORS = [
     (("2027-06-02", "2027-06-16"), (2600.0, 2740.0), 11),
-    (("2026-12-30", "2027-03-24", "2032-03-17"), (2000.0, 2085.0, 2500.0), 1300),
+    (("2026-12-30", "2027-03-24", "2032-03-17"), (2000.0, 2085.0, 2500.0), 1281),
 ]
 VECTOR_IDS = ["two anchors, eleven prompts", "three anchors, every prompt from Cash on"]
 # What making the calendar's dates runs and making a vector must not: a run of days, a sort of
@@ -417,7 +550,7 @@ def test_a_price_vector_is_one_line_over_the_calendars_own_prompts(
         return lme_price_vector(made, days, prices, counter)
 
     assert lme_price_vector(made, days, prices, WorkCounter()).prices.size == priced
-    # The same calls and the same numpy for eleven prompts and for 1,300: the calendar held to
+    # The same calls and the same numpy for eleven prompts and for 1,281: the calendar held to
     # an LME one, the line drawn once and looked over once, and nothing per prompt or per day.
     assert call_profile(make) == {
         "lme_price_vector": 1,
@@ -450,7 +583,7 @@ def test_a_price_vector_is_one_line_over_the_calendars_own_prompts(
         INTERPOLATIONS: 1,
         PROMPTS_PRICED: priced,
     }
-    # Measured 2026-12-28: 5,706 bytes for eleven prompts and 23,288 for 1,300, eighteen a
+    # Measured 2027-01-01: 5,706 bytes for eleven prompts and 22,864 for 1,281, eighteen a
     # prompt at the peak: the days counted from the first anchor and the prices, eight bytes
     # each, and two flags a prompt. The dates and the listing flags are views of the calendar's.
     assert least_peak(make) <= 18 * priced + 8 * SLACK
@@ -553,8 +686,8 @@ def test_a_tick_reuses_the_calendar_and_a_read_reuses_the_curve(
     }
     assert "numpy.interp" not in shown and not any(call in shown for call in NO_CALENDAR)
     assert bridge.live_handles() == live
-    # Measured 2026-12-28: the tick 6,290 bytes for eleven prompts and 23,912 for 1,300, the
-    # library's own and the two small columns in; the read 1,887 and 73,640, some 57 a row of
+    # Measured 2027-01-01: the tick 6,290 bytes for eleven prompts and 23,608 for 1,281, the
+    # library's own and the two small columns in; the read 1,887 and 72,576, some 57 a row of
     # four cells, the table going out.
     assert least_peak(tick) <= 18 * priced + 8 * SLACK
     assert least_peak(read_back) <= 60 * priced + 4 * SLACK
@@ -562,10 +695,10 @@ def test_a_tick_reuses_the_calendar_and_a_read_reuses_the_curve(
 
 # --- the fixings and the history, issue 334 -----------------------------------------------------
 
-# Aluminium: two fixings on a calendar begun 9 November 2026 and valued the 11th, 2,647 rows;
+# Aluminium: two fixings on a calendar begun 9 November 2026 and valued the 11th, 2,598 rows;
 # and every trading day of three years, 756 of them, on a calendar begun 2 January 2024 and
-# valued 24 December 2026, 3,390 rows.
-HISTORIES = [("2026-11-09", "2026-11-11", 2, 2647), ("2024-01-02", "2026-12-24", 756, 3390)]
+# valued 24 December 2026, 3,341 rows.
+HISTORIES = [("2026-11-09", "2026-11-11", 2, 2598), ("2024-01-02", "2026-12-24", 756, 3341)]
 HISTORY_IDS = ["two fixings", "three years of fixings"]
 
 
@@ -635,8 +768,8 @@ def test_lme_fixings_and_their_history_cost_the_same_calls_whatever_the_days(
     once = WorkCounter()
     market_history(made, fixings, once)
     assert once.freeze().as_dict() == {FIXINGS_BOUND: fixed}
-    # Measured 2026-12-30: the fixings 1,707 bytes for two days and 14,216 for 756, the dates
-    # and the prices kept, eight bytes each; the history 11,302 and 21,060, a byte or so a
+    # Measured 2027-01-01: the fixings 1,707 bytes for two days and 14,216 for 756, the dates
+    # and the prices kept, eight bytes each; the history 11,106 and 20,864, a byte or so a
     # calendar row for the mask of the days covered beside the rows and the prices it keeps.
     assert least_peak(fix) <= 18 * fixed + 4 * SLACK
     assert least_peak(bind) <= 5 * rows + 10 * fixed + 2 * SLACK
@@ -759,9 +892,9 @@ def test_the_fixings_and_the_history_through_the_seam_and_read_back(
     }
     assert not any(call in shown for call in NO_DATING)
     assert bridge.live_handles() == live
-    # Measured 2026-12-30: the fixings in 2,123 bytes and 20,664, some 27 a day through the
-    # seam; the history 11,438 and 21,196; the fixings read back 1,594 and 28,012; and the
-    # history read back 281,963 and 348,649, some 105 a calendar row of five cells.
+    # Measured 2027-01-01: the fixings in 2,075 bytes and 20,616, some 27 a day through the
+    # seam; the history 11,242 and 21,000; the fixings read back 1,594 and 28,012; and the
+    # history read back 276,825 and 343,511, some 105 a calendar row of five cells.
     assert least_peak(fix) <= 28 * fixed + 4 * SLACK
     assert least_peak(make) <= 5 * rows + 10 * fixed + 2 * SLACK
     assert least_peak(read_fixings) <= 40 * fixed + 4 * SLACK
@@ -771,12 +904,12 @@ def test_the_fixings_and_the_history_through_the_seam_and_read_back(
 # --- the market, issue 335 -----------------------------------------------------------------------
 
 # Aluminium again, on the history's two calendars: two fixings and a curve of two quotes, Cash
-# and the next prompt, which cover four of the calendar's 2,647 days; and three years of
+# and the next prompt, which cover four of the calendar's 2,598 days; and three years of
 # fixings under a curve from Cash to the December 2036 prompt, ten years out, which covers
-# 3,325 of its 3,390.
+# 3,279 of its 3,341.
 MARKETS = [
     ("2026-11-09", "2026-11-11", ("2026-11-13", "2026-11-16"), 2, 4),
-    ("2024-01-02", "2026-12-24", ("2026-12-30", "2036-12-17"), 756, 3325),
+    ("2024-01-02", "2026-12-24", ("2026-12-30", "2036-12-17"), 756, 3279),
 ]
 MARKET_IDS = ["two fixings, two quotes", "three years of fixings, a curve ten years out"]
 
@@ -899,8 +1032,8 @@ def test_the_market_through_the_seam_and_read_back(
     }
     assert "numpy.interp" not in shown and "numpy._unique_hash" not in shown
     assert bridge.live_handles() == live
-    # Measured 2026-12-30: the market in 225 bytes and 257 through the seam; read back in
-    # 4,931 for the four days covered of 2,647 and 365,493 for 3,325, some 109 a row of five
+    # Measured 2027-01-01: the market in 228 bytes and 260 through the seam; read back in
+    # 4,931 for the four days covered of 2,598 and 360,249 for 3,279, some 109 a row of five
     # cells and nothing for a day past the curve.
     assert least_peak(make) <= SLACK
     assert least_peak(read_back) <= 109 * covered + 5 * SLACK
@@ -1111,6 +1244,7 @@ SWAP_CALLS = {
     "calendar_key": 1,
     "calendar_named": 1,
     "cash_prompts": 1,  # and the Cash rule over every day at once, never again in the encoding
+    "_following": 1,
     "choice": 5,
     "encoded": 1,
     "fee_lots": 1,
@@ -1648,6 +1782,7 @@ QUOTE_CALLS = {
     "averages_an_lme_window": 1,
     "averages_pricing_days": 1,
     "cash_prompts": 1,
+    "_following": 1,
     "choice": 6,
     "component_prices": 1,
     "curve_named": 1,
@@ -1828,6 +1963,7 @@ REQUEST_CALLS = {
     "averages_an_lme_window": 1,
     "averages_pricing_days": 1,
     "cash_prompts": 1,  # each observation's Cash prompt, one pass
+    "_following": 1,
     "choice": 5,
     "curve_named": 1,
     "frequency_rules": 1,
@@ -1965,6 +2101,7 @@ MADE_ONCE = {
     "lme_leg",
     "lme_observations",
     "cash_prompts",
+    "_following",
     "the_payments",
     "shift_days",
     "_the_unit",

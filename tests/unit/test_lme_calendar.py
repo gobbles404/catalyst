@@ -98,7 +98,7 @@ def test_the_rows_are_the_lmes_trading_days_and_every_one_prices() -> None:
     assert not np.isin(day("2026-12-25"), made.dates)
     assert made.is_priced.all() and not made.is_fixed.any() and made.first_unfixed == 0
     # Through the last day whose Cash is the last prompt listed, Wednesday 21 January 2037.
-    assert made.dates.size == 2633 and str(made.dates[-1]) == "2037-01-19"
+    assert made.dates.size == 2584 and str(made.dates[-1]) == "2037-01-19"
     assert mapped(made, "2037-01-19") == [("2037-01-21", False, True)]
     for column in (made.dates, made.contract, made.is_priced, made.is_fixed):
         assert not column.flags.writeable
@@ -114,7 +114,7 @@ def test_a_days_cash_that_is_no_listed_contract_is_held_and_not_listed() -> None
     assert mapped(made, "2027-06-08") == [("2027-06-10", False, False)]
     prompts = held(made)
     assert not np.isin(day("2027-06-10"), prompts.dates[prompts.is_listed])
-    assert (prompts.dates.size, int(prompts.is_listed.sum())) == (2601, 209)
+    assert (prompts.dates.size, int(prompts.is_listed.sum())) == (2505, 209)
     assert (prompts.dates[1:] > prompts.dates[:-1]).all()
 
 
@@ -169,9 +169,9 @@ def test_the_calendar_reports_the_days_the_candidates_the_prompts_and_its_rows()
     counter = WorkCounter()
     an_lme_calendar("2026-10-30", retained=RETAINED, first="2026-10-30", counter=counter)
     assert counter.freeze().as_dict() == {
-        PERIODS_MADE: 2633,
+        PERIODS_MADE: 2584,
         CANDIDATES_NAMED: 151,  # 13 Wednesdays, 117 third Wednesdays, 21 second business days
-        DAYS_MAPPED: 2635,  # the trade day's own Cash, then every trading day of the span
+        DAYS_MAPPED: 2586,  # the trade day's own Cash, then every trading day of the span
         PROMPTS_LISTED: 209,
     }
 
@@ -302,7 +302,7 @@ def test_the_calendars_readback_is_its_days_with_a_date_for_each_contract() -> N
         *("datetime64[D]", "datetime64[D]", "bool", "bool"),
     )
     body = table.numeric_slots[2:]
-    assert body.shape == (2652, 4)
+    assert body.shape == (2603, 4)
     # The 9th fixed and the 10th live, both on the 12th; then the 11th on the 13th.
     assert body[5:8].tolist() == [
         [serial("2026-11-09"), serial("2026-11-12"), 1.0, 1.0],

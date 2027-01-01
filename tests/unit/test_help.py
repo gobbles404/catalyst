@@ -318,6 +318,22 @@ def test_the_lme_prompts_reader_explains_itself() -> None:
     ]
 
 
+def test_the_lme_labels_reader_explains_itself() -> None:
+    description, arguments, hidden = SPECS["util_ReadLMELabels"]
+    assert not hidden
+    assert description == (
+        "Reads the prompts an LME calendar lists on its valuation day, TOM first, in date order, "
+        "and spills each one's pricing day and the labels the exchange knows it by."
+    )
+    assert arguments == [
+        (
+            "calendar",
+            "The calendar handle of an LME index: the cell showing _CreateCalendar's result, "
+            "such as B7, or a name for it.",
+        ),
+    ]
+
+
 def test_the_date_shift_explains_itself() -> None:
     description, arguments, hidden = SPECS["util_ShiftDate"]
     assert not hidden

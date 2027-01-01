@@ -99,11 +99,11 @@ The exchange's definition, in two steps:
 
 Monday and Tuesday share a prompt. One calendar used for both steps would send Tuesday to the 13th, a day late; a test holds that failure.
 
-The rule reads the two calendars and nothing else, no listing and no valuation date, so it maps any day: one that has passed, and one whose prompt is not listed today.
+The rule reads the two calendars and nothing else, no listing and no valuation date, so it maps any day: one that has passed, and one whose prompt is not listed today. Run backwards it gives the trading days a prompt is the Cash prompt of, one for most and two after a US holiday the LME trades through; [util_ReadLMELabels](../utilities/read-lme-labels.md#the-pricing-date) shows them beside each prompt.
 
 ## The prompts listed on a day
 
-Trading Regulation 8.1, from Cash on. Cash Today is no part of a curve from Cash and is left out. Months are counted from the trade month as month 0.
+Trading Regulation 8.1, from Cash on. Cash Today is no part of a curve from Cash and is left out; [util_ReadLMELabels](../utilities/read-lme-labels.md) shows it before these prompts, with the labels each goes by. Months are counted from the trade month as month 0.
 
 | Rule | Listed |
 |---|---|

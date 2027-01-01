@@ -344,11 +344,11 @@ def test_the_lmes_calendar_or_the_two_joined_would_keep_a_payment_off_a_london_h
 
 
 def test_the_dollars_calendar_is_whole_and_no_settlement_day_moves_for_it() -> None:
-    # NYFED lists every Federal Reserve holiday, the 22 the LME is closed on among them:
+    # NYFED lists every Federal Reserve holiday, the 41 the LME is closed on among them:
     # Christmas Day and New Year's Day, and Memorial Day, the LME's spring holiday.
     np.testing.assert_array_equal(NYFED.holiday, NYFED_CLOSED)
     shared = np.intersect1d(NYFED_CLOSED, LME_CLOSED)
-    assert shared.size == 22
+    assert shared.size == 41
     assert {"2026-12-25", "2027-01-01", "2027-05-31"} <= {str(d) for d in shared}
     assert np.datetime64("2026-12-28") not in NYFED_CLOSED  # London's alone
     # Less the LME's days it is the list archived with the exchange's checker, to the day, so

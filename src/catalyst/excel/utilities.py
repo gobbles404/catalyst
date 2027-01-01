@@ -52,6 +52,14 @@ from catalyst.index_definitions.holiday_calendars import HolidayCalendars
 from catalyst.index_definitions.index import CodedSchedule, Index
 from catalyst.index_definitions.index_conventions import IndexConventions
 from catalyst.index_definitions.kind import Kind
+from catalyst.index_definitions.lme_prompts import (
+    NO_LABEL,
+    NO_TOM,
+    LmeLabels,
+    days_in_words,
+    lme_labels,
+    trade_day_of,
+)
 from catalyst.index_definitions.lme_schedule import UNRESOLVED, LmeSchedule
 from catalyst.index_definitions.periods import day_count, end_date, start_date
 from catalyst.index_definitions.power_block import PowerBlock, block_words, hour_count
@@ -1638,6 +1646,74 @@ def util_ReadLMEPrompts(
         [("prompt_date", "settlement_date"), ("datetime64[D]", "date or text")],
         prompts.dates[listed],
         DatesOrTexts(resolved, settlement, (UNRESOLVED,) * unresolved),
+    )
+
+
+@excel_function
+def util_ReadLMELabels(
+    calendar: Annotated[
+        Handle[Calendar],
+        "The calendar handle of an LME index: the cell showing _CreateCalendar's result, such "
+        "as B7, or a name for it.",
+    ],
+) -> MixedArray:
+    """Reads the prompts an LME calendar lists on its valuation day, TOM first, in date order,
+    and spills each one's pricing day and the labels the exchange knows it by."""
+    # The rows are the calendar's own listed prompts, gathered as util_ReadLMEPrompts gathers
+    # them, with Cash Today before them: nothing of the listing is dated again. The labels are
+    # counted from the calendar's trade day by the schedule's own rules, lme_labels, and the
+    # pricing days are the Cash rule turned round over the two calendars, so a calendar that
+    # begins on its valuation day still shows the day before it. A calendar of another kind
+    # is refused by its kind before anything is read.
+    prompts = prompts_of(calendar)
+    schedule = cast(LmeSchedule, calendar.index.schedule)  # what prompts_of just said
+    day = trade_day_of(schedule, calendar.valuation_date.as_of)
+    labels = lme_labels(schedule, day, prompts.dates[prompts.is_listed], WorkCounter())
+    return lme_labels_table(labels, schedule)
+
+
+def lme_labels_table(obj: LmeLabels, schedule: LmeSchedule) -> MixedArray:
+    # Twelve columns under the two heading rows. The two date columns hold a date or a text
+    # by row: a prompt's one pricing day is a date, and a text where it has several, every one
+    # of them in order, none picked, or none, a dash; the prompt is a date on every row but
+    # Cash Today's on a day it has none, which says so. The ten label columns are text, a
+    # dash where a family gives the row no label.
+    one = obj.pricing_days == 1
+    several = obj.pricing_days > 1
+    words = np.full(obj.prompt.size, NO_LABEL, dtype=object)
+    words[several] = days_in_words(schedule, obj.first_pricing[several], obj.pricing_days[several])
+    is_prompt = np.ones(obj.prompt.size, dtype=bool)
+    is_prompt[0] = obj.has_tom
+    return MixedArray.table(
+        [
+            (
+                "label",
+                "pricing_date",
+                "prompt_date",
+                "monthly",
+                "quarterly",
+                "semiannual",
+                "annual",
+                "december",
+                "tenor",
+                "daily",
+                "weekly",
+                "second_bd",
+            ),
+            ("str", "date or text", "date or text", *("str",) * 9),
+        ],
+        obj.label,
+        DatesOrTexts(one, obj.first_pricing[one], tuple(words[~one].tolist())),
+        DatesOrTexts(is_prompt, obj.prompt[is_prompt], () if obj.has_tom else (NO_TOM,)),
+        obj.monthly,
+        obj.quarterly,
+        obj.semiannual,
+        obj.annual,
+        obj.december,
+        obj.tenor,
+        obj.daily,
+        obj.weekly,
+        obj.second_bd,
     )
 
 

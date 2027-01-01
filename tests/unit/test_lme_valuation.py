@@ -566,9 +566,9 @@ def test_the_calendar_ends_at_the_last_listed_prompt_whatever_a_days_own_prompt_
     assert [str(d) for d in listed.dates[leg.live_references]] == ["2032-02-17", "2032-02-18"]
     assert listed.is_listed[leg.live_references].tolist() == [False, True]
     assert str(listed.dates[-1]) == "2032-02-18"
-    # Most of the calendar's days are like Friday: 1,194 of its 1,342.
+    # Most of the calendar's days are like Friday: 1,185 of its 1,333.
     unlisted = ~listed.is_listed[history.calendar.contract]
-    assert (int(unlisted.sum()), unlisted.size) == (1194, 1342)
+    assert (int(unlisted.sum()), unlisted.size) == (1185, 1333)
     with pytest.raises(ValueError) as refusal:
         prepared_on(lead_over("2032-02-16", "2032-02-17"), history)
     assert str(refusal.value).startswith(
