@@ -6043,6 +6043,23 @@ namespace Catalyst.Host.Tests
             Assert.Equal(new object[] { "Total", 6.4 }, Line((object[,])Seam.Call("_ReportRisk", book, "nominal_delta", "day"), 3));
             Assert.Equal(new object[] { 46336.0, 1.6 }, Line((object[,])Seam.Call("_ReportRisk", book, "nominal_delta", "day"), 5));
             Assert.Equal("#ERROR _AggregateResults: ValueError: results 2 is valued on 2026-11-11, expected 2026-11-10, the valuation day of results 1", Seam.Call("_AggregateResults", Column(results, again)));
+            // Since issue 393 the same week is quoted by its two dates, one average of the Official
+            // Cash prices: 2,600 on the 10th, flat or fit to curve, 2,610 on the ticked curve and
+            // 2,570 rolled to the 11th. Bought at the quote the 100 tonnes are worth nothing.
+            var quoteFields = Row("schedule_method", "route", "settlement_method", "settlement_frequency", "quantity_per", "nearby", "discount_curve_key", "payment_holiday_key", "quantity_unit", "payment_day");
+            var quoteTemplate = (string)Seam.Call("_CreateQuoteTemplate", "fixed_float", quoteFields, Row("asian", "bilateral", "financial", "onetime", "period", 1.0, "SOFR", "NYFED", "MT", "+5bd"), holidays);
+            Assert.StartsWith(Pid + ":quote_template:", quoteTemplate);
+            Assert.Equal(2600.0, Seam.Call("_QuoteByDates", quoteTemplate, MarketAt(2700.0), 46335.0, 46339.0, "flat", Curves(46336.0)));
+            Assert.Equal(2600.0, Seam.Call("_QuoteByDates", quoteTemplate, MarketAt(2700.0), 46335.0, 46339.0, "ftc", Curves(46336.0)));
+            Assert.Equal(2610.0, Seam.Call("_QuoteByDates", quoteTemplate, MarketAt(2750.0), 46335.0, 46339.0, "flat", Curves(46336.0)));
+            var fair = (double)Seam.Call("_QuoteByDates", quoteTemplate, later, 46335.0, 46339.0, "flat", Curves(46337.0));
+            Assert.Equal(2570.0, fair);
+            var atTheQuote = (string)Seam.Call("_CreateTrades", template, index, headers, new object[,] { { 1001.0, 100.0, "MT", fair, "DOLLAR", "MT", 0.0 } }, holidays);
+            var worth = Values((string)Seam.Call("_EvaluateTrades", (string)Seam.Call("_PrepareTrades", atTheQuote, rolled), later, Curves(46337.0)));
+            Assert.Equal(new object[] { 0.0, 0.0 }, Line(worth, 2).Take(2).ToArray());
+            // A weekend alone holds no trading day, and a contract code names no LME period.
+            Assert.Equal("#ERROR _QuoteByDates: ValueError: the window of the quote has no LME trading day from 2026-11-14 to 2026-11-15, expected a Monday to Friday the exchange is open on among the days it covers; an average observes the Official Cash price of each trading day", Seam.Call("_QuoteByDates", quoteTemplate, MarketAt(2700.0), 46340.0, 46341.0, "flat", Curves(46336.0)));
+            Assert.Equal("#ERROR _Quote: ValueError: settlement_frequency is 'onetime', expected 'monthly'; a quote by contract code prices by the month, and _QuoteByDates prices a onetime period across two dates", Seam.Call("_Quote", quoteTemplate, MarketAt(2700.0), "X26", "flat", Curves(46336.0)));
         }
     }
 }

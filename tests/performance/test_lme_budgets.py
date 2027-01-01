@@ -6,11 +6,13 @@ reported and in nothing else. And a readback dates nothing: it gathers the calen
 columns, so reading the days or the listed prompts runs no rule of the two calendars."""
 
 from collections.abc import Callable
+from types import MappingProxyType
 
 import numpy as np
 import pytest
 from lme_fixtures import (
     CALENDARS,
+    NYFED,
     RETAINED,
     a_swap_index,
     an_lme_index,
@@ -48,6 +50,14 @@ from catalyst.market.market import LmeMarket, lme_market
 from catalyst.market.market_history import FIXINGS_BOUND, LmeHistory, market_history
 from catalyst.market_data.futures_fixings import futures_fixings
 from catalyst.market_data.straight_line import ANCHORS_READ, INTERPOLATIONS
+from catalyst.quoting.quote import quote_by_dates
+from catalyst.quoting.request import (
+    OBSERVATIONS_MADE,
+    PAYMENT_DAYS_MADE,
+    PRICE_REDUCTIONS,
+    TEMPLATE_FIELDS_READ,
+)
+from catalyst.quoting.template import QuoteTemplate
 from catalyst.trades.aggregation import (
     AGGREGATE_REDUCTIONS,
     CONTRIBUTIONS_COLLECTED,
@@ -94,7 +104,7 @@ from catalyst.trades.resolution import (
     trades,
 )
 from catalyst.trades.risk_report import Bucket, Risk
-from catalyst.trades.template import TradeTemplate, trade_template
+from catalyst.trades.template import DayOrRule, TradeTemplate, trade_template
 
 CallProfile = Callable[[Callable[[], object]], dict[str, int]]
 # Valued 24 December 2026 over a calendar begun 2 November: aluminium to month 123 and lead to
@@ -1229,7 +1239,7 @@ PREPARE_CALLS = {
     "WorkCounter.hit": 5,
     "_prepared_on_lme": 1,  # the LME preparation, once
     "_the_histories": 1,
-    "_the_lme_rows": 1,  # every slot's row of the calendar, by its date, in one search
+    "lme_calendar_rows": 1,  # every slot's row of the calendar, by its date, in one search
     "_the_prepared_leg": 1,
     "_the_sensitivity": 1,
     "_the_set_amounts": 1,
@@ -1599,3 +1609,183 @@ def test_a_collection_of_lme_results_dates_each_reference_once_and_prices_nothin
     # measured 11,364 bytes for one source of 5 slots and 51,283 of 251, 13,707 and 78,980
     # for six.
     assert least_peak(collecting) <= 170 * days + 24 * days * (sources - 1) + 13 * SLACK
+
+
+# --- issue 393: a dated quote on an LME market ----------------------------------------------------
+
+QUOTE_TERMS = {
+    "schedule_method": "asian",
+    "route": "bilateral",
+    "settlement_method": "financial",
+    "settlement_frequency": "onetime",
+    "quantity_per": "period",
+    "nearby": 1,
+    "discount_curve_key": "SOFR",
+    "payment_holiday_key": "NYFED",
+    "quantity_unit": "MT",
+    "payment_day": DayOrRule(None, "+5bd"),
+}
+QUOTE_TEMPLATE = QuoteTemplate(
+    FIXED_FLOAT, tuple(QUOTE_TERMS), MappingProxyType(QUOTE_TERMS), NYFED
+)
+# A fit-to-curve quote's calls, and what a flat one makes besides: the payment's one factor.
+QUOTE_CALLS = {
+    "DiscountCurve.start_date": 1,
+    "WorkCounter.__init__": 1,
+    "WorkCounter.hit": 10,
+    "_business_days_on": 1,
+    "_lme_priced": 1,
+    "_text": 7,
+    "_the_averaged": 1,
+    "_the_conditions": 1,
+    "_the_dates": 1,
+    "_the_lme_prices": 1,
+    "_the_quantities": 1,
+    "averaged": 1,
+    "averages_an_lme_window": 1,
+    "averages_pricing_days": 1,
+    "cash_prompts": 1,
+    "choice": 6,
+    "component_prices": 1,
+    "curve_named": 1,
+    "curve_starts_on": 1,
+    "frequency_rules": 1,
+    "last_days": 1,
+    "lme_calendar_rows": 1,
+    "lme_fixed_prices": 1,
+    "lme_observations": 1,
+    "lme_rules": 1,
+    "nearby_rules": 1,
+    "no_megawatts": 1,
+    "observations": 1,
+    "own_prices": 1,
+    "payment_rule_of": 1,
+    "payments_after_observations": 1,
+    "priced": 1,
+    "prices_at": 1,
+    "pricing_of": 1,
+    "prompts_of": 1,
+    "quantity_per_of": 1,
+    "quote_by_dates": 1,
+    "read_offset": 1,
+    "route_of": 1,
+    "schedule_method_of": 1,
+    "settlement_frequency_of": 1,
+    "settlement_of": 1,
+    "shares": 1,
+    "shift_days": 1,
+    "the_anchors": 1,
+    "the_curve": 1,
+    "the_frequency": 1,
+    "the_lme_request": 1,
+    "the_lme_terms": 1,
+    "the_nearby": 1,
+    "the_pair": 1,
+    "the_payments": 1,
+    "the_second_method": 1,
+    "the_terms": 1,
+    "weighed_price": 1,
+}
+FLAT_CALLS = {
+    "DiscountCurve.max_date": 1,
+    "DiscountCurve.start_date": 1,
+    "WorkCounter.hit": 1,
+    "factors_on": 1,
+    "the_factors": 1,
+}
+QUOTE_NUMPY = {
+    "ndarray.all": 2,
+    "ndarray.any": 19,
+    "ndarray.argsort": 2,
+    "ndarray.astype": 1,
+    "ndarray.cumsum": 3,
+    "ndarray.flatten": 2,
+    "ndarray.max": 1,
+    "ndarray.repeat": 4,
+    "ndarray.reshape": 2,
+    "ndarray.searchsorted": 6,
+    "ndarray.setflags": 5,
+    "ndarray.sum": 3,
+    "numpy.arange": 5,
+    "numpy.array": 13,
+    "numpy.asanyarray": 5,
+    "numpy.asarray": 1,
+    "numpy.empty": 10,
+    "numpy.normalize_axis_index": 1,
+    "ufunc.reduce": 25,
+    "ufunc.reduceat": 2,
+}
+FLAT_NUMPY = {
+    "ndarray.any": 1,
+    "ndarray.astype": 1,
+    "ndarray.flatten": 1,
+    "ndarray.searchsorted": 1,
+    "ndarray.sort": 1,
+    "numpy._unique_hash": 1,
+    "numpy.asanyarray": 2,
+    "ufunc.reduce": 1,
+}
+
+
+@pytest.mark.parametrize(
+    ("rows", "start", "end", "days", "as_of", "fixed", "prompts", "periods"), VALUED, ids=SWAP_IDS
+)
+def test_a_dated_quote_is_made_and_priced_in_the_same_calls_whatever_its_days(
+    rows: int,
+    start: str,
+    end: str,
+    days: int,
+    as_of: str,
+    fixed: int,
+    prompts: int,
+    periods: int,
+    call_profile: CallProfile,
+    numpy_calls: CallProfile,
+) -> None:
+    _, market, curves = valued_against(as_of)
+    first, last = day(start), day(end)
+
+    def quoting(pricing: str, counter: WorkCounter) -> float:
+        return quote_by_dates(
+            (market,), first, last, QUOTE_TEMPLATE, pricing, curves, UNITS, counter
+        )
+
+    flat, ftc = WorkCounter(), WorkCounter()
+    assert quoting("flat", flat) == quoting("ftc", ftc)  # one payment: the same price
+    # The work it reports: a trading day of the window is one observation, a fixed one its
+    # own print, and a live Cash prompt read once whatever days stand on it. No slot, group
+    # or trade is made, and nothing is found per quantity.
+    work = {
+        TEMPLATE_FIELDS_READ: 10,
+        CURVES_SELECTED: 1,
+        DAYS_MAPPED: days,
+        OBSERVATIONS_MADE: days,
+        PAYMENT_RULES_READ: 1,
+        PAYMENT_SHIFTS: 1,
+        PAYMENT_DAYS_MADE: 1,
+        FIXINGS_READ: fixed,
+        LIVE_PRICES_READ: prompts,
+        PRICE_REDUCTIONS: 6,
+    }
+    assert ftc.freeze().as_dict() == work
+    assert flat.freeze().as_dict() == {**work, PAYMENT_FACTORS_READ: 1}
+
+    def fit_to_curve() -> object:
+        return quoting("ftc", WorkCounter())
+
+    def one_price() -> object:
+        return quoting("flat", WorkCounter())
+
+    assert call_profile(fit_to_curve) == QUOTE_CALLS
+    assert numpy_calls(fit_to_curve) == QUOTE_NUMPY
+    assert call_profile(one_price) == {
+        name: QUOTE_CALLS.get(name, 0) + FLAT_CALLS.get(name, 0)
+        for name in QUOTE_CALLS | FLAT_CALLS
+    }
+    assert numpy_calls(one_price) == {
+        name: QUOTE_NUMPY.get(name, 0) + FLAT_NUMPY.get(name, 0)
+        for name in QUOTE_NUMPY | FLAT_NUMPY
+    }
+    # The observations' columns and their prices: 80 bytes a trading day, measured 10,214
+    # at 5 days and 29,259 at 251.
+    assert least_peak(one_price) <= 80 * days + 11 * SLACK

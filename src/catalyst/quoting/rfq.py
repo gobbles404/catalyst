@@ -47,6 +47,8 @@ from catalyst.quoting.request import (
     OBSERVATIONS_MADE,
     PAYMENT_DAYS_MADE,
     WINDOWS_RESOLVED,
+    CodedLeg,
+    CodedRequest,
     Leg,
     Period,
     Request,
@@ -135,7 +137,7 @@ class Rfq:
     quantity: NDArray[np.float64]
     component_quantity: NDArray[np.float64]
     payment_source: PaymentSource | None
-    request: Request
+    request: CodedRequest
     quantity_unit: str
     quote_size: tuple[float, ...]
     curve: DiscountCurve | None
@@ -248,7 +250,7 @@ def rfq(
         return f"{words} of row {int(occurrence[k]) + 1}"
 
     _the_quote_quantities(component_quantity, indexes, quantity_unit, quote_size, component)
-    legs: list[Leg] = []
+    legs: list[CodedLeg] = []
     for k in range(len(sides)):
         leg_index, schedule, _, chosen, field = sides[k]
         contract = periods.contracts[k]

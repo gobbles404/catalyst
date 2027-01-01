@@ -36,7 +36,6 @@ from catalyst.trades.encoding import (
     CodedEncoding,
     Encoded,
     EncodedLeg,
-    LmeEncodedLeg,
     LmeEncoding,
     PaymentAxes,
     group_words,
@@ -845,24 +844,28 @@ def _the_prepared_leg[S: Schedule, K: Kind](
     )
 
 
-def _the_lme_rows(leg: LmeEncodedLeg, calendar: Calendar) -> NDArray[np.intp]:
-    """Each slot's row of an LME calendar, issue 384, found by the slot's observation date,
-    one search over the calendar's days: an LME calendar's rows are the exchange's trading
-    days alone, so a row is never a count of calendar days. Every slot's day is a trading
-    day on or after the schedule's first date, the booking's rule against the one schedule
-    the calendar was made over, so each is a day of the calendar unless it is after the
+def lme_calendar_rows(
+    dates: NDArray[np.datetime64], calendar: Calendar, named: Callable[[int], str]
+) -> NDArray[np.intp]:
+    """Each observation day's row of an LME calendar, issue 384, found by its date, one
+    search over the calendar's days: an LME calendar's rows are the exchange's trading days
+    alone, so a row is never a count of calendar days. Since issue 393 the one search a
+    batch's slots and a quote's observations share, each naming its own in a refusal,
+    `named`: a slot's first trade, or the quote. Every day given is a trading day on or
+    after the schedule's first date, lme_observations' rule against the one schedule the
+    calendar was made over, so each is a day of the calendar unless it is after the
     calendar's last. A calendar holds every trading day whose Cash prompt is on or before the
     last prompt the exchange lists for its valuation date, calendar.py: most of those days'
     own Cash prompts are not listed that day and are priced between two that are, so the
     horizon is the last listed prompt and never whether a day's own prompt is listed. The
-    first slot past it is refused by its first trade and its day, with that last prompt, the
-    last of the calendar's prompts, read on the refusal alone."""
-    rows = np.searchsorted(calendar.dates, leg.slot_date)
+    first day past it is refused by its name and its date, with that last prompt, the last
+    of the calendar's prompts, read on the refusal alone."""
+    rows = np.searchsorted(calendar.dates, dates)
     past = rows >= calendar.dates.size
     if past.any():
         s = int(past.argmax())
         raise ValueError(
-            f"{leg.slot_trade(s)} observes {leg.slot_date[s]}, after the calendar ends on "
+            f"{named(s)} observes {dates[s]}, after the calendar ends on "
             f"{calendar.dates[-1]}; a calendar valued on {calendar.valuation_date.as_of} holds "
             "every trading day whose Cash prompt, listed or not, is on or before "
             f"{prompts_of(calendar).dates[-1]}, the last prompt the exchange lists for that "
@@ -878,7 +881,7 @@ def _prepared_on_lme(
     makes, by the same sums, with three things read the LME's way.
 
     Each slot is one observation day of one payment group, and its row of the calendar is
-    found by its date, _the_lme_rows. A slot whose day is before the valuation date has
+    found by its date, lme_calendar_rows. A slot whose day is before the valuation date has
     fixed and takes that day's own Official Cash price off the history, lme_fixed_prices,
     read by the day and never by its prompt: two days that share a Cash prompt are two
     slots, fixed one at a time, each at its own print, and a corrected fixing moves its own
@@ -905,7 +908,7 @@ def _prepared_on_lme(
     (history,) = _the_histories(encoded.legs, histories)
     calendar = history.calendar
     as_of = calendar.valuation_date.as_of
-    rows = _the_lme_rows(leg, calendar)
+    rows = lme_calendar_rows(leg.slot_date, calendar, leg.slot_trade)
     is_fixed = calendar.is_fixed[rows]
     # Financial, the kernel's rule: a onetime period is cash settled, so every group pays.
     payment_date = cast(NDArray[np.datetime64], encoded.payment_date)
