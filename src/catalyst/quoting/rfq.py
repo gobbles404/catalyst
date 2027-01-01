@@ -23,7 +23,8 @@ quotes on each call, and since fit-to-curve-price.md the caller the pricing, fla
 saved request serving both. Read back with its entered and resolved facts and the source of its
 payment days, and nothing priced. Since issue 394 a request on an LME index, alone, each row
 its two dates and one average of the exchange's Official Cash prices, its observations and
-their Cash prompt dates made once and priced on any market over that index, _lme_rfq.
+their Cash prompt dates made once and priced on a market over that index valued the day its
+curve starts, _lme_rfq.
 docs/library/quoting/rfq.md is the page."""
 
 from collections.abc import Callable
@@ -370,9 +371,12 @@ def _lme_rfq(
 
     What is kept is dates and quantities: the windows as entered, the observation days,
     the Cash prompt dates, the payment days, each row's quantity in the template's unit and
-    the curve. No valuation day, no listing and no place in a price vector, so the one saved
-    request is priced on any market over its index, after a curve tick and after a roll,
-    with nothing of it made again. Work: the template's values read, by rfq; the unit
+    the curve, every array of them read-only. No valuation day, no listing and no place in a
+    price vector, so a price tick on the day reuses the saved request, its handle the same
+    and nothing of it made again. A valuation roll does not: the curve the request kept
+    starts on the day it was made and is never rebased, so quote_rfq refuses it on a later
+    day's market under either pricing, and the request is made again from that day's
+    curves, its windows as entered. Work: the template's values read, by rfq; the unit
     resolved and the curve selected, one each; the observations made and `lme_days_mapped`,
     one per observation; the payment rules read, their instructions applied and the payment
     days made. No code is read, a schedule's or the ticket's, and no window is resolved to a
