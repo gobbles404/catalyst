@@ -404,6 +404,8 @@ def test_the_labels_of_a_days_prompts_cost_the_same_calls_whatever_the_metal(
         # Cash or the three-months date, the months, the daily run, the Wednesdays and the
         # second business days, each placed by one search of the rows.
         "lme_labels.<locals>.placed": 5,
+        # The codes, the Wednesdays and the second business days, each held to a row a label.
+        "_a_prompt_each": 3,
         "_numbered": 6,  # M, Q, S and A, then D and W
         "cash_days": 1,
         "WorkCounter.hit": 3,
@@ -420,7 +422,7 @@ def test_the_labels_of_a_days_prompts_cost_the_same_calls_whatever_the_metal(
     assert shown == {
         "numpy.array": 8,
         "numpy.asarray": 19,
-        "numpy.asanyarray": 9,
+        "numpy.asanyarray": 12,
         "numpy.ascontiguousarray": 2,
         "numpy.arange": 11,
         "numpy.zeros": 7,
@@ -429,13 +431,13 @@ def test_the_labels_of_a_days_prompts_cost_the_same_calls_whatever_the_metal(
         "numpy._unique_hash": 1,  # which of Cash and the three-months date is a month's too
         "generic.astype": 1,
         "ndarray.any": 8,
-        "ndarray.argsort": 2,
+        "ndarray.argsort": 5,  # the rows' order, and one for each family held to a row a label
         "ndarray.astype": 67,
         "ndarray.cumsum": 1,
         "ndarray.flatten": 2,
         "ndarray.max": 1,  # the most pricing days a row has
-        "ndarray.nonzero": 5,
-        "ndarray.ravel": 17,
+        "ndarray.nonzero": 8,
+        "ndarray.ravel": 20,
         "ndarray.reshape": 7,
         "ndarray.searchsorted": 5,  # the five placements
         "ndarray.setflags": 3,
@@ -463,7 +465,7 @@ def test_the_labels_of_a_days_prompts_cost_the_same_calls_whatever_the_metal(
         LABEL_ROWS: rows,
         PROMPTS_TRACED: rows,
     }
-    # Measured 2027-01-01: 130,237 bytes for aluminium's 209 rows and 86,314 for lead's 140,
+    # Measured 2027-01-01: 129,757 bytes for aluminium's 209 rows and 86,314 for lead's 140,
     # some 620 a row of twelve cells: ten columns of labels, a word a cell, going out as text.
     assert least_peak(read_labels) <= 660 * rows + 4 * SLACK
 

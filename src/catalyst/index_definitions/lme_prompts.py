@@ -340,7 +340,9 @@ def lme_labels(
       metal's limit, moved the same way.
 
     A label whose date has no row that day is left off and the rest keep their numbers: a
-    Wednesday moved back onto the trade day, or one on a retained prompt before Cash.
+    Wednesday moved back onto the trade day, or one on a retained prompt before Cash. Two
+    labels of one family on one prompt are another matter and are refused, _a_prompt_each:
+    a row holds one label of a family, and keeping one would drop the other without a word.
 
     Work: `lme_candidates_named`, the third Wednesdays, the Wednesdays and the second
     business days named; `lme_prompts_traced`, one a row; `lme_label_rows`, the rows. Every
@@ -354,7 +356,8 @@ def lme_labels(
 
     offsets = np.arange(schedule.third_wednesday_months + 1)
     firsts = _first_days(month, 0, schedule.third_wednesday_months)
-    thirds = _named(schedule, _third_wednesdays(firsts))
+    third_wednesdays = _third_wednesdays(firsts)
+    thirds = _named(schedule, third_wednesdays)
     wednesdays = _wednesdays(trade_day, month)
     second_months = np.arange(FIRST_SECOND_DAY_MONTH, schedule.second_business_day_months + 1)
     seconds = _second_days(
@@ -363,6 +366,7 @@ def lme_labels(
     counter.hit(CANDIDATES_NAMED, int(thirds.size + wednesdays.size + seconds.size))
     from_cash = thirds >= cash
     offsets, firsts, thirds = offsets[from_cash], firsts[from_cash], thirds[from_cash]
+    third_wednesdays = third_wednesdays[from_cash]
 
     # The rows: Cash Today's, then every prompt listed, and before the row of a date Cash or
     # the three-months date shares with a code, a row for the rolling word alone.
@@ -390,7 +394,9 @@ def lme_labels(
     label[np.flatnonzero(alone[order])] = np.concatenate([[TOM], words[shared]])
     label[placed(rolling[~shared])[0]] = words[~shared]
     at, found = placed(thirds)
-    label[at[found]] = codes_of_months(firsts[found])
+    codes = codes_of_months(firsts[found])
+    _a_prompt_each(prompt, at[found], codes, third_wednesdays[found])
+    label[at[found]] = codes
 
     months = firsts.astype("datetime64[M]").astype(np.int64)  # since January 1970
     of_year = months % 12
@@ -415,15 +421,47 @@ def lme_labels(
     if has_tom:
         daily[0] = "D1"
     at, found = placed(_named(schedule, wednesdays))
-    weekly[at[found]] = _numbered("W", 1, int(wednesdays.size))[found]
+    weeks = _numbered("W", 1, int(wednesdays.size))[found]
+    _a_prompt_each(prompt, at[found], weeks, wednesdays[found])
+    weekly[at[found]] = weeks
     at, found = placed(_named(schedule, seconds))
-    second_bd[at[found]] = np.strings.add(second_months[found].astype(str), "M2BD")
+    second_days = np.strings.add(second_months[found].astype(str), "M2BD")
+    _a_prompt_each(prompt, at[found], second_days, seconds[found])
+    second_bd[at[found]] = second_days
 
     first_pricing, pricing_days = cash_days(schedule, prompt, counter)
     for column in (first_pricing, pricing_days):
         column.setflags(write=False)
     texts = [tuple(column.tolist()) for column in columns]
     return LmeLabels(prompt, has_tom, first_pricing, pricing_days, *texts)
+
+
+def _a_prompt_each(
+    prompt: NDArray[np.datetime64],
+    rows: NDArray[np.intp],
+    words: NDArray[np.str_],
+    named: NDArray[np.datetime64],
+) -> None:
+    """One family's labels each on a row of its own, or refused by the first two that share
+    one: `rows` the row each label goes on, `words` the labels and `named` the date a rule
+    named for each, before any was moved.
+
+    Two dates one rule names are days apart, and a prompt is moved no further than the
+    next settlement day, so on the exchange's own calendars no two of a family meet. A
+    holiday calendar with a run of days that do not settle can move two onto one prompt,
+    two Wednesdays a week apart across a week of closures. The cell holds one label, and
+    the one written last would stand with the other gone and nothing said. Labels of
+    different families share a row freely, a Wednesday and a second business day.
+    One sort of the rows and one look along them."""
+    order = np.argsort(rows, kind="stable")
+    same = np.flatnonzero(rows[order][1:] == rows[order][:-1])
+    if same.size:
+        a, b = int(order[same[0]]), int(order[same[0] + 1])
+        raise ValueError(
+            f"labels {words[a]} and {words[b]} are both prompt {prompt[rows[a]]}, expected a "
+            f"prompt each; by the holiday calendars the dates they name, {named[a]} and "
+            f"{named[b]}, are one prompt"
+        )
 
 
 def _numbered(letter: str, first: int, count: int) -> NDArray[np.str_]:
