@@ -50,6 +50,8 @@ from catalyst.market.market import LmeMarket, lme_market
 from catalyst.market.market_history import FIXINGS_BOUND, LmeHistory, market_history
 from catalyst.market_data.futures_fixings import futures_fixings
 from catalyst.market_data.straight_line import ANCHORS_READ, INTERPOLATIONS
+from catalyst.quoting.ftc_prices import PRICES_ROUNDED, ftc_prices
+from catalyst.quoting.margin_value import QUANTITIES_SUMMED, margin_value
 from catalyst.quoting.quote import quote_by_dates
 from catalyst.quoting.request import (
     OBSERVATIONS_MADE,
@@ -57,6 +59,7 @@ from catalyst.quoting.request import (
     PRICE_REDUCTIONS,
     TEMPLATE_FIELDS_READ,
 )
+from catalyst.quoting.rfq import UNITS_RESOLVED, quote_rfq, rfq
 from catalyst.quoting.template import QuoteTemplate
 from catalyst.trades.aggregation import (
     AGGREGATE_REDUCTIONS,
@@ -1790,3 +1793,331 @@ def test_a_dated_quote_is_made_and_priced_in_the_same_calls_whatever_its_days(
     # The observations' columns and their prices: 80 bytes a trading day, measured 10,214
     # at 5 days and 29,259 at 251.
     assert least_peak(one_price) <= 80 * days + 11 * SLACK
+
+
+# --- issue 394: a request for quote on an LME index -----------------------------------------------
+# The same two shapes as the rows of a request: four rows over the week and two thousand over
+# the year, each row its two dates and a quantity of its own, paid by the template's rule.
+# Made once. Then priced on a market whose curve has ticked, where nothing of the making runs
+# again: no window, observation, Cash prompt, payment day, unit or curve is made or found.
+
+REQUEST_IDS = ["four rows over a week", "two thousand rows over a year"]
+REQUEST_CALLS = {
+    "FieldValues.dates": 2,
+    "FieldValues.has": 5,
+    "FieldValues.numbers": 1,
+    "FieldValues.supplied_rows": 2,
+    "UnitConversions.category": 1,
+    "UnitConversions.factor": 1,
+    "WorkCounter.__init__": 1,
+    "WorkCounter.hit": 8,
+    "_business_days_on": 1,
+    "_dates_of": 2,
+    "_distinct_texts": 1,
+    "_lme_rfq": 1,  # the request on an LME index, once
+    "_text": 7,
+    "_texts_of": 1,
+    "_the_averaged": 1,
+    "_the_component_quantities": 1,
+    "_the_conditions": 1,
+    "_the_curve": 1,  # the curve bound, once
+    "_the_fields": 1,
+    "_the_quantities": 1,
+    "_the_quote_quantities": 1,
+    "_the_unit": 1,  # the quantity unit a specification of the index, once
+    "averages_an_lme_window": 1,
+    "averages_pricing_days": 1,
+    "cash_prompts": 1,  # each observation's Cash prompt, one pass
+    "choice": 5,
+    "curve_named": 1,
+    "frequency_rules": 1,
+    "last_days": 1,
+    "lme_leg": 1,  # the observations and their Cash prompt dates, a dated quote's leg
+    "lme_observations": 1,  # every window's trading days in one count and one offset
+    "lme_rules": 1,
+    "lme_windows": 1,  # each row its two dates, a booking's rule
+    "month_bounds": 2,
+    "nearby_rules": 1,
+    "no_megawatts": 1,
+    "observations": 1,
+    "payment_rule_of": 1,
+    "payments_after_observations": 1,
+    "quantity_per_of": 1,
+    "read_offset": 1,
+    "resolve_periods": 1,
+    "rfq": 1,
+    "route_of": 1,
+    "schedule_method_of": 1,
+    "settlement_frequency_of": 1,
+    "settlement_of": 1,
+    "shift_days": 1,
+    "specification_words": 1,
+    "the_anchors": 1,
+    "the_frequency": 1,
+    "the_lme_terms": 1,
+    "the_nearby": 1,
+    "the_pair": 1,
+    "the_payments": 1,
+    "the_second_method": 1,
+    "the_sizes": 1,
+    "the_specification": 1,
+    "the_terms": 1,
+}
+REQUEST_NUMPY = {
+    "ndarray.all": 2,
+    "ndarray.any": 25,
+    "ndarray.argsort": 3,
+    "ndarray.astype": 14,
+    "ndarray.cumsum": 8,
+    "ndarray.flatten": 2,
+    "ndarray.nonzero": 2,
+    "ndarray.ravel": 2,
+    "ndarray.repeat": 5,
+    "ndarray.reshape": 3,
+    "ndarray.searchsorted": 2,
+    "ndarray.setflags": 11,
+    "ndarray.sum": 1,
+    "numpy._make_extobj": 2,
+    "numpy.arange": 6,
+    "numpy.array": 16,
+    "numpy.asanyarray": 7,
+    "numpy.asarray": 1,
+    "numpy.empty": 11,
+    "numpy.normalize_axis_index": 1,
+    "numpy.zeros": 2,
+    "ufunc.reduce": 28,
+}
+# A fit-to-curve price of the saved request; a flat one makes FLAT_CALLS and FLAT_NUMPY
+# besides, the payments' factors, a dated quote's own difference.
+PRICED_CALLS = {
+    "DiscountCurve.start_date": 1,
+    "WorkCounter.__init__": 1,
+    "WorkCounter.hit": 3,
+    "_the_lme_prices": 1,
+    "averaged": 1,
+    "choice": 1,
+    "component_prices": 1,
+    "curve_starts_on": 1,
+    "its_markets": 1,  # the one market, over the request's own index
+    "lme_calendar_rows": 1,  # every observation's row of the day's calendar, one search
+    "lme_fixed_prices": 1,  # every fixed day's Official Cash price in one read
+    "own_prices": 1,
+    "priced": 1,
+    "prices_at": 1,  # each distinct live prompt's price, once
+    "pricing_of": 1,
+    "prompts_of": 1,
+    "quote_rfq": 1,
+    "shares": 1,
+    "weighed_price": 1,
+}
+PRICED_NUMPY = {
+    "ndarray.any": 2,
+    "ndarray.argsort": 1,
+    "ndarray.cumsum": 1,
+    "ndarray.flatten": 1,
+    "ndarray.max": 1,
+    "ndarray.reshape": 1,
+    "ndarray.searchsorted": 4,
+    "ndarray.sum": 2,
+    "numpy.arange": 1,
+    "numpy.asanyarray": 2,
+    "numpy.empty": 4,
+    "ufunc.reduce": 5,
+    "ufunc.reduceat": 2,
+}
+FTC_PRICES_CALLS = {
+    "Request.components": 1,  # each window's two dates in words
+    "WorkCounter.__init__": 1,
+    "WorkCounter.hit": 4,
+    "_the_lme_prices": 1,
+    "as_shown": 2,
+    "averaged": 1,
+    "component_prices": 1,
+    "ftc_prices": 1,
+    "its_markets": 1,  # the one market, over the request's own index
+    "lme_calendar_rows": 1,  # every observation's row of the day's calendar, one search
+    "lme_fixed_prices": 1,  # every fixed day's Official Cash price in one read
+    "own_prices": 1,
+    "prices_at": 1,  # each distinct live prompt's price, once
+    "prompts_of": 1,
+    "rounded": 1,
+    "shares": 1,
+    "weighed_price": 1,
+    "window_words": 1,
+}
+MARGIN_CALLS = {
+    "DiscountCurve.max_date": 1,
+    "DiscountCurve.start_date": 2,
+    "WorkCounter.__init__": 1,
+    "WorkCounter.hit": 2,
+    "factors_on": 1,
+    "margin_value": 1,
+    "the_factors": 1,
+}
+# What making a request runs and pricing one must not.
+MADE_ONCE = {
+    "rfq",
+    "_lme_rfq",
+    "the_terms",
+    "the_lme_terms",
+    "lme_windows",
+    "resolve_periods",
+    "lme_leg",
+    "lme_observations",
+    "cash_prompts",
+    "the_payments",
+    "shift_days",
+    "_the_unit",
+    "_the_curve",
+    "curve_named",
+}
+
+
+def request_rows(rows: int, start: str, end: str) -> FieldValues:
+    """A request's ticket of that many rows, each the same two dates and a quantity of its own."""
+    columns: dict[str, object] = {
+        "start_date": np.full(rows, day(start)),
+        "end_date": np.full(rows, day(end)),
+        "quantity": np.arange(1.0, rows + 1.0),
+    }
+    return FieldValues(FIXED_FLOAT, rows, tuple(columns), columns)
+
+
+def ticked_over(history: LmeHistory) -> LmeMarket:
+    """Another market over the same history, its two anchors fifty dollars up: a curve tick."""
+    made = history.calendar
+    listed = prompts_of(made)
+    cash = listed.dates[made.contract[made.first_unfixed]]
+    anchors = np.array([cash, listed.dates[listed.is_listed][-1]])
+    vector = lme_price_vector(made, anchors, np.array([2650.0, 2950.0]), WorkCounter())
+    return lme_market(history, vector)
+
+
+@pytest.mark.parametrize(
+    ("rows", "start", "end", "days", "as_of", "fixed", "prompts", "periods"),
+    VALUED,
+    ids=REQUEST_IDS,
+)
+def test_a_request_is_made_in_the_same_calls_whatever_its_rows_and_days(
+    rows: int,
+    start: str,
+    end: str,
+    days: int,
+    as_of: str,
+    fixed: int,
+    prompts: int,
+    periods: int,
+    call_profile: CallProfile,
+    numpy_calls: CallProfile,
+) -> None:
+    _, _, curves = valued_against(as_of)
+    ticket = request_rows(rows, start, end)
+    observed = rows * days
+    counter = WorkCounter()
+    rfq((ALUMINIUM,), ticket, QUOTE_TEMPLATE, curves, UNITS, counter)
+    # A trading day of a row's window is one observation, whatever other rows cover it, and
+    # each is mapped to its Cash prompt once. One rule read, one payment day a row.
+    assert counter.freeze().as_dict() == {
+        TEMPLATE_FIELDS_READ: 10,
+        UNITS_RESOLVED: 1,
+        CURVES_SELECTED: 1,
+        DAYS_MAPPED: observed,
+        OBSERVATIONS_MADE: observed,
+        PAYMENT_RULES_READ: 1,
+        PAYMENT_SHIFTS: 1,
+        PAYMENT_DAYS_MADE: rows,
+    }
+
+    def make() -> object:
+        return rfq((ALUMINIUM,), ticket, QUOTE_TEMPLATE, curves, UNITS, WorkCounter())
+
+    assert call_profile(make) == REQUEST_CALLS
+    assert numpy_calls(make) == REQUEST_NUMPY
+    # The observations' columns and the temporaries over them: 90 bytes an observation,
+    # measured 11,498 at 20 observations and 44,796,066 at 502,000.
+    assert least_peak(make) <= 90 * observed + 12 * SLACK
+
+
+@pytest.mark.parametrize(
+    ("rows", "start", "end", "days", "as_of", "fixed", "prompts", "periods"),
+    VALUED,
+    ids=REQUEST_IDS,
+)
+def test_a_saved_request_is_priced_on_a_tick_and_nothing_of_it_is_made_again(
+    rows: int,
+    start: str,
+    end: str,
+    days: int,
+    as_of: str,
+    fixed: int,
+    prompts: int,
+    periods: int,
+    call_profile: CallProfile,
+    numpy_calls: CallProfile,
+) -> None:
+    history, market, curves = valued_against(as_of)
+    saved = rfq(
+        (ALUMINIUM,), request_rows(rows, start, end), QUOTE_TEMPLATE, curves, UNITS, WorkCounter()
+    )
+    ticked = ticked_over(history)
+    assert ticked is not market and ticked.market_history is market.market_history
+    kept = (saved.request, saved.request.legs[0].observations, saved.request.legs[0].prompts)
+    # The work of one price, on the first market and on the ticked one alike: a fixed
+    # observation reads its print, and a live Cash prompt is read once whatever rows and
+    # days stand on it. The rows pay on one day, one factor.
+    work = {FIXINGS_READ: rows * fixed, LIVE_PRICES_READ: prompts, PRICE_REDUCTIONS: 6}
+    for on in (market, ticked):
+        flat, ftc = WorkCounter(), WorkCounter()
+        one, fitted = quote_rfq((on,), saved, "flat", flat), quote_rfq((on,), saved, "ftc", ftc)
+        assert one == pytest.approx(fitted, rel=1e-12)  # one payment day: the same price
+        assert ftc.freeze().as_dict() == work
+        assert flat.freeze().as_dict() == {**work, PAYMENT_FACTORS_READ: 1}
+    assert quote_rfq((ticked,), saved, "ftc", WorkCounter()) == pytest.approx(
+        quote_rfq((market,), saved, "ftc", WorkCounter()) + 50.0 * (days - fixed) / days, rel=1e-12
+    )
+
+    def fit_to_curve() -> object:
+        return quote_rfq((ticked,), saved, "ftc", WorkCounter())
+
+    def one_price() -> object:
+        return quote_rfq((ticked,), saved, "flat", WorkCounter())
+
+    assert call_profile(fit_to_curve) == PRICED_CALLS
+    assert numpy_calls(fit_to_curve) == PRICED_NUMPY
+    flat_calls = {
+        name: PRICED_CALLS.get(name, 0) + FLAT_CALLS.get(name, 0)
+        for name in PRICED_CALLS | FLAT_CALLS
+    }
+    assert call_profile(one_price) == flat_calls
+    assert numpy_calls(one_price) == {
+        name: PRICED_NUMPY.get(name, 0) + FLAT_NUMPY.get(name, 0)
+        for name in PRICED_NUMPY | FLAT_NUMPY
+    }
+    assert not MADE_ONCE & set(flat_calls)
+    assert set(REQUEST_CALLS) >= MADE_ONCE
+    # The request is the object it was, its observations and prompts with it.
+    assert (saved.request, saved.request.legs[0].observations, saved.request.legs[0].prompts) == (
+        kept
+    )
+    # Each observation's row of the calendar and its price: 47 bytes an observation,
+    # measured 7,352 at 20 observations and 23,305,595 at 502,000.
+    assert least_peak(one_price) <= 47 * rows * days + 8 * SLACK
+
+    # The fit-to-curve prices and the margin read the same saved request.
+    counter = WorkCounter()
+    ftc_prices((ticked,), saved, 2700.0, 2, counter)
+    assert counter.freeze().as_dict() == {**work, PRICE_REDUCTIONS: 7, PRICES_ROUNDED: rows}
+
+    def booking_prices() -> object:
+        return ftc_prices((ticked,), saved, 2700.0, 2, WorkCounter())
+
+    assert call_profile(booking_prices) == FTC_PRICES_CALLS
+    assert not MADE_ONCE & set(FTC_PRICES_CALLS)
+    # Measured 22,526 at 4 rows and 23,305,595 at 2,000: the price's own peak, and
+    # the rows' words beside it.
+    assert least_peak(booking_prices) <= 47 * rows * days + 23 * SLACK
+    counter = WorkCounter()
+    margin_value(saved, 1.0, counter)
+    assert counter.freeze().as_dict() == {PAYMENT_FACTORS_READ: 1, QUANTITIES_SUMMED: rows}
+    assert call_profile(lambda: margin_value(saved, 1.0, WorkCounter())) == MARGIN_CALLS
+    assert not MADE_ONCE & set(MARGIN_CALLS)
