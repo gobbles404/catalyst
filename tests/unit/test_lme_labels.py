@@ -23,7 +23,8 @@ from lme_fixtures import (
     serial,
 )
 from lme_fixtures import on_the_sheet as sheet_chain
-from lme_reference import DOLLARS_CLOSED, LME_CLOSED
+from lme_reference import DOLLARS_CLOSED, LME_CLOSED, NYFED_CLOSED
+from numpy.typing import NDArray
 from test_trade_valuation import ENTRY, row, rows, spilled
 
 from catalyst.calendar.calendar import prompts_of
@@ -38,6 +39,7 @@ from catalyst.index_definitions.lme_prompts import (
     cash_days,
     cash_prompts,
     days_in_words,
+    listed_prompts,
     lme_labels,
     trade_day_of,
 )
@@ -595,6 +597,95 @@ def test_more_than_two_pricing_days_are_all_shown_in_order() -> None:
     ]
     each = dates("2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12")
     assert {str(d) for d in cash_prompts(schedule, each, WorkCounter())} == {"2026-11-16"}
+
+
+# --- two labels of one family on one prompt -------------------------------------------------------
+
+
+def dollars_also_closed(*extra: str) -> NDArray[np.datetime64]:
+    """The days dollars do not settle with more of them: a calendar the desk might supply."""
+    return np.unique(np.concatenate([DOLLARS_CLOSED, dates(*extra)]))
+
+
+def weekdays_from(first: str, last: str) -> tuple[str, ...]:
+    span = np.arange(day(first), day(last) + np.timedelta64(1, "D"), dtype="datetime64[D]")
+    return tuple(str(d) for d in span[np.is_busday(span)])
+
+
+MEETING = [
+    # The review of pull request 400: dollars closed on Wednesday 24 December 2031 and on the
+    # 29th and 30th. The 24th's prompt moves past Christmas to the 31st, the next Wednesday.
+    (
+        ("2031-12-24", "2031-12-29", "2031-12-30"),
+        "2031-12-22",
+        "labels W1 and W2 are both prompt 2031-12-31, expected a prompt each; by the holiday "
+        "calendars the dates they name, 2031-12-24 and 2031-12-31, are one prompt",
+    ),
+    # A month of closures from 15 February 2028: February's third Wednesday moves to 16 March,
+    # where March's own, the 15th, has moved too.
+    (
+        weekdays_from("2028-02-15", "2028-03-15"),
+        "2026-12-30",
+        "labels G28 and H28 are both prompt 2028-03-16, expected a prompt each; by the holiday "
+        "calendars the dates they name, 2028-02-16 and 2028-03-15, are one prompt",
+    ),
+    # And from 2 February 2028: February's second business day moves onto March's.
+    (
+        weekdays_from("2028-02-02", "2028-03-01"),
+        "2026-12-30",
+        "labels 14M2BD and 15M2BD are both prompt 2028-03-02, expected a prompt each; by the "
+        "holiday calendars the dates they name, 2028-02-02 and 2028-03-02, are one prompt",
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("closed", "as_of", "message"), MEETING, ids=["weekly", "codes", "second business days"]
+)
+def test_two_labels_of_one_family_on_one_prompt_are_refused_by_name(
+    closed: tuple[str, ...], as_of: str, message: str
+) -> None:
+    # No run of closures on the exchange's own calendars is long enough for two dates of one
+    # rule to meet. On a calendar with one, the second label would overwrite the first in the
+    # one cell and say nothing: the spill is refused, naming both labels and the prompt.
+    calendars = collect_holiday_calendars(
+        (
+            holiday_calendar("LME", LME_CLOSED),
+            holiday_calendar("USD", dollars_also_closed(*closed)),
+        ),
+        WorkCounter(),
+    )
+    schedule = lme_schedule(
+        "aluminium", "LME", "USD", calendars, day("2026-01-02"), None, None, WorkCounter()
+    )
+    trade = trade_day_of(schedule, day(as_of))
+    listed = listed_prompts(schedule, trade, WorkCounter())
+    with pytest.raises(ValueError) as refusal:
+        lme_labels(schedule, trade, listed, WorkCounter())
+    assert str(refusal.value) == message
+
+
+def test_the_refusal_reaches_the_cell_and_other_families_still_share_a_prompt() -> None:
+    # The same three closures through the seam: the cell shows the two labels and the date.
+    def a_calendar(name: str, days: NDArray[np.datetime64]) -> object:
+        return ENTRY["_CreateHolidayCalendar"](name, rows(*[[serial(str(d))] for d in days]))
+
+    closed = dollars_also_closed("2031-12-24", "2031-12-29", "2031-12-30")
+    fed = np.unique(np.concatenate([closed, np.intersect1d(NYFED_CLOSED, LME_CLOSED)]))
+    collection = ENTRY["_CollectHolidayCalendars"](
+        rows([a_calendar("LME", LME_CLOSED)], [a_calendar("NYFED", fed)])
+    )
+    _, made = sheet_chain(collection, "2031-12-22", "aluminium", "2031-01-02")
+    assert ENTRY["util_ReadLMELabels"](made) == (
+        "#ERROR util_ReadLMELabels: ValueError: labels W1 and W2 are both prompt 2031-12-31, "
+        "expected a prompt each; by the holiday calendars the dates they name, 2031-12-24 and "
+        "2031-12-31, are one prompt"
+    )
+    # Two families on one prompt are no collision: on the exchange's own calendars a weekly
+    # and a second-business-day label share 5 May 2027, and a code and a weekly 21 April.
+    body = read("2026-12-30")
+    assert found(body, "weekly", "W18") == found(body, "second_bd", "5M2BD")
+    assert found(body, "label", "J27")[10] == "W16"
 
 
 # --- the rules, over any day ----------------------------------------------------------------------
