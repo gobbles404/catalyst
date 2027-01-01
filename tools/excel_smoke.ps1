@@ -4020,8 +4020,8 @@ $formulas = [ordered]@{
     '=_Quote(AAP39,AOC2,"U26","flat")' = "#ERROR _Quote: ValueError: market 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; a quote by contract code is not supported on an LME market; an LME contract is a prompt date, and _QuoteByDates prices an average across its two dates"
     '=_Quote(AAP39,HSTACK(AAP11,AOC2),"U26","flat")' = "#ERROR _Quote: ValueError: market 2 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; a quote by contract code is not supported on an LME market; an LME contract is a prompt date, and _QuoteByDates prices an average across its two dates"
     '=_QuoteByDates(AAP39,AOC2,DATE(2026,9,16),DATE(2026,9,30),"ftc")' = "#ERROR _QuoteByDates: ValueError: route is 'cleared', expected 'bilateral' on an LME index; a cleared average on an LME index is not built"
-    '=_QuoteRFQ(XD1,AOC2,"flat")' = "#ERROR _QuoteRFQ: ValueError: market 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; a request for quote is not supported on an LME market"
-    '=_QuoteFTCPrices(XD1,AOC2,15,2)' = "#ERROR _QuoteFTCPrices: ValueError: market 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; a request for quote is not supported on an LME market"
+    '=_QuoteRFQ(XD1,AOC2,"flat")' = "#ERROR _QuoteRFQ: ValueError: market 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; the request is not on an LME index, and an LME market prices a request on its own index alone"
+    '=_QuoteFTCPrices(XD1,AOC2,15,2)' = "#ERROR _QuoteFTCPrices: ValueError: market 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; the request is not on an LME index, and an LME market prices a request on its own index alone"
     '=_EvaluateTrades(FG6,AOC2)' = "#ERROR _EvaluateTrades: ValueError: market 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; the trades are on an index with contract codes"
     '=_CreateGasDailyPriceVector(AHC12,AOC2,AKC10,AKC15)' = "#ERROR _CreateGasDailyPriceVector: ValueError: ng_market's index 'LME Aluminium' is an LME index, expected a futures index or a published index with one print per contract month"
     # An average of Official Cash prices booked by its dates, issue 383: aluminium's schedule
@@ -4145,6 +4145,53 @@ $formulas = [ordered]@{
     '=_QuoteByDates(AQA22,AQA3,DATE(2026,11,9),DATE(2026,11,16),"flat",AQA4)' = "#ERROR _QuoteByDates: ValueError: prompt 2026-11-18 has no price, expected a prompt from 2026-11-12 to 2026-11-17, the price vector's first and last anchors; nothing is extrapolated past either"
     '=_QuoteByDates(AQA22,HSTACK(AQA3,AQO4),DATE(2026,11,9),DATE(2026,11,13),"flat",AQA4)' = "#ERROR _QuoteByDates: ValueError: market 1 'LME Aluminium' is an LME market, expected a futures, Gas Daily or published market; an LME index is quoted alone, and a pair with one is not built"
     '=_Quote(AQA22,AQA3,"X26","flat",AQA4)' = "#ERROR _Quote: ValueError: settlement_frequency is 'onetime', expected 'monthly'; a quote by contract code prices by the month, and _QuoteByDates prices a onetime period across two dates"
+    # Issue 394: the two rows of AQA28:AQD29 as one saved request, AQA30, 100 tonnes over the
+    # 9th and 10th paid the 20th at 0.95 and 300 over the 10th to the 13th paid the 30th at
+    # 0.90. Each row averages alone, 2,600 and 2,625: 2,618.493150685 flat, each row at its
+    # tonnes times its factor, and 2,618.75 fit to curve, at its tonnes. The booking prices
+    # name each window by its two dates. A dollar a tonne of margin is the 365 discounted
+    # tonnes. Booked at the flat price the two windows are worth nothing together.
+    '=MID(AQA30,FIND(":",AQA30)+1,18)' = "rfq:LME Aluminium:"
+    '=TEXT(_QuoteRFQ(AQA30,AQA3,"flat"),"0.000000000")' = "2618.493150685"
+    '=_QuoteRFQ(AQA30,AQA3,"ftc")' = "2618.75"
+    '=TEXTJOIN(",",TRUE,_QuoteFTCPrices(AQA30,AQA3,2618.75,2))' = "agreed_price,2618.75,-,-,average_fixed_price,2618.75,-,-,difference,0,-,-,period,quantity,curve_price,fixed_price,str,float64,float64,float64,2026-11-09 to 2026-11-10,100,2600,2600,2026-11-10 to 2026-11-13,300,2625,2625"
+    '=TEXTJOIN(",",TRUE,DROP(CHOOSECOLS(_QuoteFTCPrices(AQA30,AQA3,2620,2),4),5))' = "2601.25,2626.25"
+    '=util_MarginValue(AQA30,1)' = "365"
+    '=ROUND(INDEX(_ReportValues(_EvaluateTrades(_PrepareTrades(_CreateTrades(_CreateTradeTemplate("fixed_float",HSTACK(AOM1,AOP1:AOW1,AOY1),HSTACK(AOM2,AOP2:AOW2,AOY2)),AOK3,HSTACK(APA1:APF1,"start_date","end_date","payment_day"),VSTACK(HSTACK(1001,100,"MT",_QuoteRFQ(AQA30,AQA3,"flat"),APE2:APF2,AQA28:AQB28,AQD28),HSTACK(1002,300,"MT",_QuoteRFQ(AQA30,AQA3,"flat"),APE2:APF2,AQA29:AQB29,AQD29)),ANC3),AQA2),AQA3,AQA24)),3,1),6)' = "0"
+    # The 12th's prompt ticks: the same request on the new market, 2,625 and 2,637.5.
+    '=_QuoteRFQ(AQA30,AQA8,"ftc")' = "2634.375"
+    '=TEXT(_QuoteRFQ(AQA30,AQA8,"flat"),"0.000000000")' = "2634.246575342"
+    # Rolled to the 11th the request of the 10th keeps the 10th's curve and is refused; the
+    # rows made again on the day's rates price Monday and Tuesday off their prints, 2,525
+    # and 2,587.5.
+    '=_QuoteRFQ(AQA30,AQA12,"ftc")' = "#ERROR _QuoteRFQ: ValueError: discount curve 'SOFR' starts on 2026-11-10, expected 2026-11-11, the valuation date; a curve is never rebased"
+    '=_QuoteRFQ(AQA34,AQA12,"ftc")' = "2571.875"
+    # The same metal typed as 4 and 12 lots of 25 tonnes: the same prices, 25 a lot the same
+    # margin, and the readback's eighteen columns, a window its two dates, 100 and 300 tonnes.
+    '=TEXT(_QuoteRFQ(AQA31,AQA3,"flat"),"0.000000000")' = "2618.493150685"
+    '=_QuoteRFQ(AQA31,AQA3,"ftc")' = "2618.75"
+    '=ROUND(util_MarginValue(AQA31,25),9)' = "365"
+    '=TEXTJOIN(",",TRUE,TAKE(util_ReadHandle(AQA31),1))' = "row,period,quantity,quantity_per,component_quantity,payment_source,payment_date,index,schedule_method,route,settlement_method,quote_unit,discount_curve_key,settlement_frequency,nearby,quantity_unit,quote_quantity,quote_quantity_unit"
+    '=TEXTJOIN(",",TRUE,CHOOSECOLS(DROP(util_ReadHandle(AQA31),2),1,2,3,4,5,6,16,17,18))' = "1,2026-11-09 to 2026-11-10,4,period,4,request,LOTS,100,MT,2,2026-11-10 to 2026-11-13,12,period,12,request,LOTS,300,MT"
+    '=TEXTJOIN(",",TRUE,TEXT(CHOOSECOLS(DROP(util_ReadHandle(AQA31),2),7),"mm/dd/yyyy"))' = "11/20/2026,11/30/2026"
+    '=TEXTJOIN(",",TRUE,CHOOSECOLS(DROP(util_ReadHandle(AQA31),3),8,9,10,11,12,13,14,15))' = "LME Aluminium,asian,bilateral,financial,DOLLAR per MT,SOFR,onetime,1"
+    # Nickel's lot is 6 tonnes: 10 and 30 lots are 60 and 180 tonnes, a dollar a tonne 219.
+    '=TEXT(_QuoteRFQ(AQA32,AQO7,"flat"),"0.000000000")' = "2618.493150685"
+    '=ROUND(util_MarginValue(AQA32,6),9)' = "219"
+    '=TEXTJOIN(",",TRUE,CHOOSECOLS(DROP(util_ReadHandle(AQA32),2),3,17,18))' = "10,60,MT,30,180,MT"
+    # One row under the template of AQA22 is the dated quote: 2,600, and 2,610 on the tick.
+    '=_QuoteRFQ(_CreateRFQ(AQA22,AOK3,AQA27:AQC27,HSTACK(DATE(2026,11,9),DATE(2026,11,13),100),AQA4),AQA3,"flat")' = "2600"
+    '=_QuoteRFQ(_CreateRFQ(AQA22,AOK3,AQA27:AQC27,HSTACK(DATE(2026,11,9),DATE(2026,11,13),100),AQA4),AQA8,"flat")' = "2610"
+    # A row is its two dates: a code beside them is read for nothing, and a code in their
+    # place is refused in a booking's words.
+    '=_QuoteRFQ(_CreateRFQ(AQA25,AOK3,HSTACK(AQA27:AQD27,"contract_code"),HSTACK(AQA28:AQD29,VSTACK("X26","no code")),AQA24),AQA3,"ftc")' = "2618.75"
+    '=_CreateRFQ(AQA25,AOK3,HSTACK("contract_code",AQC27:AQD27),HSTACK(VSTACK("X26","Z26"),AQC28:AQD29),AQA24)' = "#ERROR _CreateRFQ: ValueError: row 1 has no start_date and end_date, expected both on an LME index; an LME contract is a prompt date, so a period is booked by its first and last day and never by a contract_code"
+    '=_CreateRFQ(AQA25,AOK3,AQA27:AQD27,VSTACK(AQA28:AQD28,HSTACK(DATE(2026,11,14),DATE(2026,11,15),300,AQD29)),AQA24)' = "#ERROR _CreateRFQ: ValueError: the window of row 2 has no LME trading day from 2026-11-14 to 2026-11-15, expected a Monday to Friday the exchange is open on among the days it covers; an average observes the Official Cash price of each trading day"
+    # The market is the one over the request's own index; its lots are not read off a
+    # request; and an LME index stands alone.
+    '=_QuoteRFQ(AQA30,AQO4,"flat")' = "#ERROR _QuoteRFQ: ValueError: market is over another index, 'LME Copper', expected the request's, 'LME Aluminium'"
+    '=_QuoteRisk(AQA30,_CreateValuationDate(DATE(2026,11,10),0))' = "#ERROR _QuoteRisk: ValueError: index 'LME Aluminium' is an LME index, expected a futures, Gas Daily or published index; the risk of a request on an LME index is not supported; a booked swap's is reported by _ReportRisk"
+    '=_CreateRFQ(AQA25,VSTACK(AOK3,AOK4),AQA27:AQD27,AQA28:AQD29,AQA24)' = "#ERROR _CreateRFQ: ValueError: index 1 'LME Aluminium' is an LME index, expected a futures, Gas Daily or published index; an LME index is quoted alone, and a pair with one is not built"
     # A collection still holds an index to one price vector and every source to one day.
     '=_AggregateResults(VSTACK(AQA7,AQA9))' = "#ERROR _AggregateResults: ValueError: results 2 is on index 'LME Aluminium' quoted off another price vector than results 1, expected one price vector for one index"
     '=_AggregateResults(VSTACK(AQA7,AQA15))' = "#ERROR _AggregateResults: ValueError: results 2 is valued on 2026-11-11, expected 2026-11-10, the valuation day of results 1"
@@ -6686,6 +6733,29 @@ $cells = [ordered]@{
     "AQA20" = "schedule_method"; "AQB20" = "route"; "AQC20" = "settlement_method"; "AQD20" = "settlement_frequency"; "AQE20" = "quantity_per"; "AQF20" = "nearby"; "AQG20" = "discount_curve_key"; "AQH20" = "payment_holiday_key"; "AQI20" = "quantity_unit"; "AQJ20" = "payment_day"
     "AQA21" = "asian"; "AQB21" = "bilateral"; "AQC21" = "financial"; "AQD21" = "onetime"; "AQE21" = "period"; "AQF21" = "1"; "AQG21" = "SOFR"; "AQH21" = "NYFED"; "AQI21" = "MT"; "AQJ21" = "+5bd"
     "AQA22" = '=_CreateQuoteTemplate("fixed_float",AQA20:AQJ20,AQA21:AQJ21,ANC3)'
+    # Issue 394: a request for quote on the swap index AOK3. SOFR for the two rows' payment
+    # days on the 10th in AQJ7:AQK9, its collection in AQA24, and for the 11th in AQJ11:AQK13,
+    # AQA33; the template of AQA22 without its payment_day in AQA25 and the same in lots in
+    # AQA26; the rows under their headers in AQA27:AQD29; the request in AQA30, the same metal
+    # as 4 and 12 lots in AQA31, nickel's 10 and 30 lots on its own index in AQA32, and the
+    # rows made again on the 11th's rates in AQA34.
+    "AQJ7" = "10-Nov-2026"; "AQK7" = "1"
+    "AQJ8" = "20-Nov-2026"; "AQK8" = "0.95"
+    "AQJ9" = "30-Nov-2026"; "AQK9" = "0.9"
+    "AQJ11" = "11-Nov-2026"; "AQK11" = "1"
+    "AQJ12" = "20-Nov-2026"; "AQK12" = "0.95"
+    "AQJ13" = "30-Nov-2026"; "AQK13" = "0.9"
+    "AQA24" = '=_CollectDiscountCurves(_CreateDiscountCurve("SOFR",Y1:Z1,AQJ7:AQK9))'
+    "AQA25" = '=_CreateQuoteTemplate("fixed_float",AQA20:AQI20,AQA21:AQI21,ANC3)'
+    "AQA26" = '=_CreateQuoteTemplate("fixed_float",AQA20:AQI20,HSTACK(AQA21:AQH21,"LOTS"),ANC3)'
+    "AQA27" = "start_date"; "AQB27" = "end_date"; "AQC27" = "quantity"; "AQD27" = "payment_day"
+    "AQA28" = "9-Nov-2026"; "AQB28" = "10-Nov-2026"; "AQC28" = "100"; "AQD28" = "20-Nov-2026"
+    "AQA29" = "10-Nov-2026"; "AQB29" = "13-Nov-2026"; "AQC29" = "300"; "AQD29" = "30-Nov-2026"
+    "AQA30" = "=_CreateRFQ(AQA25,AOK3,AQA27:AQD27,AQA28:AQD29,AQA24)"
+    "AQA31" = "=_CreateRFQ(AQA26,AOK3,AQA27:AQD27,HSTACK(AQA28:AQB29,VSTACK(4,12),AQD28:AQD29),AQA24)"
+    "AQA32" = "=_CreateRFQ(AQA26,AOK7,AQA27:AQD27,HSTACK(AQA28:AQB29,VSTACK(10,30),AQD28:AQD29),AQA24)"
+    "AQA33" = '=_CollectDiscountCurves(_CreateDiscountCurve("SOFR",Y1:Z1,AQJ11:AQK13))'
+    "AQA34" = "=_CreateRFQ(AQA25,AOK3,AQA27:AQD27,AQA28:AQD29,AQA33)"
     "AQA16" = "=_AggregateResults(VSTACK(AQA7,AQP4:AQP7))"
     "AQA17" = "=_AggregateResults(VSTACK(AQA7,AQP4:AQP7,AQR11))"
 }

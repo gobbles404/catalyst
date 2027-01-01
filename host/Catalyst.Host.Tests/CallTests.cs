@@ -6057,6 +6057,42 @@ namespace Catalyst.Host.Tests
             var atTheQuote = (string)Seam.Call("_CreateTrades", template, index, headers, new object[,] { { 1001.0, 100.0, "MT", fair, "DOLLAR", "MT", 0.0 } }, holidays);
             var worth = Values((string)Seam.Call("_EvaluateTrades", (string)Seam.Call("_PrepareTrades", atTheQuote, rolled), later, Curves(46337.0)));
             Assert.Equal(new object[] { 0.0, 0.0 }, Line(worth, 2).Take(2).ToArray());
+            // Since issue 394 two windows are one saved request, each row its two dates, its tonnes
+            // and its own payment day: the 9th and 10th paid the 20th at 0.95, and the 10th to the
+            // 13th paid the 30th at 0.90. Each averages alone, 2,600 and 2,625: 955,750 over 365
+            // flat, each at its tonnes times its factor, and 2,618.75 fit to curve.
+            var rowFields = Row("schedule_method", "route", "settlement_method", "settlement_frequency", "quantity_per", "nearby", "discount_curve_key", "payment_holiday_key", "quantity_unit");
+            string RowTemplate(string unit) => (string)Seam.Call("_CreateQuoteTemplate", "fixed_float", rowFields, Row("asian", "bilateral", "financial", "onetime", "period", 1.0, "SOFR", "NYFED", unit), holidays);
+            var rates = (string)Seam.Call("_CollectDiscountCurves", (string)Seam.Call("_CreateDiscountCurve", "SOFR", Row("date", "discount_factor"), new object[,] { { 46336.0, 1.0 }, { 46346.0, 0.95 }, { 46356.0, 0.90 } }));
+            var requestFields = Row("start_date", "end_date", "quantity", "payment_day");
+            object[,] Windows(double first, double second) => new object[,] { { 46335.0, 46336.0, first, 46346.0 }, { 46336.0, 46339.0, second, 46356.0 } };
+            var request = (string)Seam.Call("_CreateRFQ", RowTemplate("MT"), index, requestFields, Windows(100.0, 300.0), rates);
+            Assert.StartsWith(Pid + ":rfq:LME Aluminium:", request);
+            Assert.Equal(955750.0 / 365.0, (double)Seam.Call("_QuoteRFQ", request, MarketAt(2700.0), "flat"), 9);
+            Assert.Equal(2618.75, Seam.Call("_QuoteRFQ", request, MarketAt(2700.0), "ftc"));
+            Assert.Equal(2634.375, Seam.Call("_QuoteRFQ", request, MarketAt(2750.0), "ftc"));  // a tick: the same request
+            Assert.Equal(365.0, Seam.Call("util_MarginValue", request, 1.0));
+            var bookingPrices = (object[,])Seam.Call("_QuoteFTCPrices", request, MarketAt(2700.0), 2618.75, 2.0);
+            Assert.Equal(new object[] { "difference", 0.0, "-", "-" }, Line(bookingPrices, 2));
+            Assert.Equal(new object[] { "2026-11-09 to 2026-11-10", 100.0, 2600.0, 2600.0 }, Line(bookingPrices, 5));
+            Assert.Equal(new object[] { "2026-11-10 to 2026-11-13", 300.0, 2625.0, 2625.0 }, Line(bookingPrices, 6));
+            // Four and twelve lots of 25 tonnes are the same metal: the same prices, 25 a lot the
+            // same margin, and the readback's eighteen columns name each window by its dates.
+            var inLots = (string)Seam.Call("_CreateRFQ", RowTemplate("LOTS"), index, requestFields, Windows(4.0, 12.0), rates);
+            Assert.Equal(955750.0 / 365.0, (double)Seam.Call("_QuoteRFQ", inLots, MarketAt(2700.0), "flat"), 9);
+            Assert.Equal(2618.75, Seam.Call("_QuoteRFQ", inLots, MarketAt(2700.0), "ftc"));
+            Assert.Equal(365.0, (double)Seam.Call("util_MarginValue", inLots, 25.0), 9);
+            var shown = (object[,])Seam.Call("util_ReadHandle", inLots);
+            Assert.Equal(18, shown.GetLength(1));
+            Assert.Equal(new object[] { "2026-11-09 to 2026-11-10", "2026-11-10 to 2026-11-13" }, Under(shown, "period"));
+            Assert.Equal(new object[] { 4.0, 12.0 }, Under(shown, "quantity"));
+            Assert.Equal(new object[] { 100.0, 300.0 }, Under(shown, "quote_quantity"));
+            Assert.Equal(new object[] { "request", "request" }, Under(shown, "payment_source"));
+            Assert.Equal(new object[] { 46346.0, 46356.0 }, Under(shown, "payment_date"));
+            // A row is its two dates, a saved request keeps its curve, and its lots are not read off it.
+            Assert.Equal("#ERROR _CreateRFQ: ValueError: row 1 has no start_date and end_date, expected both on an LME index; an LME contract is a prompt date, so a period is booked by its first and last day and never by a contract_code", Seam.Call("_CreateRFQ", RowTemplate("MT"), index, Row("contract_code", "quantity", "payment_day"), new object[,] { { "X26", 100.0, 46346.0 }, { "Z26", 300.0, 46356.0 } }, rates));
+            Assert.Equal("#ERROR _QuoteRFQ: ValueError: discount curve 'SOFR' starts on 2026-11-10, expected 2026-11-11, the valuation date; a curve is never rebased", Seam.Call("_QuoteRFQ", request, later, "ftc"));
+            Assert.Equal("#ERROR _QuoteRisk: ValueError: index 'LME Aluminium' is an LME index, expected a futures, Gas Daily or published index; the risk of a request on an LME index is not supported; a booked swap's is reported by _ReportRisk", Seam.Call("_QuoteRisk", request, (string)Seam.Call("_CreateValuationDate", 46336.0, 0.0)));
             // A weekend alone holds no trading day, and a contract code names no LME period.
             Assert.Equal("#ERROR _QuoteByDates: ValueError: the window of the quote has no LME trading day from 2026-11-14 to 2026-11-15, expected a Monday to Friday the exchange is open on among the days it covers; an average observes the Official Cash price of each trading day", Seam.Call("_QuoteByDates", quoteTemplate, MarketAt(2700.0), 46340.0, 46341.0, "flat", Curves(46336.0)));
             Assert.Equal("#ERROR _Quote: ValueError: settlement_frequency is 'onetime', expected 'monthly'; a quote by contract code prices by the month, and _QuoteByDates prices a onetime period across two dates", Seam.Call("_Quote", quoteTemplate, MarketAt(2700.0), "X26", "flat", Curves(46336.0)));
