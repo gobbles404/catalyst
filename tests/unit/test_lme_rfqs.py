@@ -616,6 +616,31 @@ def test_a_row_is_its_two_dates_and_a_code_beside_them_is_read_for_nothing() -> 
         {"start_date": [False, True]}, start_date=one, end_date=two, quantity=quantity
     )
     assert of(end_alone) == f"row 1 has an end_date, 2026-11-09, and no start_date, {DATES_ALONE}"
+    # A code beside the one date stands in for nothing: the same words, the date named.
+    assert (
+        of(
+            partly(
+                {"end_date": [True, False]},
+                contract_code=codes,
+                start_date=two,
+                end_date=one,
+                quantity=quantity,
+            )
+        )
+        == f"row 2 has a start_date, 2026-11-10, and no end_date, {DATES_ALONE}"
+    )
+    assert (
+        of(
+            partly(
+                {"start_date": [False, True]},
+                contract_code=codes,
+                start_date=one,
+                end_date=two,
+                quantity=quantity,
+            )
+        )
+        == f"row 1 has an end_date, 2026-11-09, and no start_date, {DATES_ALONE}"
+    )
 
 
 def test_a_window_holds_a_trading_day_the_schedule_covers_and_ends_after_it_starts() -> None:
