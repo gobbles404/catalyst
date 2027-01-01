@@ -34,7 +34,7 @@ from catalyst.index_definitions.kind import (
     described,
     with_holiday_calendar,
 )
-from catalyst.index_definitions.lme_prompts import cash_prompts, listed_prompts
+from catalyst.index_definitions.lme_prompts import cash_prompts, listed_prompts, trade_day_of
 from catalyst.index_definitions.lme_schedule import UNRESOLVED, LmeSchedule
 from catalyst.index_definitions.published_schedule import PublishedSchedule
 from catalyst.instrumentation.work_counts import WorkCounter
@@ -508,7 +508,7 @@ def _lme_calendar(
             f"valuation date {as_of} is before the schedule's first_date {first}, expected a "
             "valuation date on or after it"
         )
-    trade_day = np.busday_offset(as_of, 0, roll="forward", busdaycal=schedule.trading)
+    trade_day = trade_day_of(schedule, as_of)
     listed = listed_prompts(schedule, trade_day, counter)
     last = listed[-1]
     if last - first > np.timedelta64(MAX_DAYS, "D"):

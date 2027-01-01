@@ -197,12 +197,17 @@ def test_an_lme_calendar_is_one_listing_and_one_mapping_whatever_the_metal(
     assert call_profile(make) == {
         "calendar": 1,
         "_lme_calendar": 1,
+        "trade_day_of": 1,
         "listed_prompts": 1,
         "cash_prompts": 2,
         "three_months_prompts": 1,
         "_named": 2,  # the three-months date, and the dates the monthly rules name
         "_good_fridays": 2,
         "_first_days": 2,  # the third Wednesdays' months and the second business days'
+        # The three rule lines the labels share with the listing, issue 397, each once.
+        "_wednesdays": 1,
+        "_third_wednesdays": 1,
+        "_second_days": 1,
         "weekdays": 4,
         "fixed_days": 1,
         "_frozen": 1,

@@ -31,6 +31,13 @@ CANDIDATES_NAMED: Final = "lme_candidates_named"
 PROMPTS_LISTED: Final = "lme_prompts_listed"
 
 
+def trade_day_of(schedule: LmeSchedule, as_of: np.datetime64) -> np.datetime64:
+    """The day a valuation day's prompts are counted from: the day itself or, where the LME is
+    closed on it, its next trading day. Cash, the three-months date, the months and every
+    label are counted from this day."""
+    return np.busday_offset(as_of, 0, roll="forward", busdaycal=schedule.trading)
+
+
 def cash_prompts(
     schedule: LmeSchedule, days: NDArray[np.datetime64], counter: WorkCounter
 ) -> NDArray[np.datetime64]:
@@ -101,13 +108,13 @@ def listed_prompts(
     daily = span[np.is_busday(span, busdaycal=schedule.settlement)]
     kept = schedule.retained[(schedule.retained >= cash) & (schedule.retained <= three_months)]
     month = day.astype("datetime64[M]")[0]
-    weekly_end = (month + (LAST_WEEKLY_MONTH + 1) * MONTH).astype("datetime64[D]")
-    after = np.arange(three_months + DAY, weekly_end, dtype="datetime64[D]")
-    wednesdays = after[weekdays(after) == WEDNESDAY]
-    firsts = _first_days(month, FIRST_THIRD_WEDNESDAY_MONTH, schedule.third_wednesday_months)
-    thirds = firsts + ((WEDNESDAY - weekdays(firsts)) % 7 + 14).astype("timedelta64[D]")
-    starts = _first_days(month, FIRST_SECOND_DAY_MONTH, schedule.second_business_day_months)
-    seconds = np.busday_offset(starts, 1, roll="forward", busdaycal=schedule.trading)
+    wednesdays = _wednesdays(three_months, month)
+    thirds = _third_wednesdays(
+        _first_days(month, FIRST_THIRD_WEDNESDAY_MONTH, schedule.third_wednesday_months)
+    )
+    seconds = _second_days(
+        schedule, _first_days(month, FIRST_SECOND_DAY_MONTH, schedule.second_business_day_months)
+    )
     candidates = np.concatenate([wednesdays, thirds, seconds])
     counter.hit(CANDIDATES_NAMED, int(candidates.size))
     listed = np.unique(np.concatenate([daily, kept, _named(schedule, candidates)]))
@@ -118,6 +125,26 @@ def listed_prompts(
 def _first_days(month: np.datetime64, first: int, last: int) -> NDArray[np.datetime64]:
     """The first day of each month from `first` months after the trade month through `last`."""
     return (month + np.arange(first, last + 1).astype("timedelta64[M]")).astype("datetime64[D]")
+
+
+def _wednesdays(after: np.datetime64, month: np.datetime64) -> NDArray[np.datetime64]:
+    """Every Wednesday after a day to the end of month 6, months counted from the trade month
+    as month 0: the weekly rule, the listing's from the three-months prompt and the weekly
+    labels' from the trade day."""
+    end = (month + (LAST_WEEKLY_MONTH + 1) * MONTH).astype("datetime64[D]")
+    span = np.arange(after + DAY, end, dtype="datetime64[D]")
+    return span[weekdays(span) == WEDNESDAY]
+
+
+def _third_wednesdays(firsts: NDArray[np.datetime64]) -> NDArray[np.datetime64]:
+    """The third Wednesday of each month, by the month's first day: the monthly rule."""
+    return firsts + ((WEDNESDAY - weekdays(firsts)) % 7 + 14).astype("timedelta64[D]")
+
+
+def _second_days(schedule: LmeSchedule, firsts: NDArray[np.datetime64]) -> NDArray[np.datetime64]:
+    """The second LME business day of each month, by the month's first day, counted on the
+    trading calendar: the second-business-day rule."""
+    return np.busday_offset(firsts, 1, roll="forward", busdaycal=schedule.trading)
 
 
 def weekdays(days: NDArray[np.datetime64]) -> NDArray[np.int64]:
