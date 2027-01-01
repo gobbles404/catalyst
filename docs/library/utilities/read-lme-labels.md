@@ -131,7 +131,7 @@ The code has no monthly number, since the count starts after Cash, and `Z26` is 
 
 **4. A code on TOM's date is not shown.** The named months start at Cash. Valued 11/17/2026, TOM is 11/18/2026, November's third Wednesday: the row reads `TOM`, `D1`, `W1`, and `X26` is nowhere in the spill. It was last shown the day before, beside `CASH`.
 
-**5. A label whose date has no row is left off, and the rest keep their numbers.** A Wednesday on a holiday moves as the listing moves it and keeps its number: valued 11/09/2026, `W1` is 11/12/2026, Veterans Day's Wednesday moved on a day. Twice the moved date is no row of the spill: Christmas Day 2030 is a Wednesday and moves back to 12/24/2030, so valued that day the first weekly label is `W2`, 01/02/2031; and Wednesday 06/19/2030 is a retained prompt that falls before Cash on 06/17 and 06/18/2030. From 2026 to 2030 those are the only three days.
+**5. A label whose date has no row is left off, and the rest keep their numbers.** A Wednesday on a holiday moves as the listing moves it and keeps its number: valued 11/09/2026, `W1` is 11/12/2026, Veterans Day's Wednesday moved on a day. Twice the moved date is no row of the spill: Christmas Day 2030 is a Wednesday and moves back to 12/24/2030, so valued that day the first weekly label is `W2`, 01/02/2031; and Wednesday 06/19/2030 is a retained prompt that falls before Cash on 06/17 and 06/18/2030. From 2026 to 2030 those are the only three days. Two labels of one family on one prompt are another matter: the spill is [refused](#the-library-checks), since one cell would keep the last and drop the other unseen.
 
 **6. The last numbers are the exchange's.** `Q36`, `S20` and `A11` are the last the guide names. Aluminium and copper run past the first two: valued 12/30/2026, H37 is the 41st quarter after Cash and has no quarterly label, and valued 11/10/2026, Z36 is the 21st June or December and has no semi-annual one. The counts are not moved to reach them. The guide's second-business-day labels run to `25M2BD`; the [schedule](../index-definitions/lme-schedule.md#the-prompts-listed-on-a-day) lists months 4 to 24, and 15 for lead, so the last shown is `24M2BD` or `15M2BD`.
 
@@ -146,12 +146,13 @@ Quoted from the declaration in `src/catalyst/excel/utilities.py`.
 
 ## The library checks
 
-Two rules. A calendar of another kind has contract codes and no dated prompt. And a month's code has a two-digit year, as [every month's code](date-to-fut.md) has, so a calendar whose monthly prompts reach past 2099 is refused by the first such month.
+Three rules. A calendar of another kind has contract codes and no dated prompt. A month's code has a two-digit year, as [every month's code](date-to-fut.md) has, so a calendar whose monthly prompts reach past 2099 is refused by the first such month. And each label of a family has a prompt of its own. A holiday calendar with a run of days that do not settle can move two dates of one rule onto one prompt: with dollars closed on 12/24, 12/29 and 12/30/2031 as well, the Wednesday of the 24th moves past Christmas to the 31st, the next Wednesday. The spill is refused by the first two such labels, whether they are weekly labels, month codes or second business days. On the exchange's own calendars no trade day from 2026 to 2036 has such a run, and labels of different families share a prompt freely, as `W18` and `5M2BD` do.
 
 | Rule | Message |
 |---|---|
 | the calendar is an LME one | `calendar is a futures calendar, expected an LME calendar, whose contracts are prompt dates` |
 | every month named is from 2000 to 2099 | `date is 2100-01-01, expected a day from 2000 to 2099, the years a two-digit code can name` |
+| each label of a family has a prompt of its own | `labels W1 and W2 are both prompt 2031-12-31, expected a prompt each; by the holiday calendars the dates they name, 2031-12-24 and 2031-12-31, are one prompt` |
 
 Anything that is no calendar's handle is refused by the seam before the function runs.
 
